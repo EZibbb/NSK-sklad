@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import {
   ROLE_DEFINITIONS,
-  WAREHOUSES,
   type FxRateInfo,
   type PriceTierKey,
   type Product,
@@ -10,8 +9,31 @@ import {
   type RoleId,
   type TeamMember,
   type WarehouseId,
+  type WarehouseInfo,
 } from '../../shared/types.ts';
 import { PRICE_TIER_LABELS, formatRub, formatUsd } from '../api.ts';
+
+function totalAvailable(p: Product): number {
+  let total = 0;
+  for (const b of Object.values(p.warehouses)) {
+    total += Math.max(0, b.stock - b.reserve);
+  }
+  return total;
+}
+
+function firstWarehouseWithStock(warehouses: WarehouseInfo[], prod: Product | null): WarehouseId {
+  if (prod) {
+    for (const w of warehouses) {
+      const b = prod.warehouses[w.id];
+      if (b && b.stock - b.reserve > 0) return w.id;
+    }
+  }
+  return warehouses[0]?.id ?? '';
+}
+
+function otherWarehouse(warehouses: WarehouseInfo[], exclude: WarehouseId): WarehouseId {
+  return warehouses.find((w) => w.id !== exclude)?.id ?? exclude;
+}
 
 function ModalShell({
   title,
@@ -62,6 +84,7 @@ function ModalShell({
 /* 1. Reserve Modal */
 export function ReserveModal({
   products,
+  warehouses,
   initialProduct,
   initialWarehouse,
   fx,
@@ -69,6 +92,7 @@ export function ReserveModal({
   onSubmit,
 }: {
   products: Product[];
+  warehouses: WarehouseInfo[];
   initialProduct: Product | null;
   initialWarehouse?: WarehouseId;
   fx: FxRateInfo;
@@ -83,14 +107,7 @@ export function ReserveModal({
   }) => Promise<void>;
 }) {
   const availableProducts = useMemo(
-    () =>
-      products.filter((p) => {
-        const totalAvail =
-          Math.max(0, p.warehouses.msk.stock - p.warehouses.msk.reserve) +
-          Math.max(0, p.warehouses.spb.stock - p.warehouses.spb.reserve) +
-          Math.max(0, p.warehouses.rov.stock - p.warehouses.rov.reserve);
-        return totalAvail > 0;
-      }),
+    () => products.filter((p) => totalAvailable(p) > 0),
     [products],
   );
 
@@ -102,16 +119,9 @@ export function ReserveModal({
     [products, productId],
   );
 
-  const getFirstWarehouseWithStock = (prod: Product | null): WarehouseId => {
-    if (!prod) return 'msk';
-    for (const w of WAREHOUSES) {
-      if (prod.warehouses[w.id].stock - prod.warehouses[w.id].reserve > 0) return w.id;
-    }
-    return 'msk';
-  };
-
   const [warehouseId, setWarehouseId] = useState<WarehouseId>(
-    initialWarehouse ?? getFirstWarehouseWithStock(initialProduct ?? availableProducts[0] ?? null),
+    initialWarehouse ??
+      firstWarehouseWithStock(warehouses, initialProduct ?? availableProducts[0] ?? null),
   );
   const [quantity, setQuantity] = useState<string>('1');
   const [priceTier, setPriceTier] = useState<PriceTierKey>('wholesale');
@@ -123,8 +133,8 @@ export function ReserveModal({
   const maxAvail = selectedProduct
     ? Math.max(
         0,
-        selectedProduct.warehouses[warehouseId].stock -
-          selectedProduct.warehouses[warehouseId].reserve,
+        (selectedProduct.warehouses[warehouseId]?.stock ?? 0) -
+          (selectedProduct.warehouses[warehouseId]?.reserve ?? 0),
       )
     : 0;
 
@@ -175,7 +185,7 @@ export function ReserveModal({
             onChange={(e) => {
               const nextProd = products.find((p) => p.id === e.target.value) ?? null;
               setProductId(e.target.value);
-              setWarehouseId(getFirstWarehouseWithStock(nextProd));
+              setWarehouseId(firstWarehouseWithStock(warehouses, nextProd));
             }}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
           >
@@ -195,12 +205,12 @@ export function ReserveModal({
               onChange={(e) => setWarehouseId(e.target.value as WarehouseId)}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
             >
-              {WAREHOUSES.map((w) => {
+              {warehouses.map((w) => {
                 const avail = selectedProduct
                   ? Math.max(
                       0,
-                      selectedProduct.warehouses[w.id].stock -
-                        selectedProduct.warehouses[w.id].reserve,
+                      (selectedProduct.warehouses[w.id]?.stock ?? 0) -
+                        (selectedProduct.warehouses[w.id]?.reserve ?? 0),
                     )
                   : 0;
                 return (
@@ -309,12 +319,14 @@ export function ReserveModal({
 /* 2. Inter-Warehouse Transfer Modal */
 export function TransferModal({
   products,
+  warehouses,
   initialProduct,
   initialFromWarehouse,
   onClose,
   onSubmit,
 }: {
   products: Product[];
+  warehouses: WarehouseInfo[];
   initialProduct: Product | null;
   initialFromWarehouse?: WarehouseId;
   onClose: () => void;
@@ -328,14 +340,7 @@ export function TransferModal({
   }) => Promise<void>;
 }) {
   const availableProducts = useMemo(
-    () =>
-      products.filter((p) => {
-        const totalAvail =
-          Math.max(0, p.warehouses.msk.stock - p.warehouses.msk.reserve) +
-          Math.max(0, p.warehouses.spb.stock - p.warehouses.spb.reserve) +
-          Math.max(0, p.warehouses.rov.stock - p.warehouses.rov.reserve);
-        return totalAvail > 0;
-      }),
+    () => products.filter((p) => totalAvailable(p) > 0),
     [products],
   );
 
@@ -347,17 +352,11 @@ export function TransferModal({
     [products, productId],
   );
 
-  const pickBestSource = (prod: Product | null): WarehouseId => {
-    if (!prod) return 'msk';
-    for (const w of WAREHOUSES) {
-      if (prod.warehouses[w.id].stock - prod.warehouses[w.id].reserve > 0) return w.id;
-    }
-    return 'msk';
-  };
-
-  const initSource = initialFromWarehouse ?? pickBestSource(initialProduct ?? availableProducts[0] ?? null);
+  const initSource =
+    initialFromWarehouse ??
+    firstWarehouseWithStock(warehouses, initialProduct ?? availableProducts[0] ?? null);
   const [fromWarehouse, setFromWarehouse] = useState<WarehouseId>(initSource);
-  const [toWarehouse, setToWarehouse] = useState<WarehouseId>(initSource === 'msk' ? 'spb' : 'msk');
+  const [toWarehouse, setToWarehouse] = useState<WarehouseId>(otherWarehouse(warehouses, initSource));
   const [quantity, setQuantity] = useState<string>('1');
   const [comment, setComment] = useState<string>('');
   const [instantReceive, setInstantReceive] = useState<boolean>(false);
@@ -367,8 +366,8 @@ export function TransferModal({
   const maxAvail = selectedProduct
     ? Math.max(
         0,
-        selectedProduct.warehouses[fromWarehouse].stock -
-          selectedProduct.warehouses[fromWarehouse].reserve,
+        (selectedProduct.warehouses[fromWarehouse]?.stock ?? 0) -
+          (selectedProduct.warehouses[fromWarehouse]?.reserve ?? 0),
       )
     : 0;
 
@@ -410,7 +409,7 @@ export function TransferModal({
   return (
     <ModalShell
       title="Перемещение между складами"
-      subtitle="Перевод остатков между складами Москва, Санкт-Петербург и Ростов-на-Дону"
+      subtitle="Перевод остатков между активными складами сети"
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -421,10 +420,10 @@ export function TransferModal({
             onChange={(e) => {
               const nextProd = products.find((p) => p.id === e.target.value) ?? null;
               setProductId(e.target.value);
-              const src = pickBestSource(nextProd);
+              const src = firstWarehouseWithStock(warehouses, nextProd);
               setFromWarehouse(src);
               if (toWarehouse === src) {
-                setToWarehouse(src === 'msk' ? 'spb' : 'msk');
+                setToWarehouse(otherWarehouse(warehouses, src));
               }
             }}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
@@ -446,17 +445,17 @@ export function TransferModal({
                 const nextFrom = e.target.value as WarehouseId;
                 setFromWarehouse(nextFrom);
                 if (nextFrom === toWarehouse) {
-                  setToWarehouse(nextFrom === 'msk' ? 'spb' : 'msk');
+                  setToWarehouse(otherWarehouse(warehouses, nextFrom));
                 }
               }}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
             >
-              {WAREHOUSES.map((w) => {
+              {warehouses.map((w) => {
                 const avail = selectedProduct
                   ? Math.max(
                       0,
-                      selectedProduct.warehouses[w.id].stock -
-                        selectedProduct.warehouses[w.id].reserve,
+                      (selectedProduct.warehouses[w.id]?.stock ?? 0) -
+                        (selectedProduct.warehouses[w.id]?.reserve ?? 0),
                     )
                   : 0;
                 return (
@@ -475,7 +474,7 @@ export function TransferModal({
               onChange={(e) => setToWarehouse(e.target.value as WarehouseId)}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
             >
-              {WAREHOUSES.map((w) => (
+              {warehouses.map((w) => (
                 <option key={w.id} value={w.id} disabled={w.id === fromWarehouse}>
                   {w.city}
                 </option>
@@ -551,11 +550,13 @@ export function TransferModal({
 /* 3. Stock Adjustment Modal */
 export function StockAdjustModal({
   product,
+  warehouses,
   initialWarehouse,
   onClose,
   onSubmit,
 }: {
   product: Product;
+  warehouses: WarehouseInfo[];
   initialWarehouse?: WarehouseId;
   onClose: () => void;
   onSubmit: (payload: {
@@ -566,14 +567,16 @@ export function StockAdjustModal({
     comment: string;
   }) => Promise<void>;
 }) {
-  const [warehouseId, setWarehouseId] = useState<WarehouseId>(initialWarehouse ?? 'msk');
+  const [warehouseId, setWarehouseId] = useState<WarehouseId>(
+    initialWarehouse ?? warehouses[0]?.id ?? '',
+  );
   const [mode, setMode] = useState<'in' | 'out'>('in');
   const [quantity, setQuantity] = useState<string>('10');
   const [comment, setComment] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const bucket = product.warehouses[warehouseId];
+  const bucket = product.warehouses[warehouseId] ?? { stock: 0, transit: 0, reserve: 0 };
   const free = Math.max(0, bucket.stock - bucket.reserve);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -641,8 +644,8 @@ export function StockAdjustModal({
             onChange={(e) => setWarehouseId(e.target.value as WarehouseId)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
           >
-            {WAREHOUSES.map((w) => {
-              const b = product.warehouses[w.id];
+            {warehouses.map((w) => {
+              const b = product.warehouses[w.id] ?? { stock: 0, transit: 0, reserve: 0 };
               return (
                 <option key={w.id} value={w.id}>
                   {w.city} (на складе: {b.stock}, резерв: {b.reserve})
@@ -704,6 +707,7 @@ export function StockAdjustModal({
 /* 4. Product & Price Editor Modal (Admin) */
 export function ProductEditModal({
   product,
+  warehouses,
   fx,
   categories,
   onClose,
@@ -711,6 +715,7 @@ export function ProductEditModal({
   onCreateNew,
 }: {
   product: Product | null;
+  warehouses: WarehouseInfo[];
   fx: FxRateInfo;
   categories: string[];
   onClose: () => void;
@@ -745,9 +750,9 @@ export function ProductEditModal({
   const [retail, setRetail] = useState(product?.pricesUsd.retail !== null && product?.pricesUsd.retail !== undefined ? String(product.pricesUsd.retail) : '');
   const [site, setSite] = useState(product?.pricesUsd.site !== null && product?.pricesUsd.site !== undefined ? String(product.pricesUsd.site) : '');
 
-  const [mskInit, setMskInit] = useState('0');
-  const [spbInit, setSpbInit] = useState('0');
-  const [rovInit, setRovInit] = useState('0');
+  const [initialStockByWarehouse, setInitialStockByWarehouse] = useState<Record<string, string>>(
+    () => Object.fromEntries(warehouses.map((w) => [w.id, '0'])),
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -778,17 +783,17 @@ export function ProductEditModal({
     setError(null);
     try {
       if (isNew) {
+        const initialStock: Record<WarehouseId, number> = {};
+        for (const w of warehouses) {
+          initialStock[w.id] = Math.max(0, Math.round(Number(initialStockByWarehouse[w.id]) || 0));
+        }
         await onCreateNew({
           sku: sku.trim(),
           name: name.trim(),
           category: category.trim() || 'Трансиверы',
           subcategory: subcategory.trim(),
           pricesUsd,
-          initialStock: {
-            msk: Math.max(0, Math.round(Number(mskInit) || 0)),
-            spb: Math.max(0, Math.round(Number(spbInit) || 0)),
-            rov: Math.max(0, Math.round(Number(rovInit) || 0)),
-          },
+          initialStock,
         });
       } else {
         await onSaveExisting(product.id, {
@@ -908,37 +913,24 @@ export function ProductEditModal({
             <div className="text-xs font-medium text-slate-700 mb-2">
               Начальные остатки по складам (шт.)
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Москва</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={mskInit}
-                  onChange={(e) => setMskInit(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-200 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Питер</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={spbInit}
-                  onChange={(e) => setSpbInit(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-200 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-slate-500 mb-1">Ростов</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={rovInit}
-                  onChange={(e) => setRovInit(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-200 rounded-lg"
-                />
-              </div>
+            <div
+              className="grid gap-2.5"
+              style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, warehouses.length))}, minmax(0, 1fr))` }}
+            >
+              {warehouses.map((w) => (
+                <div key={w.id}>
+                  <label className="block text-[11px] text-slate-500 mb-1">{w.shortName}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={initialStockByWarehouse[w.id] ?? '0'}
+                    onChange={(e) =>
+                      setInitialStockByWarehouse((prev) => ({ ...prev, [w.id]: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-200 rounded-lg"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         )}
