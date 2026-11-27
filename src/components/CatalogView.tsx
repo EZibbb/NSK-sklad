@@ -17,6 +17,7 @@ import type {
   Product,
   RolePermissions,
   WarehouseId,
+  WarehouseInfo,
 } from '../../shared/types.ts';
 import { formatPriceByMode } from '../api.ts';
 
@@ -25,6 +26,7 @@ export type StockFilter = 'all' | 'in_stock' | 'reserved' | 'in_transit';
 
 interface CatalogViewProps {
   products: Product[];
+  warehouses: WarehouseInfo[];
   fx: FxRateInfo;
   currencyMode: CurrencyMode;
   onChangeCurrencyMode: (mode: CurrencyMode) => void;
@@ -42,9 +44,7 @@ interface CatalogViewProps {
 
 interface TreeStats {
   count: number;
-  msk: number;
-  spb: number;
-  rov: number;
+  byWarehouse: Record<string, number>;
   stock: number;
   transit: number;
   reserve: number;
@@ -76,17 +76,15 @@ interface CategoryNode {
 function addProductToStats(stats: TreeStats, p: Product, wh: WarehouseFilter): void {
   stats.count += 1;
   if (wh === 'all') {
-    stats.msk += p.warehouses.msk.stock;
-    stats.spb += p.warehouses.spb.stock;
-    stats.rov += p.warehouses.rov.stock;
-    stats.stock += p.warehouses.msk.stock + p.warehouses.spb.stock + p.warehouses.rov.stock;
-    stats.transit += p.warehouses.msk.transit + p.warehouses.spb.transit + p.warehouses.rov.transit;
-    stats.reserve += p.warehouses.msk.reserve + p.warehouses.spb.reserve + p.warehouses.rov.reserve;
+    for (const [whId, b] of Object.entries(p.warehouses)) {
+      stats.byWarehouse[whId] = (stats.byWarehouse[whId] ?? 0) + b.stock;
+      stats.stock += b.stock;
+      stats.transit += b.transit;
+      stats.reserve += b.reserve;
+    }
   } else {
-    const b = p.warehouses[wh];
-    if (wh === 'msk') stats.msk += b.stock;
-    if (wh === 'spb') stats.spb += b.stock;
-    if (wh === 'rov') stats.rov += b.stock;
+    const b = p.warehouses[wh] ?? { stock: 0, transit: 0, reserve: 0 };
+    stats.byWarehouse[wh] = (stats.byWarehouse[wh] ?? 0) + b.stock;
     stats.stock += b.stock;
     stats.transit += b.transit;
     stats.reserve += b.reserve;
@@ -94,11 +92,12 @@ function addProductToStats(stats: TreeStats, p: Product, wh: WarehouseFilter): v
 }
 
 function emptyStats(): TreeStats {
-  return { count: 0, msk: 0, spb: 0, rov: 0, stock: 0, transit: 0, reserve: 0 };
+  return { count: 0, byWarehouse: {}, stock: 0, transit: 0, reserve: 0 };
 }
 
 export function CatalogView({
   products,
+  warehouses,
   fx,
   currencyMode,
   onChangeCurrencyMode,
@@ -123,13 +122,10 @@ export function CatalogView({
     const initial = new Set<string>();
     const catTotals = new Map<string, number>();
     for (const p of products) {
-      const sum =
-        p.warehouses.msk.stock +
-        p.warehouses.spb.stock +
-        p.warehouses.rov.stock +
-        p.warehouses.msk.transit +
-        p.warehouses.spb.transit +
-        p.warehouses.rov.transit;
+      let sum = 0;
+      for (const b of Object.values(p.warehouses)) {
+        sum += b.stock + b.transit;
+      }
       catTotals.set(p.category, (catTotals.get(p.category) ?? 0) + sum);
     }
     for (const [cat, total] of catTotals.entries()) {
@@ -150,9 +146,14 @@ export function CatalogView({
 
   const getStockNumbers = (p: Product) => {
     if (warehouseFilter === 'all') {
-      const stock = p.warehouses.msk.stock + p.warehouses.spb.stock + p.warehouses.rov.stock;
-      const reserve = p.warehouses.msk.reserve + p.warehouses.spb.reserve + p.warehouses.rov.reserve;
-      const transit = p.warehouses.msk.transit + p.warehouses.spb.transit + p.warehouses.rov.transit;
+      let stock = 0;
+      let reserve = 0;
+      let transit = 0;
+      for (const b of Object.values(p.warehouses)) {
+        stock += b.stock;
+        reserve += b.reserve;
+        transit += b.transit;
+      }
       return {
         stock,
         reserve,
@@ -160,7 +161,7 @@ export function CatalogView({
         available: Math.max(0, stock - reserve),
       };
     }
-    const b = p.warehouses[warehouseFilter];
+    const b = p.warehouses[warehouseFilter] ?? { stock: 0, transit: 0, reserve: 0 };
     return {
       stock: b.stock,
       reserve: b.reserve,
@@ -339,7 +340,8 @@ export function CatalogView({
     );
   };
 
-  const totalColumnsCount = warehouseFilter === 'all' ? 14 : 12;
+  // 7 базовых колонок + N складов (+ итог) + транзит/резерв/действия
+  const totalColumnsCount = 7 + (warehouseFilter === 'all' ? warehouses.length + 1 : 1) + 3;
 
   const renderProductRow = (p: Product, indentLevel: number) => {
     const nums = getStockNumbers(p);
@@ -390,21 +392,19 @@ export function CatalogView({
 
         {warehouseFilter === 'all' ? (
           <>
-            <td className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
-              <span className={p.warehouses.msk.stock > 0 ? 'text-slate-900' : 'text-slate-300'}>
-                {p.warehouses.msk.stock || ''}
-              </span>
-            </td>
-            <td className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
-              <span className={p.warehouses.spb.stock > 0 ? 'text-slate-900' : 'text-slate-300'}>
-                {p.warehouses.spb.stock || ''}
-              </span>
-            </td>
-            <td className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
-              <span className={p.warehouses.rov.stock > 0 ? 'text-slate-900' : 'text-slate-300'}>
-                {p.warehouses.rov.stock || ''}
-              </span>
-            </td>
+            {warehouses.map((w) => {
+              const stockVal = p.warehouses[w.id]?.stock ?? 0;
+              return (
+                <td
+                  key={w.id}
+                  className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap"
+                >
+                  <span className={stockVal > 0 ? 'text-slate-900' : 'text-slate-300'}>
+                    {stockVal || ''}
+                  </span>
+                </td>
+              );
+            })}
             <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap bg-slate-50/60">
               <span className={nums.stock > 0 ? 'text-emerald-700' : 'text-slate-300'}>
                 {nums.stock > 0 ? nums.stock : ''}
@@ -534,15 +534,17 @@ export function CatalogView({
 
         {warehouseFilter === 'all' ? (
           <>
-            <td className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700">
-              {params.stats.msk > 0 ? params.stats.msk : ''}
-            </td>
-            <td className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700">
-              {params.stats.spb > 0 ? params.stats.spb : ''}
-            </td>
-            <td className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700">
-              {params.stats.rov > 0 ? params.stats.rov : ''}
-            </td>
+            {warehouses.map((w) => {
+              const val = params.stats.byWarehouse[w.id] ?? 0;
+              return (
+                <td
+                  key={w.id}
+                  className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700"
+                >
+                  {val > 0 ? val : ''}
+                </td>
+              );
+            })}
             <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums text-slate-900">
               {params.stats.stock > 0 ? params.stats.stock : ''}
             </td>
@@ -621,14 +623,10 @@ export function CatalogView({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-slate-500">Склад:</span>
             <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
-              {(
-                [
-                  { id: 'all', label: 'Все склады (таблица)' },
-                  { id: 'msk', label: 'Москва' },
-                  { id: 'spb', label: 'Питер' },
-                  { id: 'rov', label: 'Ростов' },
-                ] as const
-              ).map((wh) => (
+              {[
+                { id: 'all' as WarehouseFilter, label: 'Все склады (таблица)' },
+                ...warehouses.map((w) => ({ id: w.id as WarehouseFilter, label: w.shortName })),
+              ].map((wh) => (
                 <button
                   key={wh.id}
                   type="button"
@@ -826,15 +824,15 @@ export function CatalogView({
                 </th>
                 {warehouseFilter === 'all' ? (
                   <>
-                    <th className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap">
-                      МСК
-                    </th>
-                    <th className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap">
-                      СПБ
-                    </th>
-                    <th className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap">
-                      РНД
-                    </th>
+                    {warehouses.map((w) => (
+                      <th
+                        key={w.id}
+                        className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap"
+                        title={w.city}
+                      >
+                        {w.code}
+                      </th>
+                    ))}
                     <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
                       Склад
                     </th>
