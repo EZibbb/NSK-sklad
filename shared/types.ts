@@ -1,6 +1,7 @@
 export type RoleId = 'manager' | 'storekeeper' | 'admin';
 
-export type WarehouseId = 'msk' | 'spb' | 'rov';
+// Склады — динамический справочник из БД (этап 2): id больше не ограничен msk/spb/rov
+export type WarehouseId = string;
 
 export type CurrencyMode = 'USD' | 'RUB' | 'BOTH';
 
@@ -12,31 +13,9 @@ export interface WarehouseInfo {
   city: string;
   shortName: string;
   address: string;
+  isActive: boolean;
+  sortOrder: number;
 }
-
-export const WAREHOUSES: WarehouseInfo[] = [
-  {
-    id: 'msk',
-    code: 'MSK',
-    city: 'Москва',
-    shortName: 'Москва',
-    address: 'Логистический терминал «Север», Москва',
-  },
-  {
-    id: 'spb',
-    code: 'SPB',
-    city: 'Санкт-Петербург',
-    shortName: 'Питер',
-    address: 'Складской комплекс «Невский», Санкт-Петербург',
-  },
-  {
-    id: 'rov',
-    code: 'ROV',
-    city: 'Ростов-на-Дону',
-    shortName: 'Ростов',
-    address: 'Южный хаб «Дон-Логистик», Ростов-на-Дону',
-  },
-];
 
 export interface RolePermissions {
   canViewCatalog: boolean;
@@ -48,6 +27,7 @@ export interface RolePermissions {
   canEditProducts: boolean;
   canManageFx: boolean;
   canImportCsv: boolean;
+  canManageWarehouses: boolean;
 }
 
 export interface RoleDefinition {
@@ -74,6 +54,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: false,
       canManageFx: false,
       canImportCsv: false,
+      canManageWarehouses: false,
     },
   },
   storekeeper: {
@@ -91,13 +72,14 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: false,
       canManageFx: false,
       canImportCsv: false,
+      canManageWarehouses: false,
     },
   },
   admin: {
     id: 'admin',
     title: 'Администратор',
     defaultUserName: 'Елена Морозова',
-    summary: 'Полный доступ: управление ценами (4 категории), номенклатурой, курсом и импортом CSV.',
+    summary: 'Полный доступ: цены, номенклатура, курс, импорт CSV и управление складами.',
     permissions: {
       canViewCatalog: true,
       canReserve: true,
@@ -108,6 +90,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: true,
       canManageFx: true,
       canImportCsv: true,
+      canManageWarehouses: true,
     },
   },
 };
@@ -198,7 +181,10 @@ export type LedgerActionType =
   | 'transfer_cancel'
   | 'price_update'
   | 'product_create'
-  | 'csv_import';
+  | 'csv_import'
+  | 'warehouse_create'
+  | 'warehouse_update'
+  | 'warehouse_archive';
 
 export interface LedgerEntry {
   id: string;
