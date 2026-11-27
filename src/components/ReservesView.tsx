@@ -7,24 +7,25 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import {
-  WAREHOUSES,
   type CurrencyMode,
   type FxRateInfo,
   type Product,
   type Reservation,
   type ReservationStatus,
   type RolePermissions,
+  type WarehouseInfo,
 } from '../../shared/types.ts';
 import {
   PRICE_TIER_LABELS,
   formatDateTime,
   formatPriceByMode,
-  getWarehouseCity,
+  warehouseLabel,
 } from '../api.ts';
 
 interface ReservesViewProps {
   reservations: Reservation[];
   products: Product[];
+  warehouses: WarehouseInfo[];
   fx: FxRateInfo;
   currencyMode: CurrencyMode;
   permissions: RolePermissions;
@@ -36,6 +37,7 @@ interface ReservesViewProps {
 export function ReservesView({
   reservations,
   products,
+  warehouses,
   fx,
   currencyMode,
   permissions,
@@ -118,7 +120,7 @@ export function ReservesView({
             className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
           >
             <option value="all">Все склады</option>
-            {WAREHOUSES.map((w) => (
+            {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.city}
               </option>
@@ -185,7 +187,7 @@ export function ReservesView({
                       </td>
 
                       <td className="py-3 px-3 text-xs font-medium text-slate-800 whitespace-nowrap">
-                        {getWarehouseCity(r.warehouseId)}
+                        {warehouseLabel(warehouses, r.warehouseId)}
                       </td>
 
                       <td className="py-3 px-3 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">

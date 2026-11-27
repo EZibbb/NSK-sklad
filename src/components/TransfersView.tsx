@@ -7,15 +7,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  WAREHOUSES,
   type RolePermissions,
   type TransferOrder,
   type TransferStatus,
+  type WarehouseInfo,
 } from '../../shared/types.ts';
-import { formatDateTime, getWarehouseCity } from '../api.ts';
+import { formatDateTime, warehouseLabel } from '../api.ts';
 
 interface TransfersViewProps {
   transfers: TransferOrder[];
+  warehouses: WarehouseInfo[];
   permissions: RolePermissions;
   onOpenNewTransfer: () => void;
   onReceiveTransfer: (id: string) => Promise<void>;
@@ -24,6 +25,7 @@ interface TransfersViewProps {
 
 export function TransfersView({
   transfers,
+  warehouses,
   permissions,
   onOpenNewTransfer,
   onReceiveTransfer,
@@ -99,8 +101,8 @@ export function TransfersView({
             aria-label="Фильтр по городу"
             className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
           >
-            <option value="all">Все маршруты (Москва, Питер, Ростов)</option>
-            {WAREHOUSES.map((w) => (
+            <option value="all">Все маршруты</option>
+            {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 Участвует: {w.city}
               </option>
@@ -163,9 +165,9 @@ export function TransfersView({
 
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-900">
-                        <span>{getWarehouseCity(t.fromWarehouse)}</span>
+                        <span>{warehouseLabel(warehouses, t.fromWarehouse)}</span>
                         <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{getWarehouseCity(t.toWarehouse)}</span>
+                        <span>{warehouseLabel(warehouses, t.toWarehouse)}</span>
                       </div>
                     </td>
 
