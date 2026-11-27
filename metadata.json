@@ -1,0 +1,6 @@
+{
+  "name": "OpticStock — Склад и учёт трансиверов",
+  "description": "Система управления складами оптических трансиверов в Москве, Санкт-Петербурге и Ростове-на-Дону: перемещения, резервы, 4 категории цен в USD/RUB и ролевой доступ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

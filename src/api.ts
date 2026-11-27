@@ -1,0 +1,289 @@
+import {
+  WAREHOUSES,
+  type AuthSessionResponse,
+  type CurrencyMode,
+  type FxRateInfo,
+  type PriceTierKey,
+  type Product,
+  type ProductPricesUsd,
+  type Reservation,
+  type RoleId,
+  type TeamMember,
+  type TransferOrder,
+  type WarehouseId,
+  type WarehouseStateSnapshot,
+} from '../shared/types.ts';
+
+let authTokenInMemory: string | null = null;
+
+export function setSessionToken(token: string | null): void {
+  authTokenInMemory = token;
+}
+
+async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && options.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (authTokenInMemory) {
+    headers.set('Authorization', `Bearer ${authTokenInMemory}`);
+  }
+
+  const response = await fetch(url, { ...options, headers });
+  if (!response.ok) {
+    let message = `Ошибка запроса (${response.status})`;
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data?.error) message = data.error;
+    } catch {
+      // Ignore parse error
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  createSession(params: {
+    memberId?: string;
+    role?: RoleId;
+    userName?: string;
+    passcode?: string;
+  }): Promise<AuthSessionResponse> {
+    return apiRequest<AuthSessionResponse>('/api/auth/session', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  getTeam(): Promise<TeamMember[]> {
+    return apiRequest<TeamMember[]>('/api/team');
+  },
+
+  addTeamMember(payload: {
+    name: string;
+    role: RoleId;
+    title: string;
+    pin?: string;
+  }): Promise<TeamMember> {
+    return apiRequest<TeamMember>('/api/team', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  removeTeamMember(memberId: string): Promise<{ ok: boolean }> {
+    return apiRequest<{ ok: boolean }>(`/api/team/${encodeURIComponent(memberId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getState(): Promise<WarehouseStateSnapshot> {
+    return apiRequest<WarehouseStateSnapshot>('/api/state');
+  },
+
+  refreshFx(force = true): Promise<FxRateInfo> {
+    return apiRequest<FxRateInfo>(`/api/fx-rate?refresh=${force ? '1' : '0'}`);
+  },
+
+  updateFxSettings(manualOverride: number | null, markupPercent: number): Promise<FxRateInfo> {
+    return apiRequest<FxRateInfo>('/api/fx-rate', {
+      method: 'PATCH',
+      body: JSON.stringify({ manualOverride, markupPercent }),
+    });
+  },
+
+  createReserve(payload: {
+    productId: string;
+    warehouseId: WarehouseId;
+    quantity: number;
+    clientName: string;
+    priceTier: PriceTierKey;
+    comment: string;
+  }): Promise<Reservation> {
+    return apiRequest<Reservation>('/api/reserves', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  releaseReserve(reservationId: string): Promise<Reservation> {
+    return apiRequest<Reservation>(`/api/reserves/${encodeURIComponent(reservationId)}/release`, {
+      method: 'POST',
+    });
+  },
+
+  fulfillReserve(reservationId: string): Promise<Reservation> {
+    return apiRequest<Reservation>(`/api/reserves/${encodeURIComponent(reservationId)}/fulfill`, {
+      method: 'POST',
+    });
+  },
+
+  createTransfer(payload: {
+    productId: string;
+    fromWarehouse: WarehouseId;
+    toWarehouse: WarehouseId;
+    quantity: number;
+    comment: string;
+    instantReceive?: boolean;
+  }): Promise<TransferOrder> {
+    return apiRequest<TransferOrder>('/api/transfers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  receiveTransfer(transferId: string): Promise<TransferOrder> {
+    return apiRequest<TransferOrder>(`/api/transfers/${encodeURIComponent(transferId)}/receive`, {
+      method: 'POST',
+    });
+  },
+
+  cancelTransfer(transferId: string): Promise<TransferOrder> {
+    return apiRequest<TransferOrder>(`/api/transfers/${encodeURIComponent(transferId)}/cancel`, {
+      method: 'POST',
+    });
+  },
+
+  adjustStock(payload: {
+    productId: string;
+    warehouseId: WarehouseId;
+    mode: 'in' | 'out';
+    quantity: number;
+    comment: string;
+  }): Promise<Product> {
+    return apiRequest<Product>('/api/stock/adjust', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createProduct(payload: {
+    sku: string;
+    name: string;
+    category: string;
+    subgroup?: string;
+    subcategory: string;
+    pricesUsd: ProductPricesUsd;
+    initialStock: Record<WarehouseId, number>;
+  }): Promise<Product> {
+    return apiRequest<Product>('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateProduct(
+    productId: string,
+    payload: {
+      sku?: string;
+      name?: string;
+      category?: string;
+      subgroup?: string;
+      subcategory?: string;
+      pricesUsd?: ProductPricesUsd;
+    },
+  ): Promise<Product> {
+    return apiRequest<Product>(`/api/products/${encodeURIComponent(productId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  importCsv(
+    csvText: string,
+    mode: 'update_prices' | 'replace_all',
+  ): Promise<{ importedCount: number; updatedCount: number }> {
+    return apiRequest<{ importedCount: number; updatedCount: number }>('/api/csv/import', {
+      method: 'POST',
+      body: JSON.stringify({ csvText, mode }),
+    });
+  },
+
+  async downloadExportCsv(): Promise<void> {
+    const headers = new Headers();
+    if (authTokenInMemory) {
+      headers.set('Authorization', `Bearer ${authTokenInMemory}`);
+    }
+    const res = await fetch('/api/csv/export', { headers });
+    if (!res.ok) {
+      throw new Error('Не удалось выгрузить CSV');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `opticstock-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+};
+
+export function getWarehouseCity(id: WarehouseId): string {
+  return WAREHOUSES.find((w) => w.id === id)?.shortName ?? id;
+}
+
+export function getWarehouseFullCity(id: WarehouseId): string {
+  return WAREHOUSES.find((w) => w.id === id)?.city ?? id;
+}
+
+export function formatUsd(amount: number | null): string {
+  if (amount === null || !Number.isFinite(amount)) return '—';
+  return `$${amount.toLocaleString('ru-RU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function formatRub(amountUsd: number | null, usdToRub: number): string {
+  if (amountUsd === null || !Number.isFinite(amountUsd)) return '—';
+  const rub = amountUsd * usdToRub;
+  return `${rub.toLocaleString('ru-RU', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  })} ₽`;
+}
+
+export function formatPriceByMode(
+  amountUsd: number | null,
+  mode: CurrencyMode,
+  usdToRub: number,
+): { primary: string; secondary: string | null } {
+  if (amountUsd === null || !Number.isFinite(amountUsd)) {
+    return { primary: '—', secondary: null };
+  }
+  if (mode === 'USD') {
+    return { primary: formatUsd(amountUsd), secondary: null };
+  }
+  if (mode === 'RUB') {
+    return { primary: formatRub(amountUsd, usdToRub), secondary: null };
+  }
+  return {
+    primary: formatUsd(amountUsd),
+    secondary: formatRub(amountUsd, usdToRub),
+  };
+}
+
+export function formatDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export const PRICE_TIER_LABELS: Record<PriceTierKey, string> = {
+  stop: 'Стоп',
+  partner: 'Партнер',
+  wholesale: 'Опт',
+  retail: 'Розница',
+  site: 'Сайт',
+};
