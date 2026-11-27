@@ -1,5 +1,4 @@
 import {
-  WAREHOUSES,
   type AuthSessionResponse,
   type CurrencyMode,
   type FxRateInfo,
@@ -11,6 +10,7 @@ import {
   type TeamMember,
   type TransferOrder,
   type WarehouseId,
+  type WarehouseInfo,
   type WarehouseStateSnapshot,
 } from '../shared/types.ts';
 
@@ -80,6 +80,44 @@ export const api = {
 
   getState(): Promise<WarehouseStateSnapshot> {
     return apiRequest<WarehouseStateSnapshot>('/api/state');
+  },
+
+  getWarehouses(): Promise<WarehouseInfo[]> {
+    return apiRequest<WarehouseInfo[]>('/api/warehouses');
+  },
+
+  createWarehouse(payload: {
+    code: string;
+    city: string;
+    shortName?: string;
+    address?: string;
+  }): Promise<WarehouseInfo> {
+    return apiRequest<WarehouseInfo>('/api/warehouses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateWarehouse(
+    warehouseId: string,
+    payload: { code?: string; city?: string; shortName?: string; address?: string; sortOrder?: number },
+  ): Promise<WarehouseInfo> {
+    return apiRequest<WarehouseInfo>(`/api/warehouses/${encodeURIComponent(warehouseId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  archiveWarehouse(warehouseId: string): Promise<WarehouseInfo> {
+    return apiRequest<WarehouseInfo>(`/api/warehouses/${encodeURIComponent(warehouseId)}/archive`, {
+      method: 'POST',
+    });
+  },
+
+  restoreWarehouse(warehouseId: string): Promise<WarehouseInfo> {
+    return apiRequest<WarehouseInfo>(`/api/warehouses/${encodeURIComponent(warehouseId)}/restore`, {
+      method: 'POST',
+    });
   },
 
   refreshFx(force = true): Promise<FxRateInfo> {
@@ -221,12 +259,9 @@ export const api = {
   },
 };
 
-export function getWarehouseCity(id: WarehouseId): string {
-  return WAREHOUSES.find((w) => w.id === id)?.shortName ?? id;
-}
-
-export function getWarehouseFullCity(id: WarehouseId): string {
-  return WAREHOUSES.find((w) => w.id === id)?.city ?? id;
+// Подписи складов теперь строятся от справочника из БД (см. warehouseLabel)
+export function warehouseLabel(warehouses: WarehouseInfo[], id: WarehouseId): string {
+  return warehouses.find((w) => w.id === id)?.shortName ?? id;
 }
 
 export function formatUsd(amount: number | null): string {

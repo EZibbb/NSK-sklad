@@ -26,7 +26,6 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
-const VALID_WAREHOUSES = new Set<WarehouseId>(['msk', 'spb', 'rov']);
 const VALID_ROLES = new Set<RoleId>(['manager', 'storekeeper', 'admin']);
 const VALID_TIERS = new Set<PriceTierKey>(['stop', 'partner', 'wholesale', 'retail', 'site']);
 
@@ -144,6 +143,83 @@ async function startServer(): Promise<void> {
     res.json(warehouseStore.getSnapshot());
   });
 
+  // Warehouses directory (dynamic since stage 2)
+  app.get('/api/warehouses', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
+    res.json(warehouseStore.listWarehouses());
+  });
+
+  app.post(
+    '/api/warehouses',
+    requireAuth,
+    requirePermission('canManageWarehouses'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as { code?: string; city?: string; shortName?: string; address?: string };
+      const created = warehouseStore.createWarehouse({
+        code: String(body?.code ?? ''),
+        city: String(body?.city ?? ''),
+        shortName: typeof body?.shortName === 'string' ? body.shortName : undefined,
+        address: typeof body?.address === 'string' ? body.address : undefined,
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+      });
+      res.status(201).json(created);
+    },
+  );
+
+  app.patch(
+    '/api/warehouses/:id',
+    requireAuth,
+    requirePermission('canManageWarehouses'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as {
+        code?: string;
+        city?: string;
+        shortName?: string;
+        address?: string;
+        sortOrder?: number;
+      };
+      const updated = warehouseStore.updateWarehouse({
+        warehouseId: String(req.params.id ?? ''),
+        code: body?.code,
+        city: body?.city,
+        shortName: body?.shortName,
+        address: body?.address,
+        sortOrder: body?.sortOrder !== undefined ? Number(body.sortOrder) : undefined,
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+      });
+      res.json(updated);
+    },
+  );
+
+  app.post(
+    '/api/warehouses/:id/archive',
+    requireAuth,
+    requirePermission('canManageWarehouses'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const updated = warehouseStore.archiveWarehouse({
+        warehouseId: String(req.params.id ?? ''),
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+      });
+      res.json(updated);
+    },
+  );
+
+  app.post(
+    '/api/warehouses/:id/restore',
+    requireAuth,
+    requirePermission('canManageWarehouses'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const updated = warehouseStore.restoreWarehouse({
+        warehouseId: String(req.params.id ?? ''),
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+      });
+      res.json(updated);
+    },
+  );
+
   // Live FX rate endpoint (CBR / ExchangeRate API)
   app.get('/api/fx-rate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -190,7 +266,7 @@ async function startServer(): Promise<void> {
         comment?: string;
       };
 
-      if (!body.productId || !body.warehouseId || !VALID_WAREHOUSES.has(body.warehouseId)) {
+      if (!body.productId || !body.warehouseId) {
         res.status(400).json({ error: 'Укажите позицию и склад' });
         return;
       }
@@ -256,13 +332,7 @@ async function startServer(): Promise<void> {
         instantReceive?: boolean;
       };
 
-      if (
-        !body.productId ||
-        !body.fromWarehouse ||
-        !body.toWarehouse ||
-        !VALID_WAREHOUSES.has(body.fromWarehouse) ||
-        !VALID_WAREHOUSES.has(body.toWarehouse)
-      ) {
+      if (!body.productId || !body.fromWarehouse || !body.toWarehouse) {
         res.status(400).json({ error: 'Укажите позицию, склад отправления и склад назначения' });
         return;
       }
@@ -329,7 +399,6 @@ async function startServer(): Promise<void> {
       if (
         !body.productId ||
         !body.warehouseId ||
-        !VALID_WAREHOUSES.has(body.warehouseId) ||
         (body.mode !== 'in' && body.mode !== 'out')
       ) {
         res.status(400).json({ error: 'Неверные параметры корректировки остатка' });
@@ -385,11 +454,9 @@ async function startServer(): Promise<void> {
           retail: body.pricesUsd?.retail ?? null,
           site: body.pricesUsd?.site ?? null,
         },
-        initialStock: {
-          msk: Number(body.initialStock?.msk ?? 0),
-          spb: Number(body.initialStock?.spb ?? 0),
-          rov: Number(body.initialStock?.rov ?? 0),
-        },
+        // Начальные остатки по произвольному набору складов — стор сам
+        // разложит по активным складам из БД, лишние ключи игнорируются
+        initialStock: (body.initialStock ?? {}) as Record<WarehouseId, number>,
         actorName: req.auth!.userName,
         actorRole: req.auth!.role,
       });
@@ -445,7 +512,8 @@ async function startServer(): Promise<void> {
 
   // CSV Export & Import
   app.get('/api/csv/export', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
-    const csv = serializeCatalogCsv(warehouseStore.getProducts());
+    const activeWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
+    const csv = serializeCatalogCsv(warehouseStore.getProducts(), activeWarehouses);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="opticstock-export.csv"');
     res.send(csv);

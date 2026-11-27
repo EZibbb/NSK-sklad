@@ -6,7 +6,7 @@ import {
   SlidersHorizontal,
   UserCog,
 } from 'lucide-react';
-import { ROLE_DEFINITIONS, type RoleId } from '../../shared/types.ts';
+import { ROLE_DEFINITIONS, type RoleId, type WarehouseInfo } from '../../shared/types.ts';
 
 export type NavSection = 'catalog' | 'transfers' | 'reserves' | 'audit' | 'settings';
 
@@ -15,6 +15,7 @@ interface SidebarProps {
   onNavigate: (section: NavSection) => void;
   currentRole: RoleId;
   userName: string;
+  warehouses: WarehouseInfo[];
   onOpenRoleSwitcher: () => void;
   counts: {
     products: number;
@@ -29,6 +30,7 @@ export function Sidebar({
   onNavigate,
   currentRole,
   userName,
+  warehouses,
   onOpenRoleSwitcher,
   counts,
 }: SidebarProps) {
@@ -92,18 +94,12 @@ export function Sidebar({
         <div className="px-4 pt-4 pb-2 border-t border-slate-100 mt-2">
           <div className="text-xs font-medium text-slate-500 mb-2">Склады сети</div>
           <div className="space-y-1.5 text-xs text-slate-600">
-            <div className="flex items-center justify-between">
-              <span>Москва</span>
-              <span className="font-mono text-slate-400">MSK</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Санкт-Петербург</span>
-              <span className="font-mono text-slate-400">SPB</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Ростов-на-Дону</span>
-              <span className="font-mono text-slate-400">ROV</span>
-            </div>
+            {warehouses.map((w) => (
+              <div key={w.id} className="flex items-center justify-between">
+                <span className="truncate">{w.city}</span>
+                <span className="font-mono text-slate-400 shrink-0">{w.code}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

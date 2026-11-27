@@ -155,6 +155,23 @@ export default function App() {
     return Array.from(new Set(snapshot.products.map((p) => p.category).filter(Boolean)));
   }, [snapshot]);
 
+  // Активные склады из справочника БД — колонки таблиц и фильтры строятся по ним
+  const activeWarehouses = useMemo(
+    () => snapshot?.warehouses.filter((w) => w.isActive) ?? [],
+    [snapshot],
+  );
+
+  // Если активный фильтр указывает на архивированный склад — возвращаемся к «Все склады»
+  useEffect(() => {
+    if (
+      warehouseFilter !== 'all' &&
+      snapshot &&
+      !snapshot.warehouses.some((w) => w.id === warehouseFilter && w.isActive)
+    ) {
+      setWarehouseFilter('all');
+    }
+  }, [snapshot, warehouseFilter]);
+
   const counts = useMemo(() => {
     if (!snapshot) {
       return { products: 0, inTransit: 0, activeReserves: 0, ledger: 0 };
@@ -176,6 +193,7 @@ export default function App() {
           onNavigate={setActiveSection}
           currentRole={role}
           userName={userName}
+          warehouses={activeWarehouses}
           onOpenRoleSwitcher={() => setRoleModalOpen(true)}
           counts={counts}
         />
@@ -193,6 +211,7 @@ export default function App() {
               }}
               currentRole={role}
               userName={userName}
+              warehouses={activeWarehouses}
               onOpenRoleSwitcher={() => {
                 setMobileMenuOpen(false);
                 setRoleModalOpen(true);
@@ -233,14 +252,10 @@ export default function App() {
             className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
             aria-label="Быстрый выбор склада"
           >
-            {(
-              [
-                { id: 'all', label: 'Все склады' },
-                { id: 'msk', label: 'Москва' },
-                { id: 'spb', label: 'Питер' },
-                { id: 'rov', label: 'Ростов' },
-              ] as const
-            ).map((wh) => (
+            {[
+              { id: 'all' as WarehouseFilter, label: 'Все склады' },
+              ...activeWarehouses.map((w) => ({ id: w.id as WarehouseFilter, label: w.shortName })),
+            ].map((wh) => (
               <button
                 key={wh.id}
                 type="button"
@@ -315,6 +330,7 @@ export default function App() {
               {activeSection === 'catalog' && (
                 <CatalogView
                   products={snapshot.products}
+                  warehouses={activeWarehouses}
                   fx={snapshot.fx}
                   currencyMode={currencyMode}
                   onChangeCurrencyMode={setCurrencyMode}
@@ -338,6 +354,7 @@ export default function App() {
               {activeSection === 'transfers' && (
                 <TransfersView
                   transfers={snapshot.transfers}
+                  warehouses={snapshot.warehouses}
                   permissions={permissions}
                   onOpenNewTransfer={() => setTransferModal({ product: null })}
                   onReceiveTransfer={async (id) => {
@@ -357,6 +374,7 @@ export default function App() {
                 <ReservesView
                   reservations={snapshot.reservations}
                   products={snapshot.products}
+                  warehouses={snapshot.warehouses}
                   fx={snapshot.fx}
                   currencyMode={currencyMode}
                   permissions={permissions}
@@ -374,7 +392,9 @@ export default function App() {
                 />
               )}
 
-              {activeSection === 'audit' && <AuditView ledger={snapshot.ledger} />}
+              {activeSection === 'audit' && (
+                <AuditView ledger={snapshot.ledger} warehouses={snapshot.warehouses} />
+              )}
 
               {activeSection === 'settings' && (
                 <SettingsImportView
@@ -420,6 +440,7 @@ export default function App() {
       {snapshot && reserveModal && (
         <ReserveModal
           products={snapshot.products}
+          warehouses={activeWarehouses}
           initialProduct={reserveModal.product}
           initialWarehouse={reserveModal.warehouse}
           fx={snapshot.fx}
@@ -435,6 +456,7 @@ export default function App() {
       {snapshot && transferModal && (
         <TransferModal
           products={snapshot.products}
+          warehouses={activeWarehouses}
           initialProduct={transferModal.product}
           initialFromWarehouse={transferModal.fromWarehouse}
           onClose={() => setTransferModal(null)}
@@ -453,6 +475,7 @@ export default function App() {
       {snapshot && adjustModal && (
         <StockAdjustModal
           product={adjustModal.product}
+          warehouses={activeWarehouses}
           initialWarehouse={adjustModal.warehouse}
           onClose={() => setAdjustModal(null)}
           onSubmit={async (payload) => {
@@ -466,6 +489,7 @@ export default function App() {
       {snapshot && editProductModal && (
         <ProductEditModal
           product={editProductModal.product}
+          warehouses={activeWarehouses}
           fx={snapshot.fx}
           categories={categories}
           onClose={() => setEditProductModal(null)}

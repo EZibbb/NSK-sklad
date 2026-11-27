@@ -266,4 +266,109 @@ console.log('Тесты склада (SQLite):');
   cleanup();
 }
 
+// 9. Справочник складов: создание, обновление, архивация с блокерами
+{
+  const { store, cleanup } = makeStore();
+
+  // Изолируемся от сид-каталога: заменяем его одной нулевой позицией,
+  // чтобы остатки CSV не мешали сценариям архивации
+  store.importCsv({
+    csvText: 'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв\r\nZERO,"Нулевая позиция",,,,,,0,0,0',
+    mode: 'replace_all',
+    ...ACTOR,
+  });
+
+  const p = seedProduct(store, 'WH-CHK', { msk: 10, spb: 0, rov: 0 });
+
+  const created = store.createWarehouse({ code: 'krd', city: 'Краснодар', ...ACTOR });
+  test('новый склад появляется в справочнике с нормализованным кодом', () => {
+    assert.equal(created.id, 'krd');
+    assert.equal(created.code, 'KRD');
+    assert.equal(created.isActive, true);
+    const snap = store.getSnapshot();
+    assert.equal(snap.warehouses.length, 4);
+  });
+
+  test('у существующих позиций появляется нулевой остаток на новом складе', () => {
+    const after = store.getProducts().find((x) => x.id === p.id)!;
+    assert.deepEqual(after.warehouses.krd, { stock: 0, transit: 0, reserve: 0 });
+  });
+
+  const p2 = seedProduct(store, 'WH-NEW', { msk: 1, spb: 0, rov: 0 });
+  test('позиция, созданная после склада, получает бакет по нему', () => {
+    assert.deepEqual(p2.warehouses.krd, { stock: 0, transit: 0, reserve: 0 });
+  });
+
+  test('дубликат кода склада отклоняется с 409', () => {
+    assert.throws(
+      () => store.createWarehouse({ code: 'KRD', city: 'Другой город', ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  const updated = store.updateWarehouse({ warehouseId: 'krd', city: 'Краснодар-2', shortName: 'Кубань', ...ACTOR });
+  test('обновление реквизитов склада работает', () => {
+    assert.equal(updated.city, 'Краснодар-2');
+    assert.equal(updated.shortName, 'Кубань');
+  });
+
+  test('архивация склада с остатками запрещена', () => {
+    assert.throws(
+      () => store.archiveWarehouse({ warehouseId: 'msk', ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  // Открытое перемещение со склада блокирует архивацию даже при нулевом остатке
+  const t = store.createTransfer({ productId: p.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 10, comment: '', ...ACTOR });
+  test('архивация со склада с открытым перемещением запрещена', () => {
+    assert.throws(
+      () => store.archiveWarehouse({ warehouseId: 'msk', ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  store.cancelTransfer({ transferId: t.id, ...ACTOR });
+  store.adjustStock({ productId: p.id, warehouseId: 'msk', mode: 'out', quantity: 10, comment: 'вывод', ...ACTOR });
+  store.adjustStock({ productId: p2.id, warehouseId: 'msk', mode: 'out', quantity: 1, comment: 'вывод', ...ACTOR });
+  const archived = store.archiveWarehouse({ warehouseId: 'msk', ...ACTOR });
+  test('пустой склад архивируется', () => {
+    assert.equal(archived.isActive, false);
+  });
+
+  test('операции на архивированном складе отклоняются', () => {
+    assert.throws(
+      () => store.adjustStock({ productId: p.id, warehouseId: 'msk', mode: 'in', quantity: 1, comment: '', ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+    assert.throws(
+      () => store.createReserve({ productId: p.id, warehouseId: 'msk', quantity: 1, clientName: 'C', priceTier: 'wholesale', comment: '', ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  store.archiveWarehouse({ warehouseId: 'spb', ...ACTOR });
+  store.archiveWarehouse({ warehouseId: 'krd', ...ACTOR });
+  test('последний активный склад архивировать нельзя', () => {
+    assert.throws(
+      () => store.archiveWarehouse({ warehouseId: 'rov', ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  const restored = store.restoreWarehouse({ warehouseId: 'msk', ...ACTOR });
+  test('склад возвращается из архива с бакетами по всем позициям', () => {
+    assert.equal(restored.isActive, true);
+    const after = store.getProducts().find((x) => x.id === p.id)!;
+    assert.deepEqual(after.warehouses.msk, { stock: 0, transit: 0, reserve: 0 });
+  });
+
+  test('журнал фиксирует операции со складами', () => {
+    const snap = store.getSnapshot();
+    const whActions = snap.ledger.filter((e) => e.action.startsWith('warehouse_'));
+    assert.ok(whActions.length >= 4, `ожидалось >= 4 записей о складах, получено ${whActions.length}`);
+  });
+  cleanup();
+}
+
 console.log(`\nВсе тесты пройдены: ${passed}`);

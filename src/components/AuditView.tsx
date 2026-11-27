@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
   ROLE_DEFINITIONS,
-  WAREHOUSES,
   type LedgerActionType,
   type LedgerEntry,
+  type WarehouseInfo,
 } from '../../shared/types.ts';
-import { formatDateTime, getWarehouseCity } from '../api.ts';
+import { formatDateTime, warehouseLabel } from '../api.ts';
 
 interface AuditViewProps {
   ledger: LedgerEntry[];
+  warehouses: WarehouseInfo[];
 }
 
 const ACTION_LABELS: Record<LedgerActionType, string> = {
@@ -23,9 +24,12 @@ const ACTION_LABELS: Record<LedgerActionType, string> = {
   price_update: 'Изменение цен / карточки',
   product_create: 'Добавление позиции',
   csv_import: 'Импорт CSV',
+  warehouse_create: 'Добавление склада',
+  warehouse_update: 'Изменение склада',
+  warehouse_archive: 'Архивация / возврат склада',
 };
 
-export function AuditView({ ledger }: AuditViewProps) {
+export function AuditView({ ledger, warehouses }: AuditViewProps) {
   const [actionFilter, setActionFilter] = useState<'all' | LedgerActionType>('all');
   const [warehouseFilter, setWarehouseFilter] = useState<'all' | string>('all');
 
@@ -68,7 +72,7 @@ export function AuditView({ ledger }: AuditViewProps) {
             className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
           >
             <option value="all">Все склады</option>
-            {WAREHOUSES.map((w) => (
+            {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.city}
               </option>
@@ -106,8 +110,8 @@ export function AuditView({ ledger }: AuditViewProps) {
                 filtered.map((entry) => {
                   const whText = entry.warehouseId
                     ? entry.targetWarehouseId
-                      ? `${getWarehouseCity(entry.warehouseId)} → ${getWarehouseCity(entry.targetWarehouseId)}`
-                      : getWarehouseCity(entry.warehouseId)
+                      ? `${warehouseLabel(warehouses, entry.warehouseId)} → ${warehouseLabel(warehouses, entry.targetWarehouseId)}`
+                      : warehouseLabel(warehouses, entry.warehouseId)
                     : 'Все склады';
 
                   return (
