@@ -235,3 +235,21 @@
 Покрыты HTTP 401 для неавторизованного доступа, setup once/409, manager login, manager 403 для privileged routes, cookie CSRF marker, admin FX update и logout revocation. Детальный перечень и ограничения — в `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`.
 
 Непокрытые сценарии: concurrent setup race; invalid login error parity; disabled member и role change; cookie logout отдельно от Bearer; mismatched Origin; Bearer CSRF behavior; rate-limit boundary/reset/high-cardinality. Предыдущие hardening замечания по минимуму пароля 4 и in-memory login limiter остаются открытыми.
+
+
+## Итог устранения избыточного раскрытия account metadata — PR #9 (2026-12-01)
+
+Ранее в этом документе описано, что публичный bootstrap раскрывал `id/name/login/role/title/hasPassword`, а любой аутентифицированный пользователь получал полный `teamMembers` через `/api/state` и `/api/team`. Это было подтверждённое раскрытие метаданных, не раскрытие credentials и не доказанный обход авторизации.
+
+**Решение владельца:** сохранить выбор профиля на экране входа и переключение профиля внутри приложения, но сократить публично доступные сведения до display name.
+
+**Исправление объединено в PR #9** ([commit `649d3555a4fbb609f837dd9156ce5f2229e7d724`](https://github.com/EZibbb/NSK-sklad/commit/649d3555a4fbb609f837dd9156ce5f2229e7d724)):
+- Public account hints возвращают только `id` и `name`; поля login, role, title и hasPassword убраны.
+- Initial setup использует отдельный минимальный список активных не-admin аккаунтов и получает его только при `needsInitialSetup=true`.
+- `GET /api/state` возвращает полный `teamMembers` только при `canManageTeam`; прочие роли получают пустой teamMembers и минимальный `accountOptions`.
+- `GET /api/team` теперь требует `canManageTeam`.
+- UI сохраняет выбор и переключение профиля по имени; парольная аутентификация целевого аккаунта остаётся обязательной. Полный каталог команды остаётся доступен администратору для управления.
+
+Владелец подтвердил локально в Codespaces 64 store tests, HTTP auth integration suite, lint и build — success. PR CI run 46668144073 — success. Post-merge CI для merge commit на момент записи ещё не подтверждён.
+
+**Статус:** устранение избыточной выдачи метаданных объединено; post-merge CI и повторная проверка main в Codespaces остаются следующими проверками. Другие auth hardening вопросы (rate limiter, password policy, pre-deployment setup) остаются открытыми.
