@@ -57,13 +57,14 @@ async function waitForServer(): Promise<void> {
 
 async function request(
   route: string,
-  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean } = {},
+  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.cookie) headers.Cookie = options.cookie;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.requestedWith) headers['X-Requested-With'] = 'OpticStock';
+  if (options.origin) headers.Origin = options.origin;
   return fetch(`${baseUrl}${route}`, {
     method: options.method ?? 'GET',
     headers,
@@ -140,6 +141,34 @@ async function run(): Promise<void> {
     body: {},
   });
   assert.equal(cookiePostWithMarker.status, 400, 'valid CSRF marker passes guard and reaches route validation');
+
+  const appOrigin = `http://127.0.0.1:${port}`;
+  const cookieGetWithoutMarker = await request('/api/team', { cookie: cookiePair });
+  assert.equal(cookieGetWithoutMarker.status, 200, 'cookie-authenticated GET does not require a CSRF marker');
+
+  const cookiePostSameOrigin = await request('/api/team', {
+    method: 'POST',
+    cookie: cookiePair,
+    requestedWith: true,
+    origin: appOrigin,
+    body: {},
+  });
+  assert.equal(cookiePostSameOrigin.status, 400, 'matching Origin passes CSRF guard and reaches route validation');
+
+  const cookiePostForeignOrigin = await request('/api/team', {
+    method: 'POST',
+    cookie: cookiePair,
+    requestedWith: true,
+    origin: 'https://attacker.example',
+    body: {},
+  });
+  assert.equal(cookiePostForeignOrigin.status, 403, 'cookie-authenticated unsafe request rejects a foreign Origin');
+
+  const cookieLogoutWithoutMarker = await request('/api/auth/logout', {
+    method: 'POST',
+    cookie: cookiePair,
+  });
+  assert.equal(cookieLogoutWithoutMarker.status, 403, 'cookie logout also requires the CSRF marker');
 
   const adminFxWrite = await request('/api/fx-rate', {
     method: 'PATCH',
@@ -226,7 +255,63 @@ async function run(): Promise<void> {
   });
   assert.equal(deletedLogin.status, 401, 'deleted member cannot log in again');
 
-  console.log('HTTP auth integration tests: 27 assertions passed.');
+  // Invalid credentials use the same public error response for unknown and known accounts.
+  const unknownAccountLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-does-not-exist', password: 'Wrong-Password-2026!' },
+  });
+  const knownAccountWrongPassword = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-manager-1', password: 'Wrong-Password-2026!' },
+  });
+  assert.equal(unknownAccountLogin.status, 401);
+  assert.equal(knownAccountWrongPassword.status, 401);
+  assert.deepEqual(await unknownAccountLogin.json(), await knownAccountWrongPassword.json(),
+    'unknown account and wrong password return the same public error');
+
+  // Ten failures for one key are allowed; the next attempt is rate-limited.
+  for (let i = 0; i < 10; i += 1) {
+    const failed = await request('/api/auth/login', {
+      method: 'POST',
+      body: { memberId: 'rate-limit-single-key', password: 'Wrong-Password-2026!' },
+    });
+    assert.equal(failed.status, 401, `failed login ${i + 1} for one key is counted`);
+  }
+  const blockedAttempt = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'rate-limit-single-key', password: 'Wrong-Password-2026!' },
+  });
+  assert.equal(blockedAttempt.status, 429, 'the 11th failed attempt for one key is rate-limited');
+
+  // Distinct caller-supplied identifiers create distinct buckets for the same client IP.
+  for (let i = 0; i < 11; i += 1) {
+    const failed = await request('/api/auth/login', {
+      method: 'POST',
+      body: { memberId: `rate-limit-many-keys-${i}`, password: 'Wrong-Password-2026!' },
+    });
+    assert.equal(failed.status, 401, `distinct identifier ${i + 1} gets a separate bucket`);
+  }
+
+  // A successful login clears the same IP+account bucket before its threshold is reached.
+  for (let i = 0; i < 9; i += 1) {
+    const failed = await request('/api/auth/login', {
+      method: 'POST',
+      body: { memberId: 'usr-director', password: 'Wrong-Password-2026!' },
+    });
+    assert.equal(failed.status, 401);
+  }
+  const resetBySuccess = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-director', password: directorPassword },
+  });
+  assert.equal(resetBySuccess.status, 200, 'successful login is allowed before the rate limit threshold');
+  const afterSuccessfulReset = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-director', password: 'Wrong-Password-2026!' },
+  });
+  assert.equal(afterSuccessfulReset.status, 401, 'successful login clears the prior failure counter');
+
+  console.log('HTTP auth integration tests: 67 assertions passed.');
 }
 
 try {
