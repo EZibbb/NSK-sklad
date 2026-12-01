@@ -150,3 +150,14 @@ Branch protection для приватного репозитория не уда
 Новые hardening points: минимальная длина пароля 4 символа; rate-limit key включает IP + переданный memberId/login, поэтому вариация произвольных ID может создавать множество ключей и ослаблять IP-level throttling; Map не имеет общей очистки. До публичного deployment рекомендован bounded/shared limiter с IP-level и account-level controls, усиление password policy и закрытое окно первоначального setup.
 
 Интеграционных HTTP tests пока нет. Следующий этап — безопасный test harness на отдельной временной SQLite DB для setup/login/logout, role changes, CSRF, 401/403/429. Код приложения не менялся; изменения остаются документационными.
+
+## HTTP integration tests авторизации завершены (2026-12-01)
+
+- PR #6 объединён в main: `dbe44fc0e37f0e3d64bb77f9d241b5859eb1d1a0`.
+- Добавлен изолированный API-only startup mode для тестов и `server/auth.integration.test.ts`; тестовый процесс использует отдельную временную SQLite DB.
+- Локально подтверждено: 64 store tests + 13 HTTP assertions passed; `npm run lint` без ошибок.
+- GitHub Actions CI для PR #6: success (run 46658014234), включая TypeScript, tests и build.
+- Подробности и ограничения покрытия: `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`.
+- Остались непокрытыми concurrent setup, invalid login parity, role-change/disabled-member lifecycle, mismatched Origin, Bearer-vs-cookie CSRF, rate-limit boundary/reset/high-cardinality. Статические hardening concerns по password minimum 4 и unbounded in-memory login limiter остаются открытыми.
+- Следующий шаг: расширить HTTP tests на перечисленные сценарии; затем отдельно предложить минимальный hardening plan. Любые изменения поведения — отдельная ветка/PR/CI/согласие владельца.
+- Текущее действие владельца: после merge обновить локальный Codespace на main.
