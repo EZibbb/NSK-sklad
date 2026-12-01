@@ -1688,9 +1688,9 @@ export class WarehouseStore {
       reservations: (this.db
         .prepare('SELECT * FROM reservations ORDER BY rowid DESC')
         .all() as ReservationRow[]).map(rowToReservation),
-      ledger: (this.db.prepare('SELECT * FROM ledger ORDER BY id DESC').all() as LedgerRow[]).map(
-        rowToLedgerEntry,
-      ),
+      ledgerCount: (
+        this.db.prepare('SELECT COUNT(*) AS c FROM ledger').get() as { c: number }
+      ).c,
       fx: this.readFx(),
       warehouses: this.getWarehouses(),
       teamMembers: this.getTeamMembers(),
