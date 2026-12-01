@@ -260,3 +260,15 @@ CI:
 - Head commit: `16e6693c717047373007836768fa4caf33bc18a3`.
 
 PR #5 остаётся open и не merged. Исходный код в main не менялся. Merge — только после отдельного явного согласия владельца. После merge нужна функциональная проверка в Codespaces (вход, Sidebar, AuditView для admin/non-admin, пагинация/фильтры и `impersonatedBy` privacy). Синтетический benchmark не является production или browser benchmark.
+
+
+## 13. Слияние PR #5 — 2026-12-01
+
+Владелец явно разрешил merge PR #5. Перед merge проверено:
+- PR #5 был open, head SHA `16e6693c717047373007836768fa4caf33bc18a3`.
+- Required workflow на PR завершился success (TypeScript check, tests, build), run 46645900534.
+- Документационный CI на main run 46646174814 также завершился success.
+
+PR #5 слит методом Squash. Merge commit: `8ac7cf13d6092b427601078080eb625ba0c1a546`. GitHub подтвердил `merged: true`, а текущий HEAD main совпал с merge commit. Post-merge CI run 46646384923 создан и на момент фиксации находится в очереди.
+
+Следующий шаг: пользователь должен обновить Codespaces с main и выполнить функциональную проверку приложения (вход, Sidebar count, AuditView для admin/non-admin, фильтры, пагинация и privacy `impersonatedBy`). Не считать браузерную проверку выполненной до получения результата от пользователя.
