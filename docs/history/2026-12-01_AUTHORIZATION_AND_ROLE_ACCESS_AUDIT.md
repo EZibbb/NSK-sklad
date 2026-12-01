@@ -144,3 +144,17 @@
 2. Pre-deployment план для `/api/auth/setup` — не открывать приложение внешним пользователям до безопасного создания admin password.
 3. Отдельно спроектировать HTTP integration tests для auth middleware, permissions, CSRF/source guard, login rate limit и bootstrap/setup routes.
 4. Рассмотреть усиление password policy и распределённый rate limiting до публичного deployment.
+
+
+## Дополнительная проверка транспорта сессии и login response
+
+Проверены `src/api.ts`, `server.ts` и `authenticateWithPassword()`.
+
+- Клиент хранит bearer token только в переменной JavaScript-памяти (`authTokenInMemory`); использование localStorage/sessionStorage для этого токена в проверенном `src/api.ts` не обнаружено.
+- Запросы отправляются с `credentials: 'include'`; при наличии токена клиент добавляет `Authorization: Bearer ...`.
+- Сервер также устанавливает cookie `opticstock_session` с `HttpOnly`, `Path=/`, Max-Age 7 дней. Для HTTPS устанавливаются `Secure; SameSite=None; Partitioned`; для HTTP — `SameSite=Lax`.
+- Cookie-authenticated небезопасные методы защищены проверкой `X-Requested-With: OpticStock` и same-origin host при наличии Origin. GET/HEAD/OPTIONS не требуют этого guard. Bearer-auth requests не используют cookie CSRF guard, так как токен передаётся явным Authorization header.
+- Проверка пароля возвращает одинаковую ошибку `Неверный логин или пароль` для неизвестного логина, отключённой учётной записи, отсутствующего пароля и неверного пароля; для неизвестной учётной записи выполняется проверка с dummy scrypt hash. Это уменьшает возможность enumeration через различия login error responses.
+- Login endpoint возвращает session metadata и token в JSON response, а также устанавливает HttpOnly cookie. Клиент удерживает token в памяти и очищает его при logout/401; не обнаружено сохранения token в web storage.
+
+Ограничение: это статическая проверка реализации; поведение cookies, proxy headers, cross-origin browser flows и CSRF rejection не подтверждено отдельными HTTP/browser integration tests.
