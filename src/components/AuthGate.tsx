@@ -52,8 +52,8 @@ export function AuthGate({
   const handleSetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (directorPassword.trim().length < 4 || directorPassword.length > 128) {
-      setError('Пароль руководителя должен содержать от 4 до 128 символов');
+    if (Array.from(directorPassword).length < 8 || directorPassword.length > 128) {
+      setError('Пароль руководителя должен содержать от 8 до 128 символов');
       return;
     }
     if (directorPassword !== directorConfirm) {
@@ -61,9 +61,9 @@ export function AuthGate({
       return;
     }
     for (const [mId, pwd] of Object.entries(memberPasswords)) {
-      if (pwd !== '' && (pwd.trim().length < 4 || pwd.length > 128)) {
+      if (pwd !== '' && (Array.from(pwd).length < 8 || pwd.length > 128)) {
         const acc = setupAccounts.find((a) => a.id === mId);
-        setError(`Пароль для «${acc?.name ?? mId}» должен содержать от 4 до 128 символов`);
+        setError(`Пароль для «${acc?.name ?? mId}» должен содержать от 8 до 128 символов`);
         return;
       }
     }
@@ -135,11 +135,12 @@ export function AuthGate({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    Новый пароль (мин. 4 символа)
+                    Новый пароль (мин. 8 символов)
                   </label>
                   <input
                     type="password"
                     required
+                    minLength={8}
                     value={directorPassword}
                     onChange={(e) => setDirectorPassword(e.target.value)}
                     placeholder="Введите пароль"
@@ -181,6 +182,7 @@ export function AuthGate({
                       </div>
                       <input
                         type="password"
+                        minLength={8}
                         value={memberPasswords[acc.id] ?? ''}
                         onChange={(e) =>
                           setMemberPasswords((prev) => ({ ...prev, [acc.id]: e.target.value }))
