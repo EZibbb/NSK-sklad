@@ -140,10 +140,6 @@ export interface TeamMember {
 export interface PublicAccountHint {
   id: string;
   name: string;
-  login: string;
-  role: RoleId;
-  title: string;
-  hasPassword: boolean;
 }
 
 export type TransferStatus = 'in_transit' | 'received' | 'cancelled';
@@ -282,6 +278,7 @@ export interface AuthBootstrapResponse {
   needsInitialSetup: boolean;
   session: AuthSessionResponse | null;
   accounts: PublicAccountHint[];
+  setupAccounts: PublicAccountHint[];
 }
 
 export interface FxRateHistoryEntry {
@@ -323,5 +320,6 @@ export interface WarehouseStateSnapshot {
   ledgerCount: number;
   fx: FxRateInfo;
   warehouses: WarehouseInfo[];
+  accountOptions: PublicAccountHint[];
   teamMembers: TeamMember[];
 }
