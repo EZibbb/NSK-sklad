@@ -474,3 +474,14 @@ Post-merge CI на момент записи ещё не был виден в Gi
 Следующий этап — статический аудит `trust proxy` и источника client IP. Не делать предположений о числе/типе proxy hops до выбора hosting topology. In-memory limiter по-прежнему не синхронизирован между несколькими экземплярами; для такого deployment потребуется shared backend. Никаких секретов, cookies, tokens или Authorization headers не запрашивать.
 
 **Действия владельца сейчас: не требуются.**
+
+
+## 25. Express trust proxy review — 2026-12-01
+
+В main найдено `app.set('trust proxy', 1)`; login limiter получает IP через `req.ip`. Это корректно только при фиксированном одном доверенном proxy hop и корректном overwrite/sanitization X-Forwarded-For на ingress. При прямом доступе к Express или при сохранении клиентского X-Forwarded-For заголовок может влиять на `req.ip`; переменная цепочка proxy hops также делает числовой trust небезопасным без подтверждённой топологии. Приложение пока не развёрнуто, поэтому реальную топологию подтвердить нельзя.
+
+В существующем HTTP integration helper нет передачи X-Forwarded-For; тесты rate limiter не покрывают spoofed forwarded headers. Код не менялся: нельзя подобрать правильную настройку до выбора hosting/proxy. Для direct/local режима безопасен default trust proxy=false; при deployment предпочесть точный список доверенных proxy IP/subnets либо проверенное фиксированное число hops, настроить ingress overwrite и закрыть прямой доступ к origin. Добавить тесты на spoofed header и доверенную/недоверенную цепочку после фиксации topology.
+
+Отчёт: `2026-12-01_TRUST_PROXY_CLIENT_IP_AUDIT.md`.
+
+**Действия владельца сейчас:** не требуются; выбор hosting пока не входит в текущую задачу.
