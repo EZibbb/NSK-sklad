@@ -75,6 +75,20 @@ async function request(
 async function run(): Promise<void> {
   await waitForServer();
 
+  const publicBootstrapResponse = await request('/api/auth/bootstrap');
+  assert.equal(publicBootstrapResponse.status, 200);
+  const publicBootstrap = await publicBootstrapResponse.json() as {
+    accounts: Array<Record<string, unknown>>;
+    setupAccounts: Array<Record<string, unknown>>;
+  };
+  assert.ok(publicBootstrap.accounts.length > 0);
+  for (const account of [...publicBootstrap.accounts, ...publicBootstrap.setupAccounts]) {
+    assert.deepEqual(Object.keys(account).sort(), ['id', 'name'],
+      'public account hints expose only id and display name');
+  }
+  assert.ok(!publicBootstrap.setupAccounts.some((account) => account.id === 'usr-director'),
+    'initial setup list excludes the director account');
+
   const unauthenticated = await request('/api/team');
   assert.equal(unauthenticated.status, 401, 'unauthenticated API request must be rejected');
 
@@ -108,7 +122,28 @@ async function run(): Promise<void> {
   assert.ok(managerSession.token);
 
   const managerTeamRead = await request('/api/team', { token: managerSession.token });
-  assert.equal(managerTeamRead.status, 200, 'authenticated manager can read account hints/team DTO');
+  assert.equal(managerTeamRead.status, 403, 'manager cannot read the full team directory');
+
+  const managerStateResponse = await request('/api/state', { token: managerSession.token });
+  assert.equal(managerStateResponse.status, 200);
+  const managerState = await managerStateResponse.json() as {
+    teamMembers: unknown[];
+    accountOptions: Array<Record<string, unknown>>;
+  };
+  assert.deepEqual(managerState.teamMembers, [],
+    'non-admin state snapshot omits the full team directory');
+  assert.ok(managerState.accountOptions.length > 0);
+  for (const account of managerState.accountOptions) {
+    assert.deepEqual(Object.keys(account).sort(), ['id', 'name'],
+      'account switch options expose only id and display name');
+  }
+
+  const adminTeamRead = await request('/api/team', { token: directorSession.token });
+  assert.equal(adminTeamRead.status, 200, 'admin can read the full team directory');
+  const adminStateResponse = await request('/api/state', { token: directorSession.token });
+  assert.equal(adminStateResponse.status, 200);
+  const adminState = await adminStateResponse.json() as { teamMembers: unknown[] };
+  assert.ok(adminState.teamMembers.length > 0, 'admin snapshot retains full team data for team management');
 
   const managerActors = await request('/api/ledger/actors', { token: managerSession.token });
   assert.equal(managerActors.status, 403, 'manager cannot read privileged ledger actor directory');
