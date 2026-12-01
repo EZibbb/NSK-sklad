@@ -344,7 +344,21 @@ async function run(): Promise<void> {
     method: 'POST',
     body: { memberId: 'usr-director', password: 'Wrong-Password-2026!' },
   });
-  assert.equal(afterSuccessfulReset.status, 401, 'successful login clears the prior failure counter');
+  assert.equal(afterSuccessfulReset.status, 401, 'successful login clears the prior account failure counter');
+
+  // Changing caller-supplied account identifiers cannot bypass the independent IP-wide limit.
+  for (let i = 0; i < 15; i += 1) {
+    const failed = await request('/api/auth/login', {
+      method: 'POST',
+      body: { memberId: `rate-limit-ip-wide-${i}`, password: 'Wrong-Password-2026!' },
+    });
+    assert.equal(failed.status, 401, `IP-wide failure ${i + 1} is allowed up to the shared threshold`);
+  }
+  const ipWideBlockedAttempt = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'rate-limit-ip-wide-final', password: 'Wrong-Password-2026!' },
+  });
+  assert.equal(ipWideBlockedAttempt.status, 429, 'the 51st failed attempt from one IP is rate-limited across account identifiers');
 
   console.log('HTTP auth integration tests passed.');
 }

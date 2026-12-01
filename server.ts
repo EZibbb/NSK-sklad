@@ -64,7 +64,65 @@ function parseAuditDateParam(raw: unknown, label: string): string | undefined {
   return trimmed;
 }
 
-const loginFailures = new Map<string, { count: number; resetAt: number }>();
+const LOGIN_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_ACCOUNT_FAILURE_LIMIT = 10;
+const LOGIN_IP_FAILURE_LIMIT = 50;
+const LOGIN_RATE_LIMIT_MAX_ENTRIES = 20_000;
+const LOGIN_RATE_LIMIT_CLEANUP_INTERVAL = 256;
+
+type LoginFailureEntry = { count: number; resetAt: number };
+const loginFailures = new Map<string, LoginFailureEntry>();
+let loginFailureOperations = 0;
+
+function pruneExpiredLoginFailures(now: number): void {
+  for (const [key, entry] of loginFailures) {
+    if (entry.resetAt <= now) loginFailures.delete(key);
+  }
+}
+
+function checkLoginRateLimit(ipKey: string, accountKey: string): void {
+  const now = Date.now();
+  const ipEntry = loginFailures.get(ipKey);
+  const accountEntry = loginFailures.get(accountKey);
+  if (
+    (ipEntry && ipEntry.resetAt > now && ipEntry.count >= LOGIN_IP_FAILURE_LIMIT) ||
+    (accountEntry && accountEntry.resetAt > now && accountEntry.count >= LOGIN_ACCOUNT_FAILURE_LIMIT)
+  ) {
+    throw new HttpError(429, 'Слишком много неудачных попыток входа. Попробуйте через 5 минут');
+  }
+}
+
+function recordLoginFailure(ipKey: string, accountKey: string): void {
+  const now = Date.now();
+  loginFailureOperations += 1;
+  const keys = [ipKey, accountKey];
+  let missingKeys = keys.filter((key) => !loginFailures.has(key));
+
+  if (
+    loginFailureOperations % LOGIN_RATE_LIMIT_CLEANUP_INTERVAL === 0 ||
+    loginFailures.size + missingKeys.length > LOGIN_RATE_LIMIT_MAX_ENTRIES
+  ) {
+    pruneExpiredLoginFailures(now);
+    missingKeys = keys.filter((key) => !loginFailures.has(key));
+  }
+
+  if (loginFailures.size + missingKeys.length > LOGIN_RATE_LIMIT_MAX_ENTRIES) {
+    throw new HttpError(503, 'Защита входа временно перегружена. Попробуйте позже');
+  }
+
+  for (const key of keys) {
+    const entry = loginFailures.get(key);
+    if (!entry || entry.resetAt <= now) {
+      loginFailures.set(key, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
+    } else {
+      entry.count += 1;
+    }
+  }
+}
+
+function clearLoginFailures(accountKey: string): void {
+  loginFailures.delete(accountKey);
+}
 
 function parseCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
   if (!cookieHeader) return undefined;
@@ -190,28 +248,6 @@ function requirePermission(perm: keyof RolePermissions) {
   };
 }
 
-function checkLoginRateLimit(key: string): void {
-  const now = Date.now();
-  const entry = loginFailures.get(key);
-  if (entry && entry.resetAt > now && entry.count >= 10) {
-    throw new HttpError(429, 'Слишком много неудачных попыток входа. Попробуйте через 5 минут');
-  }
-}
-
-function recordLoginFailure(key: string): void {
-  const now = Date.now();
-  const entry = loginFailures.get(key);
-  if (!entry || entry.resetAt <= now) {
-    loginFailures.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function clearLoginFailures(key: string): void {
-  loginFailures.delete(key);
-}
-
 function buildSessionPayload(params: {
   token: string;
   memberId: string;
@@ -298,10 +334,13 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const rateKey = `${req.ip ?? 'unknown'}:${String(body.memberId ?? body.login ?? '')
+    const clientIp = req.ip ?? 'unknown';
+    const accountIdentifier = String(body.memberId ?? body.login ?? '')
       .trim()
-      .toLowerCase()}`;
-    checkLoginRateLimit(rateKey);
+      .toLowerCase();
+    const ipRateKey = `ip:${clientIp}`;
+    const accountRateKey = `account:${clientIp}:${accountIdentifier}`;
+    checkLoginRateLimit(ipRateKey, accountRateKey);
 
     try {
       const authResult = warehouseStore.authenticateWithPassword({
@@ -309,7 +348,7 @@ async function startServer(): Promise<void> {
         login: body.login,
         password: body.password,
       });
-      clearLoginFailures(rateKey);
+      clearLoginFailures(accountRateKey);
 
       const previous = extractTokenAndSource(req);
       if (previous.token) {
@@ -335,7 +374,7 @@ async function startServer(): Promise<void> {
       );
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) {
-        recordLoginFailure(rateKey);
+        recordLoginFailure(ipRateKey, accountRateKey);
       }
       throw err;
     }
