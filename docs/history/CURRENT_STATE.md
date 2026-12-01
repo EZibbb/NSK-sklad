@@ -3,7 +3,7 @@
 **Обновлено:** 2026-12-01  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний merge commit с изменениями кода:** `c35a2514dc65c984d24941ac68578bafe6a8545d` (PR #11).
+**Последний merge commit с изменениями кода:** `c1ccf3a590110c2f2518ede990c56b5a32c20e8c` (PR #12; тесты).
 
 ## Краткий статус
 
@@ -270,3 +270,16 @@ CI run #117 прошёл успешно (typecheck, tests, build). Владел�
 **Важное состояние Codespaces:** перед переключением на feature branch локальный `main` показывал `ahead 5` относительно `origin/main`. Не сбрасывать и не отправлять эти коммиты; сначала отдельно исследовать локальную историю и статус. На данный момент локальная рабочая ветка пользователя — `security/password-minimum-8`, PR уже слит.
 
 **Следующий этап:** продолжить security-аудит trust proxy/client IP и определить deployment topology до изменения proxy-настроек; затем оценить MFA, локальный password blocklist и shared rate-limit storage.
+
+
+## 28. Однократная первичная настройка и merge PR #12 — 2026-12-01
+
+PR #12 [test: verify one-time initial setup guard](https://github.com/EZibbb/NSK-sklad/pull/12) объединён в `main` методом Squash после явного подтверждения владельца. Merge commit: `c1ccf3a590110c2f2518ede990c56b5a32c20e8c`.
+
+Изменён только `server/auth.integration.test.ts` (+28/-10); production-код и конфигурация не менялись. Добавлены HTTP integration проверки конкурентного initial setup: из двух одновременных запросов ровно один успешен, второй получает 409; после завершения настройки bootstrap больше не сообщает, что initial setup требуется, и не выдаёт setup account hints.
+
+Владелец подтвердил в Codespaces: 66 store/SQLite tests и HTTP auth integration suite прошли, lint и build прошли. GitHub Actions PR CI [run 46729377988](https://github.com/EZibbb/NSK-sklad/actions/runs/46729377988) — completed / success. Известное предупреждение Vite о `__dirname` не блокирует build.
+
+Отчёт: [initial setup bootstrap guard, PR #12](2026-12-01_INITIAL_SETUP_BOOTSTRAP_PR12.md).
+
+**Следующий этап:** продолжить pre-deployment security review. Не менять `trust proxy` до выбора и проверки hosting/proxy topology. Перед внешним открытием приложения необходимо контролируемо завершить initial setup и убедиться, что bootstrap больше не предлагает настройку.
