@@ -111,13 +111,11 @@ CI/CD: настроен CI; автоматический deployment/CD пока 
 
 ## Следующие шаги
 
-1. Получить продуктовый ответ: приемлем ли публичный список аккаунтов на экране входа и список сотрудников для переключения профиля, или перейти к ручному вводу логина/минимальным display labels. До решения код не менять.
+1. Подтвердить CI на merge commit PR #9 и обновить Codespaces на актуальный `main`; локально повторить `npm test`, `npm run lint`, `npm run build`.
 2. До первого deployment обеспечить контролируемое завершение `/api/auth/setup` до внешнего открытия приложения; решить, нужна ли дополнительная защита provisioning endpoint.
-3. Спроектировать HTTP integration tests для middleware, permissions, CSRF/source guard, login rate limit и bootstrap/setup routes; добавить прямые тесты account hints/bootstrap.
-4. Рассмотреть усиление password policy (сейчас минимум 4 символа) и распределённый rate limiting до публичного deployment.
-5. При необходимости измерить размер и время ответа `/api/state` после PR #5 на том же синтетическом наборе; не путать синтетические результаты с production.
-6. До первого deployment выбрать платформу, persistent storage для SQLite, backup strategy и deployment flow.
-7. Code splitting и декомпозицию крупных компонентов оставить на более поздние этапы.
+3. Продолжить auth hardening: bounded/shared login rate limiter с IP-level и account-level controls, проверка trusted proxy topology и более строгая password policy (сейчас минимум 4 символа).
+4. Завершить оценку pre-deployment безопасности, backup strategy, persistent storage и deployment flow после выбора платформы.
+5. Code splitting и декомпозицию крупных компонентов оставить на более поздние этапы.
 
 ## Правила изменений
 
