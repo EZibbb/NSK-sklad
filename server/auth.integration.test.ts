@@ -151,7 +151,7 @@ async function run(): Promise<void> {
   const afterLogout = await request('/api/team', { token: managerSession.token });
   assert.equal(afterLogout.status, 401, 'revoked session must no longer authorize requests');
 
-  console.log('HTTP auth integration tests: 10 assertions passed.');
+  console.log('HTTP auth integration tests: 13 assertions passed.');
 }
 
 try {
