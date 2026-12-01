@@ -4,43 +4,172 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ROLE_DEFINITIONS,
+  type AuthSessionResponse,
+  type CsvDistributionStrategy,
+  type LedgerActionGroup,
   type PriceTierKey,
   type RoleId,
   type RolePermissions,
   type WarehouseId,
 } from './shared/types.ts';
 import { serializeCatalogCsv } from './server/csvParser.ts';
-import {
-  HttpError,
-  createAuthToken,
-  isAdminPasscodeRequired,
-  verifyAuthToken,
-  warehouseStore,
-} from './server/store.ts';
+import { HttpError, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
   auth?: {
+    memberId: string;
+    login: string;
     role: RoleId;
     userName: string;
     permissions: RolePermissions;
+    impersonatedBy: string | null;
+    token: string;
+    source: 'bearer' | 'cookie';
   };
 }
 
+const SESSION_COOKIE_NAME = 'opticstock_session';
+const SESSION_COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 const VALID_ROLES = new Set<RoleId>(['manager', 'storekeeper', 'admin']);
 const VALID_TIERS = new Set<PriceTierKey>(['stop', 'partner', 'wholesale', 'retail', 'site']);
+const VALID_DISTRIBUTIONS = new Set<CsvDistributionStrategy>([
+  'single_warehouse',
+  'equal',
+  'ratio_50_30_20',
+]);
+const VALID_LEDGER_GROUPS = new Set<LedgerActionGroup>([
+  'all',
+  'stock',
+  'reserves',
+  'pricing',
+  'admin',
+]);
+
+function actorCtx(req: AuthenticatedRequest) {
+  return {
+    actorId: req.auth!.memberId,
+    actorName: req.auth!.userName,
+    actorRole: req.auth!.role,
+    impersonatedBy: req.auth!.impersonatedBy,
+  };
+}
+
+function parseAuditDateParam(raw: unknown, label: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(trimmed) || Number.isNaN(Date.parse(trimmed))) {
+    throw new HttpError(400, `Некорректный формат даты «${label}»`);
+  }
+  return trimmed;
+}
+
+const loginFailures = new Map<string, { count: number; resetAt: number }>();
+
+function parseCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const k = part.slice(0, eqIdx).trim();
+    if (k === name) {
+      try {
+        return decodeURIComponent(part.slice(eqIdx + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  if (req.secure) return true;
+  const proto = req.get('x-forwarded-proto');
+  if (!proto) return false;
+  return proto.split(',')[0].trim().toLowerCase() === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const encoded = encodeURIComponent(token);
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encoded}`,
+    'Path=/',
+    `Max-Age=${SESSION_COOKIE_MAX_AGE_SEC}`,
+    'HttpOnly',
+    isHttpsRequest(req) ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
+  ];
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'HttpOnly',
+    isHttpsRequest(req) ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
+  ];
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function extractTokenAndSource(req: Request): {
+  token: string | undefined;
+  source: 'bearer' | 'cookie' | 'none';
+} {
+  const header = req.headers.authorization;
+  if (header?.startsWith('Bearer ')) {
+    const token = header.slice(7).trim();
+    if (token) return { token, source: 'bearer' };
+  }
+  const cookieToken = parseCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
+  if (cookieToken) {
+    return { token: cookieToken, source: 'cookie' };
+  }
+  return { token: undefined, source: 'none' };
+}
+
+function isSameOriginIfPresent(req: Request): boolean {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  if (!origin || !host) return true;
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function isCookieCsrfBlocked(req: Request, source: 'bearer' | 'cookie' | 'none'): boolean {
+  if (source !== 'cookie') return false;
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return false;
+  if (req.get('X-Requested-With') !== 'OpticStock') return true;
+  if (!isSameOriginIfPresent(req)) return true;
+  return false;
+}
 
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : undefined;
-  const session = verifyAuthToken(token);
-  if (!session) {
+  const { token, source } = extractTokenAndSource(req);
+  if (isCookieCsrfBlocked(req, source)) {
+    res.status(403).json({ error: 'Отклонён запрос без подтверждения источника приложения' });
+    return;
+  }
+
+  const session = warehouseStore.verifySessionToken(token);
+  if (!session || !token || source === 'none') {
     res.status(401).json({ error: 'Требуется авторизация сессии' });
     return;
   }
   req.auth = {
+    memberId: session.memberId,
+    login: session.login,
     role: session.role,
     userName: session.userName,
     permissions: ROLE_DEFINITIONS[session.role].permissions,
+    impersonatedBy: session.impersonatedBy,
+    token,
+    source,
   };
   next();
 }
@@ -61,47 +190,212 @@ function requirePermission(perm: keyof RolePermissions) {
   };
 }
 
+function checkLoginRateLimit(key: string): void {
+  const now = Date.now();
+  const entry = loginFailures.get(key);
+  if (entry && entry.resetAt > now && entry.count >= 10) {
+    throw new HttpError(429, 'Слишком много неудачных попыток входа. Попробуйте через 5 минут');
+  }
+}
+
+function recordLoginFailure(key: string): void {
+  const now = Date.now();
+  const entry = loginFailures.get(key);
+  if (!entry || entry.resetAt <= now) {
+    loginFailures.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(key: string): void {
+  loginFailures.delete(key);
+}
+
+function buildSessionPayload(params: {
+  token: string;
+  memberId: string;
+  login: string;
+  role: RoleId;
+  userName: string;
+  impersonatedBy: string | null;
+}): AuthSessionResponse {
+  return {
+    token: params.token,
+    memberId: params.memberId,
+    login: params.login,
+    role: params.role,
+    userName: params.userName,
+    permissions: ROLE_DEFINITIONS[params.role].permissions,
+    impersonatedBy: params.impersonatedBy,
+  };
+}
+
 async function startServer(): Promise<void> {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '5mb' }));
 
   // Initial FX sync on startup (non-blocking if offline)
   warehouseStore.syncFxRate(false).catch(() => undefined);
 
-  // Auth: issue role-bound Bearer session token
-  app.post('/api/auth/session', (req: Request, res: Response) => {
-    const body = req.body as {
-      memberId?: string;
-      role?: string;
-      userName?: string;
-      passcode?: string;
-    };
-
-    if (body?.role !== undefined && !VALID_ROLES.has(body.role as RoleId)) {
-      res.status(400).json({ error: 'Неизвестная роль' });
-      return;
+  // Auth bootstrap (checks active cookie/Bearer session + whether initial setup is needed)
+  app.get('/api/auth/bootstrap', (req: Request, res: Response) => {
+    const { token } = extractTokenAndSource(req);
+    const bootstrap = warehouseStore.getAuthBootstrapState(token);
+    if (token && !bootstrap.authenticated) {
+      clearSessionCookie(req, res);
     }
+    res.json(bootstrap);
+  });
 
-    const authResult = warehouseStore.authenticateMember({
-      memberId: body?.memberId,
-      role: (body?.role as RoleId | undefined) ?? 'manager',
-      userName: body?.userName,
-      passcode: body?.passcode,
+  // One-time initial setup (Director password + optional initial team passwords)
+  app.post('/api/auth/setup', (req: Request, res: Response) => {
+    const body = req.body as {
+      directorPassword?: unknown;
+      memberPasswords?: Record<string, string>;
+    };
+    const authResult = warehouseStore.completeInitialSetup({
+      directorPassword: typeof body?.directorPassword === 'string' ? body.directorPassword : '',
+      memberPasswords:
+        body?.memberPasswords && typeof body.memberPasswords === 'object'
+          ? body.memberPasswords
+          : undefined,
     });
-
-    const def = ROLE_DEFINITIONS[authResult.role];
-    const token = createAuthToken(authResult.role, authResult.userName);
-    res.json({
-      token,
+    const token = warehouseStore.issueSession({
       memberId: authResult.memberId,
       role: authResult.role,
       userName: authResult.userName,
-      permissions: def.permissions,
-      adminPasscodeRequired: isAdminPasscodeRequired(),
+      impersonatedBy: null,
     });
+    setSessionCookie(req, res, token);
+    res.json(
+      buildSessionPayload({
+        token,
+        memberId: authResult.memberId,
+        login: authResult.login,
+        role: authResult.role,
+        userName: authResult.userName,
+        impersonatedBy: null,
+      }),
+    );
   });
 
-  // Team members list & management
+  // Password-verified login (stores HttpOnly remember-me cookie + returns session metadata)
+  app.post('/api/auth/login', (req: Request, res: Response) => {
+    const body = req.body as {
+      memberId?: unknown;
+      login?: unknown;
+      password?: unknown;
+    };
+
+    if (
+      (body?.memberId !== undefined && typeof body.memberId !== 'string') ||
+      (body?.login !== undefined && typeof body.login !== 'string') ||
+      typeof body?.password !== 'string'
+    ) {
+      res.status(400).json({ error: 'Укажите логин и пароль' });
+      return;
+    }
+
+    const rateKey = `${req.ip ?? 'unknown'}:${String(body.memberId ?? body.login ?? '')
+      .trim()
+      .toLowerCase()}`;
+    checkLoginRateLimit(rateKey);
+
+    try {
+      const authResult = warehouseStore.authenticateWithPassword({
+        memberId: body.memberId,
+        login: body.login,
+        password: body.password,
+      });
+      clearLoginFailures(rateKey);
+
+      const previous = extractTokenAndSource(req);
+      if (previous.token) {
+        warehouseStore.revokeSessionByToken(previous.token);
+      }
+
+      const token = warehouseStore.issueSession({
+        memberId: authResult.memberId,
+        role: authResult.role,
+        userName: authResult.userName,
+        impersonatedBy: null,
+      });
+      setSessionCookie(req, res, token);
+      res.json(
+        buildSessionPayload({
+          token,
+          memberId: authResult.memberId,
+          login: authResult.login,
+          role: authResult.role,
+          userName: authResult.userName,
+          impersonatedBy: null,
+        }),
+      );
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 401) {
+        recordLoginFailure(rateKey);
+      }
+      throw err;
+    }
+  });
+
+  // Director impersonation into active non-admin employee profile
+  app.post(
+    '/api/auth/impersonate',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as { targetMemberId?: unknown };
+      if (typeof body?.targetMemberId !== 'string' || !body.targetMemberId.trim()) {
+        res.status(400).json({ error: 'Укажите профиль сотрудника' });
+        return;
+      }
+
+      const target = warehouseStore.impersonateMember({
+        actorMemberId: req.auth!.memberId,
+        actorRole: req.auth!.role,
+        actorName: req.auth!.userName,
+        targetMemberId: body.targetMemberId.trim(),
+      });
+
+      warehouseStore.revokeSessionByToken(req.auth!.token);
+
+      const token = warehouseStore.issueSession({
+        memberId: target.memberId,
+        role: target.role,
+        userName: target.userName,
+        impersonatedBy: target.impersonatedBy,
+      });
+      setSessionCookie(req, res, token);
+      res.json(
+        buildSessionPayload({
+          token,
+          memberId: target.memberId,
+          login: target.login,
+          role: target.role,
+          userName: target.userName,
+          impersonatedBy: target.impersonatedBy,
+        }),
+      );
+    },
+  );
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const { token, source } = extractTokenAndSource(req);
+    if (isCookieCsrfBlocked(req, source)) {
+      res.status(403).json({ error: 'Отклонён запрос без подтверждения источника приложения' });
+      return;
+    }
+    if (token) {
+      warehouseStore.revokeSessionByToken(token);
+    }
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  // Team members list & management (Admin only for mutations)
   app.get('/api/team', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
     res.json(warehouseStore.getTeamMembers());
   });
@@ -109,9 +403,15 @@ async function startServer(): Promise<void> {
   app.post(
     '/api/team',
     requireAuth,
-    requirePermission('canEditProducts'),
+    requirePermission('canManageTeam'),
     (req: AuthenticatedRequest, res: Response) => {
-      const body = req.body as { name?: string; role?: string; title?: string; pin?: string };
+      const body = req.body as {
+        name?: string;
+        login?: string;
+        role?: string;
+        title?: string;
+        password?: string;
+      };
       const role = (body?.role ?? 'manager') as RoleId;
       if (!VALID_ROLES.has(role)) {
         res.status(400).json({ error: 'Неизвестная роль' });
@@ -119,28 +419,79 @@ async function startServer(): Promise<void> {
       }
       const created = warehouseStore.addTeamMember({
         name: String(body?.name ?? ''),
+        login: String(body?.login ?? ''),
         role,
         title: String(body?.title ?? ''),
-        pin: typeof body?.pin === 'string' ? body.pin : undefined,
+        password: typeof body?.password === 'string' ? body.password : '',
+        ...actorCtx(req),
       });
       res.status(201).json(created);
+    },
+  );
+
+  app.patch(
+    '/api/team/:id',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as {
+        name?: unknown;
+        role?: unknown;
+        title?: unknown;
+        isActive?: unknown;
+        newPassword?: unknown;
+      };
+      let nextRole: RoleId | undefined;
+      if (body?.role !== undefined) {
+        if (typeof body.role !== 'string' || !VALID_ROLES.has(body.role as RoleId)) {
+          res.status(400).json({ error: 'Неизвестная роль' });
+          return;
+        }
+        nextRole = body.role as RoleId;
+      }
+      const updated = warehouseStore.updateTeamMember({
+        memberId: String(req.params.id ?? ''),
+        actorMemberId: req.auth!.memberId,
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+        impersonatedBy: req.auth!.impersonatedBy,
+        name: typeof body?.name === 'string' ? body.name : undefined,
+        role: nextRole,
+        title: typeof body?.title === 'string' ? body.title : undefined,
+        isActive: typeof body?.isActive === 'boolean' ? body.isActive : undefined,
+        newPassword: typeof body?.newPassword === 'string' ? body.newPassword : undefined,
+      });
+      res.json(updated);
     },
   );
 
   app.delete(
     '/api/team/:id',
     requireAuth,
-    requirePermission('canEditProducts'),
+    requirePermission('canManageTeam'),
     (req: AuthenticatedRequest, res: Response) => {
-      warehouseStore.removeTeamMember(String(req.params.id ?? ''));
+      warehouseStore.removeTeamMember(String(req.params.id ?? ''), {
+        memberId: req.auth!.memberId,
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+        impersonatedBy: req.auth!.impersonatedBy,
+      });
       res.json({ ok: true });
     },
   );
 
   // Read state snapshot
-  app.get('/api/state', requireAuth, async (_req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     await warehouseStore.syncFxRate(false);
-    res.json(warehouseStore.getSnapshot());
+    const snapshot = warehouseStore.getSnapshot();
+    if (req.auth!.role !== 'admin') {
+      snapshot.ledger = snapshot.ledger.map((entry) => {
+        const copy = { ...entry };
+        delete copy.impersonatedBy;
+        return copy;
+      });
+    }
+    res.json(snapshot);
   });
 
   // Warehouses directory (dynamic since stage 2)
@@ -159,8 +510,7 @@ async function startServer(): Promise<void> {
         city: String(body?.city ?? ''),
         shortName: typeof body?.shortName === 'string' ? body.shortName : undefined,
         address: typeof body?.address === 'string' ? body.address : undefined,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.status(201).json(created);
     },
@@ -185,8 +535,7 @@ async function startServer(): Promise<void> {
         shortName: body?.shortName,
         address: body?.address,
         sortOrder: body?.sortOrder !== undefined ? Number(body.sortOrder) : undefined,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -199,8 +548,7 @@ async function startServer(): Promise<void> {
     (req: AuthenticatedRequest, res: Response) => {
       const updated = warehouseStore.archiveWarehouse({
         warehouseId: String(req.params.id ?? ''),
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -213,8 +561,7 @@ async function startServer(): Promise<void> {
     (req: AuthenticatedRequest, res: Response) => {
       const updated = warehouseStore.restoreWarehouse({
         warehouseId: String(req.params.id ?? ''),
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -246,8 +593,115 @@ async function startServer(): Promise<void> {
         res.status(400).json({ error: 'Наценка должна быть от -50% до +200%' });
         return;
       }
-      const fx = warehouseStore.updateFxSettings({ manualOverride, markupPercent });
+      const fx = warehouseStore.updateFxSettings({
+        manualOverride,
+        markupPercent,
+        ...actorCtx(req),
+      });
       res.json(fx);
+    },
+  );
+
+  app.get('/api/fx-rate/history', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const limit = Number(req.query.limit ?? 30);
+    res.json(warehouseStore.getFxHistory(Number.isFinite(limit) ? limit : 30));
+  });
+
+  app.get('/api/ledger', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 50);
+    const action = typeof req.query.action === 'string' ? req.query.action : undefined;
+    const rawGroup = typeof req.query.group === 'string' ? req.query.group : undefined;
+    const warehouseId = typeof req.query.warehouseId === 'string' ? req.query.warehouseId : undefined;
+    const rawActor = typeof req.query.actor === 'string' ? req.query.actor.trim() : undefined;
+    const rawDateFrom = req.query.dateFrom;
+    const rawDateTo = req.query.dateTo;
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+
+    if (rawGroup && !VALID_LEDGER_GROUPS.has(rawGroup as LedgerActionGroup)) {
+      res.status(400).json({ error: 'Неизвестная группа событий' });
+      return;
+    }
+    const group = (rawGroup as LedgerActionGroup | undefined) ?? 'all';
+    const isAdmin = req.auth!.role === 'admin';
+
+    if (
+      !isAdmin &&
+      (group !== 'all' ||
+        (rawActor && rawActor !== 'all') ||
+        (typeof rawDateFrom === 'string' && rawDateFrom.trim() !== '') ||
+        (typeof rawDateTo === 'string' && rawDateTo.trim() !== ''))
+    ) {
+      res.status(403).json({
+        error: `Недостаточно прав для расширенных фильтров роли «${ROLE_DEFINITIONS[req.auth!.role].title}»`,
+      });
+      return;
+    }
+
+    const dateFrom = isAdmin ? parseAuditDateParam(rawDateFrom, 'С') : undefined;
+    const dateTo = isAdmin ? parseAuditDateParam(rawDateTo, 'По') : undefined;
+
+    res.json(
+      warehouseStore.queryLedgerPaginated({
+        page: Number.isFinite(page) ? page : 1,
+        limit: Number.isFinite(limit) ? limit : 50,
+        action,
+        group: isAdmin ? group : 'all',
+        warehouseId,
+        actor: isAdmin ? rawActor : undefined,
+        dateFrom,
+        dateTo,
+        search,
+        includeImpersonatedBy: isAdmin,
+      }),
+    );
+  });
+
+  app.get(
+    '/api/ledger/actors',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json(warehouseStore.getLedgerActors());
+    },
+  );
+
+  app.get(
+    '/api/ledger/export',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const action = typeof req.query.action === 'string' ? req.query.action : undefined;
+      const rawGroup = typeof req.query.group === 'string' ? req.query.group : undefined;
+      const warehouseId = typeof req.query.warehouseId === 'string' ? req.query.warehouseId : undefined;
+      const actor = typeof req.query.actor === 'string' ? req.query.actor.trim() : undefined;
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+
+      if (rawGroup && !VALID_LEDGER_GROUPS.has(rawGroup as LedgerActionGroup)) {
+        res.status(400).json({ error: 'Неизвестная группа событий' });
+        return;
+      }
+
+      const dateFrom = parseAuditDateParam(req.query.dateFrom, 'С');
+      const dateTo = parseAuditDateParam(req.query.dateTo, 'По');
+
+      const csv = warehouseStore.exportLedgerCsv({
+        action,
+        group: (rawGroup as LedgerActionGroup | undefined) ?? 'all',
+        warehouseId,
+        actor,
+        dateFrom,
+        dateTo,
+        search,
+      });
+
+      const dateSuffix = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="opticstock-audit-${dateSuffix}.csv"`,
+      );
+      res.send(csv);
     },
   );
 
@@ -279,8 +733,7 @@ async function startServer(): Promise<void> {
         clientName: String(body.clientName ?? ''),
         priceTier,
         comment: String(body.comment ?? ''),
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
 
       res.status(201).json(created);
@@ -295,8 +748,7 @@ async function startServer(): Promise<void> {
       const id = String(req.params.id ?? '');
       const updated = warehouseStore.releaseReserve({
         reservationId: id,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -310,8 +762,7 @@ async function startServer(): Promise<void> {
       const id = String(req.params.id ?? '');
       const updated = warehouseStore.fulfillReserve({
         reservationId: id,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -344,8 +795,7 @@ async function startServer(): Promise<void> {
         quantity: Number(body.quantity),
         comment: String(body.comment ?? ''),
         instantReceive: Boolean(body.instantReceive),
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
 
       res.status(201).json(order);
@@ -360,8 +810,7 @@ async function startServer(): Promise<void> {
       const id = String(req.params.id ?? '');
       const updated = warehouseStore.receiveTransfer({
         transferId: id,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -375,8 +824,7 @@ async function startServer(): Promise<void> {
       const id = String(req.params.id ?? '');
       const updated = warehouseStore.cancelTransfer({
         transferId: id,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
       res.json(updated);
     },
@@ -411,15 +859,31 @@ async function startServer(): Promise<void> {
         mode: body.mode,
         quantity: Number(body.quantity),
         comment: String(body.comment ?? ''),
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
 
       res.json(updated);
     },
   );
 
-  // Products & Prices (Admin)
+  // Products & Prices
+  app.get('/api/products', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 50);
+    const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const deficitOnly = req.query.deficitOnly === '1' || req.query.deficitOnly === 'true';
+    res.json(
+      warehouseStore.queryProductsPaginated({
+        page: Number.isFinite(page) ? page : 1,
+        limit: Number.isFinite(limit) ? limit : 50,
+        search,
+        category,
+        deficitOnly,
+      }),
+    );
+  });
+
   app.post(
     '/api/products',
     requireAuth,
@@ -431,6 +895,7 @@ async function startServer(): Promise<void> {
         category?: string;
         subgroup?: string;
         subcategory?: string;
+        minStock?: number;
         pricesUsd?: {
           stop?: number | null;
           partner?: number | null;
@@ -447,6 +912,7 @@ async function startServer(): Promise<void> {
         category: String(body.category ?? 'Трансиверы'),
         subgroup: String(body.subgroup ?? ''),
         subcategory: String(body.subcategory ?? ''),
+        minStock: body.minStock !== undefined ? Number(body.minStock) : 0,
         pricesUsd: {
           stop: body.pricesUsd?.stop ?? null,
           partner: body.pricesUsd?.partner ?? null,
@@ -457,11 +923,34 @@ async function startServer(): Promise<void> {
         // Начальные остатки по произвольному набору складов — стор сам
         // разложит по активным складам из БД, лишние ключи игнорируются
         initialStock: (body.initialStock ?? {}) as Record<WarehouseId, number>,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
 
       res.status(201).json(created);
+    },
+  );
+
+  app.post(
+    '/api/products/bulk-prices',
+    requireAuth,
+    requirePermission('canEditPrices'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as {
+        category?: unknown;
+        tiers?: unknown;
+        percent?: unknown;
+      };
+      const rawTiers = Array.isArray(body?.tiers) ? body.tiers : [];
+      const tiers = rawTiers.filter(
+        (t): t is PriceTierKey => typeof t === 'string' && VALID_TIERS.has(t as PriceTierKey),
+      );
+      const updatedCount = warehouseStore.bulkAdjustPrices({
+        category: typeof body?.category === 'string' ? body.category : 'all',
+        tiers,
+        percent: Number(body?.percent),
+        ...actorCtx(req),
+      });
+      res.json({ updatedCount });
     },
   );
 
@@ -477,6 +966,7 @@ async function startServer(): Promise<void> {
         category?: string;
         subgroup?: string;
         subcategory?: string;
+        minStock?: number;
         pricesUsd?: {
           stop?: number | null;
           partner?: number | null;
@@ -493,6 +983,7 @@ async function startServer(): Promise<void> {
         category: body.category,
         subgroup: body.subgroup,
         subcategory: body.subcategory,
+        minStock: body.minStock !== undefined ? Number(body.minStock) : undefined,
         pricesUsd: body.pricesUsd
           ? {
               stop: body.pricesUsd.stop ?? null,
@@ -502,11 +993,23 @@ async function startServer(): Promise<void> {
               site: body.pricesUsd.site ?? null,
             }
           : undefined,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        ...actorCtx(req),
       });
 
       res.json(updated);
+    },
+  );
+
+  app.delete(
+    '/api/products/:id',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      warehouseStore.deleteProduct({
+        productId: String(req.params.id ?? ''),
+        ...actorCtx(req),
+      });
+      res.json({ ok: true });
     },
   );
 
@@ -520,22 +1023,59 @@ async function startServer(): Promise<void> {
   });
 
   app.post(
+    '/api/csv/preview',
+    requireAuth,
+    requirePermission('canImportCsv'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as {
+        csvText?: string;
+        distribution?: string;
+        targetWarehouseId?: string;
+      };
+      if (!body.csvText || typeof body.csvText !== 'string') {
+        res.status(400).json({ error: 'Передайте содержимое CSV файла' });
+        return;
+      }
+      const distribution =
+        body.distribution && VALID_DISTRIBUTIONS.has(body.distribution as CsvDistributionStrategy)
+          ? (body.distribution as CsvDistributionStrategy)
+          : 'single_warehouse';
+      const preview = warehouseStore.previewCsvImport({
+        csvText: body.csvText,
+        distribution,
+        targetWarehouseId: typeof body.targetWarehouseId === 'string' ? body.targetWarehouseId : undefined,
+      });
+      res.json(preview);
+    },
+  );
+
+  app.post(
     '/api/csv/import',
     requireAuth,
     requirePermission('canImportCsv'),
     (req: AuthenticatedRequest, res: Response) => {
-      const body = req.body as { csvText?: string; mode?: 'update_prices' | 'replace_all' };
+      const body = req.body as {
+        csvText?: string;
+        mode?: 'update_prices' | 'replace_all';
+        distribution?: string;
+        targetWarehouseId?: string;
+      };
       if (!body.csvText || typeof body.csvText !== 'string') {
         res.status(400).json({ error: 'Передайте содержимое CSV файла' });
         return;
       }
 
       const mode = body.mode === 'replace_all' ? 'replace_all' : 'update_prices';
+      const distribution =
+        body.distribution && VALID_DISTRIBUTIONS.has(body.distribution as CsvDistributionStrategy)
+          ? (body.distribution as CsvDistributionStrategy)
+          : 'single_warehouse';
       const result = warehouseStore.importCsv({
         csvText: body.csvText,
         mode,
-        actorName: req.auth!.userName,
-        actorRole: req.auth!.role,
+        distribution,
+        targetWarehouseId: typeof body.targetWarehouseId === 'string' ? body.targetWarehouseId : undefined,
+        ...actorCtx(req),
       });
       res.json(result);
     },

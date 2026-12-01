@@ -28,6 +28,7 @@ export interface RolePermissions {
   canManageFx: boolean;
   canImportCsv: boolean;
   canManageWarehouses: boolean;
+  canManageTeam: boolean;
 }
 
 export interface RoleDefinition {
@@ -42,7 +43,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
   manager: {
     id: 'manager',
     title: 'Менеджер',
-    defaultUserName: 'Алексей Соколов',
+    defaultUserName: 'Менеджер 1',
     summary: 'Просмотр каталога, цен USD/RUB и остатков. Постановка и снятие резервов.',
     permissions: {
       canViewCatalog: true,
@@ -55,12 +56,13 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canManageFx: false,
       canImportCsv: false,
       canManageWarehouses: false,
+      canManageTeam: false,
     },
   },
   storekeeper: {
     id: 'storekeeper',
     title: 'Кладовщик',
-    defaultUserName: 'Дмитрий Волков',
+    defaultUserName: 'Кладовщик',
     summary: 'Все права менеджера, приход/списание, перемещения между складами, отгрузка резервов.',
     permissions: {
       canViewCatalog: true,
@@ -73,13 +75,14 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canManageFx: false,
       canImportCsv: false,
       canManageWarehouses: false,
+      canManageTeam: false,
     },
   },
   admin: {
     id: 'admin',
-    title: 'Администратор',
-    defaultUserName: 'Елена Морозова',
-    summary: 'Полный доступ: цены, номенклатура, курс, импорт CSV и управление складами.',
+    title: 'Руководитель',
+    defaultUserName: 'Руководитель',
+    summary: 'Полный доступ: цены, номенклатура, склады, команда, пароли и аудит.',
     permissions: {
       canViewCatalog: true,
       canReserve: true,
@@ -91,6 +94,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canManageFx: true,
       canImportCsv: true,
       canManageWarehouses: true,
+      canManageTeam: true,
     },
   },
 };
@@ -116,6 +120,7 @@ export interface Product {
   category: string;
   subgroup: string;
   subcategory: string;
+  minStock: number;
   pricesUsd: ProductPricesUsd;
   warehouses: Record<WarehouseId, WarehouseStockBucket>;
   updatedAt: string;
@@ -124,10 +129,21 @@ export interface Product {
 export interface TeamMember {
   id: string;
   name: string;
+  login: string;
   role: RoleId;
   title: string;
-  hasPin: boolean;
+  hasPassword: boolean;
+  isActive: boolean;
   createdAt: string;
+}
+
+export interface PublicAccountHint {
+  id: string;
+  name: string;
+  login: string;
+  role: RoleId;
+  title: string;
+  hasPassword: boolean;
 }
 
 export type TransferStatus = 'in_transit' | 'received' | 'cancelled';
@@ -180,24 +196,65 @@ export type LedgerActionType =
   | 'transfer_receive'
   | 'transfer_cancel'
   | 'price_update'
+  | 'bulk_price_update'
   | 'product_create'
+  | 'product_archive'
   | 'csv_import'
   | 'warehouse_create'
   | 'warehouse_update'
-  | 'warehouse_archive';
+  | 'warehouse_archive'
+  | 'team_update'
+  | 'auth_impersonate'
+  | 'fx_update';
+
+export type LedgerActionGroup = 'all' | 'stock' | 'reserves' | 'pricing' | 'admin';
+
+export const LEDGER_ACTION_GROUPS: Record<
+  Exclude<LedgerActionGroup, 'all'>,
+  LedgerActionType[]
+> = {
+  stock: ['stock_in', 'stock_out', 'transfer_send', 'transfer_receive', 'transfer_cancel'],
+  reserves: ['reserve_create', 'reserve_release', 'reserve_fulfill'],
+  pricing: [
+    'price_update',
+    'bulk_price_update',
+    'product_create',
+    'product_archive',
+    'csv_import',
+    'fx_update',
+  ],
+  admin: ['warehouse_create', 'warehouse_update', 'warehouse_archive', 'team_update', 'auth_impersonate'],
+};
+
+export interface AuditFieldDiff {
+  field: string;
+  label: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface LedgerActorOption {
+  id: string | null;
+  name: string;
+  role: RoleId | null;
+  isActive: boolean;
+}
 
 export interface LedgerEntry {
   id: string;
   timestamp: string;
   action: LedgerActionType;
+  actorId?: string | null;
   actorName: string;
   actorRole: RoleId;
+  impersonatedBy?: string | null;
   warehouseId: WarehouseId | null;
   targetWarehouseId: WarehouseId | null;
   productId: string | null;
   sku: string | null;
   quantityDelta: number | null;
   details: string;
+  changes?: AuditFieldDiff[];
 }
 
 export interface FxRateInfo {
@@ -211,12 +268,52 @@ export interface FxRateInfo {
 }
 
 export interface AuthSessionResponse {
-  token: string;
+  token?: string;
   memberId: string;
+  login: string;
   role: RoleId;
   userName: string;
   permissions: RolePermissions;
-  adminPasscodeRequired: boolean;
+  impersonatedBy: string | null;
+}
+
+export interface AuthBootstrapResponse {
+  authenticated: boolean;
+  needsInitialSetup: boolean;
+  session: AuthSessionResponse | null;
+  accounts: PublicAccountHint[];
+}
+
+export interface FxRateHistoryEntry {
+  id: number;
+  cbrRate: number;
+  effectiveRate: number;
+  manualOverride: number | null;
+  markupPercent: number;
+  source: string;
+  rateDate: string;
+  fetchedAt: string;
+  actorName: string | null;
+}
+
+export type CsvDistributionStrategy = 'single_warehouse' | 'equal' | 'ratio_50_30_20';
+
+export interface CsvPreviewResult {
+  totalRows: number;
+  matchedExisting: number;
+  newProducts: number;
+  hasWarehouseColumns: boolean;
+  detectedWarehouses: string[];
+  totalStockUnits: number;
+  sampleSkus: string[];
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface WarehouseStateSnapshot {

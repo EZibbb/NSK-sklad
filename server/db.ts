@@ -24,7 +24,34 @@ export function resolveDbPath(explicitPath?: string): string {
 
 interface Migration {
   id: string;
-  sql: string;
+  sql?: string;
+  run?: (db: SqliteDb) => void;
+}
+
+const DEFAULT_LOGIN_BY_ID: Record<string, string> = {
+  'usr-director': 'director',
+  'usr-manager-1': 'manager1',
+  'usr-manager-2': 'manager2',
+  'usr-storekeeper': 'storekeeper',
+};
+
+const CYR_TO_LAT: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
+  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch',
+  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+function makeFallbackLogin(name: string, idx: number): string {
+  const translit = name
+    .toLowerCase()
+    .split('')
+    .map((ch) => CYR_TO_LAT[ch] ?? ch)
+    .join('')
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^[_.-]+|[_.-]+$/g, '')
+    .slice(0, 24);
+  return translit.length >= 2 ? translit : `user_${idx + 1}`;
 }
 
 const MIGRATIONS: Migration[] = [
@@ -170,6 +197,79 @@ const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: '0002_auth_and_min_stock',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        ALTER TABLE team_members ADD COLUMN login TEXT;
+        ALTER TABLE team_members ADD COLUMN password_hash TEXT;
+        ALTER TABLE team_members ADD COLUMN has_password INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE products ADD COLUMN min_stock INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE sessions ADD COLUMN impersonated_by TEXT;
+      `);
+
+      const existingMembers = db
+        .prepare('SELECT id, name, pin_hash, has_pin FROM team_members ORDER BY created_at, rowid')
+        .all() as Array<{ id: string; name: string; pin_hash: string | null; has_pin: number }>;
+
+      const usedLogins = new Set<string>();
+      const updateStmt = db.prepare(
+        'UPDATE team_members SET login = ?, password_hash = ?, has_password = ? WHERE id = ?',
+      );
+
+      existingMembers.forEach((m, idx) => {
+        const base = DEFAULT_LOGIN_BY_ID[m.id] ?? makeFallbackLogin(m.name, idx);
+        let candidate = base.toLowerCase();
+        let suffix = 2;
+        while (usedLogins.has(candidate)) {
+          candidate = `${base.slice(0, 26)}_${suffix}`;
+          suffix += 1;
+        }
+        usedLogins.add(candidate);
+
+        const hasLegacyPin = m.has_pin === 1 && Boolean(m.pin_hash);
+        updateStmt.run(
+          candidate,
+          hasLegacyPin ? m.pin_hash : null,
+          hasLegacyPin ? 1 : 0,
+          m.id,
+        );
+      });
+
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_team_members_login ON team_members(LOWER(login));
+      `);
+    },
+  },
+  {
+    id: '0003_fx_history_and_indexes',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        ALTER TABLE fx_rates ADD COLUMN effective_rate REAL;
+        ALTER TABLE fx_rates ADD COLUMN manual_override REAL;
+        ALTER TABLE fx_rates ADD COLUMN markup_percent REAL NOT NULL DEFAULT 0;
+        ALTER TABLE fx_rates ADD COLUMN actor_name TEXT;
+        UPDATE fx_rates SET effective_rate = cbr_rate WHERE effective_rate IS NULL;
+
+        CREATE INDEX IF NOT EXISTS idx_products_active_cat ON products(is_archived, category);
+        CREATE INDEX IF NOT EXISTS idx_ledger_action ON ledger(action, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_fx_rates_id ON fx_rates(id DESC);
+      `);
+    },
+  },
+  {
+    id: '0004_audit_enhancements',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        ALTER TABLE ledger ADD COLUMN actor_id TEXT;
+        ALTER TABLE ledger ADD COLUMN impersonated_by TEXT;
+        ALTER TABLE ledger ADD COLUMN details_json TEXT;
+
+        CREATE INDEX IF NOT EXISTS idx_ledger_actor_name ON ledger(actor_name);
+        CREATE INDEX IF NOT EXISTS idx_ledger_actor_id ON ledger(actor_id);
+      `);
+    },
+  },
 ];
 
 export function openDatabase(dbPath?: string): SqliteDb {
@@ -199,7 +299,12 @@ function runMigrations(db: SqliteDb): void {
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.id)) continue;
     const apply = db.transaction(() => {
-      db.exec(migration.sql);
+      if (migration.sql) {
+        db.exec(migration.sql);
+      }
+      if (migration.run) {
+        migration.run(db);
+      }
       insertMarker.run(migration.id, new Date().toISOString());
     });
     apply();

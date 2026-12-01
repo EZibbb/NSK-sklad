@@ -2,30 +2,36 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   BookmarkPlus,
+  LogOut,
   Menu,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import {
   ROLE_DEFINITIONS,
+  type AuthSessionResponse,
+  type CsvDistributionStrategy,
   type CurrencyMode,
   type Product,
+  type PublicAccountHint,
   type RoleId,
   type RolePermissions,
   type WarehouseId,
   type WarehouseStateSnapshot,
 } from '../shared/types.ts';
-import { api, setSessionToken } from './api.ts';
+import { api, setSessionToken, setUnauthorizedHandler } from './api.ts';
+import { AdminControlView } from './components/AdminControlView.tsx';
 import { AuditView } from './components/AuditView.tsx';
+import { AuthGate } from './components/AuthGate.tsx';
 import { CatalogView, type WarehouseFilter } from './components/CatalogView.tsx';
 import {
+  AccountSwitchModal,
   ProductEditModal,
   ReserveModal,
-  RoleSwitchModal,
   StockAdjustModal,
   TransferModal,
 } from './components/Modals.tsx';
 import { ReservesView } from './components/ReservesView.tsx';
-import { SettingsImportView } from './components/SettingsImportView.tsx';
 import { Sidebar, type NavSection } from './components/Sidebar.tsx';
 import { TransfersView } from './components/TransfersView.tsx';
 
@@ -34,20 +40,26 @@ const SECTION_TITLES: Record<NavSection, string> = {
   transfers: 'Перемещения между складами',
   reserves: 'Резервы под заказы',
   audit: 'Журнал движения и аудита',
-  settings: 'Курс валют и импорт CSV',
+  admin: 'Настройки управления',
 };
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('catalog');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [memberId, setMemberId] = useState<string>('usr-manager-1');
+  // Auth gate & session state
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
+  const [authAccounts, setAuthAccounts] = useState<PublicAccountHint[]>([]);
+
+  const [memberId, setMemberId] = useState<string>('');
   const [role, setRole] = useState<RoleId>('manager');
-  const [userName, setUserName] = useState<string>('Менеджер 1');
+  const [userName, setUserName] = useState<string>('');
   const [permissions, setPermissions] = useState<RolePermissions>(
     ROLE_DEFINITIONS.manager.permissions,
   );
-  const [adminPasscodeRequired, setAdminPasscodeRequired] = useState(false);
+  const [impersonatedBy, setImpersonatedBy] = useState<string | null>(null);
 
   const [snapshot, setSnapshot] = useState<WarehouseStateSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,6 +69,7 @@ export default function App() {
   const [currencyMode, setCurrencyMode] = useState<CurrencyMode>('USD');
   const [warehouseFilter, setWarehouseFilter] = useState<WarehouseFilter>('all');
   const [refreshingFx, setRefreshingFx] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   // Active modals
   const [reserveModal, setReserveModal] = useState<{
@@ -74,7 +87,7 @@ export default function App() {
   const [editProductModal, setEditProductModal] = useState<{
     product: Product | null;
   } | null>(null);
-  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -83,58 +96,115 @@ export default function App() {
     }, 3200);
   }, []);
 
+  const applyAuthenticatedSession = useCallback((session: AuthSessionResponse) => {
+    setSessionToken(session.token ?? null);
+    setMemberId(session.memberId);
+    setRole(session.role);
+    setUserName(session.userName);
+    setPermissions(session.permissions);
+    setImpersonatedBy(session.impersonatedBy);
+    setAuthenticated(true);
+  }, []);
+
+  const resetToAuthGate = useCallback(async () => {
+    setSessionToken(null);
+    setAuthenticated(false);
+    setSnapshot(null);
+    setImpersonatedBy(null);
+    setActiveSection('catalog');
+    setAccountModalOpen(false);
+    setReserveModal(null);
+    setTransferModal(null);
+    setAdjustModal(null);
+    setEditProductModal(null);
+    const boot = await api.getAuthBootstrap().catch(() => null);
+    if (boot) {
+      setNeedsInitialSetup(boot.needsInitialSetup);
+      setAuthAccounts(boot.accounts);
+    }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void resetToAuthGate();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [resetToAuthGate]);
+
   const loadSnapshot = useCallback(async () => {
     const data = await api.getState();
     setSnapshot(data);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function bootstrap() {
-      setLoading(true);
-      setError(null);
-      try {
-        const session = await api.createSession({ memberId: 'usr-manager-1', role: 'manager' });
-        if (cancelled) return;
-        setSessionToken(session.token);
-        setMemberId(session.memberId);
-        setRole(session.role);
-        setUserName(session.userName);
-        setPermissions(session.permissions);
-        setAdminPasscodeRequired(session.adminPasscodeRequired);
-
+  const bootstrap = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const boot = await api.getAuthBootstrap();
+      setNeedsInitialSetup(boot.needsInitialSetup);
+      setAuthAccounts(boot.accounts);
+      if (boot.authenticated && boot.session) {
+        applyAuthenticatedSession(boot.session);
         const data = await api.getState();
-        if (cancelled) return;
         setSnapshot(data);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Не удалось подключиться к серверу');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+      } else {
+        setSessionToken(null);
+        setAuthenticated(false);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось подключиться к серверу');
+    } finally {
+      setAuthChecked(true);
+      setLoading(false);
     }
-    bootstrap();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [applyAuthenticatedSession]);
 
-  const handleSwitchMember = async (params: {
-    memberId?: string;
-    role: RoleId;
-    userName: string;
-    passcode?: string;
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
+  // If active user switches to a non-admin role, leave the Admin Control section
+  useEffect(() => {
+    if (role !== 'admin' && activeSection === 'admin') {
+      setActiveSection('catalog');
+    }
+  }, [role, activeSection]);
+
+  const handleCompleteSetup = async (payload: {
+    directorPassword: string;
+    memberPasswords: Record<string, string>;
   }) => {
-    const session = await api.createSession(params);
-    setSessionToken(session.token);
-    setMemberId(session.memberId);
-    setRole(session.role);
-    setUserName(session.userName);
-    setPermissions(session.permissions);
-    setAdminPasscodeRequired(session.adminPasscodeRequired);
+    const session = await api.completeInitialSetup(payload);
+    applyAuthenticatedSession(session);
+    setNeedsInitialSetup(false);
+    await loadSnapshot();
+    showToast(`Пароль Руководителя задан. Вход выполнен: ${session.userName}`);
+  };
+
+  const handleLogin = async (payload: {
+    memberId?: string;
+    login?: string;
+    password: string;
+  }) => {
+    const session = await api.login(payload);
+    applyAuthenticatedSession(session);
     await loadSnapshot();
     showToast(`Вход выполнен: ${session.userName} (${ROLE_DEFINITIONS[session.role].title})`);
+  };
+
+  const handleImpersonate = async (targetMemberId: string) => {
+    const session = await api.impersonateMember(targetMemberId);
+    applyAuthenticatedSession(session);
+    setActiveSection('catalog');
+    await loadSnapshot();
+    showToast(
+      `Открыт профиль «${session.userName}» (${ROLE_DEFINITIONS[session.role].title})`,
+    );
+  };
+
+  const handleLogout = async () => {
+    await api.logout().catch(() => undefined);
+    await resetToAuthGate();
   };
 
   const handleRefreshFx = async () => {
@@ -147,6 +217,18 @@ export default function App() {
       showToast(err instanceof Error ? err.message : 'Не удалось обновить курс');
     } finally {
       setRefreshingFx(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      await api.downloadExportCsv();
+      showToast('Выгрузка CSV сформирована');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Не удалось выгрузить CSV');
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -184,6 +266,44 @@ export default function App() {
     };
   }, [snapshot]);
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="px-6 py-4 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 shadow-sm">
+          Проверка сессии OpticStock...
+        </div>
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    if (error && authAccounts.length === 0) {
+      return (
+        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3 max-w-md w-full shadow-sm">
+            <div className="text-sm font-semibold text-red-700">{error}</div>
+            <button
+              type="button"
+              onClick={() => void bootstrap()}
+              className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium"
+            >
+              Повторить подключение
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <AuthGate
+        needsInitialSetup={needsInitialSetup}
+        accounts={authAccounts}
+        onCompleteSetup={handleCompleteSetup}
+        onLogin={handleLogin}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex">
       {/* Desktop Sidebar */}
@@ -193,8 +313,10 @@ export default function App() {
           onNavigate={setActiveSection}
           currentRole={role}
           userName={userName}
+          impersonatedBy={impersonatedBy}
           warehouses={activeWarehouses}
-          onOpenRoleSwitcher={() => setRoleModalOpen(true)}
+          onOpenAccountSwitcher={() => setAccountModalOpen(true)}
+          onLogout={handleLogout}
           counts={counts}
         />
       </div>
@@ -211,10 +333,15 @@ export default function App() {
               }}
               currentRole={role}
               userName={userName}
+              impersonatedBy={impersonatedBy}
               warehouses={activeWarehouses}
-              onOpenRoleSwitcher={() => {
+              onOpenAccountSwitcher={() => {
                 setMobileMenuOpen(false);
-                setRoleModalOpen(true);
+                setAccountModalOpen(true);
+              }}
+              onLogout={() => {
+                setMobileMenuOpen(false);
+                void handleLogout();
               }}
               counts={counts}
             />
@@ -298,6 +425,27 @@ export default function App() {
           </div>
         </header>
 
+        {impersonatedBy && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                Просмотр профиля «<span className="font-semibold">{userName}</span>» (инициатор:{' '}
+                <span className="font-semibold">{impersonatedBy}</span>). Для возврата в кабинет
+                Руководителя выйдите из сессии и введите пароль Руководителя.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-amber-300 bg-white text-amber-900 font-medium hover:bg-amber-100 transition-colors shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Выйти из просмотра</span>
+            </button>
+          </div>
+        )}
+
         {/* Content Viewport */}
         <main className="flex-1 p-6 max-w-[1600px] w-full mx-auto">
           {loading ? (
@@ -319,7 +467,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() => void bootstrap()}
                 className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium"
               >
                 Повторить загрузку
@@ -336,6 +484,8 @@ export default function App() {
                   onChangeCurrencyMode={setCurrencyMode}
                   onRefreshFx={handleRefreshFx}
                   refreshingFx={refreshingFx}
+                  onExportCsv={handleExportCsv}
+                  exportingCsv={exportingCsv}
                   warehouseFilter={warehouseFilter}
                   onChangeWarehouseFilter={setWarehouseFilter}
                   permissions={permissions}
@@ -358,14 +508,22 @@ export default function App() {
                   permissions={permissions}
                   onOpenNewTransfer={() => setTransferModal({ product: null })}
                   onReceiveTransfer={async (id) => {
-                    await api.receiveTransfer(id);
-                    await loadSnapshot();
-                    showToast('Перемещение принято на склад');
+                    try {
+                      await api.receiveTransfer(id);
+                      await loadSnapshot();
+                      showToast('Перемещение принято на склад');
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : 'Не удалось принять перемещение');
+                    }
                   }}
                   onCancelTransfer={async (id) => {
-                    await api.cancelTransfer(id);
-                    await loadSnapshot();
-                    showToast('Перемещение отменено, остаток возвращён');
+                    try {
+                      await api.cancelTransfer(id);
+                      await loadSnapshot();
+                      showToast('Перемещение отменено, остаток возвращён');
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : 'Не удалось отменить перемещение');
+                    }
                   }}
                 />
               )}
@@ -380,28 +538,99 @@ export default function App() {
                   permissions={permissions}
                   onOpenNewReserve={() => setReserveModal({ product: null })}
                   onReleaseReserve={async (id) => {
-                    await api.releaseReserve(id);
-                    await loadSnapshot();
-                    showToast('Резерв снят, товар возвращён в свободный остаток');
+                    try {
+                      await api.releaseReserve(id);
+                      await loadSnapshot();
+                      showToast('Резерв снят, товар возвращён в свободный остаток');
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : 'Не удалось снять резерв');
+                    }
                   }}
                   onFulfillReserve={async (id) => {
-                    await api.fulfillReserve(id);
-                    await loadSnapshot();
-                    showToast('Резерв отгружен со склада');
+                    try {
+                      await api.fulfillReserve(id);
+                      await loadSnapshot();
+                      showToast('Резерв отгружен со склада');
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : 'Не удалось отгрузить резерв');
+                    }
                   }}
                 />
               )}
 
               {activeSection === 'audit' && (
-                <AuditView ledger={snapshot.ledger} warehouses={snapshot.warehouses} />
+                <AuditView
+                  ledger={snapshot.ledger}
+                  warehouses={snapshot.warehouses}
+                  currentRole={role}
+                />
               )}
 
-              {activeSection === 'settings' && (
-                <SettingsImportView
-                  fx={snapshot.fx}
-                  permissions={permissions}
-                  currentRole={role}
+              {activeSection === 'admin' && role === 'admin' && (
+                <AdminControlView
+                  products={snapshot.products}
+                  warehouses={snapshot.warehouses}
                   teamMembers={snapshot.teamMembers}
+                  currentMemberId={memberId}
+                  fx={snapshot.fx}
+                  currencyMode={currencyMode}
+                  onCreateWarehouse={async (payload) => {
+                    await api.createWarehouse(payload);
+                    await loadSnapshot();
+                    showToast(`Склад «${payload.city}» добавлен`);
+                  }}
+                  onUpdateWarehouse={async (warehouseId, payload) => {
+                    await api.updateWarehouse(warehouseId, payload);
+                    await loadSnapshot();
+                    showToast('Реквизиты склада обновлены');
+                  }}
+                  onArchiveWarehouse={async (warehouseId) => {
+                    await api.archiveWarehouse(warehouseId);
+                    await loadSnapshot();
+                    showToast('Склад отправлен в архив');
+                  }}
+                  onRestoreWarehouse={async (warehouseId) => {
+                    await api.restoreWarehouse(warehouseId);
+                    await loadSnapshot();
+                    showToast('Склад восстановлен из архива');
+                  }}
+                  onOpenCreateProduct={() => setEditProductModal({ product: null })}
+                  onOpenEditProduct={(product) => setEditProductModal({ product })}
+                  onOpenAdjustStock={(product, warehouse) =>
+                    setAdjustModal({ product, warehouse })
+                  }
+                  onDeleteProduct={async (productId) => {
+                    await api.deleteProduct(productId);
+                    await loadSnapshot();
+                    showToast('Позиция удалена из каталога');
+                  }}
+                  onUpdateProductMinStock={async (productId, minStock) => {
+                    await api.updateProduct(productId, { minStock });
+                    await loadSnapshot();
+                    showToast('Мин. порог остатка обновлён');
+                  }}
+                  onBulkAdjustPrices={async (payload) => {
+                    const res = await api.bulkAdjustPrices(payload);
+                    await loadSnapshot();
+                    showToast(`Цены обновлены у ${res.updatedCount} позиций`);
+                    return res.updatedCount;
+                  }}
+                  onAddTeamMember={async (payload) => {
+                    await api.addTeamMember(payload);
+                    await loadSnapshot();
+                    showToast(`Сотрудник «${payload.name}» создан`);
+                  }}
+                  onUpdateTeamMember={async (targetId, payload) => {
+                    await api.updateTeamMember(targetId, payload);
+                    await loadSnapshot();
+                    showToast('Параметры сотрудника обновлены');
+                  }}
+                  onRemoveTeamMember={async (targetId) => {
+                    await api.removeTeamMember(targetId);
+                    await loadSnapshot();
+                    showToast('Сотрудник удалён');
+                  }}
+                  onImpersonate={handleImpersonate}
                   onRefreshFx={handleRefreshFx}
                   refreshingFx={refreshingFx}
                   onUpdateFx={async (manualOverride, markupPercent) => {
@@ -409,25 +638,20 @@ export default function App() {
                     await loadSnapshot();
                     showToast('Параметры курса USD/RUB обновлены');
                   }}
-                  onExportCsv={async () => {
-                    await api.downloadExportCsv();
-                    showToast('Выгрузка CSV сформирована');
-                  }}
-                  onImportCsv={async (csvText, mode) => {
-                    const res = await api.importCsv(csvText, mode);
+                  onExportCsv={handleExportCsv}
+                  exportingCsv={exportingCsv}
+                  onImportCsv={async (
+                    csvText,
+                    mode,
+                    options?: {
+                      distribution?: CsvDistributionStrategy;
+                      targetWarehouseId?: WarehouseId;
+                    },
+                  ) => {
+                    const res = await api.importCsv(csvText, mode, options);
                     await loadSnapshot();
                     showToast('Прайс-лист CSV успешно импортирован');
                     return res;
-                  }}
-                  onAddTeamMember={async (payload) => {
-                    await api.addTeamMember(payload);
-                    await loadSnapshot();
-                    showToast(`Сотрудник «${payload.name}» добавлен`);
-                  }}
-                  onRemoveTeamMember={async (id) => {
-                    await api.removeTeamMember(id);
-                    await loadSnapshot();
-                    showToast('Сотрудник удалён');
                   }}
                 />
               )}
@@ -506,15 +730,12 @@ export default function App() {
         />
       )}
 
-      {roleModalOpen && snapshot && (
-        <RoleSwitchModal
+      {accountModalOpen && snapshot && (
+        <AccountSwitchModal
           teamMembers={snapshot.teamMembers}
           currentMemberId={memberId}
-          currentRole={role}
-          currentName={userName}
-          adminPasscodeRequired={adminPasscodeRequired}
-          onClose={() => setRoleModalOpen(false)}
-          onSwitchMember={handleSwitchMember}
+          onClose={() => setAccountModalOpen(false)}
+          onSwitchAccount={handleLogin}
         />
       )}
 

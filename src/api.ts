@@ -1,7 +1,15 @@
 import {
+  type AuthBootstrapResponse,
   type AuthSessionResponse,
+  type CsvDistributionStrategy,
+  type CsvPreviewResult,
   type CurrencyMode,
+  type FxRateHistoryEntry,
   type FxRateInfo,
+  type LedgerActionGroup,
+  type LedgerActorOption,
+  type LedgerEntry,
+  type PaginatedResult,
   type PriceTierKey,
   type Product,
   type ProductPricesUsd,
@@ -15,21 +23,39 @@ import {
 } from '../shared/types.ts';
 
 let authTokenInMemory: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
+
+export function getSessionToken(): string | null {
+  return authTokenInMemory;
+}
 
 export function setSessionToken(token: string | null): void {
   authTokenInMemory = token;
 }
 
-async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+async function apiRequest<T>(
+  url: string,
+  options: RequestInit = {},
+  opts: { notifyUnauthorized?: boolean } = {},
+): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (authTokenInMemory) {
+  headers.set('X-Requested-With', 'OpticStock');
+  if (authTokenInMemory && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${authTokenInMemory}`);
   }
 
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetch(url, {
+    ...options,
+    credentials: 'include',
+    headers,
+  });
   if (!response.ok) {
     let message = `Ошибка запроса (${response.status})`;
     try {
@@ -38,22 +64,66 @@ async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T>
     } catch {
       // Ignore parse error
     }
+    if (response.status === 401 && opts.notifyUnauthorized !== false) {
+      authTokenInMemory = null;
+      unauthorizedHandler?.();
+    }
     throw new Error(message);
   }
   return (await response.json()) as T;
 }
 
 export const api = {
-  createSession(params: {
-    memberId?: string;
-    role?: RoleId;
-    userName?: string;
-    passcode?: string;
+  getAuthBootstrap(): Promise<AuthBootstrapResponse> {
+    return apiRequest<AuthBootstrapResponse>('/api/auth/bootstrap', {}, { notifyUnauthorized: false });
+  },
+
+  completeInitialSetup(payload: {
+    directorPassword: string;
+    memberPasswords?: Record<string, string>;
   }): Promise<AuthSessionResponse> {
-    return apiRequest<AuthSessionResponse>('/api/auth/session', {
+    return apiRequest<AuthSessionResponse>(
+      '/api/auth/setup',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      { notifyUnauthorized: false },
+    );
+  },
+
+  login(payload: {
+    memberId?: string;
+    login?: string;
+    password: string;
+  }): Promise<AuthSessionResponse> {
+    return apiRequest<AuthSessionResponse>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      { notifyUnauthorized: false },
+    );
+  },
+
+  impersonateMember(targetMemberId: string): Promise<AuthSessionResponse> {
+    return apiRequest<AuthSessionResponse>('/api/auth/impersonate', {
       method: 'POST',
-      body: JSON.stringify(params),
+      body: JSON.stringify({ targetMemberId }),
     });
+  },
+
+  async logout(): Promise<{ ok: boolean }> {
+    try {
+      return await apiRequest<{ ok: boolean }>(
+        '/api/auth/logout',
+        { method: 'POST' },
+        { notifyUnauthorized: false },
+      );
+    } finally {
+      authTokenInMemory = null;
+    }
   },
 
   getTeam(): Promise<TeamMember[]> {
@@ -62,12 +132,29 @@ export const api = {
 
   addTeamMember(payload: {
     name: string;
+    login: string;
     role: RoleId;
     title: string;
-    pin?: string;
+    password: string;
   }): Promise<TeamMember> {
     return apiRequest<TeamMember>('/api/team', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateTeamMember(
+    memberId: string,
+    payload: {
+      name?: string;
+      role?: RoleId;
+      title?: string;
+      isActive?: boolean;
+      newPassword?: string;
+    },
+  ): Promise<TeamMember> {
+    return apiRequest<TeamMember>(`/api/team/${encodeURIComponent(memberId)}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     });
   },
@@ -129,6 +216,107 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ manualOverride, markupPercent }),
     });
+  },
+
+  getFxHistory(limit = 30): Promise<FxRateHistoryEntry[]> {
+    return apiRequest<FxRateHistoryEntry[]>(`/api/fx-rate/history?limit=${limit}`);
+  },
+
+  getProductsPage(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: string;
+    deficitOnly?: boolean;
+  }): Promise<PaginatedResult<Product>> {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.search?.trim()) qs.set('search', params.search.trim());
+    if (params.category && params.category !== 'all') qs.set('category', params.category);
+    if (params.deficitOnly) qs.set('deficitOnly', '1');
+    return apiRequest<PaginatedResult<Product>>(`/api/products?${qs.toString()}`);
+  },
+
+  getLedgerPage(params: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    group?: LedgerActionGroup;
+    warehouseId?: string;
+    actor?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    search?: string;
+  }): Promise<PaginatedResult<LedgerEntry>> {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.action && params.action !== 'all') qs.set('action', params.action);
+    if (params.group && params.group !== 'all') qs.set('group', params.group);
+    if (params.warehouseId && params.warehouseId !== 'all') qs.set('warehouseId', params.warehouseId);
+    if (params.actor && params.actor !== 'all') qs.set('actor', params.actor);
+    if (params.dateFrom?.trim()) qs.set('dateFrom', params.dateFrom.trim());
+    if (params.dateTo?.trim()) qs.set('dateTo', params.dateTo.trim());
+    if (params.search?.trim()) qs.set('search', params.search.trim());
+    return apiRequest<PaginatedResult<LedgerEntry>>(`/api/ledger?${qs.toString()}`);
+  },
+
+  getLedgerActors(): Promise<LedgerActorOption[]> {
+    return apiRequest<LedgerActorOption[]>('/api/ledger/actors');
+  },
+
+  async downloadExportLedgerCsv(params: {
+    action?: string;
+    group?: LedgerActionGroup;
+    warehouseId?: string;
+    actor?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    search?: string;
+  }): Promise<void> {
+    const qs = new URLSearchParams();
+    if (params.action && params.action !== 'all') qs.set('action', params.action);
+    if (params.group && params.group !== 'all') qs.set('group', params.group);
+    if (params.warehouseId && params.warehouseId !== 'all') qs.set('warehouseId', params.warehouseId);
+    if (params.actor && params.actor !== 'all') qs.set('actor', params.actor);
+    if (params.dateFrom?.trim()) qs.set('dateFrom', params.dateFrom.trim());
+    if (params.dateTo?.trim()) qs.set('dateTo', params.dateTo.trim());
+    if (params.search?.trim()) qs.set('search', params.search.trim());
+
+    const headers = new Headers();
+    headers.set('X-Requested-With', 'OpticStock');
+    if (authTokenInMemory) {
+      headers.set('Authorization', `Bearer ${authTokenInMemory}`);
+    }
+    const queryStr = qs.toString();
+    const res = await fetch(`/api/ledger/export${queryStr ? `?${queryStr}` : ''}`, {
+      credentials: 'include',
+      headers,
+    });
+    if (!res.ok) {
+      let message = 'Не удалось выгрузить журнал аудита';
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) message = data.error;
+      } catch {
+        // Ignore parse error
+      }
+      if (res.status === 401) {
+        authTokenInMemory = null;
+        unauthorizedHandler?.();
+      }
+      throw new Error(message);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `opticstock-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   },
 
   createReserve(payload: {
@@ -202,6 +390,7 @@ export const api = {
     category: string;
     subgroup?: string;
     subcategory: string;
+    minStock?: number;
     pricesUsd: ProductPricesUsd;
     initialStock: Record<WarehouseId, number>;
   }): Promise<Product> {
@@ -219,6 +408,7 @@ export const api = {
       category?: string;
       subgroup?: string;
       subcategory?: string;
+      minStock?: number;
       pricesUsd?: ProductPricesUsd;
     },
   ): Promise<Product> {
@@ -228,23 +418,65 @@ export const api = {
     });
   },
 
+  deleteProduct(productId: string): Promise<{ ok: boolean }> {
+    return apiRequest<{ ok: boolean }>(`/api/products/${encodeURIComponent(productId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  bulkAdjustPrices(payload: {
+    category: string;
+    tiers: PriceTierKey[];
+    percent: number;
+  }): Promise<{ updatedCount: number }> {
+    return apiRequest<{ updatedCount: number }>('/api/products/bulk-prices', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  previewCsv(payload: {
+    csvText: string;
+    distribution?: CsvDistributionStrategy;
+    targetWarehouseId?: WarehouseId;
+  }): Promise<CsvPreviewResult> {
+    return apiRequest<CsvPreviewResult>('/api/csv/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   importCsv(
     csvText: string,
     mode: 'update_prices' | 'replace_all',
+    options?: {
+      distribution?: CsvDistributionStrategy;
+      targetWarehouseId?: WarehouseId;
+    },
   ): Promise<{ importedCount: number; updatedCount: number }> {
     return apiRequest<{ importedCount: number; updatedCount: number }>('/api/csv/import', {
       method: 'POST',
-      body: JSON.stringify({ csvText, mode }),
+      body: JSON.stringify({
+        csvText,
+        mode,
+        distribution: options?.distribution,
+        targetWarehouseId: options?.targetWarehouseId,
+      }),
     });
   },
 
   async downloadExportCsv(): Promise<void> {
     const headers = new Headers();
+    headers.set('X-Requested-With', 'OpticStock');
     if (authTokenInMemory) {
       headers.set('Authorization', `Bearer ${authTokenInMemory}`);
     }
-    const res = await fetch('/api/csv/export', { headers });
+    const res = await fetch('/api/csv/export', { credentials: 'include', headers });
     if (!res.ok) {
+      if (res.status === 401) {
+        authTokenInMemory = null;
+        unauthorizedHandler?.();
+      }
       throw new Error('Не удалось выгрузить CSV');
     }
     const blob = await res.blob();

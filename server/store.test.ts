@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
+import { inspectAndParseCatalogCsv, serializeCatalogCsv } from './csvParser.ts';
 import { WarehouseStore, HttpError } from './store.ts';
 
 const ACTOR = { actorName: 'Тест', actorRole: 'admin' as const };
@@ -242,7 +244,7 @@ console.log('Тесты склада (SQLite):');
   cleanup();
 }
 
-// 8. Последний администратор не удаляется
+// 8. Последний администратор не удаляется, пароли в хеше
 {
   const { store, cleanup } = makeStore();
   test('удаление последнего администратора запрещено', () => {
@@ -251,16 +253,24 @@ console.log('Тесты склада (SQLite):');
       (e) => e instanceof HttpError && e.status === 409,
     );
   });
-  const added = store.addTeamMember({ name: 'Второй админ', role: 'admin', title: '', pin: '1234' });
+  const added = store.addTeamMember({
+    name: 'Второй админ',
+    login: 'admin2',
+    role: 'admin',
+    title: '',
+    password: 'secret123',
+  });
   store.removeTeamMember('usr-director');
   test('при наличии второго админа удаление работает', () => {
     const members = store.getTeamMembers();
     assert.ok(!members.some((m) => m.id === 'usr-director'));
     assert.ok(members.some((m) => m.id === added.id));
   });
-  test('ПИН хранится только в виде хеша', () => {
+  test('пароль хранится только в виде хеша', () => {
     const raw = store.getTeamMembers().find((m) => m.id === added.id)!;
-    assert.equal(raw.hasPin, true);
+    assert.equal(raw.login, 'admin2');
+    assert.equal(raw.hasPassword, true);
+    assert.ok(!('passwordHash' in raw));
     assert.ok(!('pinHash' in raw));
   });
   cleanup();
@@ -371,4 +381,837 @@ console.log('Тесты склада (SQLite):');
   cleanup();
 }
 
+// 10. Сессии в SQLite: выпуск, проверка, переживание рестарта, отзыв и удаление сотрудника
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-session-test-'));
+  const dbPath = path.join(dir, 'sessions.sqlite');
+  const store1 = new WarehouseStore(dbPath);
+
+  const token = store1.issueSession({
+    memberId: 'usr-manager-1',
+    role: 'manager',
+    userName: 'Менеджер 1',
+  });
+
+  test('выпущенная сессия валидируется и отсекает поддельный токен', () => {
+    const verified = store1.verifySessionToken(token);
+    assert.deepEqual(verified, {
+      memberId: 'usr-manager-1',
+      login: 'manager1',
+      role: 'manager',
+      userName: 'Менеджер 1',
+      impersonatedBy: null,
+    });
+    assert.equal(store1.verifySessionToken(`${token}tampered`), null);
+    assert.equal(store1.verifySessionToken(undefined), null);
+  });
+
+  // Имитация рестарта сервера: закрываем БД и открываем заново
+  store1.close();
+  const store2 = new WarehouseStore(dbPath);
+
+  test('сессия переживает перезапуск сервера (переоткрытие БД)', () => {
+    const verified = store2.verifySessionToken(token);
+    assert.deepEqual(verified, {
+      memberId: 'usr-manager-1',
+      login: 'manager1',
+      role: 'manager',
+      userName: 'Менеджер 1',
+      impersonatedBy: null,
+    });
+  });
+
+  test('одиночный отзыв сессии (logout) аннулирует токен', () => {
+    assert.equal(store2.revokeSessionByToken(token), true);
+    assert.equal(store2.verifySessionToken(token), null);
+    assert.equal(store2.revokeSessionByToken(token), false);
+  });
+
+  const tempMember = store2.addTeamMember({
+    name: 'Временный менеджер',
+    login: 'temp_mgr',
+    role: 'manager',
+    title: 'Стажёр',
+    password: 'temp-password',
+  });
+  const tokenA = store2.issueSession({
+    memberId: tempMember.id,
+    role: tempMember.role,
+    userName: tempMember.name,
+  });
+  const tokenB = store2.issueSession({
+    memberId: tempMember.id,
+    role: tempMember.role,
+    userName: tempMember.name,
+  });
+
+  test('удаление сотрудника автоматически отзывает все его активные сессии', () => {
+    assert.ok(store2.verifySessionToken(tokenA));
+    assert.ok(store2.verifySessionToken(tokenB));
+    store2.removeTeamMember(tempMember.id);
+    assert.equal(store2.verifySessionToken(tokenA), null);
+    assert.equal(store2.verifySessionToken(tokenB), null);
+  });
+
+  const shortToken = store2.issueSession({
+    memberId: 'usr-manager-1',
+    role: 'manager',
+    userName: 'Менеджер 1',
+    ttlMs: 5,
+  });
+  const waitUntil = Date.now() + 20;
+  while (Date.now() < waitUntil) {
+    // ждём истечения 5мс TTL
+  }
+  test('просроченная сессия отклоняется при проверке', () => {
+    assert.equal(store2.verifySessionToken(shortToken), null);
+  });
+
+  store2.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// 11. Шаг 3: Первичная настройка, пароли, impersonation, мин. остаток, массовые цены, удаление SKU, миграция 0002
+{
+  const { store, cleanup } = makeStore();
+
+  test('свежая БД требует первичной настройки пароля Руководителя', () => {
+    assert.equal(store.needsInitialSetup(), true);
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'director', password: 'any' }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  const setupRes = store.completeInitialSetup({
+    directorPassword: 'dir-secret-2026',
+    memberPasswords: {
+      'usr-manager-1': 'mgr1-pass',
+    },
+  });
+
+  test('completeInitialSetup задаёт пароль Руководителя и опционально команде, повторный setup заблокирован', () => {
+    assert.equal(setupRes.memberId, 'usr-director');
+    assert.equal(store.needsInitialSetup(), false);
+    assert.throws(
+      () => store.completeInitialSetup({ directorPassword: 'another-password' }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  test('аутентификация по логину/memberId и паролю работает и отклоняет неверные данные', () => {
+    const okDirector = store.authenticateWithPassword({
+      login: 'Director',
+      password: 'dir-secret-2026',
+    });
+    assert.equal(okDirector.role, 'admin');
+
+    const okManager = store.authenticateWithPassword({
+      memberId: 'usr-manager-1',
+      password: 'mgr1-pass',
+    });
+    assert.equal(okManager.login, 'manager1');
+
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'director', password: 'wrong' }),
+      (e) => e instanceof HttpError && e.status === 401,
+    );
+    // Сотрудник без пароля (manager2) не может войти
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'manager2', password: 'any-password' }),
+      (e) => e instanceof HttpError && e.status === 401,
+    );
+  });
+
+  test('impersonation Руководителя работает для сотрудников, запрещён не-админам и для других админов', () => {
+    const imp = store.impersonateMember({
+      actorMemberId: 'usr-director',
+      actorRole: 'admin',
+      actorName: 'Руководитель',
+      targetMemberId: 'usr-manager-1',
+    });
+    assert.equal(imp.memberId, 'usr-manager-1');
+    assert.equal(imp.impersonatedBy, 'usr-director');
+
+    const impToken = store.issueSession({
+      memberId: imp.memberId,
+      role: imp.role,
+      userName: imp.userName,
+      impersonatedBy: imp.impersonatedBy,
+    });
+    const verified = store.verifySessionToken(impToken)!;
+    assert.equal(verified.impersonatedBy, 'usr-director');
+
+    assert.throws(
+      () =>
+        store.impersonateMember({
+          actorMemberId: 'usr-manager-1',
+          actorRole: 'manager',
+          actorName: 'Менеджер 1',
+          targetMemberId: 'usr-director',
+        }),
+      (e) => e instanceof HttpError && e.status === 403,
+    );
+
+    const secondAdmin = store.addTeamMember({
+      name: 'Второй руководитель',
+      login: 'director2',
+      role: 'admin',
+      title: '',
+      password: 'dir2-password',
+    });
+    assert.throws(
+      () =>
+        store.impersonateMember({
+          actorMemberId: 'usr-director',
+          actorRole: 'admin',
+          actorName: 'Руководитель',
+          targetMemberId: secondAdmin.id,
+        }),
+      (e) => e instanceof HttpError && e.status === 403,
+    );
+  });
+
+  test('updateTeamMember отзывает сессии при смене пароля/роли/отключении и защищает последнего админа', () => {
+    const activeToken = store.issueSession({
+      memberId: 'usr-manager-1',
+      role: 'manager',
+      userName: 'Менеджер 1',
+    });
+    assert.ok(store.verifySessionToken(activeToken));
+
+    store.updateTeamMember({
+      memberId: 'usr-manager-1',
+      actorMemberId: 'usr-director',
+      newPassword: 'new-mgr1-password',
+    });
+    assert.equal(store.verifySessionToken(activeToken), null);
+
+    // Проверка входа со старым и новым паролем
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'manager1', password: 'mgr1-pass' }),
+      (e) => e instanceof HttpError && e.status === 401,
+    );
+    assert.equal(
+      store.authenticateWithPassword({ login: 'manager1', password: 'new-mgr1-password' }).memberId,
+      'usr-manager-1',
+    );
+
+    // Отключение блокирует вход
+    store.updateTeamMember({
+      memberId: 'usr-manager-1',
+      actorMemberId: 'usr-director',
+      isActive: false,
+    });
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'manager1', password: 'new-mgr1-password' }),
+      (e) => e instanceof HttpError && e.status === 401,
+    );
+
+    // Нельзя отключить себя
+    assert.throws(
+      () =>
+        store.updateTeamMember({
+          memberId: 'usr-director',
+          actorMemberId: 'usr-director',
+          isActive: false,
+        }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+
+    // Если остаётся только один активный админ, его нельзя разжаловать
+    store.removeTeamMember(
+      store.getTeamMembers().find((m) => m.login === 'director2')!.id,
+      { memberId: 'usr-director' },
+    );
+    assert.throws(
+      () =>
+        store.updateTeamMember({
+          memberId: 'usr-director',
+          actorMemberId: 'usr-director',
+          role: 'manager',
+        }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  test('minStock, массовая переоценка в USD и безопасное удаление SKU', () => {
+    const created = store.createProduct({
+      sku: 'MIN-CHK-1',
+      name: 'Позиция с порогом',
+      category: 'ТестКатегория',
+      subcategory: '',
+      minStock: 12,
+      pricesUsd: { stop: 100, partner: 120, wholesale: 150, retail: 200, site: 220 },
+      initialStock: { msk: 5, spb: 0, rov: 0 },
+      ...ACTOR,
+    });
+    assert.equal(created.minStock, 12);
+
+    const edited = store.updateProduct({
+      productId: created.id,
+      minStock: 18,
+      ...ACTOR,
+    });
+    assert.equal(edited.minStock, 18);
+
+    const updatedCount = store.bulkAdjustPrices({
+      category: 'ТестКатегория',
+      tiers: ['wholesale', 'retail'],
+      percent: 10,
+      ...ACTOR,
+    });
+    assert.equal(updatedCount, 1);
+    const afterBulk = store.getProducts().find((p) => p.id === created.id)!;
+    assert.equal(afterBulk.pricesUsd.wholesale, 165);
+    assert.equal(afterBulk.pricesUsd.retail, 220);
+    assert.equal(afterBulk.pricesUsd.stop, 100);
+
+    // Блокируем удаление при наличии активного резерва
+    const res = store.createReserve({
+      productId: created.id,
+      warehouseId: 'msk',
+      quantity: 2,
+      clientName: 'Клиент',
+      priceTier: 'wholesale',
+      comment: '',
+      ...ACTOR,
+    });
+    assert.throws(
+      () => store.deleteProduct({ productId: created.id, ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+    store.releaseReserve({ reservationId: res.id, ...ACTOR });
+
+    // Блокируем удаление при наличии перемещения в пути
+    const tr = store.createTransfer({
+      productId: created.id,
+      fromWarehouse: 'msk',
+      toWarehouse: 'spb',
+      quantity: 1,
+      comment: '',
+      ...ACTOR,
+    });
+    assert.throws(
+      () => store.deleteProduct({ productId: created.id, ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+    store.cancelTransfer({ transferId: tr.id, ...ACTOR });
+
+    // Валидация некорректной массовой переоценки
+    assert.throws(
+      () =>
+        store.bulkAdjustPrices({
+          category: 'all',
+          tiers: [],
+          percent: 5,
+          ...ACTOR,
+        }),
+      (e) => e instanceof HttpError && e.status === 400,
+    );
+    assert.throws(
+      () =>
+        store.bulkAdjustPrices({
+          category: 'all',
+          tiers: ['retail'],
+          percent: -100,
+          ...ACTOR,
+        }),
+      (e) => e instanceof HttpError && e.status === 400,
+    );
+
+    // Теперь удаление (мягкое архивирование) проходит
+    store.deleteProduct({ productId: created.id, ...ACTOR });
+    assert.ok(!store.getProducts().some((p) => p.id === created.id));
+
+    // Архивированный товар не должен блокировать архивацию пустого по активным SKU склада
+    const tempWh = store.createWarehouse({
+      code: 'TMP',
+      city: 'Тестград',
+      shortName: 'Тест',
+      address: 'ул. Тестовая',
+      ...ACTOR,
+    });
+    const prodOnTempWh = store.createProduct({
+      sku: 'TMP-WH-SKU',
+      name: 'Позиция на временном складе',
+      category: 'ТестКатегория',
+      subcategory: '',
+      minStock: 0,
+      pricesUsd: { stop: 10, partner: 12, wholesale: 15, retail: 20, site: 22 },
+      initialStock: { msk: 0, spb: 0, rov: 0, [tempWh.id]: 7 },
+      ...ACTOR,
+    });
+    assert.throws(
+      () => store.archiveWarehouse({ warehouseId: tempWh.id, ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+    store.deleteProduct({ productId: prodOnTempWh.id, ...ACTOR });
+    const archivedWh = store.archiveWarehouse({ warehouseId: tempWh.id, ...ACTOR });
+    assert.equal(archivedWh.isActive, false);
+  });
+
+  cleanup();
+}
+
+// 12. Проверка миграции существующей БД со схемы 0001 до 0002_auth_and_min_stock
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-mig0002-'));
+  const dbPath = path.join(dir, 'legacy0001.sqlite');
+  const rawDb = new Database(dbPath);
+  rawDb.exec(`
+    CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+    CREATE TABLE warehouses (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL, short_name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+    CREATE TABLE products (id TEXT PRIMARY KEY, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', subgroup TEXT NOT NULL DEFAULT '', subcategory TEXT NOT NULL DEFAULT '', price_stop_usd REAL, price_partner_usd REAL, price_wholesale_usd REAL, price_retail_usd REAL, price_site_usd REAL, is_archived INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+    CREATE TABLE stock_levels (product_id TEXT NOT NULL, warehouse_id TEXT NOT NULL, stock INTEGER NOT NULL DEFAULT 0, transit INTEGER NOT NULL DEFAULT 0, reserve INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, warehouse_id));
+    CREATE TABLE transfers (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL, from_warehouse_id TEXT NOT NULL, to_warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, status TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, completed_at TEXT, completed_by TEXT);
+    CREATE TABLE reservations (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL, warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, client_name TEXT NOT NULL, price_tier TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_by TEXT NOT NULL, created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_uid TEXT NOT NULL UNIQUE, ts TEXT NOT NULL, action TEXT NOT NULL, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL, warehouse_id TEXT, target_warehouse_id TEXT, product_id TEXT, sku TEXT, quantity_delta REAL, details TEXT NOT NULL DEFAULT '');
+    CREATE TABLE team_members (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', pin_hash TEXT, has_pin INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, member_id TEXT NOT NULL, role TEXT NOT NULL, user_name TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE fx_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, cbr_rate REAL NOT NULL, source TEXT NOT NULL, rate_date TEXT NOT NULL, fetched_at TEXT NOT NULL);
+    CREATE TABLE sequences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+
+    INSERT INTO _migrations VALUES ('0001_init', '2026-01-01T00:00:00.000Z');
+    INSERT INTO warehouses VALUES ('msk', 'MSK', 'Москва', 'Москва', 'Адрес', 1, 0, '2026-01-01T00:00:00.000Z');
+    INSERT INTO products VALUES ('prd-1', 'SKU-1', 'Товар 1', 'Кат', '', '', 10, 12, 15, 20, 22, 0, 1, '2026-01-01T00:00:00.000Z');
+    INSERT INTO stock_levels VALUES ('prd-1', 'msk', 5, 0, 0);
+    INSERT INTO team_members VALUES ('usr-director', 'Руководитель', 'admin', 'Директор', NULL, 0, 1, '2026-01-01T00:00:00.000Z');
+    INSERT INTO team_members VALUES ('usr-extra-1', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-02T00:00:00.000Z');
+    INSERT INTO team_members VALUES ('usr-extra-2', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-03T00:00:00.000Z');
+  `);
+  rawDb.close();
+
+  const migrated = new WarehouseStore(dbPath);
+  test('миграция 0002 добавляет уникальные логины, min_stock и impersonated_by на существующей БД 0001', () => {
+    const snap = migrated.getSnapshot();
+    assert.equal(snap.products[0].minStock, 0);
+    const logins = snap.teamMembers.map((m) => m.login);
+    assert.equal(new Set(logins).size, logins.length);
+    assert.ok(logins.includes('director'));
+    assert.ok(logins.includes('ivan'));
+    assert.ok(logins.includes('ivan_2'));
+    assert.equal(migrated.needsInitialSetup(), true);
+  });
+  migrated.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// 13. Шаг 4: Экспорт и импорт CSV с колонками складов + стратегии распределения
+{
+  const { store, cleanup } = makeStore();
+  // Очищаем сид одной позицией, чтобы точно проверить round-trip
+  store.importCsv({
+    csvText: 'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв\r\nBASE-0,"База",1,2,3,4,5,0,0,0',
+    mode: 'replace_all',
+    ...ACTOR,
+  });
+
+  seedProduct(store, 'RT-1', { msk: 17, spb: 3, rov: 9 });
+  seedProduct(store, 'RT-2', { msk: 0, spb: 12, rov: 1 });
+
+  const activeWh = store.listWarehouses().filter((w) => w.isActive);
+  const exportedCsv = serializeCatalogCsv(store.getProducts(), activeWh);
+  const preview = store.previewCsvImport({ csvText: exportedCsv });
+
+  test('предпросмотр экспортированного CSV распознаёт колонки всех активных складов', () => {
+    assert.equal(preview.hasWarehouseColumns, true);
+    assert.equal(preview.detectedWarehouses.length, 3);
+    assert.equal(preview.totalRows, 3);
+    assert.equal(preview.matchedExisting, 3);
+    assert.equal(preview.newProducts, 0);
+    assert.equal(preview.totalStockUnits, 17 + 3 + 9 + 12 + 1);
+  });
+
+  store.importCsv({
+    csvText: exportedCsv,
+    mode: 'replace_all',
+    ...ACTOR,
+  });
+
+  test('round-trip экспорт → импорт replace_all сохраняет точные остатки по каждому складу', () => {
+    const after = store.getProducts();
+    const rt1 = after.find((p) => p.sku === 'RT-1')!;
+    const rt2 = after.find((p) => p.sku === 'RT-2')!;
+    assert.equal(rt1.warehouses.msk.stock, 17);
+    assert.equal(rt1.warehouses.spb.stock, 3);
+    assert.equal(rt1.warehouses.rov.stock, 9);
+    assert.equal(rt2.warehouses.msk.stock, 0);
+    assert.equal(rt2.warehouses.spb.stock, 12);
+    assert.equal(rt2.warehouses.rov.stock, 1);
+  });
+
+  const summaryCsv = [
+    'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
+    'SUM-1,"Сводная позиция",10,12,15,20,22,10,0,0',
+  ].join('\r\n');
+
+  const summaryPreview = store.previewCsvImport({ csvText: summaryCsv });
+  test('сводный CSV без колонок складов помечается hasWarehouseColumns = false', () => {
+    assert.equal(summaryPreview.hasWarehouseColumns, false);
+    assert.deepEqual(summaryPreview.detectedWarehouses, []);
+    assert.equal(summaryPreview.totalStockUnits, 10);
+  });
+
+  store.importCsv({
+    csvText: summaryCsv,
+    mode: 'replace_all',
+    distribution: 'single_warehouse',
+    targetWarehouseId: 'spb',
+    ...ACTOR,
+  });
+  test('стратегия single_warehouse зачисляет весь остаток на выбранный склад без деления', () => {
+    const p = store.getProducts().find((x) => x.sku === 'SUM-1')!;
+    assert.equal(p.warehouses.msk.stock, 0);
+    assert.equal(p.warehouses.spb.stock, 10);
+    assert.equal(p.warehouses.rov.stock, 0);
+  });
+
+  store.importCsv({
+    csvText: summaryCsv,
+    mode: 'replace_all',
+    distribution: 'equal',
+    ...ACTOR,
+  });
+  test('стратегия equal распределяет остатки равномерно с сохранением суммы', () => {
+    const p = store.getProducts().find((x) => x.sku === 'SUM-1')!;
+    assert.equal(p.warehouses.msk.stock, 4);
+    assert.equal(p.warehouses.spb.stock, 3);
+    assert.equal(p.warehouses.rov.stock, 3);
+    assert.equal(p.warehouses.msk.stock + p.warehouses.spb.stock + p.warehouses.rov.stock, 10);
+  });
+
+  const ratioBundle = inspectAndParseCatalogCsv(summaryCsv, activeWh, {
+    distribution: 'ratio_50_30_20',
+  });
+  test('явная стратегия ratio_50_30_20 делит 10 шт. как 5 / 3 / 2', () => {
+    const w = ratioBundle.items[0].product.warehouses;
+    assert.equal(w.msk.stock, 5);
+    assert.equal(w.spb.stock, 3);
+    assert.equal(w.rov.stock, 2);
+  });
+
+  cleanup();
+}
+
+// 14. Шаг 4: История курса USD/RUB и запись fx_update в журнал
+{
+  const { store, cleanup } = makeStore();
+  const updated1 = store.updateFxSettings({
+    manualOverride: 95.5,
+    markupPercent: 2,
+    ...ACTOR,
+  });
+  const updated2 = store.updateFxSettings({
+    manualOverride: null,
+    markupPercent: 5,
+    ...ACTOR,
+  });
+
+  test('updateFxSettings сохраняет снимки истории в fx_rates и пишет fx_update в журнал', () => {
+    assert.equal(updated1.usdToRub, 97.41);
+    assert.ok(updated2.usdToRub > 0);
+    const history = store.getFxHistory(10);
+    assert.ok(history.length >= 2);
+    assert.equal(history[0].manualOverride, null);
+    assert.equal(history[0].markupPercent, 5);
+    assert.equal(history[0].actorName, 'Тест');
+    assert.equal(history[1].manualOverride, 95.5);
+    assert.equal(history[1].markupPercent, 2);
+    assert.equal(history[1].effectiveRate, 97.41);
+
+    const ledgerFx = store.queryLedgerPaginated({ action: 'fx_update', page: 1, limit: 10 });
+    assert.equal(ledgerFx.total, 2);
+    assert.equal(ledgerFx.items[0].action, 'fx_update');
+  });
+
+  cleanup();
+}
+
+// 15. Шаг 4: Серверная пагинация и фильтрация каталога и журнала (SQLite LIMIT/OFFSET)
+{
+  const { store, cleanup } = makeStore();
+  store.importCsv({
+    csvText: 'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв\r\nBASE-P,"База",1,2,3,4,5,0,0,0',
+    mode: 'replace_all',
+    ...ACTOR,
+  });
+
+  for (let i = 1; i <= 25; i += 1) {
+    const p = store.createProduct({
+      sku: `PAG-${String(i).padStart(2, '0')}`,
+      name: i <= 5 ? `Дефицитный модуль ${i}` : `Обычный модуль ${i}`,
+      category: i % 2 === 0 ? 'SFP+' : 'QSFP28 100G',
+      subcategory: '',
+      minStock: i <= 5 ? 10 : 0,
+      pricesUsd: { stop: 10, partner: 12, wholesale: 15, retail: 20, site: 22 },
+      initialStock: { msk: i <= 5 ? 3 : 20, spb: 0, rov: 0 },
+      ...ACTOR,
+    });
+    if (i <= 3) {
+      store.adjustStock({
+        productId: p.id,
+        warehouseId: 'spb',
+        mode: 'in',
+        quantity: 2,
+        comment: `пополнение-${i}`,
+        ...ACTOR,
+      });
+    }
+  }
+
+  test('queryProductsPaginated корректно считает totalPages, поиск, категорию и дефицит', () => {
+    const p1 = store.queryProductsPaginated({ page: 1, limit: 10 });
+    assert.equal(p1.total, 26);
+    assert.equal(p1.totalPages, 3);
+    assert.equal(p1.items.length, 10);
+
+    const p3 = store.queryProductsPaginated({ page: 3, limit: 10 });
+    assert.equal(p3.page, 3);
+    assert.equal(p3.items.length, 6);
+
+    const deficit = store.queryProductsPaginated({ deficitOnly: true, limit: 20 });
+    assert.equal(deficit.total, 5);
+    assert.ok(deficit.items.every((x) => x.minStock > 0));
+
+    const searchRes = store.queryProductsPaginated({ search: 'PAG-04', category: 'SFP+' });
+    assert.equal(searchRes.total, 1);
+    assert.equal(searchRes.items[0].sku, 'PAG-04');
+  });
+
+  test('queryLedgerPaginated фильтрует по действию, складу, поиску и режет страницы', () => {
+    const allPage1 = store.queryLedgerPaginated({ page: 1, limit: 7 });
+    assert.ok(allPage1.total >= 29);
+    assert.equal(allPage1.items.length, 7);
+
+    const spbIn = store.queryLedgerPaginated({
+      action: 'stock_in',
+      warehouseId: 'spb',
+      search: 'пополнение-2',
+    });
+    assert.equal(spbIn.total, 1);
+    assert.equal(spbIn.items[0].sku, 'PAG-02');
+    assert.equal(spbIn.items[0].warehouseId, 'spb');
+  });
+
+  cleanup();
+}
+
+// 16. Шаг 4: Миграция существующей БД со схемы 0002 до 0003_fx_history_and_indexes
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-mig0003-'));
+  const dbPath = path.join(dir, 'legacy0002.sqlite');
+  const rawDb = new Database(dbPath);
+  rawDb.exec(`
+    CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+    CREATE TABLE warehouses (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL, short_name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+    CREATE TABLE products (id TEXT PRIMARY KEY, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', subgroup TEXT NOT NULL DEFAULT '', subcategory TEXT NOT NULL DEFAULT '', price_stop_usd REAL, price_partner_usd REAL, price_wholesale_usd REAL, price_retail_usd REAL, price_site_usd REAL, min_stock INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+    CREATE TABLE stock_levels (product_id TEXT NOT NULL, warehouse_id TEXT NOT NULL, stock INTEGER NOT NULL DEFAULT 0, transit INTEGER NOT NULL DEFAULT 0, reserve INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, warehouse_id));
+    CREATE TABLE transfers (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL, from_warehouse_id TEXT NOT NULL, to_warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, status TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, completed_at TEXT, completed_by TEXT);
+    CREATE TABLE reservations (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL, warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, client_name TEXT NOT NULL, price_tier TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_by TEXT NOT NULL, created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_uid TEXT NOT NULL UNIQUE, ts TEXT NOT NULL, action TEXT NOT NULL, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL, warehouse_id TEXT, target_warehouse_id TEXT, product_id TEXT, sku TEXT, quantity_delta REAL, details TEXT NOT NULL DEFAULT '');
+    CREATE TABLE team_members (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT, role TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', pin_hash TEXT, has_pin INTEGER NOT NULL DEFAULT 0, password_hash TEXT, has_password INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, member_id TEXT NOT NULL, role TEXT NOT NULL, user_name TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT, impersonated_by TEXT);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE fx_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, cbr_rate REAL NOT NULL, source TEXT NOT NULL, rate_date TEXT NOT NULL, fetched_at TEXT NOT NULL);
+    CREATE TABLE sequences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+
+    INSERT INTO _migrations VALUES ('0001_init', '2026-01-01T00:00:00.000Z');
+    INSERT INTO _migrations VALUES ('0002_auth_and_min_stock', '2026-01-01T00:00:00.000Z');
+    INSERT INTO warehouses VALUES ('msk', 'MSK', 'Москва', 'Москва', 'Адрес', 1, 0, '2026-01-01T00:00:00.000Z');
+    INSERT INTO team_members VALUES ('usr-director', 'Руководитель', 'director', 'admin', 'Директор', NULL, 0, 'hash', 1, 1, '2026-01-01T00:00:00.000Z');
+    INSERT INTO fx_rates (cbr_rate, source, rate_date, fetched_at) VALUES (89.12, 'ЦБ РФ', '2026-01-01', '2026-01-01T10:00:00.000Z');
+  `);
+  rawDb.close();
+
+  const migrated0003 = new WarehouseStore(dbPath);
+  test('миграция 0003 добавляет поля истории курса и заполняет effective_rate для старых записей', () => {
+    const history = migrated0003.getFxHistory(10);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].cbrRate, 89.12);
+    assert.equal(history[0].effectiveRate, 89.12);
+    assert.equal(history[0].markupPercent, 0);
+    assert.equal(history[0].manualOverride, null);
+  });
+  migrated0003.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// 17. История изменений руководителя: детали Было -> Стало, просмотр профиля, фильтры и экспорт CSV
+{
+  const { store, cleanup } = makeStore();
+  const prod = store.createProduct({
+    sku: 'AUD-DIFF-1',
+    name: 'Трансивер для аудита',
+    category: 'SFP+',
+    subcategory: '',
+    minStock: 4,
+    pricesUsd: { stop: 10, partner: 12, wholesale: 15, retail: 20, site: 22 },
+    initialStock: { msk: 10, spb: 0, rov: 0 },
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+
+  // Обновляем только minStock, Опт $ и Розница $ — остальные поля не должны попасть в diff
+  store.updateProduct({
+    productId: prod.id,
+    minStock: 8,
+    pricesUsd: { stop: 10, partner: 12, wholesale: 17.5, retail: 25, site: 22 },
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+
+  test('updateProduct фиксирует структурированный diff Было -> Стало только по изменённым полям', () => {
+    const res = store.queryLedgerPaginated({ action: 'price_update', search: 'AUD-DIFF-1' });
+    assert.equal(res.total, 1);
+    const changes = res.items[0].changes ?? [];
+    assert.equal(changes.length, 3);
+    assert.deepEqual(changes.map((c) => c.field), ['minStock', 'wholesale', 'retail']);
+    assert.equal(changes[0].before, '4 шт.');
+    assert.equal(changes[0].after, '8 шт.');
+    assert.equal(changes[1].before, '$15.00');
+    assert.equal(changes[1].after, '$17.50');
+    assert.equal(changes[2].before, '$20.00');
+    assert.equal(changes[2].after, '$25.00');
+  });
+
+  // Создаём резерв от имени Менеджера 1 в режиме просмотра профиля Руководителем
+  store.createReserve({
+    productId: prod.id,
+    warehouseId: 'msk',
+    quantity: 2,
+    clientName: '=HYPERLINK("http://evil")',
+    priceTier: 'wholesale',
+    comment: '+тест-формула',
+    actorId: 'usr-manager-1',
+    actorName: 'Менеджер 1',
+    actorRole: 'manager',
+    impersonatedBy: 'usr-director',
+  });
+
+  test('impersonatedBy сохраняется как имя инициатора и скрывается при includeImpersonatedBy = false', () => {
+    const adminView = store.queryLedgerPaginated({
+      group: 'reserves',
+      actor: 'usr-manager-1',
+      includeImpersonatedBy: true,
+    });
+    assert.equal(adminView.total, 1);
+    assert.equal(adminView.items[0].actorId, 'usr-manager-1');
+    assert.equal(adminView.items[0].impersonatedBy, 'Руководитель');
+
+    const managerView = store.queryLedgerPaginated({
+      action: 'reserve_create',
+      includeImpersonatedBy: false,
+    });
+    assert.equal(managerView.total, 1);
+    assert.equal(managerView.items[0].impersonatedBy, undefined);
+  });
+
+  test('queryLedgerPaginated фильтрует по группам событий, сотруднику и диапазону дат', () => {
+    const pricingGroup = store.queryLedgerPaginated({ group: 'pricing', search: 'AUD-DIFF-1' });
+    assert.equal(pricingGroup.total, 2); // product_create + price_update
+
+    const byName = store.queryLedgerPaginated({ actor: 'Менеджер 1' });
+    assert.equal(byName.total, 1);
+    assert.equal(byName.items[0].action, 'reserve_create');
+
+    const today = new Date().toISOString().slice(0, 10);
+    const inRange = store.queryLedgerPaginated({ dateFrom: today, dateTo: today });
+    assert.ok(inRange.total >= 3);
+
+    const pastRange = store.queryLedgerPaginated({ dateFrom: '2020-01-01', dateTo: '2020-01-31' });
+    assert.equal(pastRange.total, 0);
+  });
+
+  test('getLedgerActors объединяет активных сотрудников и исторических акторов без дублей', () => {
+    const actors = store.getLedgerActors();
+    assert.ok(actors.some((a) => a.id === 'usr-director' && a.isActive));
+    assert.ok(actors.some((a) => a.id === 'usr-manager-1' && a.isActive));
+    assert.ok(actors.some((a) => a.name === 'Система'));
+    const directorMatches = actors.filter((a) => a.id === 'usr-director');
+    assert.equal(directorMatches.length, 1);
+  });
+
+  test('exportLedgerCsv формирует отфильтрованный CSV с UTF-8 BOM, diff и защитой от формул', () => {
+    const csvPrices = store.exportLedgerCsv({ group: 'pricing', search: 'AUD-DIFF-1' });
+    assert.ok(csvPrices.startsWith('\uFEFF'));
+    assert.ok(csvPrices.includes('Изменения (Было -> Стало)'));
+    assert.ok(csvPrices.includes('Опт $: $15.00 -> $17.50'));
+    assert.ok(!csvPrices.includes('reserve_create'));
+
+    // Проверка нейтрализации формулы, начинающейся с '='
+    store.adjustStock({
+      productId: prod.id,
+      warehouseId: 'msk',
+      mode: 'in',
+      quantity: 1,
+      comment: '=cmd|calc',
+      actorId: 'usr-storekeeper',
+      actorName: '=AdminName',
+      actorRole: 'storekeeper',
+    });
+    const csvStock = store.exportLedgerCsv({ group: 'stock', actor: '=AdminName' });
+    assert.ok(csvStock.includes("'=AdminName"));
+  });
+
+  cleanup();
+}
+
+// 18. Миграция существующей БД со схемы 0003 до 0004_audit_enhancements
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-mig0004-'));
+  const dbPath = path.join(dir, 'legacy0003.sqlite');
+  const rawDb = new Database(dbPath);
+  rawDb.exec(`
+    CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+    CREATE TABLE warehouses (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL, short_name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+    CREATE TABLE products (id TEXT PRIMARY KEY, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', subgroup TEXT NOT NULL DEFAULT '', subcategory TEXT NOT NULL DEFAULT '', price_stop_usd REAL, price_partner_usd REAL, price_wholesale_usd REAL, price_retail_usd REAL, price_site_usd REAL, min_stock INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+    CREATE TABLE stock_levels (product_id TEXT NOT NULL, warehouse_id TEXT NOT NULL, stock INTEGER NOT NULL DEFAULT 0, transit INTEGER NOT NULL DEFAULT 0, reserve INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, warehouse_id));
+    CREATE TABLE transfers (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL, from_warehouse_id TEXT NOT NULL, to_warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, status TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, completed_at TEXT, completed_by TEXT);
+    CREATE TABLE reservations (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL, warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, client_name TEXT NOT NULL, price_tier TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_by TEXT NOT NULL, created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_uid TEXT NOT NULL UNIQUE, ts TEXT NOT NULL, action TEXT NOT NULL, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL, warehouse_id TEXT, target_warehouse_id TEXT, product_id TEXT, sku TEXT, quantity_delta REAL, details TEXT NOT NULL DEFAULT '');
+    CREATE TABLE team_members (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT, role TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', pin_hash TEXT, has_pin INTEGER NOT NULL DEFAULT 0, password_hash TEXT, has_password INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, member_id TEXT NOT NULL, role TEXT NOT NULL, user_name TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT, impersonated_by TEXT);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE fx_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, cbr_rate REAL NOT NULL, effective_rate REAL, manual_override REAL, markup_percent REAL NOT NULL DEFAULT 0, source TEXT NOT NULL, rate_date TEXT NOT NULL, fetched_at TEXT NOT NULL, actor_name TEXT);
+    CREATE TABLE sequences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+
+    INSERT INTO _migrations VALUES ('0001_init', '2026-01-01T00:00:00.000Z');
+    INSERT INTO _migrations VALUES ('0002_auth_and_min_stock', '2026-01-01T00:00:00.000Z');
+    INSERT INTO _migrations VALUES ('0003_fx_history_and_indexes', '2026-01-01T00:00:00.000Z');
+    INSERT INTO warehouses VALUES ('msk', 'MSK', 'Москва', 'Москва', 'Адрес', 1, 0, '2026-01-01T00:00:00.000Z');
+    INSERT INTO team_members VALUES ('usr-director', 'Руководитель', 'director', 'admin', 'Директор', NULL, 0, 'hash', 1, 1, '2026-01-01T00:00:00.000Z');
+    INSERT INTO ledger (entry_uid, ts, action, actor_name, actor_role, warehouse_id, sku, quantity_delta, details)
+      VALUES ('ldg-legacy-1', '2026-01-10T10:00:00.000Z', 'stock_in', 'Архивный Кладовщик', 'storekeeper', 'msk', 'OLD-SKU', 5, 'Старая запись');
+    INSERT INTO ledger (entry_uid, ts, action, actor_name, actor_role, warehouse_id, sku, quantity_delta, details)
+      VALUES ('ldg-legacy-dir', '2026-01-11T10:00:00.000Z', 'price_update', 'Руководитель', 'admin', NULL, 'OLD-SKU', NULL, 'Старая правка цены');
+  `);
+  rawDb.close();
+
+  const migrated0004 = new WarehouseStore(dbPath);
+  test('миграция 0004 добавляет колонки аудита и сохраняет совместимость со старыми записями ledger', () => {
+    const page = migrated0004.queryLedgerPaginated({ page: 1, limit: 10 });
+    const legacy = page.items.find((e) => e.id === 'ldg-legacy-1');
+    assert.ok(legacy);
+    assert.equal(legacy.actorName, 'Архивный Кладовщик');
+    assert.equal(legacy.actorId, null);
+    assert.equal(legacy.impersonatedBy, null);
+    assert.equal(legacy.changes, undefined);
+
+    const byMemberId = migrated0004.queryLedgerPaginated({ actor: 'usr-director' });
+    assert.equal(byMemberId.total, 1);
+    assert.equal(byMemberId.items[0].id, 'ldg-legacy-dir');
+
+    const actors = migrated0004.getLedgerActors();
+    assert.ok(actors.some((a) => a.name === 'Архивный Кладовщик' && !a.isActive));
+  });
+  migrated0004.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`\nВсе тесты пройдены: ${passed}`);
+
+

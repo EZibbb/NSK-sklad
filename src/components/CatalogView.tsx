@@ -4,6 +4,7 @@ import {
   BookmarkPlus,
   Check,
   Copy,
+  Download,
   Edit3,
   Minus,
   PackagePlus,
@@ -32,6 +33,8 @@ interface CatalogViewProps {
   onChangeCurrencyMode: (mode: CurrencyMode) => void;
   onRefreshFx: () => Promise<void>;
   refreshingFx: boolean;
+  onExportCsv: () => Promise<void>;
+  exportingCsv: boolean;
   warehouseFilter: WarehouseFilter;
   onChangeWarehouseFilter: (wh: WarehouseFilter) => void;
   permissions: RolePermissions;
@@ -103,6 +106,8 @@ export function CatalogView({
   onChangeCurrencyMode,
   onRefreshFx,
   refreshingFx,
+  onExportCsv,
+  exportingCsv,
   warehouseFilter,
   onChangeWarehouseFilter,
   permissions,
@@ -683,6 +688,17 @@ export function CatalogView({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => void onExportCsv()}
+              disabled={exportingCsv}
+              title="Выгрузить актуальный прайс-лист и остатки в CSV"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{exportingCsv ? 'Выгрузка...' : 'Выгрузить CSV'}</span>
+            </button>
 
             {permissions.canEditProducts && (
               <button

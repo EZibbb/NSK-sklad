@@ -1,4 +1,9 @@
-import type { Product, ProductPricesUsd, WarehouseInfo } from '../shared/types.ts';
+import type {
+  CsvDistributionStrategy,
+  Product,
+  ProductPricesUsd,
+  WarehouseInfo,
+} from '../shared/types.ts';
 
 const ROOT_CATEGORIES = new Set([
   'Трансиверы',
@@ -76,19 +81,38 @@ export function parseRuNumber(raw: string | undefined): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
-// Эвристическое распределение суммарного остатка из прайс-листа по складам.
-// CSV содержит только итоги — раскладываем их по активным складам:
-// первый склад получает остаток после вычета долей остальных (50%/30%/20%...).
-function splitQuantityAcrossWarehouses(total: number, warehouseIds: string[]): Record<string, number> {
+function distributeQuantity(
+  total: number,
+  warehouseIds: string[],
+  strategy: CsvDistributionStrategy,
+  targetWarehouseId?: string,
+): Record<string, number> {
   const result: Record<string, number> = {};
   for (const id of warehouseIds) result[id] = 0;
 
   const safeTotal = Math.max(0, Math.round(total));
   if (safeTotal === 0 || warehouseIds.length === 0) return result;
-  if (warehouseIds.length === 1) {
-    result[warehouseIds[0]] = safeTotal;
+
+  if (warehouseIds.length === 1 || strategy === 'single_warehouse') {
+    const target =
+      targetWarehouseId && warehouseIds.includes(targetWarehouseId)
+        ? targetWarehouseId
+        : warehouseIds[0];
+    result[target] = safeTotal;
     return result;
   }
+
+  if (strategy === 'equal') {
+    const base = Math.floor(safeTotal / warehouseIds.length);
+    let remainder = safeTotal % warehouseIds.length;
+    for (const id of warehouseIds) {
+      result[id] = base + (remainder > 0 ? 1 : 0);
+      if (remainder > 0) remainder -= 1;
+    }
+    return result;
+  }
+
+  // Явная стратегия 50% / 30% / 20% (применяется только при выборе пользователем или первичном сиде)
   if (safeTotal === 1) {
     result[warehouseIds[0]] = 1;
     return result;
@@ -120,9 +144,187 @@ export interface ParsedCsvProduct {
   initialReserveTotal: number;
 }
 
-export function parseCatalogCsv(csvText: string, warehouseIds: string[]): ParsedCsvProduct[] {
+export interface CsvParseBundle {
+  items: ParsedCsvProduct[];
+  hasWarehouseColumns: boolean;
+  detectedWarehouses: string[];
+}
+
+export interface ParseCatalogCsvOptions {
+  distribution?: CsvDistributionStrategy;
+  targetWarehouseId?: string;
+}
+
+interface ColumnLayout {
+  hasHeader: boolean;
+  skuCol: number;
+  nameCol: number;
+  categoryCol: number | null;
+  subcategoryCol: number | null;
+  stopCol: number;
+  partnerCol: number;
+  wholesaleCol: number;
+  retailCol: number;
+  siteCol: number;
+  stockCol: number | null;
+  transitCol: number | null;
+  reserveCol: number | null;
+  warehouseCols: Array<{ colIdx: number; warehouseId: string; label: string }>;
+  numericIndices: number[];
+}
+
+function normHeader(val: string | undefined): string {
+  return (val ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function detectColumnLayout(
+  firstRow: string[],
+  warehouses: WarehouseInfo[],
+): ColumnLayout {
+  const headers = firstRow.map(normHeader);
+  const looksLikeHeader =
+    headers.includes('артикул') ||
+    headers.includes('sku') ||
+    headers.includes('номенклатура');
+
+  if (!looksLikeHeader) {
+    return {
+      hasHeader: false,
+      skuCol: 0,
+      nameCol: 1,
+      categoryCol: null,
+      subcategoryCol: null,
+      stopCol: 2,
+      partnerCol: 3,
+      wholesaleCol: 4,
+      retailCol: 5,
+      siteCol: 6,
+      stockCol: 7,
+      transitCol: 8,
+      reserveCol: 9,
+      warehouseCols: [],
+      numericIndices: [2, 3, 4, 5, 6, 7, 8, 9],
+    };
+  }
+
+  const findCol = (candidates: string[]): number | null => {
+    const idx = headers.findIndex((h) => candidates.some((c) => h === c || h.startsWith(c)));
+    return idx >= 0 ? idx : null;
+  };
+
+  const skuCol = findCol(['артикул', 'sku']) ?? 0;
+  const nameCol = findCol(['номенклатура', 'наименование', 'name']) ?? 1;
+  const categoryCol = findCol(['категория', 'раздел']);
+  const subcategoryCol = findCol(['подкатегория']);
+  const stopCol = findCol(['стоп']) ?? 2;
+  const partnerCol = findCol(['партнер', 'партнёр']) ?? 3;
+  const wholesaleCol = findCol(['опт']) ?? 4;
+  const retailCol = findCol(['розница']) ?? 5;
+  const siteCol = findCol(['сайт']) ?? 6;
+  const stockCol = findCol(['всего склад', 'склад', 'остаток']);
+  const transitCol = findCol(['всего транзит', 'транзит']);
+  const reserveCol = findCol(['всего резерв', 'резерв']);
+
+  const warehouseCols: Array<{ colIdx: number; warehouseId: string; label: string }> = [];
+  const usedCols = new Set<number>();
+
+  for (let colIdx = 0; colIdx < headers.length; colIdx += 1) {
+    if (
+      colIdx === skuCol ||
+      colIdx === nameCol ||
+      colIdx === categoryCol ||
+      colIdx === subcategoryCol ||
+      colIdx === stopCol ||
+      colIdx === partnerCol ||
+      colIdx === wholesaleCol ||
+      colIdx === retailCol ||
+      colIdx === siteCol ||
+      colIdx === stockCol ||
+      colIdx === transitCol ||
+      colIdx === reserveCol
+    ) {
+      continue;
+    }
+
+    const h = headers[colIdx];
+    if (!h) continue;
+
+    for (const wh of warehouses) {
+      const candidates = [
+        `${wh.shortName.toLowerCase()} (склад)`,
+        `${wh.city.toLowerCase()} (склад)`,
+        wh.code.toLowerCase(),
+        wh.shortName.toLowerCase(),
+        wh.city.toLowerCase(),
+        wh.id.toLowerCase(),
+      ].filter(Boolean);
+      if (candidates.includes(h) && !usedCols.has(colIdx)) {
+        usedCols.add(colIdx);
+        warehouseCols.push({ colIdx, warehouseId: wh.id, label: wh.shortName });
+        break;
+      }
+    }
+  }
+
+  const numericIndices = [
+    stopCol,
+    partnerCol,
+    wholesaleCol,
+    retailCol,
+    siteCol,
+    ...(stockCol !== null ? [stockCol] : []),
+    ...(transitCol !== null ? [transitCol] : []),
+    ...(reserveCol !== null ? [reserveCol] : []),
+    ...warehouseCols.map((w) => w.colIdx),
+  ];
+
+  return {
+    hasHeader: true,
+    skuCol,
+    nameCol,
+    categoryCol,
+    subcategoryCol,
+    stopCol,
+    partnerCol,
+    wholesaleCol,
+    retailCol,
+    siteCol,
+    stockCol,
+    transitCol,
+    reserveCol,
+    warehouseCols,
+    numericIndices,
+  };
+}
+
+export function inspectAndParseCatalogCsv(
+  csvText: string,
+  warehousesOrIds: WarehouseInfo[] | string[],
+  options: ParseCatalogCsvOptions = {},
+): CsvParseBundle {
+  const warehouses: WarehouseInfo[] =
+    warehousesOrIds.length > 0 && typeof warehousesOrIds[0] === 'string'
+      ? (warehousesOrIds as string[]).map((id, i) => ({
+          id,
+          code: id.toUpperCase(),
+          city: id,
+          shortName: id,
+          address: '',
+          isActive: true,
+          sortOrder: i,
+        }))
+      : (warehousesOrIds as WarehouseInfo[]);
+
+  const warehouseIds = warehouses.map((w) => w.id);
   const rows = parseCsvRows(csvText);
-  if (rows.length === 0 || warehouseIds.length === 0) return [];
+  if (rows.length === 0 || warehouseIds.length === 0) {
+    return { items: [], hasWarehouseColumns: false, detectedWarehouses: [] };
+  }
+
+  const layout = detectColumnLayout(rows[0], warehouses);
+  const hasWarehouseColumns = layout.warehouseCols.length > 0;
+  const detectedWarehouses = layout.warehouseCols.map((w) => w.label);
+  const distribution: CsvDistributionStrategy = options.distribution ?? 'single_warehouse';
 
   const nowIso = new Date().toISOString();
   const parsed: ParsedCsvProduct[] = [];
@@ -132,18 +334,16 @@ export function parseCatalogCsv(csvText: string, warehouseIds: string[]): Parsed
   let currentSubcategory = '';
   let consecutiveHeaderRows = 0;
 
-  for (let idx = 0; idx < rows.length; idx += 1) {
+  const startIdx = layout.hasHeader ? 1 : 0;
+
+  for (let idx = startIdx; idx < rows.length; idx += 1) {
     const cols = rows[idx];
-    const sku = (cols[0] ?? '').trim();
-    const name = (cols[1] ?? '').trim();
+    const sku = (cols[layout.skuCol] ?? '').trim();
+    const name = (cols[layout.nameCol] ?? '').trim();
 
-    if (idx === 0 && (sku === 'Артикул' || name === 'Номенклатура')) {
-      continue;
-    }
+    const hasAnyNumeric = layout.numericIndices.some((cIdx) => (cols[cIdx] ?? '').trim().length > 0);
 
-    const hasAnyNumeric = cols.slice(2, 10).some((v) => (v ?? '').trim().length > 0);
-
-    // Category / Subgroup / Subcategory header row
+    // Строка-заголовок категории / подгруппы / подкатегории в иерархическом прайсе
     if (!sku && name && !hasAnyNumeric) {
       if (ROOT_CATEGORIES.has(name)) {
         currentCategory = name;
@@ -151,16 +351,13 @@ export function parseCatalogCsv(csvText: string, warehouseIds: string[]): Parsed
         currentSubcategory = '';
         consecutiveHeaderRows = 1;
       } else if (consecutiveHeaderRows === 1) {
-        // Direct child of a Root Category (Level 2)
         currentSubgroup = name;
         currentSubcategory = '';
         consecutiveHeaderRows = 2;
       } else if (consecutiveHeaderRows >= 2) {
-        // Level 3 inside Level 2 (e.g., 1,25G -> Двухволоконные 1,25)
         currentSubcategory = name;
         consecutiveHeaderRows += 1;
       } else {
-        // After products, new sibling header under same category or subgroup
         if (currentCategory === 'Трансиверы' && (name.includes('1,25') || name.includes('1.25'))) {
           currentSubgroup = '1,25G';
           currentSubcategory = name;
@@ -179,21 +376,84 @@ export function parseCatalogCsv(csvText: string, warehouseIds: string[]): Parsed
 
     consecutiveHeaderRows = 0;
 
+    const rowCategory =
+      layout.categoryCol !== null && (cols[layout.categoryCol] ?? '').trim()
+        ? (cols[layout.categoryCol] ?? '').trim()
+        : currentCategory;
+    const rowSubcategory =
+      layout.subcategoryCol !== null && (cols[layout.subcategoryCol] ?? '').trim()
+        ? (cols[layout.subcategoryCol] ?? '').trim()
+        : currentSubcategory;
+
     const pricesUsd: ProductPricesUsd = {
-      stop: parseRuNumber(cols[2]),
-      partner: parseRuNumber(cols[3]),
-      wholesale: parseRuNumber(cols[4]),
-      retail: parseRuNumber(cols[5]),
-      site: parseRuNumber(cols[6]),
+      stop: parseRuNumber(cols[layout.stopCol]),
+      partner: parseRuNumber(cols[layout.partnerCol]),
+      wholesale: parseRuNumber(cols[layout.wholesaleCol]),
+      retail: parseRuNumber(cols[layout.retailCol]),
+      site: parseRuNumber(cols[layout.siteCol]),
     };
 
-    const stockTotal = Math.max(0, Math.round(parseRuNumber(cols[7]) ?? 0));
-    const transitTotal = Math.max(0, Math.round(parseRuNumber(cols[8]) ?? 0));
-    const reserveTotal = Math.max(0, Math.round(parseRuNumber(cols[9]) ?? 0));
+    const transitTotal = Math.max(
+      0,
+      Math.round((layout.transitCol !== null ? parseRuNumber(cols[layout.transitCol]) : null) ?? 0),
+    );
+    const reserveTotal = Math.max(
+      0,
+      Math.round((layout.reserveCol !== null ? parseRuNumber(cols[layout.reserveCol]) : null) ?? 0),
+    );
 
-    const stockSplit = splitQuantityAcrossWarehouses(stockTotal, warehouseIds);
-    const transitSplit = splitQuantityAcrossWarehouses(transitTotal, warehouseIds);
-    const reserveSplit = splitQuantityAcrossWarehouses(reserveTotal, warehouseIds);
+    let stockTotal = 0;
+    let stockByWh: Record<string, number> = {};
+
+    if (hasWarehouseColumns) {
+      for (const id of warehouseIds) stockByWh[id] = 0;
+      for (const wc of layout.warehouseCols) {
+        const val = Math.max(0, Math.round(parseRuNumber(cols[wc.colIdx]) ?? 0));
+        stockByWh[wc.warehouseId] = val;
+        stockTotal += val;
+      }
+    } else {
+      stockTotal = Math.max(
+        0,
+        Math.round((layout.stockCol !== null ? parseRuNumber(cols[layout.stockCol]) : null) ?? 0),
+      );
+      stockByWh = distributeQuantity(
+        stockTotal,
+        warehouseIds,
+        distribution,
+        options.targetWarehouseId,
+      );
+    }
+
+    // Для транзита и резерва: при отсутствии по-складской детализации используем целевой склад (или первый с наибольшим остатком)
+    let fallbackTarget =
+      options.targetWarehouseId && warehouseIds.includes(options.targetWarehouseId)
+        ? options.targetWarehouseId
+        : warehouseIds[0];
+    if (hasWarehouseColumns) {
+      let bestWh = warehouseIds[0];
+      let bestVal = -1;
+      for (const id of warehouseIds) {
+        if ((stockByWh[id] ?? 0) > bestVal) {
+          bestVal = stockByWh[id] ?? 0;
+          bestWh = id;
+        }
+      }
+      fallbackTarget = bestWh;
+    }
+
+    const transitSplit = distributeQuantity(
+      transitTotal,
+      warehouseIds,
+      hasWarehouseColumns ? 'single_warehouse' : distribution,
+      fallbackTarget,
+    );
+    const reserveSplit = distributeQuantity(
+      reserveTotal,
+      warehouseIds,
+      hasWarehouseColumns ? 'single_warehouse' : distribution,
+      fallbackTarget,
+    );
 
     const safeSku = sku || `ITEM-${idx + 1}`;
     const id = `prd-${idx + 1}-${safeSku.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}`;
@@ -201,7 +461,7 @@ export function parseCatalogCsv(csvText: string, warehouseIds: string[]): Parsed
     const warehouseBuckets: Product['warehouses'] = {};
     for (const whId of warehouseIds) {
       warehouseBuckets[whId] = {
-        stock: stockSplit[whId] ?? 0,
+        stock: stockByWh[whId] ?? 0,
         transit: transitSplit[whId] ?? 0,
         reserve: reserveSplit[whId] ?? 0,
       };
@@ -212,10 +472,11 @@ export function parseCatalogCsv(csvText: string, warehouseIds: string[]): Parsed
         id,
         sku: safeSku,
         name: name || safeSku,
-        category: currentCategory,
-        subgroup: currentSubgroup,
-        subcategory: currentSubcategory,
+        category: rowCategory,
+        subgroup: layout.categoryCol !== null ? '' : currentSubgroup,
+        subcategory: rowSubcategory,
         pricesUsd,
+        minStock: 0,
         warehouses: warehouseBuckets,
         updatedAt: nowIso,
       },
@@ -225,7 +486,19 @@ export function parseCatalogCsv(csvText: string, warehouseIds: string[]): Parsed
     });
   }
 
-  return parsed;
+  return {
+    items: parsed,
+    hasWarehouseColumns,
+    detectedWarehouses,
+  };
+}
+
+export function parseCatalogCsv(
+  csvText: string,
+  warehousesOrIds: WarehouseInfo[] | string[],
+  options: ParseCatalogCsvOptions = {},
+): ParsedCsvProduct[] {
+  return inspectAndParseCatalogCsv(csvText, warehousesOrIds, options).items;
 }
 
 function formatRuNumber(val: number | null): string {

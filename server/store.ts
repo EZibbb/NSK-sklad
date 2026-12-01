@@ -2,14 +2,23 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  LEDGER_ACTION_GROUPS,
   ROLE_DEFINITIONS,
-  WAREHOUSES,
+  type AuditFieldDiff,
+  type AuthBootstrapResponse,
+  type CsvDistributionStrategy,
+  type CsvPreviewResult,
+  type FxRateHistoryEntry,
   type FxRateInfo,
+  type LedgerActionGroup,
   type LedgerActionType,
+  type LedgerActorOption,
   type LedgerEntry,
+  type PaginatedResult,
   type PriceTierKey,
   type Product,
   type ProductPricesUsd,
+  type PublicAccountHint,
   type Reservation,
   type RoleId,
   type TeamMember,
@@ -18,13 +27,21 @@ import {
   type WarehouseInfo,
   type WarehouseStateSnapshot,
 } from '../shared/types.ts';
-import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
-import { parseCatalogCsv } from './csvParser.ts';
-import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
-interface TeamMemberRecord extends TeamMember {
-  pinHash?: string;
-}
+const DEFAULT_WAREHOUSES: Array<{
+  id: string;
+  code: string;
+  city: string;
+  shortName: string;
+  address: string;
+}> = [
+  { id: 'msk', code: 'MSK', city: 'Москва', shortName: 'Москва', address: 'ул. Складочная, 1' },
+  { id: 'spb', code: 'SPB', city: 'Санкт-Петербург', shortName: 'Питер', address: 'Московское ш., 46' },
+  { id: 'rov', code: 'ROV', city: 'Ростов-на-Дону', shortName: 'Ростов', address: 'ул. Доватора, 148' },
+];
+import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
+import { inspectAndParseCatalogCsv, parseCatalogCsv } from './csvParser.ts';
+import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const LEGACY_DB_FILE = path.join(DATA_DIR, 'warehouse-db.json');
@@ -33,96 +50,92 @@ const SEED_CSV_FILE = path.resolve(
   'public/assets/aistudio/__________________-_TDSheet_260fa5ba.csv',
 );
 
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-
-// ---------------------------------------------------------------------------
-// Auth tokens (HMAC-подписанные сессии; привязка к таблице sessions — этап 4)
-// ---------------------------------------------------------------------------
-
-interface SessionPayload {
+export interface AuthenticatedSession {
+  memberId: string;
+  login: string;
   role: RoleId;
   userName: string;
-  exp: number;
+  impersonatedBy: string | null;
 }
 
-export function createAuthToken(role: RoleId, userName: string): string {
-  const payload: SessionPayload = {
-    role,
-    userName,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
-  };
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-  return `${encoded}.${sig}`;
+const DEFAULT_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const DUMMY_PASSWORD_HASH =
+  '00000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000';
+
+const LOGIN_PATTERN = /^[a-z0-9._-]{2,32}$/;
+
+function normalizeLogin(raw: string): string {
+  return raw.trim().toLowerCase();
 }
 
-export function verifyAuthToken(token: string | undefined): SessionPayload | null {
-  if (!token) return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [encoded, sig] = parts;
-  if (!encoded || !sig) return null;
-
-  const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
-    .update(encoded)
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(sig, 'utf8');
-  const expectedBuf = Buffer.from(expectedSig, 'utf8');
-  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-    return null;
+function assertValidPassword(password: unknown, label = 'Пароль'): string {
+  if (typeof password !== 'string') {
+    throw new HttpError(400, `${label} обязателен`);
   }
-
-  try {
-    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
-    if (!parsed || !parsed.role || !ROLE_DEFINITIONS[parsed.role] || parsed.exp < Date.now()) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
+  if (password.trim().length < 4 || password.length > 128) {
+    throw new HttpError(400, `${label} должен содержать от 4 до 128 символов`);
   }
+  return password;
 }
 
-export function verifyAdminPasscode(passcode: string | undefined): boolean {
-  const configured = process.env.ADMIN_PASSCODE;
-  if (!configured || configured.trim() === '') return true;
-  if (!passcode) return false;
-  const a = Buffer.from(passcode, 'utf8');
-  const b = Buffer.from(configured, 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
-
-export function isAdminPasscodeRequired(): boolean {
-  return Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim() !== '');
-}
-
-function hashPin(pin: string): string {
+function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(pin, salt, 32).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 32).toString('hex');
   return `${salt}:${hash}`;
 }
 
-function verifyPin(pin: string | undefined, storedHash: string | undefined): boolean {
-  if (!storedHash) return true;
-  if (!pin) return false;
-  const [salt, expectedHex] = storedHash.split(':');
+function verifyPasswordHash(password: string | undefined, storedHash: string | null | undefined): boolean {
+  const hashToCheck = storedHash || DUMMY_PASSWORD_HASH;
+  const [salt, expectedHex] = hashToCheck.split(':');
   if (!salt || !expectedHex) return false;
-  const derived = crypto.scryptSync(pin, salt, 32);
+  const derived = crypto.scryptSync(password ?? '', salt, 32);
   const expected = Buffer.from(expectedHex, 'hex');
-  if (derived.length !== expected.length) return false;
+  if (derived.length !== expected.length || !storedHash || !password) return false;
   return crypto.timingSafeEqual(derived, expected);
 }
 
-function buildDefaultTeamMembers(): TeamMemberRecord[] {
+function buildDefaultTeamMembers(): Array<{
+  id: string;
+  name: string;
+  login: string;
+  role: RoleId;
+  title: string;
+  createdAt: string;
+}> {
   const nowIso = new Date().toISOString();
   return [
-    { id: 'usr-director', name: 'Руководитель', role: 'admin', title: 'Руководитель (Администратор)', hasPin: false, createdAt: nowIso },
-    { id: 'usr-manager-1', name: 'Менеджер 1', role: 'manager', title: 'Менеджер отдела продаж', hasPin: false, createdAt: nowIso },
-    { id: 'usr-manager-2', name: 'Менеджер 2', role: 'manager', title: 'Менеджер отдела продаж', hasPin: false, createdAt: nowIso },
-    { id: 'usr-storekeeper', name: 'Кладовщик', role: 'storekeeper', title: 'Старший кладовщик', hasPin: false, createdAt: nowIso },
+    {
+      id: 'usr-director',
+      name: 'Руководитель',
+      login: 'director',
+      role: 'admin',
+      title: 'Руководитель (Администратор)',
+      createdAt: nowIso,
+    },
+    {
+      id: 'usr-manager-1',
+      name: 'Менеджер 1',
+      login: 'manager1',
+      role: 'manager',
+      title: 'Менеджер отдела продаж',
+      createdAt: nowIso,
+    },
+    {
+      id: 'usr-manager-2',
+      name: 'Менеджер 2',
+      login: 'manager2',
+      role: 'manager',
+      title: 'Менеджер отдела продаж',
+      createdAt: nowIso,
+    },
+    {
+      id: 'usr-storekeeper',
+      name: 'Кладовщик',
+      login: 'storekeeper',
+      role: 'storekeeper',
+      title: 'Старший кладовщик',
+      createdAt: nowIso,
+    },
   ];
 }
 
@@ -153,6 +166,7 @@ interface ProductRow {
   price_wholesale_usd: number | null;
   price_retail_usd: number | null;
   price_site_usd: number | null;
+  min_stock: number;
   is_archived: number;
   version: number;
   updated_at: string;
@@ -171,25 +185,122 @@ interface LedgerRow {
   entry_uid: string;
   ts: string;
   action: string;
+  actor_id: string | null;
   actor_name: string;
   actor_role: string;
+  impersonated_by: string | null;
   warehouse_id: string | null;
   target_warehouse_id: string | null;
   product_id: string | null;
   sku: string | null;
   quantity_delta: number | null;
   details: string;
+  details_json: string | null;
+}
+
+const LEDGER_ACTION_LABELS_RU: Record<LedgerActionType, string> = {
+  stock_in: 'Приход на склад',
+  stock_out: 'Списание со склада',
+  reserve_create: 'Постановка в резерв',
+  reserve_release: 'Снятие резерва',
+  reserve_fulfill: 'Отгрузка резерва',
+  transfer_send: 'Отправка в транзит',
+  transfer_receive: 'Приёмка из транзита',
+  transfer_cancel: 'Отмена перемещения',
+  price_update: 'Изменение цен / карточки',
+  bulk_price_update: 'Массовая переоценка',
+  product_create: 'Добавление позиции',
+  product_archive: 'Удаление / архивация позиции',
+  csv_import: 'Импорт CSV',
+  warehouse_create: 'Добавление склада',
+  warehouse_update: 'Изменение склада',
+  warehouse_archive: 'Архивация / возврат склада',
+  team_update: 'Изменение команды / доступа',
+  auth_impersonate: 'Вход руководителя в профиль',
+  fx_update: 'Изменение параметров курса',
+};
+
+const LEDGER_GROUP_BY_ACTION: Record<LedgerActionType, string> = (() => {
+  const map = {} as Record<LedgerActionType, string>;
+  for (const a of LEDGER_ACTION_GROUPS.stock) map[a] = 'Склад и остатки';
+  for (const a of LEDGER_ACTION_GROUPS.reserves) map[a] = 'Резервы';
+  for (const a of LEDGER_ACTION_GROUPS.pricing) map[a] = 'Цены и каталог';
+  for (const a of LEDGER_ACTION_GROUPS.admin) map[a] = 'Доступ и настройки';
+  return map;
+})();
+
+function parseChangesJson(raw: string | null): AuditFieldDiff[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed as AuditFieldDiff[];
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rowToLedgerEntry(r: LedgerRow): LedgerEntry {
+  return {
+    id: r.entry_uid,
+    timestamp: r.ts,
+    action: r.action as LedgerActionType,
+    actorId: r.actor_id ?? null,
+    actorName: r.actor_name,
+    actorRole: r.actor_role as RoleId,
+    impersonatedBy: r.impersonated_by ?? null,
+    warehouseId: (r.warehouse_id as WarehouseId | null) ?? null,
+    targetWarehouseId: (r.target_warehouse_id as WarehouseId | null) ?? null,
+    productId: r.product_id,
+    sku: r.sku,
+    quantityDelta: r.quantity_delta,
+    details: r.details,
+    changes: parseChangesJson(r.details_json),
+  };
+}
+
+function formatAuditPrice(val: number | null | undefined): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+  return `$${val.toFixed(2)}`;
+}
+
+function safeAuditCsvCell(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return '';
+  let str = String(raw);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
 }
 
 interface TeamRow {
   id: string;
   name: string;
+  login: string | null;
   role: string;
   title: string;
   pin_hash: string | null;
   has_pin: number;
+  password_hash: string | null;
+  has_password: number;
   is_active: number;
   created_at: string;
+}
+
+interface SessionRow {
+  token_hash: string;
+  member_id: string;
+  role: string;
+  user_name: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  impersonated_by: string | null;
 }
 
 function uid(prefix: string): string {
@@ -224,6 +335,10 @@ export class WarehouseStore {
 
   getDbFilePath(): string {
     return resolveDbPath();
+  }
+
+  close(): void {
+    this.db.close();
   }
 
   // --- Инициализация: склады -> миграция legacy JSON -> первичный CSV-сид ---
@@ -263,7 +378,7 @@ export class WarehouseStore {
       'INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
     );
     const tx = this.db.transaction(() => {
-      WAREHOUSES.forEach((w, idx) => {
+      DEFAULT_WAREHOUSES.forEach((w, idx) => {
         insert.run(w.id, w.code, w.city, w.shortName, w.address, idx, nowIso);
       });
     });
@@ -274,11 +389,11 @@ export class WarehouseStore {
     const teamCount = (this.db.prepare('SELECT COUNT(*) AS c FROM team_members').get() as { c: number }).c;
     if (teamCount === 0) {
       const insert = this.db.prepare(
-        'INSERT INTO team_members (id, name, role, title, pin_hash, has_pin, is_active, created_at) VALUES (?, ?, ?, ?, NULL, 0, 1, ?)',
+        'INSERT INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, NULL, 0, 1, ?)',
       );
       const tx = this.db.transaction(() => {
         for (const m of buildDefaultTeamMembers()) {
-          insert.run(m.id, m.name, m.role, m.title, m.createdAt);
+          insert.run(m.id, m.name, m.login, m.role, m.title, m.createdAt);
         }
       });
       tx();
@@ -309,15 +424,21 @@ export class WarehouseStore {
     if (fs.existsSync(SEED_CSV_FILE)) {
       csvText = fs.readFileSync(SEED_CSV_FILE, 'utf8');
     }
-    const parsedItems = parseCatalogCsv(csvText);
+    const warehouses = this.getWarehouses();
+    const activeWarehouses = warehouses.filter((w) => w.isActive);
+    const parsedItems = parseCatalogCsv(
+      csvText,
+      activeWarehouses.length > 0 ? activeWarehouses : warehouses,
+      { distribution: 'ratio_50_30_20' },
+    );
     const nowIso = new Date().toISOString();
 
     const tx = this.db.transaction(() => {
       const insertProduct = this.db.prepare(`
         INSERT INTO products (id, sku, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-          is_archived, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+          min_stock, is_archived, version, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
       `);
       const insertStock = this.db.prepare(
         'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
@@ -392,36 +513,336 @@ export class WarehouseStore {
     return row.value;
   }
 
+  private resolveImpersonatedByLabel(raw: string | null | undefined): string | null {
+    if (!raw || !raw.trim()) return null;
+    const cleaned = raw.trim();
+    const member = this.getTeamRow(cleaned);
+    return member ? member.name : cleaned;
+  }
+
   private addLedger(entry: Omit<LedgerEntry, 'id' | 'timestamp'>): void {
+    const impersonatedLabel = this.resolveImpersonatedByLabel(entry.impersonatedBy);
+    const changesJson =
+      entry.changes && entry.changes.length > 0 ? JSON.stringify(entry.changes) : null;
+
     this.db
       .prepare(`
-        INSERT INTO ledger (entry_uid, ts, action, actor_name, actor_role,
-          warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO ledger (entry_uid, ts, action, actor_id, actor_name, actor_role,
+          impersonated_by, warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details, details_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
-        uid('ldg'), new Date().toISOString(), entry.action, entry.actorName, entry.actorRole,
-        entry.warehouseId, entry.targetWarehouseId, entry.productId, entry.sku,
-        entry.quantityDelta, entry.details,
+        uid('ldg'),
+        new Date().toISOString(),
+        entry.action,
+        entry.actorId ?? null,
+        entry.actorName,
+        entry.actorRole,
+        impersonatedLabel,
+        entry.warehouseId,
+        entry.targetWarehouseId,
+        entry.productId,
+        entry.sku,
+        entry.quantityDelta,
+        entry.details,
+        changesJson,
       );
+  }
+
+  private rowToWarehouse(r: WarehouseRow): WarehouseInfo {
+    return {
+      id: r.id as WarehouseId,
+      code: r.code,
+      city: r.city,
+      shortName: r.short_name,
+      address: r.address,
+      isActive: r.is_active === 1,
+      sortOrder: r.sort_order,
+    };
   }
 
   private getWarehouses(): WarehouseInfo[] {
     const rows = this.db
       .prepare('SELECT * FROM warehouses ORDER BY sort_order, created_at')
       .all() as WarehouseRow[];
-    return rows.map((r) => ({
-      id: r.id as WarehouseId,
-      code: r.code,
-      city: r.city,
-      shortName: r.short_name,
-      address: r.address,
-    }));
+    return rows.map((r) => this.rowToWarehouse(r));
+  }
+
+  listWarehouses(): WarehouseInfo[] {
+    return this.getWarehouses();
+  }
+
+  createWarehouse(params: {
+    code: string;
+    city: string;
+    shortName?: string;
+    address?: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): WarehouseInfo {
+    const code = params.code.trim().toUpperCase();
+    const city = params.city.trim();
+    if (!code || !city) {
+      throw new HttpError(400, 'Код и город склада обязательны');
+    }
+    const slug = code.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const id = slug || `wh-${Date.now().toString(36)}`;
+    const shortName = params.shortName?.trim() || city;
+    const address = params.address?.trim() || '';
+
+    const tx = this.db.transaction((): WarehouseInfo => {
+      const duplicate = this.db
+        .prepare('SELECT id FROM warehouses WHERE UPPER(code) = ? OR id = ?')
+        .get(code, id);
+      if (duplicate) {
+        throw new HttpError(409, `Склад с кодом «${code}» уже существует`);
+      }
+
+      const maxOrder = (
+        this.db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM warehouses').get() as { m: number }
+      ).m;
+      const sortOrder = maxOrder + 1;
+      const nowIso = new Date().toISOString();
+
+      this.db
+        .prepare(
+          'INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+        )
+        .run(id, code, city, shortName, address, sortOrder, nowIso);
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) SELECT id, ?, 0, 0, 0 FROM products',
+        )
+        .run(id);
+
+      this.addLedger({
+        action: 'warehouse_create',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: id,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Создан склад ${code} (${city})`,
+      });
+
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(id) as WarehouseRow;
+      return this.rowToWarehouse(row);
+    });
+
+    return tx();
+  }
+
+  updateWarehouse(params: {
+    warehouseId: string;
+    code?: string;
+    city?: string;
+    shortName?: string;
+    address?: string;
+    sortOrder?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): WarehouseInfo {
+    const tx = this.db.transaction((): WarehouseInfo => {
+      const existing = this.requireWarehouse(params.warehouseId);
+
+      const code = params.code !== undefined ? params.code.trim().toUpperCase() : existing.code;
+      const city = params.city !== undefined ? params.city.trim() : existing.city;
+      if (!code || !city) {
+        throw new HttpError(400, 'Код и город склада не могут быть пустыми');
+      }
+
+      const duplicate = this.db
+        .prepare('SELECT id FROM warehouses WHERE UPPER(code) = ? AND id != ?')
+        .get(code, existing.id);
+      if (duplicate) {
+        throw new HttpError(409, `Склад с кодом «${code}» уже существует`);
+      }
+
+      const shortName =
+        params.shortName !== undefined ? params.shortName.trim() || city : existing.short_name;
+      const address = params.address !== undefined ? params.address.trim() : existing.address;
+      const sortOrder =
+        params.sortOrder !== undefined && Number.isFinite(params.sortOrder)
+          ? Math.round(params.sortOrder)
+          : existing.sort_order;
+
+      const changes: AuditFieldDiff[] = [];
+      if (code !== existing.code) changes.push({ field: 'code', label: 'Код', before: existing.code, after: code });
+      if (city !== existing.city) changes.push({ field: 'city', label: 'Город', before: existing.city, after: city });
+      if (shortName !== existing.short_name) {
+        changes.push({ field: 'shortName', label: 'Краткое имя', before: existing.short_name, after: shortName });
+      }
+      if (address !== existing.address) {
+        changes.push({
+          field: 'address',
+          label: 'Адрес',
+          before: existing.address || '—',
+          after: address || '—',
+        });
+      }
+
+      this.db
+        .prepare(
+          'UPDATE warehouses SET code = ?, city = ?, short_name = ?, address = ?, sort_order = ? WHERE id = ?',
+        )
+        .run(code, city, shortName, address, sortOrder, existing.id);
+
+      this.addLedger({
+        action: 'warehouse_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: existing.id,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Обновлены реквизиты склада ${code} (${city})`,
+        changes,
+      });
+
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(existing.id) as WarehouseRow;
+      return this.rowToWarehouse(row);
+    });
+
+    return tx();
+  }
+
+  archiveWarehouse(params: {
+    warehouseId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): WarehouseInfo {
+    const tx = this.db.transaction((): WarehouseInfo => {
+      const existing = this.requireWarehouse(params.warehouseId);
+      if (existing.is_active === 0) {
+        throw new HttpError(409, 'Склад уже находится в архиве');
+      }
+
+      const activeCount = (
+        this.db.prepare('SELECT COUNT(*) AS c FROM warehouses WHERE is_active = 1').get() as { c: number }
+      ).c;
+      if (activeCount <= 1) {
+        throw new HttpError(409, 'В системе должен оставаться хотя бы один активный склад');
+      }
+
+      const nonZeroStock = (
+        this.db
+          .prepare(
+            `SELECT COUNT(*) AS c
+             FROM stock_levels sl
+             JOIN products p ON p.id = sl.product_id
+             WHERE sl.warehouse_id = ? AND p.is_archived = 0 AND (sl.stock > 0 OR sl.transit > 0 OR sl.reserve > 0)`,
+          )
+          .get(existing.id) as { c: number }
+      ).c;
+      if (nonZeroStock > 0) {
+        throw new HttpError(
+          409,
+          'Нельзя архивировать склад с остатками, резервами или товарами в транзите',
+        );
+      }
+
+      const openTransfers = (
+        this.db
+          .prepare(
+            "SELECT COUNT(*) AS c FROM transfers WHERE status = 'in_transit' AND (from_warehouse_id = ? OR to_warehouse_id = ?)",
+          )
+          .get(existing.id, existing.id) as { c: number }
+      ).c;
+      if (openTransfers > 0) {
+        throw new HttpError(409, 'Нельзя архивировать склад с открытыми перемещениями');
+      }
+
+      const openReserves = (
+        this.db
+          .prepare("SELECT COUNT(*) AS c FROM reservations WHERE status = 'active' AND warehouse_id = ?")
+          .get(existing.id) as { c: number }
+      ).c;
+      if (openReserves > 0) {
+        throw new HttpError(409, 'Нельзя архивировать склад с активными резервами');
+      }
+
+      this.db.prepare('UPDATE warehouses SET is_active = 0 WHERE id = ?').run(existing.id);
+
+      this.addLedger({
+        action: 'warehouse_archive',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: existing.id,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Склад ${existing.code} (${existing.city}) перенесён в архив`,
+        changes: [{ field: 'isActive', label: 'Статус склада', before: 'Активен', after: 'В архиве' }],
+      });
+
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(existing.id) as WarehouseRow;
+      return this.rowToWarehouse(row);
+    });
+
+    return tx();
+  }
+
+  restoreWarehouse(params: {
+    warehouseId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): WarehouseInfo {
+    const tx = this.db.transaction((): WarehouseInfo => {
+      const existing = this.requireWarehouse(params.warehouseId);
+
+      this.db.prepare('UPDATE warehouses SET is_active = 1 WHERE id = ?').run(existing.id);
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) SELECT id, ?, 0, 0, 0 FROM products',
+        )
+        .run(existing.id);
+
+      this.addLedger({
+        action: 'warehouse_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: existing.id,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Склад ${existing.code} (${existing.city}) восстановлен из архива`,
+        changes: [{ field: 'isActive', label: 'Статус склада', before: 'В архиве', after: 'Активен' }],
+      });
+
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(existing.id) as WarehouseRow;
+      return this.rowToWarehouse(row);
+    });
+
+    return tx();
   }
 
   private assembleProducts(): Product[] {
     const warehouses = this.getWarehouses();
-    const productRows = this.db.prepare('SELECT * FROM products ORDER BY rowid').all() as ProductRow[];
+    const productRows = this.db
+      .prepare('SELECT * FROM products WHERE is_archived = 0 ORDER BY rowid')
+      .all() as ProductRow[];
     const stockRows = this.db.prepare('SELECT * FROM stock_levels').all() as StockRow[];
 
     const stockByProduct = new Map<string, StockRow[]>();
@@ -446,6 +867,7 @@ export class WarehouseStore {
         category: p.category,
         subgroup: p.subgroup,
         subcategory: p.subcategory,
+        minStock: Number(p.min_stock ?? 0),
         pricesUsd: {
           stop: p.price_stop_usd,
           partner: p.price_partner_usd,
@@ -476,14 +898,20 @@ export class WarehouseStore {
   }
 
   private requireProduct(productId: string): ProductRow {
-    const row = this.db.prepare('SELECT * FROM products WHERE id = ?').get(productId) as ProductRow | undefined;
+    const row = this.db
+      .prepare('SELECT * FROM products WHERE id = ? AND is_archived = 0')
+      .get(productId) as ProductRow | undefined;
     if (!row) throw new HttpError(404, 'Позиция не найдена');
     return row;
   }
 
-  private requireWarehouse(warehouseId: string): void {
-    const row = this.db.prepare('SELECT id FROM warehouses WHERE id = ?').get(warehouseId);
+  private requireWarehouse(warehouseId: string, requireActive = false): WarehouseRow {
+    const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(warehouseId) as WarehouseRow | undefined;
     if (!row) throw new HttpError(404, 'Склад не найден');
+    if (requireActive && row.is_active !== 1) {
+      throw new HttpError(409, `Склад «${row.city}» находится в архиве`);
+    }
+    return row;
   }
 
   // --- FX ---
@@ -560,8 +988,19 @@ export class WarehouseStore {
         this.recalcEffectiveFx(fx);
         this.writeFx(fx);
         this.db
-          .prepare('INSERT INTO fx_rates (cbr_rate, source, rate_date, fetched_at) VALUES (?, ?, ?, ?)')
-          .run(fetched.rate, fetched.source, fetched.rateDate, fx.updatedAt);
+          .prepare(
+            'INSERT INTO fx_rates (cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            fetched.rate,
+            fx.usdToRub,
+            fx.manualOverride,
+            fx.markupPercent,
+            fetched.source,
+            fetched.rateDate,
+            fx.updatedAt,
+            null,
+          );
       });
       tx();
       this.lastFxFetchMs = now;
@@ -570,121 +1009,672 @@ export class WarehouseStore {
     return this.readFx();
   }
 
-  updateFxSettings(params: { manualOverride: number | null; markupPercent: number }): FxRateInfo {
-    const fx = this.readFx();
-    fx.manualOverride = params.manualOverride;
-    fx.markupPercent = params.markupPercent;
-    fx.updatedAt = new Date().toISOString();
-    this.recalcEffectiveFx(fx);
-    this.writeFx(fx);
-    return fx;
+  updateFxSettings(params: {
+    manualOverride: number | null;
+    markupPercent: number;
+    actorId?: string;
+    actorName?: string;
+    actorRole?: RoleId;
+    impersonatedBy?: string | null;
+  }): FxRateInfo {
+    const tx = this.db.transaction((): FxRateInfo => {
+      const prevFx = this.readFx();
+      const fx = this.readFx();
+      fx.manualOverride = params.manualOverride;
+      fx.markupPercent = params.markupPercent;
+      fx.updatedAt = new Date().toISOString();
+      this.recalcEffectiveFx(fx);
+      this.writeFx(fx);
+
+      const sourceLabel =
+        params.manualOverride !== null
+          ? 'Ручная фиксация курса'
+          : 'Наценка к курсу ЦБ РФ';
+
+      this.db
+        .prepare(
+          'INSERT INTO fx_rates (cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          fx.cbrRate,
+          fx.usdToRub,
+          fx.manualOverride,
+          fx.markupPercent,
+          sourceLabel,
+          fx.cbrDate,
+          fx.updatedAt,
+          params.actorName ?? 'Система',
+        );
+
+      const changes: AuditFieldDiff[] = [];
+      if (prevFx.manualOverride !== fx.manualOverride) {
+        changes.push({
+          field: 'manualOverride',
+          label: 'Ручной курс',
+          before: prevFx.manualOverride !== null ? `${prevFx.manualOverride.toFixed(2)} ₽` : 'Авто (ЦБ РФ)',
+          after: fx.manualOverride !== null ? `${fx.manualOverride.toFixed(2)} ₽` : 'Авто (ЦБ РФ)',
+        });
+      }
+      if (prevFx.markupPercent !== fx.markupPercent) {
+        changes.push({
+          field: 'markupPercent',
+          label: 'Наценка %',
+          before: `${prevFx.markupPercent}%`,
+          after: `${fx.markupPercent}%`,
+        });
+      }
+      if (prevFx.usdToRub !== fx.usdToRub) {
+        changes.push({
+          field: 'usdToRub',
+          label: 'Рабочий курс',
+          before: `${prevFx.usdToRub.toFixed(2)} ₽`,
+          after: `${fx.usdToRub.toFixed(2)} ₽`,
+        });
+      }
+
+      if (params.actorName && params.actorRole) {
+        this.addLedger({
+          action: 'fx_update',
+          actorId: params.actorId ?? null,
+          actorName: params.actorName,
+          actorRole: params.actorRole,
+          impersonatedBy: params.impersonatedBy ?? null,
+          warehouseId: null,
+          targetWarehouseId: null,
+          productId: null,
+          sku: null,
+          quantityDelta: fx.usdToRub,
+          details:
+            params.manualOverride !== null
+              ? `Ручной курс ${params.manualOverride.toFixed(2)} ₽, наценка ${params.markupPercent}% → рабочий ${fx.usdToRub.toFixed(2)} ₽`
+              : `Авто по ЦБ РФ (${fx.cbrRate.toFixed(2)} ₽), наценка ${params.markupPercent}% → рабочий ${fx.usdToRub.toFixed(2)} ₽`,
+          changes,
+        });
+      }
+
+      return fx;
+    });
+    return tx();
   }
 
-  // --- Команда ---
+  getFxHistory(limit = 30): FxRateHistoryEntry[] {
+    const safeLimit = Math.min(100, Math.max(1, Math.round(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM fx_rates ORDER BY id DESC LIMIT ?')
+      .all(safeLimit) as Array<{
+      id: number;
+      cbr_rate: number;
+      effective_rate: number | null;
+      manual_override: number | null;
+      markup_percent: number | null;
+      source: string;
+      rate_date: string;
+      fetched_at: string;
+      actor_name: string | null;
+    }>;
+
+    return rows.map((r) => ({
+      id: r.id,
+      cbrRate: r.cbr_rate,
+      effectiveRate: r.effective_rate ?? r.cbr_rate,
+      manualOverride: r.manual_override ?? null,
+      markupPercent: Number(r.markup_percent ?? 0),
+      source: r.source,
+      rateDate: r.rate_date,
+      fetchedAt: r.fetched_at,
+      actorName: r.actor_name ?? null,
+    }));
+  }
+
+  // --- Команда и аутентификация ---
+
+  private rowToTeamMember(r: TeamRow): TeamMember {
+    return {
+      id: r.id,
+      name: r.name,
+      login: r.login ?? r.id,
+      role: r.role as RoleId,
+      title: r.title,
+      hasPassword: r.has_password === 1 && Boolean(r.password_hash),
+      isActive: r.is_active === 1,
+      createdAt: r.created_at,
+    };
+  }
 
   getTeamMembers(): TeamMember[] {
     const rows = this.db
       .prepare('SELECT * FROM team_members ORDER BY created_at, rowid')
       .all() as TeamRow[];
+    return rows.map((r) => this.rowToTeamMember(r));
+  }
+
+  getPublicAccountHints(): PublicAccountHint[] {
+    const rows = this.db
+      .prepare('SELECT * FROM team_members WHERE is_active = 1 ORDER BY created_at, rowid')
+      .all() as TeamRow[];
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
+      login: r.login ?? r.id,
       role: r.role as RoleId,
       title: r.title,
-      hasPin: r.has_pin === 1,
-      createdAt: r.created_at,
+      hasPassword: r.has_password === 1 && Boolean(r.password_hash),
     }));
+  }
+
+  needsInitialSetup(): boolean {
+    const row = this.db
+      .prepare(
+        "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND has_password = 1 AND password_hash IS NOT NULL",
+      )
+      .get() as { c: number };
+    return row.c === 0;
+  }
+
+  getAuthBootstrapState(sessionToken?: string): AuthBootstrapResponse {
+    const verified = this.verifySessionToken(sessionToken);
+    const needsInitialSetup = this.needsInitialSetup();
+    const accounts = this.getPublicAccountHints();
+    return {
+      authenticated: Boolean(verified),
+      needsInitialSetup,
+      session: verified
+        ? {
+            memberId: verified.memberId,
+            login: verified.login,
+            role: verified.role,
+            userName: verified.userName,
+            permissions: ROLE_DEFINITIONS[verified.role].permissions,
+            impersonatedBy: verified.impersonatedBy,
+          }
+        : null,
+      accounts,
+    };
+  }
+
+  completeInitialSetup(params: {
+    directorPassword: string;
+    memberPasswords?: Record<string, string>;
+  }): { memberId: string; login: string; role: RoleId; userName: string } {
+    const directorPassword = assertValidPassword(params.directorPassword, 'Пароль руководителя');
+
+    const tx = this.db.transaction(() => {
+      if (!this.needsInitialSetup()) {
+        throw new HttpError(409, 'Первичная настройка пароля уже выполнена');
+      }
+
+      let director = this.db
+        .prepare("SELECT * FROM team_members WHERE role = 'admin' AND is_active = 1 ORDER BY created_at LIMIT 1")
+        .get() as TeamRow | undefined;
+
+      if (!director) {
+        const nowIso = new Date().toISOString();
+        this.db
+          .prepare(
+            "INSERT INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at) VALUES ('usr-director', 'Руководитель', 'director', 'admin', 'Руководитель (Администратор)', NULL, 0, NULL, 0, 1, ?)",
+          )
+          .run(nowIso);
+        director = this.getTeamRow('usr-director')!;
+      }
+
+      const directorHash = hashPassword(directorPassword);
+      this.db
+        .prepare('UPDATE team_members SET password_hash = ?, has_password = 1 WHERE id = ?')
+        .run(directorHash, director.id);
+
+      if (params.memberPasswords && typeof params.memberPasswords === 'object') {
+        const updateMemberPwd = this.db.prepare(
+          'UPDATE team_members SET password_hash = ?, has_password = 1 WHERE id = ? AND is_active = 1',
+        );
+        for (const [mId, rawPwd] of Object.entries(params.memberPasswords)) {
+          if (mId === director.id || typeof rawPwd !== 'string' || rawPwd === '') continue;
+          const validPwd = assertValidPassword(rawPwd, 'Пароль сотрудника');
+          const row = this.getTeamRow(mId);
+          if (row && row.is_active === 1) {
+            updateMemberPwd.run(hashPassword(validPwd), row.id);
+          }
+        }
+      }
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: director.id,
+        actorName: director.name,
+        actorRole: 'admin',
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: 'Выполнена первичная настройка пароля Руководителя',
+      });
+
+      return {
+        memberId: director.id,
+        login: director.login ?? 'director',
+        role: director.role as RoleId,
+        userName: director.name,
+      };
+    });
+
+    return tx();
+  }
+
+  authenticateWithPassword(params: {
+    memberId?: string;
+    login?: string;
+    password: string;
+  }): { memberId: string; login: string; role: RoleId; userName: string } {
+    if (this.needsInitialSetup()) {
+      throw new HttpError(409, 'Сначала задайте пароль Руководителя на экране первичной настройки');
+    }
+    if (typeof params.password !== 'string' || params.password.length === 0) {
+      throw new HttpError(401, 'Введите пароль');
+    }
+
+    let member: TeamRow | undefined;
+    if (params.memberId && typeof params.memberId === 'string') {
+      member = this.getTeamRow(params.memberId.trim());
+    } else if (params.login && typeof params.login === 'string') {
+      const cleanLogin = normalizeLogin(params.login);
+      member = this.db
+        .prepare('SELECT * FROM team_members WHERE LOWER(login) = ?')
+        .get(cleanLogin) as TeamRow | undefined;
+    }
+
+    const passwordOk = verifyPasswordHash(params.password, member?.password_hash);
+    if (!member || member.is_active !== 1 || member.has_password !== 1 || !passwordOk) {
+      throw new HttpError(401, 'Неверный логин или пароль');
+    }
+
+    return {
+      memberId: member.id,
+      login: member.login ?? member.id,
+      role: member.role as RoleId,
+      userName: member.name,
+    };
+  }
+
+  impersonateMember(params: {
+    actorMemberId: string;
+    actorRole: RoleId;
+    actorName: string;
+    targetMemberId: string;
+  }): { memberId: string; login: string; role: RoleId; userName: string; impersonatedBy: string } {
+    if (params.actorRole !== 'admin') {
+      throw new HttpError(403, 'Вход в профиль сотрудника доступен только Руководителю');
+    }
+    const target = this.getTeamRow(params.targetMemberId);
+    if (!target) {
+      throw new HttpError(404, 'Сотрудник не найден');
+    }
+    if (target.id === params.actorMemberId) {
+      throw new HttpError(400, 'Вы уже работаете под этим профилем');
+    }
+    if (target.is_active !== 1) {
+      throw new HttpError(409, 'Учётная запись сотрудника отключена');
+    }
+    if (target.role === 'admin') {
+      throw new HttpError(403, 'Для входа в профиль другого руководителя введите его пароль');
+    }
+
+    this.addLedger({
+      action: 'auth_impersonate',
+      actorId: params.actorMemberId,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      impersonatedBy: null,
+      warehouseId: null,
+      targetWarehouseId: null,
+      productId: null,
+      sku: null,
+      quantityDelta: null,
+      details: `Вход руководителя в профиль сотрудника ${target.name} (@${target.login ?? target.id})`,
+    });
+
+    return {
+      memberId: target.id,
+      login: target.login ?? target.id,
+      role: target.role as RoleId,
+      userName: target.name,
+      impersonatedBy: params.actorMemberId,
+    };
   }
 
   private getTeamRow(memberId: string): TeamRow | undefined {
     return this.db.prepare('SELECT * FROM team_members WHERE id = ?').get(memberId) as TeamRow | undefined;
   }
 
-  authenticateMember(params: {
-    memberId?: string;
-    role?: RoleId;
-    userName?: string;
-    passcode?: string;
-  }): { memberId: string; role: RoleId; userName: string } {
-    if (params.memberId) {
-      const member = this.getTeamRow(params.memberId);
-      if (!member) {
-        throw new HttpError(404, 'Сотрудник не найден');
-      }
-      if (member.role === 'admin' && !verifyAdminPasscode(params.passcode)) {
-        throw new HttpError(403, 'Неверный пароль администратора');
-      }
-      if (member.has_pin === 1 && !verifyPin(params.passcode, member.pin_hash ?? undefined)) {
-        throw new HttpError(403, 'Неверный ПИН-код сотрудника');
-      }
-      return {
-        memberId: member.id,
-        role: member.role as RoleId,
-        userName:
-          params.userName && params.userName.trim()
-            ? params.userName.trim().slice(0, 60)
-            : member.name,
-      };
-    }
-
-    const role = params.role ?? 'manager';
-    if (role === 'admin' && !verifyAdminPasscode(params.passcode)) {
-      throw new HttpError(403, 'Неверный пароль администратора');
-    }
-    const fallbackMember = this.db
-      .prepare('SELECT * FROM team_members WHERE role = ? ORDER BY created_at LIMIT 1')
-      .get(role) as TeamRow | undefined;
-    if (fallbackMember?.has_pin === 1 && !verifyPin(params.passcode, fallbackMember.pin_hash ?? undefined)) {
-      throw new HttpError(403, 'Неверный ПИН-код сотрудника');
-    }
-    const def = ROLE_DEFINITIONS[role];
-    const cleanName =
-      params.userName && params.userName.trim()
-        ? params.userName.trim().slice(0, 60)
-        : fallbackMember?.name ?? def.defaultUserName;
-    return {
-      memberId: fallbackMember?.id ?? `role-${role}`,
-      role,
-      userName: cleanName,
-    };
-  }
-
-  addTeamMember(params: { name: string; role: RoleId; title: string; pin?: string }): TeamMember {
+  addTeamMember(params: {
+    name: string;
+    login: string;
+    role: RoleId;
+    title: string;
+    password: string;
+    actorId?: string;
+    actorName?: string;
+    actorRole?: RoleId;
+    impersonatedBy?: string | null;
+  }): TeamMember {
     const cleanName = params.name.trim();
     if (!cleanName) {
       throw new HttpError(400, 'Укажите имя сотрудника');
     }
-    const pin = params.pin?.trim() ?? '';
-    const record: TeamMemberRecord = {
-      id: uid('usr'),
-      name: cleanName.slice(0, 60),
-      role: params.role,
-      title: params.title.trim().slice(0, 80) || ROLE_DEFINITIONS[params.role].title,
-      hasPin: pin.length > 0,
-      pinHash: pin.length > 0 ? hashPin(pin) : undefined,
-      createdAt: new Date().toISOString(),
-    };
-    this.db
-      .prepare('INSERT INTO team_members (id, name, role, title, pin_hash, has_pin, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)')
-      .run(record.id, record.name, record.role, record.title, record.pinHash ?? null, record.hasPin ? 1 : 0, record.createdAt);
-    const { pinHash: _omit, ...publicRecord } = record;
-    return publicRecord;
+    const cleanLogin = normalizeLogin(params.login ?? '');
+    if (!LOGIN_PATTERN.test(cleanLogin)) {
+      throw new HttpError(
+        400,
+        'Логин должен содержать 2–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание',
+      );
+    }
+    const validPassword = assertValidPassword(params.password, 'Пароль');
+
+    const tx = this.db.transaction((): TeamMember => {
+      const duplicate = this.db
+        .prepare('SELECT id FROM team_members WHERE LOWER(login) = ?')
+        .get(cleanLogin);
+      if (duplicate) {
+        throw new HttpError(409, `Логин «${cleanLogin}» уже используется`);
+      }
+
+      const id = uid('usr');
+      const title = params.title.trim().slice(0, 80) || ROLE_DEFINITIONS[params.role].title;
+      const nowIso = new Date().toISOString();
+      const pwdHash = hashPassword(validPassword);
+
+      this.db
+        .prepare(
+          'INSERT INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?, 1, 1, ?)',
+        )
+        .run(id, cleanName.slice(0, 60), cleanLogin, params.role, title, pwdHash, nowIso);
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName ?? 'Система',
+        actorRole: params.actorRole ?? 'admin',
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Создан сотрудник ${cleanName.slice(0, 60)} (@${cleanLogin}, роль: ${ROLE_DEFINITIONS[params.role].title})`,
+      });
+
+      const row = this.getTeamRow(id)!;
+      return this.rowToTeamMember(row);
+    });
+
+    return tx();
   }
 
-  removeTeamMember(memberId: string): void {
-    const target = this.getTeamRow(memberId);
-    if (!target) {
-      throw new HttpError(404, 'Сотрудник не найден');
-    }
-    if (target.role === 'admin') {
-      const adminCount = (
-        this.db.prepare("SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin'").get() as { c: number }
-      ).c;
-      if (adminCount <= 1) {
-        throw new HttpError(409, 'В системе должен оставаться хотя бы один администратор');
+  updateTeamMember(params: {
+    memberId: string;
+    actorMemberId?: string;
+    actorName?: string;
+    actorRole?: RoleId;
+    impersonatedBy?: string | null;
+    name?: string;
+    role?: RoleId;
+    title?: string;
+    isActive?: boolean;
+    newPassword?: string;
+  }): TeamMember {
+    const tx = this.db.transaction((): TeamMember => {
+      const target = this.getTeamRow(params.memberId);
+      if (!target) {
+        throw new HttpError(404, 'Сотрудник не найден');
       }
-    }
-    this.db.prepare('DELETE FROM team_members WHERE id = ?').run(memberId);
+
+      const nextName =
+        params.name !== undefined ? params.name.trim().slice(0, 60) : target.name;
+      if (!nextName) {
+        throw new HttpError(400, 'Имя сотрудника не может быть пустым');
+      }
+      const nextRole = params.role ?? (target.role as RoleId);
+      const nextTitle =
+        params.title !== undefined
+          ? params.title.trim().slice(0, 80) || ROLE_DEFINITIONS[nextRole].title
+          : target.title;
+      const nextIsActive =
+        params.isActive !== undefined ? params.isActive : target.is_active === 1;
+
+      if (params.actorMemberId && target.id === params.actorMemberId && !nextIsActive) {
+        throw new HttpError(409, 'Нельзя отключить собственный аккаунт');
+      }
+
+      const wasActiveAdmin = target.role === 'admin' && target.is_active === 1;
+      const staysActiveAdmin = nextRole === 'admin' && nextIsActive;
+      if (wasActiveAdmin && !staysActiveAdmin) {
+        const otherAdmins = (
+          this.db
+            .prepare(
+              "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND id != ?",
+            )
+            .get(target.id) as { c: number }
+        ).c;
+        if (otherAdmins === 0) {
+          throw new HttpError(
+            409,
+            'В системе должен оставаться хотя бы один активный руководитель',
+          );
+        }
+      }
+
+      let nextPasswordHash = target.password_hash;
+      let nextHasPassword = target.has_password;
+      const passwordChanged = params.newPassword !== undefined;
+      if (passwordChanged) {
+        const validPwd = assertValidPassword(params.newPassword, 'Новый пароль');
+        nextPasswordHash = hashPassword(validPwd);
+        nextHasPassword = 1;
+      }
+
+      this.db
+        .prepare(
+          'UPDATE team_members SET name = ?, role = ?, title = ?, is_active = ?, password_hash = ?, has_password = ? WHERE id = ?',
+        )
+        .run(
+          nextName,
+          nextRole,
+          nextTitle,
+          nextIsActive ? 1 : 0,
+          nextPasswordHash,
+          nextHasPassword,
+          target.id,
+        );
+
+      const roleChanged = nextRole !== target.role;
+      const deactivated = target.is_active === 1 && !nextIsActive;
+      if (roleChanged || deactivated || passwordChanged) {
+        this.revokeAllSessionsForMember(target.id);
+      }
+
+      const changes: string[] = [];
+      const diffRows: AuditFieldDiff[] = [];
+      if (nextName !== target.name) {
+        changes.push(`имя → ${nextName}`);
+        diffRows.push({ field: 'name', label: 'Имя', before: target.name, after: nextName });
+      }
+      if (roleChanged) {
+        const prevRoleTitle = ROLE_DEFINITIONS[target.role as RoleId]?.title ?? target.role;
+        const nextRoleTitle = ROLE_DEFINITIONS[nextRole].title;
+        changes.push(`роль → ${nextRoleTitle}`);
+        diffRows.push({ field: 'role', label: 'Роль', before: prevRoleTitle, after: nextRoleTitle });
+      }
+      if (nextTitle !== target.title) {
+        diffRows.push({ field: 'title', label: 'Должность', before: target.title || '—', after: nextTitle });
+      }
+      if (deactivated) {
+        changes.push('отключён');
+        diffRows.push({ field: 'isActive', label: 'Доступ', before: 'Активен', after: 'Отключён' });
+      }
+      if (target.is_active === 0 && nextIsActive) {
+        changes.push('включён');
+        diffRows.push({ field: 'isActive', label: 'Доступ', before: 'Отключён', after: 'Активен' });
+      }
+      if (passwordChanged) {
+        changes.push('обновлён пароль');
+        diffRows.push({ field: 'password', label: 'Пароль', before: 'Прежний', after: 'Обновлён' });
+      }
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: params.actorMemberId ?? null,
+        actorName: params.actorName ?? 'Система',
+        actorRole: params.actorRole ?? 'admin',
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Обновлён профиль @${target.login ?? target.id}${changes.length ? `: ${changes.join(', ')}` : ''}`,
+        changes: diffRows,
+      });
+
+      return this.rowToTeamMember(this.getTeamRow(target.id)!);
+    });
+
+    return tx();
+  }
+
+  removeTeamMember(
+    memberId: string,
+    actor?: { memberId?: string; actorName?: string; actorRole?: RoleId; impersonatedBy?: string | null },
+  ): void {
+    const tx = this.db.transaction(() => {
+      const target = this.getTeamRow(memberId);
+      if (!target) {
+        throw new HttpError(404, 'Сотрудник не найден');
+      }
+      if (actor?.memberId && target.id === actor.memberId) {
+        throw new HttpError(409, 'Нельзя удалить собственный аккаунт');
+      }
+      if (target.role === 'admin' && target.is_active === 1) {
+        const otherActiveAdmins = (
+          this.db
+            .prepare(
+              "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND id != ?",
+            )
+            .get(memberId) as { c: number }
+        ).c;
+        if (otherActiveAdmins === 0) {
+          throw new HttpError(409, 'В системе должен оставаться хотя бы один активный руководитель');
+        }
+      }
+      this.revokeAllSessionsForMember(memberId);
+      this.db.prepare('DELETE FROM team_members WHERE id = ?').run(memberId);
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: actor?.memberId ?? null,
+        actorName: actor?.actorName ?? 'Система',
+        actorRole: actor?.actorRole ?? 'admin',
+        impersonatedBy: actor?.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Удалён сотрудник ${target.name} (@${target.login ?? target.id})`,
+      });
+    });
+    tx();
+  }
+
+  // --- Сессии в SQLite ---
+
+  private hashSessionToken(token: string): string {
+    return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+  }
+
+  issueSession(params: {
+    memberId: string;
+    role: RoleId;
+    userName: string;
+    impersonatedBy?: string | null;
+    ttlMs?: number;
+  }): string {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = this.hashSessionToken(token);
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const ttl = params.ttlMs && params.ttlMs > 0 ? params.ttlMs : DEFAULT_SESSION_TTL_MS;
+    const expiresIso = new Date(now.getTime() + ttl).toISOString();
+
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso);
+      this.db
+        .prepare(
+          'INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at, impersonated_by) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)',
+        )
+        .run(
+          tokenHash,
+          params.memberId,
+          params.role,
+          params.userName,
+          nowIso,
+          expiresIso,
+          params.impersonatedBy ?? null,
+        );
+    });
+    tx();
+
+    return token;
+  }
+
+  verifySessionToken(token: string | undefined): AuthenticatedSession | null {
+    if (!token || typeof token !== 'string') return null;
+    const trimmed = token.trim();
+    if (!trimmed) return null;
+
+    const tokenHash = this.hashSessionToken(trimmed);
+    const row = this.db
+      .prepare('SELECT * FROM sessions WHERE token_hash = ?')
+      .get(tokenHash) as SessionRow | undefined;
+
+    if (!row || row.revoked_at !== null) return null;
+    if (row.expires_at <= new Date().toISOString()) return null;
+
+    const role = row.role as RoleId;
+    if (!ROLE_DEFINITIONS[role]) return null;
+
+    const member = this.db
+      .prepare('SELECT id, login, name, role, is_active FROM team_members WHERE id = ?')
+      .get(row.member_id) as
+      | { id: string; login: string | null; name: string; role: string; is_active: number }
+      | undefined;
+
+    if (!member || member.is_active !== 1) return null;
+
+    return {
+      memberId: row.member_id,
+      login: member.login ?? row.member_id,
+      role: member.role as RoleId,
+      userName: member.name,
+      impersonatedBy: row.impersonated_by ?? null,
+    };
+  }
+
+  revokeSessionByToken(token: string | undefined): boolean {
+    if (!token || typeof token !== 'string') return false;
+    const trimmed = token.trim();
+    if (!trimmed) return false;
+
+    const tokenHash = this.hashSessionToken(trimmed);
+    const result = this.db
+      .prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+      .run(new Date().toISOString(), tokenHash);
+    return result.changes > 0;
+  }
+
+  revokeAllSessionsForMember(memberId: string): number {
+    const result = this.db
+      .prepare('UPDATE sessions SET revoked_at = ? WHERE member_id = ? AND revoked_at IS NULL')
+      .run(new Date().toISOString(), memberId);
+    return result.changes;
   }
 
   // --- Снимки и справочники ---
@@ -699,19 +1689,7 @@ export class WarehouseStore {
         .prepare('SELECT * FROM reservations ORDER BY rowid DESC')
         .all() as ReservationRow[]).map(rowToReservation),
       ledger: (this.db.prepare('SELECT * FROM ledger ORDER BY id DESC').all() as LedgerRow[]).map(
-        (r) => ({
-          id: r.entry_uid,
-          timestamp: r.ts,
-          action: r.action as LedgerActionType,
-          actorName: r.actor_name,
-          actorRole: r.actor_role as RoleId,
-          warehouseId: (r.warehouse_id as WarehouseId | null) ?? null,
-          targetWarehouseId: (r.target_warehouse_id as WarehouseId | null) ?? null,
-          productId: r.product_id,
-          sku: r.sku,
-          quantityDelta: r.quantity_delta,
-          details: r.details,
-        }),
+        rowToLedgerEntry,
       ),
       fx: this.readFx(),
       warehouses: this.getWarehouses(),
@@ -723,6 +1701,335 @@ export class WarehouseStore {
     return this.assembleProducts();
   }
 
+  queryProductsPaginated(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: string;
+    deficitOnly?: boolean;
+  }): PaginatedResult<Product> {
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+    const where: string[] = ['p.is_archived = 0'];
+    const sqlParams: unknown[] = [];
+
+    if (params.category && params.category !== 'all') {
+      where.push('p.category = ?');
+      sqlParams.push(params.category);
+    }
+
+    const q = (params.search ?? '').trim().toLowerCase();
+    if (q) {
+      const pattern = `%${q}%`;
+      where.push(
+        '(LOWER(p.sku) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.category) LIKE ? OR LOWER(p.subcategory) LIKE ?)',
+      );
+      sqlParams.push(pattern, pattern, pattern, pattern);
+    }
+
+    if (params.deficitOnly) {
+      where.push(`
+        p.min_stock > 0 AND (
+          SELECT COALESCE(SUM(MAX(0, sl.stock - sl.reserve)), 0)
+          FROM stock_levels sl
+          JOIN warehouses w ON w.id = sl.warehouse_id AND w.is_active = 1
+          WHERE sl.product_id = p.id
+        ) <= p.min_stock
+      `);
+    }
+
+    const whereSql = where.join(' AND ');
+    const total = (
+      this.db
+        .prepare(`SELECT COUNT(*) AS c FROM products p WHERE ${whereSql}`)
+        .get(...sqlParams) as { c: number }
+    ).c;
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+
+    const productRows = this.db
+      .prepare(`SELECT p.* FROM products p WHERE ${whereSql} ORDER BY p.rowid LIMIT ? OFFSET ?`)
+      .all(...sqlParams, limit, offset) as ProductRow[];
+
+    const warehouses = this.getWarehouses();
+    if (productRows.length === 0) {
+      return { items: [], total, page, limit, totalPages };
+    }
+
+    const placeholders = productRows.map(() => '?').join(',');
+    const stockRows = this.db
+      .prepare(`SELECT * FROM stock_levels WHERE product_id IN (${placeholders})`)
+      .all(...productRows.map((p) => p.id)) as StockRow[];
+
+    const stockByProduct = new Map<string, StockRow[]>();
+    for (const row of stockRows) {
+      const list = stockByProduct.get(row.product_id) ?? [];
+      list.push(row);
+      stockByProduct.set(row.product_id, list);
+    }
+
+    const items: Product[] = productRows.map((p) => {
+      const buckets: Record<string, { stock: number; transit: number; reserve: number }> = {};
+      for (const w of warehouses) {
+        buckets[w.id] = { stock: 0, transit: 0, reserve: 0 };
+      }
+      for (const s of stockByProduct.get(p.id) ?? []) {
+        buckets[s.warehouse_id] = { stock: s.stock, transit: s.transit, reserve: s.reserve };
+      }
+      return {
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        category: p.category,
+        subgroup: p.subgroup,
+        subcategory: p.subcategory,
+        minStock: Number(p.min_stock ?? 0),
+        pricesUsd: {
+          stop: p.price_stop_usd,
+          partner: p.price_partner_usd,
+          wholesale: p.price_wholesale_usd,
+          retail: p.price_retail_usd,
+          site: p.price_site_usd,
+        },
+        warehouses: buckets as Product['warehouses'],
+        updatedAt: p.updated_at,
+      };
+    });
+
+    return { items, total, page, limit, totalPages };
+  }
+
+  private buildLedgerWhere(params: {
+    action?: string;
+    group?: LedgerActionGroup;
+    warehouseId?: string;
+    actor?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    search?: string;
+  }): { whereSql: string; sqlParams: unknown[] } {
+    const where: string[] = [];
+    const sqlParams: unknown[] = [];
+
+    if (params.group && params.group !== 'all') {
+      const groupActions = LEDGER_ACTION_GROUPS[params.group];
+      if (groupActions && groupActions.length > 0) {
+        const placeholders = groupActions.map(() => '?').join(', ');
+        where.push(`action IN (${placeholders})`);
+        sqlParams.push(...groupActions);
+      }
+    }
+
+    if (params.action && params.action !== 'all') {
+      where.push('action = ?');
+      sqlParams.push(params.action);
+    }
+
+    if (params.warehouseId && params.warehouseId !== 'all') {
+      where.push('(warehouse_id = ? OR target_warehouse_id = ?)');
+      sqlParams.push(params.warehouseId, params.warehouseId);
+    }
+
+    if (params.actor && params.actor !== 'all') {
+      const actorVal = params.actor.trim();
+      if (actorVal) {
+        const memberRow = this.getTeamRow(actorVal);
+        if (memberRow) {
+          where.push('(actor_id = ? OR (actor_id IS NULL AND LOWER(actor_name) = LOWER(?)))');
+          sqlParams.push(memberRow.id, memberRow.name);
+        } else {
+          where.push('(actor_id = ? OR LOWER(actor_name) = LOWER(?))');
+          sqlParams.push(actorVal, actorVal);
+        }
+      }
+    }
+
+    if (params.dateFrom && params.dateFrom.trim()) {
+      const raw = params.dateFrom.trim();
+      const isoStart = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00.000Z` : raw;
+      where.push('ts >= ?');
+      sqlParams.push(isoStart);
+    }
+
+    if (params.dateTo && params.dateTo.trim()) {
+      const raw = params.dateTo.trim();
+      const isoEnd = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59.999Z` : raw;
+      where.push('ts <= ?');
+      sqlParams.push(isoEnd);
+    }
+
+    const q = (params.search ?? '').trim().toLowerCase();
+    if (q) {
+      const pattern = `%${q}%`;
+      where.push(
+        "(LOWER(COALESCE(sku, '')) LIKE ? OR LOWER(details) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(COALESCE(impersonated_by, '')) LIKE ?)",
+      );
+      sqlParams.push(pattern, pattern, pattern, pattern);
+    }
+
+    return {
+      whereSql: where.length > 0 ? `WHERE ${where.join(' AND ')}` : '',
+      sqlParams,
+    };
+  }
+
+  queryLedgerPaginated(params: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    group?: LedgerActionGroup;
+    warehouseId?: string;
+    actor?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    search?: string;
+    includeImpersonatedBy?: boolean;
+  }): PaginatedResult<LedgerEntry> {
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+    const { whereSql, sqlParams } = this.buildLedgerWhere(params);
+
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS c FROM ledger ${whereSql}`).get(...sqlParams) as {
+        c: number;
+      }
+    ).c;
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+
+    const rows = this.db
+      .prepare(`SELECT * FROM ledger ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .all(...sqlParams, limit, offset) as LedgerRow[];
+
+    const items: LedgerEntry[] = rows.map((r) => {
+      const entry = rowToLedgerEntry(r);
+      if (params.includeImpersonatedBy === false) {
+        delete entry.impersonatedBy;
+      }
+      return entry;
+    });
+
+    return { items, total, page, limit, totalPages };
+  }
+
+  getLedgerActors(): LedgerActorOption[] {
+    const members = this.getTeamMembers();
+    const seenById = new Set<string>();
+    const seenByName = new Set<string>();
+    const options: LedgerActorOption[] = [];
+
+    for (const m of members) {
+      seenById.add(m.id);
+      seenByName.add(m.name.toLowerCase());
+      options.push({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        isActive: m.isActive,
+      });
+    }
+
+    const ledgerActors = this.db
+      .prepare(
+        'SELECT actor_id, actor_name, MAX(actor_role) AS actor_role FROM ledger GROUP BY actor_id, actor_name ORDER BY actor_name',
+      )
+      .all() as Array<{ actor_id: string | null; actor_name: string; actor_role: string }>;
+
+    for (const row of ledgerActors) {
+      if (row.actor_id && seenById.has(row.actor_id)) continue;
+      if (!row.actor_id && seenByName.has(row.actor_name.toLowerCase())) continue;
+      if (row.actor_id) seenById.add(row.actor_id);
+      seenByName.add(row.actor_name.toLowerCase());
+      options.push({
+        id: row.actor_id ?? null,
+        name: row.actor_name,
+        role: (ROLE_DEFINITIONS[row.actor_role as RoleId] ? (row.actor_role as RoleId) : null),
+        isActive: false,
+      });
+    }
+
+    return options;
+  }
+
+  exportLedgerCsv(
+    params: {
+      action?: string;
+      group?: LedgerActionGroup;
+      warehouseId?: string;
+      actor?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      search?: string;
+    },
+    maxRows = 10000,
+  ): string {
+    const { whereSql, sqlParams } = this.buildLedgerWhere(params);
+    const warehouses = this.getWarehouses();
+    const whMap = new Map(warehouses.map((w) => [w.id, w.shortName]));
+
+    const rows = this.db
+      .prepare(`SELECT * FROM ledger ${whereSql} ORDER BY id DESC LIMIT ?`)
+      .all(...sqlParams, maxRows) as LedgerRow[];
+
+    const header = [
+      'Дата и время (ISO)',
+      'Группа',
+      'Операция',
+      'Склад / Маршрут',
+      'Артикул',
+      'Изменение кол-ва',
+      'Детали',
+      'Изменения (Было -> Стало)',
+      'Сотрудник',
+      'Роль',
+      'Инициатор просмотра профиля',
+    ];
+
+    const lines = [header.map(safeAuditCsvCell).join(',')];
+
+    for (const r of rows) {
+      const entry = rowToLedgerEntry(r);
+      const whText = entry.warehouseId
+        ? entry.targetWarehouseId
+          ? `${whMap.get(entry.warehouseId) ?? entry.warehouseId} -> ${whMap.get(entry.targetWarehouseId) ?? entry.targetWarehouseId}`
+          : (whMap.get(entry.warehouseId) ?? entry.warehouseId)
+        : 'Все склады';
+      const changesText =
+        entry.changes && entry.changes.length > 0
+          ? entry.changes
+              .map((c) => `${c.label}: ${c.before ?? '—'} -> ${c.after ?? '—'}`)
+              .join('; ')
+          : '';
+      const actionLabel = LEDGER_ACTION_LABELS_RU[entry.action] ?? entry.action;
+      const groupLabel = LEDGER_GROUP_BY_ACTION[entry.action] ?? '';
+      const roleTitle = ROLE_DEFINITIONS[entry.actorRole]?.title ?? entry.actorRole;
+
+      lines.push(
+        [
+          entry.timestamp,
+          groupLabel,
+          actionLabel,
+          whText,
+          entry.sku ?? '',
+          entry.quantityDelta !== null ? String(entry.quantityDelta) : '',
+          entry.details,
+          changesText,
+          entry.actorName,
+          roleTitle,
+          entry.impersonatedBy ?? '',
+        ]
+          .map(safeAuditCsvCell)
+          .join(','),
+      );
+    }
+
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
   // --- Резервы ---
 
   createReserve(params: {
@@ -732,8 +2039,10 @@ export class WarehouseStore {
     clientName: string;
     priceTier: PriceTierKey;
     comment: string;
+    actorId?: string;
     actorName: string;
     actorRole: RoleId;
+    impersonatedBy?: string | null;
   }): Reservation {
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
@@ -742,6 +2051,7 @@ export class WarehouseStore {
 
     const tx = this.db.transaction((): Reservation => {
       const product = this.requireProduct(params.productId);
+      this.requireWarehouse(params.warehouseId, true);
       const bucket = this.getStockRow(params.productId, params.warehouseId);
       const available = bucket.stock - bucket.reserve;
       if (available < qty) {
@@ -790,8 +2100,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'reserve_create',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: params.warehouseId,
         targetWarehouseId: null,
         productId: product.id,
@@ -806,7 +2118,13 @@ export class WarehouseStore {
     return tx();
   }
 
-  releaseReserve(params: { reservationId: string; actorName: string; actorRole: RoleId }): Reservation {
+  releaseReserve(params: {
+    reservationId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): Reservation {
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
       if (res.status !== 'active') {
@@ -828,8 +2146,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'reserve_release',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: res.warehouse_id as WarehouseId,
         targetWarehouseId: null,
         productId: res.product_id,
@@ -844,7 +2164,13 @@ export class WarehouseStore {
     return tx();
   }
 
-  fulfillReserve(params: { reservationId: string; actorName: string; actorRole: RoleId }): Reservation {
+  fulfillReserve(params: {
+    reservationId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): Reservation {
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
       if (res.status !== 'active') {
@@ -872,8 +2198,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'reserve_fulfill',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: res.warehouse_id as WarehouseId,
         targetWarehouseId: null,
         productId: res.product_id,
@@ -905,8 +2233,10 @@ export class WarehouseStore {
     quantity: number;
     comment: string;
     instantReceive?: boolean;
+    actorId?: string;
     actorName: string;
     actorRole: RoleId;
+    impersonatedBy?: string | null;
   }): TransferOrder {
     if (params.fromWarehouse === params.toWarehouse) {
       throw new HttpError(400, 'Склад отправления и склад назначения должны различаться');
@@ -918,7 +2248,8 @@ export class WarehouseStore {
 
     const tx = this.db.transaction((): TransferOrder => {
       const product = this.requireProduct(params.productId);
-      this.requireWarehouse(params.toWarehouse);
+      this.requireWarehouse(params.fromWarehouse, true);
+      this.requireWarehouse(params.toWarehouse, true);
       const fromBucket = this.getStockRow(params.productId, params.fromWarehouse);
       const available = fromBucket.stock - fromBucket.reserve;
       if (available < qty) {
@@ -976,8 +2307,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: params.instantReceive ? 'transfer_receive' : 'transfer_send',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: params.fromWarehouse,
         targetWarehouseId: params.toWarehouse,
         productId: product.id,
@@ -994,7 +2327,13 @@ export class WarehouseStore {
     return tx();
   }
 
-  receiveTransfer(params: { transferId: string; actorName: string; actorRole: RoleId }): TransferOrder {
+  receiveTransfer(params: {
+    transferId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TransferOrder {
     const tx = this.db.transaction((): TransferOrder => {
       const order = this.requireTransfer(params.transferId);
       if (order.status !== 'in_transit') {
@@ -1016,8 +2355,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'transfer_receive',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: order.from_warehouse_id as WarehouseId,
         targetWarehouseId: order.to_warehouse_id as WarehouseId,
         productId: order.product_id,
@@ -1032,7 +2373,13 @@ export class WarehouseStore {
     return tx();
   }
 
-  cancelTransfer(params: { transferId: string; actorName: string; actorRole: RoleId }): TransferOrder {
+  cancelTransfer(params: {
+    transferId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TransferOrder {
     const tx = this.db.transaction((): TransferOrder => {
       const order = this.requireTransfer(params.transferId);
       if (order.status !== 'in_transit') {
@@ -1054,8 +2401,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'transfer_cancel',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: order.from_warehouse_id as WarehouseId,
         targetWarehouseId: order.to_warehouse_id as WarehouseId,
         productId: order.product_id,
@@ -1086,8 +2435,10 @@ export class WarehouseStore {
     mode: 'in' | 'out';
     quantity: number;
     comment: string;
+    actorId?: string;
     actorName: string;
     actorRole: RoleId;
+    impersonatedBy?: string | null;
   }): Product {
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
@@ -1095,7 +2446,8 @@ export class WarehouseStore {
     }
 
     const tx = this.db.transaction((): Product => {
-      this.requireProduct(params.productId);
+      const product = this.requireProduct(params.productId);
+      this.requireWarehouse(params.warehouseId, true);
       const bucket = this.getStockRow(params.productId, params.warehouseId);
 
       if (params.mode === 'out') {
@@ -1118,17 +2470,28 @@ export class WarehouseStore {
       const nowIso = new Date().toISOString();
       this.touchProduct(params.productId, nowIso);
 
+      const nextStock = params.mode === 'in' ? bucket.stock + qty : bucket.stock - qty;
       const action: LedgerActionType = params.mode === 'in' ? 'stock_in' : 'stock_out';
       this.addLedger({
         action,
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: params.warehouseId,
         targetWarehouseId: null,
         productId: params.productId,
-        sku: null,
+        sku: product.sku,
         quantityDelta: params.mode === 'in' ? qty : -qty,
         details: `${params.mode === 'in' ? 'Приход' : 'Списание'} ${qty} шт.${params.comment ? ` (${params.comment})` : ''}`,
+        changes: [
+          {
+            field: 'stock',
+            label: 'Остаток на складе',
+            before: `${bucket.stock} шт.`,
+            after: `${nextStock} шт.`,
+          },
+        ],
       });
 
       return this.assembleProducts().find((p) => p.id === params.productId)!;
@@ -1146,9 +2509,12 @@ export class WarehouseStore {
     category?: string;
     subgroup?: string;
     subcategory?: string;
+    minStock?: number;
     pricesUsd?: ProductPricesUsd;
+    actorId?: string;
     actorName: string;
     actorRole: RoleId;
+    impersonatedBy?: string | null;
   }): Product {
     const tx = this.db.transaction((): Product => {
       const product = this.requireProduct(params.productId);
@@ -1160,6 +2526,11 @@ export class WarehouseStore {
       const subgroup = params.subgroup !== undefined ? params.subgroup.trim() : product.subgroup;
       const subcategory =
         params.subcategory !== undefined ? params.subcategory.trim() : product.subcategory;
+      const prevMinStock = Number(product.min_stock ?? 0);
+      const minStock =
+        params.minStock !== undefined && Number.isFinite(params.minStock)
+          ? Math.max(0, Math.round(params.minStock))
+          : prevMinStock;
 
       const prices = params.pricesUsd
         ? {
@@ -1178,35 +2549,93 @@ export class WarehouseStore {
           };
 
       const duplicate = this.db
-        .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND id != ?')
+        .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND id != ? AND is_archived = 0')
         .get(sku, name, params.productId);
       if (duplicate) {
         throw new HttpError(409, `Позиция «${sku} / ${name}» уже существует`);
+      }
+
+      const changes: AuditFieldDiff[] = [];
+      if (sku !== product.sku) {
+        changes.push({ field: 'sku', label: 'Артикул', before: product.sku, after: sku });
+      }
+      if (name !== product.name) {
+        changes.push({ field: 'name', label: 'Наименование', before: product.name, after: name });
+      }
+      if (category !== product.category) {
+        changes.push({ field: 'category', label: 'Раздел', before: product.category, after: category });
+      }
+      if (subcategory !== product.subcategory) {
+        changes.push({
+          field: 'subcategory',
+          label: 'Подраздел',
+          before: product.subcategory || '—',
+          after: subcategory || '—',
+        });
+      }
+      if (minStock !== prevMinStock) {
+        changes.push({
+          field: 'minStock',
+          label: 'Мин. остаток',
+          before: `${prevMinStock} шт.`,
+          after: `${minStock} шт.`,
+        });
+      }
+
+      const tierChecks: Array<{
+        field: string;
+        label: string;
+        prev: number | null;
+        next: number | null;
+      }> = [
+        { field: 'stop', label: 'Стоп $', prev: product.price_stop_usd, next: prices.stop },
+        { field: 'partner', label: 'Партнер $', prev: product.price_partner_usd, next: prices.partner },
+        { field: 'wholesale', label: 'Опт $', prev: product.price_wholesale_usd, next: prices.wholesale },
+        { field: 'retail', label: 'Розница $', prev: product.price_retail_usd, next: prices.retail },
+        { field: 'site', label: 'Сайт $', prev: product.price_site_usd, next: prices.site },
+      ];
+      for (const tc of tierChecks) {
+        if (tc.prev !== tc.next) {
+          changes.push({
+            field: tc.field,
+            label: tc.label,
+            before: formatAuditPrice(tc.prev),
+            after: formatAuditPrice(tc.next),
+          });
+        }
       }
 
       this.db
         .prepare(`
           UPDATE products SET sku = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
             price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
-            updated_at = ?, version = version + 1
+            min_stock = ?, updated_at = ?, version = version + 1
           WHERE id = ?
         `)
         .run(
           sku, name, category, subgroup, subcategory,
           prices.stop, prices.partner, prices.wholesale, prices.retail, prices.site,
-          new Date().toISOString(), params.productId,
+          minStock, new Date().toISOString(), params.productId,
         );
+
+      const details =
+        changes.length > 0
+          ? `Изменения: ${changes.map((c) => `${c.label} (${c.before} → ${c.after})`).join(', ')}`
+          : 'Карточка подтверждена без изменений параметров';
 
       this.addLedger({
         action: 'price_update',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: null,
         targetWarehouseId: null,
         productId: params.productId,
         sku,
         quantityDelta: null,
-        details: `Обновлены карточка и цены USD (Стоп: $${prices.stop ?? '—'}, Партнер: $${prices.partner ?? '—'}, Опт: $${prices.wholesale ?? '—'}, Розница: $${prices.retail ?? '—'})`,
+        details,
+        changes,
       });
 
       return this.assembleProducts().find((p) => p.id === params.productId)!;
@@ -1221,10 +2650,13 @@ export class WarehouseStore {
     category: string;
     subgroup?: string;
     subcategory: string;
+    minStock?: number;
     pricesUsd: ProductPricesUsd;
     initialStock: Record<WarehouseId, number>;
+    actorId?: string;
     actorName: string;
     actorRole: RoleId;
+    impersonatedBy?: string | null;
   }): Product {
     if (!params.sku.trim() || !params.name.trim()) {
       throw new HttpError(400, 'Артикул и номенклатура обязательны');
@@ -1233,9 +2665,13 @@ export class WarehouseStore {
     const tx = this.db.transaction((): Product => {
       const nowIso = new Date().toISOString();
       const id = `prd-${Date.now()}-${params.sku.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}`;
+      const minStock =
+        params.minStock !== undefined && Number.isFinite(params.minStock)
+          ? Math.max(0, Math.round(params.minStock))
+          : 0;
 
       const duplicate = this.db
-        .prepare('SELECT id FROM products WHERE sku = ? AND name = ?')
+        .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND is_archived = 0')
         .get(params.sku.trim(), params.name.trim());
       if (duplicate) {
         throw new HttpError(409, `Позиция «${params.sku.trim()} / ${params.name.trim()}» уже существует`);
@@ -1245,8 +2681,8 @@ export class WarehouseStore {
         .prepare(`
           INSERT INTO products (id, sku, name, category, subgroup, subcategory,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-            is_archived, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+            min_stock, is_archived, version, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
         `)
         .run(
           id, params.sku.trim(), params.name.trim(),
@@ -1254,7 +2690,7 @@ export class WarehouseStore {
           (params.subgroup ?? '').trim(), params.subcategory.trim(),
           sanitizePrice(params.pricesUsd.stop), sanitizePrice(params.pricesUsd.partner),
           sanitizePrice(params.pricesUsd.wholesale), sanitizePrice(params.pricesUsd.retail),
-          sanitizePrice(params.pricesUsd.site), nowIso,
+          sanitizePrice(params.pricesUsd.site), minStock, nowIso,
         );
 
       const warehouses = this.getWarehouses();
@@ -1270,8 +2706,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'product_create',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: null,
         targetWarehouseId: null,
         productId: id,
@@ -1286,18 +2724,245 @@ export class WarehouseStore {
     return tx();
   }
 
-  // --- CSV импорт ---
+  deleteProduct(params: {
+    productId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): void {
+    const tx = this.db.transaction(() => {
+      const product = this.requireProduct(params.productId);
+
+      const activeReserves = (
+        this.db
+          .prepare("SELECT COUNT(*) AS c FROM reservations WHERE product_id = ? AND status = 'active'")
+          .get(product.id) as { c: number }
+      ).c;
+      if (activeReserves > 0) {
+        throw new HttpError(
+          409,
+          `Нельзя удалить позицию: есть активные резервы (${activeReserves} шт.)`,
+        );
+      }
+
+      const openTransfers = (
+        this.db
+          .prepare("SELECT COUNT(*) AS c FROM transfers WHERE product_id = ? AND status = 'in_transit'")
+          .get(product.id) as { c: number }
+      ).c;
+      if (openTransfers > 0) {
+        throw new HttpError(
+          409,
+          `Нельзя удалить позицию: есть перемещения в пути (${openTransfers} шт.)`,
+        );
+      }
+
+      this.db
+        .prepare('UPDATE products SET is_archived = 1, updated_at = ?, version = version + 1 WHERE id = ?')
+        .run(new Date().toISOString(), product.id);
+
+      this.addLedger({
+        action: 'product_archive',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: product.id,
+        sku: product.sku,
+        quantityDelta: null,
+        details: `Позиция ${product.sku} (${product.name}) архивирована / удалена из рабочего каталога`,
+      });
+    });
+
+    tx();
+  }
+
+  bulkAdjustPrices(params: {
+    category: string;
+    tiers: PriceTierKey[];
+    percent: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): number {
+    const pct = Number(params.percent);
+    if (!Number.isFinite(pct) || pct === 0 || pct < -80 || pct > 300) {
+      throw new HttpError(400, 'Процент изменения должен быть ненулевым и в пределах от -80% до +300%');
+    }
+    const validTierSet = new Set<PriceTierKey>(['stop', 'partner', 'wholesale', 'retail', 'site']);
+    const tiers = Array.from(new Set(params.tiers)).filter((t) => validTierSet.has(t));
+    if (tiers.length === 0) {
+      throw new HttpError(400, 'Выберите хотя бы одну ценовую колонку');
+    }
+
+    const factor = 1 + pct / 100;
+    const categoryFilter = params.category.trim();
+
+    const tx = this.db.transaction((): number => {
+      const rows = (
+        categoryFilter && categoryFilter !== 'all'
+          ? this.db
+              .prepare('SELECT * FROM products WHERE is_archived = 0 AND category = ?')
+              .all(categoryFilter)
+          : this.db.prepare('SELECT * FROM products WHERE is_archived = 0').all()
+      ) as ProductRow[];
+
+      const nowIso = new Date().toISOString();
+      const updateStmt = this.db.prepare(`
+        UPDATE products SET
+          price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?,
+          price_retail_usd = ?, price_site_usd = ?,
+          updated_at = ?, version = version + 1
+        WHERE id = ?
+      `);
+
+      let updatedCount = 0;
+      const tierSet = new Set(tiers);
+      const scale = (current: number | null, enabled: boolean): number | null => {
+        if (!enabled || current === null) return current;
+        return Math.max(0.01, Number((current * factor).toFixed(2)));
+      };
+
+      for (const row of rows) {
+        const nextStop = scale(row.price_stop_usd, tierSet.has('stop'));
+        const nextPartner = scale(row.price_partner_usd, tierSet.has('partner'));
+        const nextWholesale = scale(row.price_wholesale_usd, tierSet.has('wholesale'));
+        const nextRetail = scale(row.price_retail_usd, tierSet.has('retail'));
+        const nextSite = scale(row.price_site_usd, tierSet.has('site'));
+
+        const changed =
+          nextStop !== row.price_stop_usd ||
+          nextPartner !== row.price_partner_usd ||
+          nextWholesale !== row.price_wholesale_usd ||
+          nextRetail !== row.price_retail_usd ||
+          nextSite !== row.price_site_usd;
+
+        if (changed) {
+          updateStmt.run(
+            nextStop,
+            nextPartner,
+            nextWholesale,
+            nextRetail,
+            nextSite,
+            nowIso,
+            row.id,
+          );
+          updatedCount += 1;
+        }
+      }
+
+      this.addLedger({
+        action: 'bulk_price_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: updatedCount,
+        details: `Массовое изменение цен USD на ${pct > 0 ? `+${pct}` : pct}% (${categoryFilter === 'all' || !categoryFilter ? 'все разделы' : categoryFilter}; уровни: ${tiers.join(', ')}; обновлено: ${updatedCount})`,
+      });
+
+      return updatedCount;
+    });
+
+    return tx();
+  }
+
+  // --- CSV предпросмотр и импорт ---
+
+  previewCsvImport(params: {
+    csvText: string;
+    distribution?: CsvDistributionStrategy;
+    targetWarehouseId?: string;
+  }): CsvPreviewResult {
+    const warehouses = this.getWarehouses();
+    const activeWarehouses = warehouses.filter((w) => w.isActive);
+    const targetList = activeWarehouses.length > 0 ? activeWarehouses : warehouses;
+
+    const bundle = inspectAndParseCatalogCsv(params.csvText, targetList, {
+      distribution: params.distribution ?? 'single_warehouse',
+      targetWarehouseId: params.targetWarehouseId,
+    });
+    if (bundle.items.length === 0) {
+      throw new HttpError(400, 'Не удалось распознать позиции в CSV файле');
+    }
+
+    const existingRows = this.db
+      .prepare('SELECT sku, name FROM products WHERE is_archived = 0')
+      .all() as Array<{ sku: string; name: string }>;
+    const existingBySku = new Set(existingRows.map((r) => r.sku));
+    const existingByPair = new Set(existingRows.map((r) => `${r.sku}\0${r.name}`));
+
+    let matchedExisting = 0;
+    let newProducts = 0;
+    let totalStockUnits = 0;
+    for (const item of bundle.items) {
+      totalStockUnits += item.initialStockTotal;
+      if (
+        existingByPair.has(`${item.product.sku}\0${item.product.name}`) ||
+        existingBySku.has(item.product.sku)
+      ) {
+        matchedExisting += 1;
+      } else {
+        newProducts += 1;
+      }
+    }
+
+    return {
+      totalRows: bundle.items.length,
+      matchedExisting,
+      newProducts,
+      hasWarehouseColumns: bundle.hasWarehouseColumns,
+      detectedWarehouses: bundle.detectedWarehouses,
+      totalStockUnits,
+      sampleSkus: bundle.items.slice(0, 5).map((i) => i.product.sku),
+    };
+  }
 
   importCsv(params: {
     csvText: string;
     mode: 'update_prices' | 'replace_all';
+    distribution?: CsvDistributionStrategy;
+    targetWarehouseId?: string;
+    actorId?: string;
     actorName: string;
     actorRole: RoleId;
+    impersonatedBy?: string | null;
   }): { importedCount: number; updatedCount: number } {
-    const parsed = parseCatalogCsv(params.csvText);
+    const warehouses = this.getWarehouses();
+    const activeWarehouses = warehouses.filter((w) => w.isActive);
+    const targetList = activeWarehouses.length > 0 ? activeWarehouses : warehouses;
+    const distribution: CsvDistributionStrategy = params.distribution ?? 'single_warehouse';
+
+    if (params.targetWarehouseId) {
+      this.requireWarehouse(params.targetWarehouseId, true);
+    }
+
+    const bundle = inspectAndParseCatalogCsv(params.csvText, targetList, {
+      distribution,
+      targetWarehouseId: params.targetWarehouseId,
+    });
+    const parsed = bundle.items;
     if (parsed.length === 0) {
       throw new HttpError(400, 'Не удалось распознать позиции в CSV файле');
     }
+
+    const targetWhObj =
+      targetList.find((w) => w.id === params.targetWarehouseId) ?? targetList[0];
+    const allocationNote = bundle.hasWarehouseColumns
+      ? `по колонкам складов (${bundle.detectedWarehouses.join(', ')})`
+      : distribution === 'equal'
+        ? 'равномерно по активным складам'
+        : distribution === 'ratio_50_30_20'
+          ? 'по правилу 50/30/20'
+          : `на склад «${targetWhObj?.shortName ?? targetWhObj?.id ?? 'основной'}»`;
 
     const tx = this.db.transaction((): { importedCount: number; updatedCount: number } => {
       if (params.mode === 'replace_all') {
@@ -1320,13 +2985,13 @@ export class WarehouseStore {
         const insertProduct = this.db.prepare(`
           INSERT INTO products (id, sku, name, category, subgroup, subcategory,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-            is_archived, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+            min_stock, is_archived, version, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
         `);
         const insertStock = this.db.prepare(
           'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
         );
-        const warehouses = this.getWarehouses();
+        const allWarehouses = this.getWarehouses();
 
         for (const item of parsed) {
           const p = item.product;
@@ -1336,7 +3001,7 @@ export class WarehouseStore {
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,
           );
-          for (const w of warehouses) {
+          for (const w of allWarehouses) {
             const bucket = (p.warehouses as Record<string, { stock: number; transit: number; reserve: number }>)[w.id] ?? {
               stock: 0, transit: 0, reserve: 0,
             };
@@ -1346,14 +3011,16 @@ export class WarehouseStore {
 
         this.addLedger({
           action: 'csv_import',
+          actorId: params.actorId ?? null,
           actorName: params.actorName,
           actorRole: params.actorRole,
+          impersonatedBy: params.impersonatedBy ?? null,
           warehouseId: null,
           targetWarehouseId: null,
           productId: null,
           sku: null,
           quantityDelta: parsed.length,
-          details: `Полная перезагрузка каталога из CSV (${parsed.length} позиций); закрыто резервов: ${releasedCount}, отменено перемещений: ${cancelledCount}`,
+          details: `Полная перезагрузка каталога из CSV (${parsed.length} поз., распределение: ${allocationNote}); закрыто резервов: ${releasedCount}, отменено перемещений: ${cancelledCount}`,
         });
 
         return { importedCount: parsed.length, updatedCount: 0 };
@@ -1363,7 +3030,7 @@ export class WarehouseStore {
       let updatedCount = 0;
       let addedCount = 0;
       const nowIso = new Date().toISOString();
-      const warehouses = this.getWarehouses();
+      const allWarehouses = this.getWarehouses();
 
       const updateStmt = this.db.prepare(`
         UPDATE products SET
@@ -1374,8 +3041,8 @@ export class WarehouseStore {
       const insertProduct = this.db.prepare(`
         INSERT INTO products (id, sku, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-          is_archived, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+          min_stock, is_archived, version, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
       `);
       const insertStock = this.db.prepare(
         'INSERT OR IGNORE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, 0, 0, 0)',
@@ -1385,9 +3052,9 @@ export class WarehouseStore {
         const p = item.product;
         const existing =
           (this.db
-            .prepare('SELECT id FROM products WHERE sku = ? AND name = ?')
+            .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND is_archived = 0')
             .get(p.sku, p.name) as { id: string } | undefined) ??
-          (this.db.prepare('SELECT id FROM products WHERE sku = ?').get(p.sku) as { id: string } | undefined);
+          (this.db.prepare('SELECT id FROM products WHERE sku = ? AND is_archived = 0').get(p.sku) as { id: string } | undefined);
 
         if (existing) {
           updateStmt.run(
@@ -1404,7 +3071,7 @@ export class WarehouseStore {
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,
           );
-          for (const w of warehouses) {
+          for (const w of allWarehouses) {
             insertStock.run(p.id, w.id);
           }
           addedCount += 1;
@@ -1413,8 +3080,10 @@ export class WarehouseStore {
 
       this.addLedger({
         action: 'csv_import',
+        actorId: params.actorId ?? null,
         actorName: params.actorName,
         actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
         warehouseId: null,
         targetWarehouseId: null,
         productId: null,

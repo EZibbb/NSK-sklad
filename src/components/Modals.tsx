@@ -6,7 +6,6 @@ import {
   type PriceTierKey,
   type Product,
   type ProductPricesUsd,
-  type RoleId,
   type TeamMember,
   type WarehouseId,
   type WarehouseInfo,
@@ -726,6 +725,7 @@ export function ProductEditModal({
       name: string;
       category: string;
       subcategory: string;
+      minStock: number;
       pricesUsd: ProductPricesUsd;
     },
   ) => Promise<void>;
@@ -734,6 +734,7 @@ export function ProductEditModal({
     name: string;
     category: string;
     subcategory: string;
+    minStock: number;
     pricesUsd: ProductPricesUsd;
     initialStock: Record<WarehouseId, number>;
   }) => Promise<void>;
@@ -743,6 +744,7 @@ export function ProductEditModal({
   const [name, setName] = useState(product?.name ?? '');
   const [category, setCategory] = useState(product?.category ?? categories[0] ?? 'Трансиверы');
   const [subcategory, setSubcategory] = useState(product?.subcategory ?? '');
+  const [minStock, setMinStock] = useState(String(product?.minStock ?? 0));
 
   const [stop, setStop] = useState(product?.pricesUsd.stop !== null && product?.pricesUsd.stop !== undefined ? String(product.pricesUsd.stop) : '');
   const [partner, setPartner] = useState(product?.pricesUsd.partner !== null && product?.pricesUsd.partner !== undefined ? String(product.pricesUsd.partner) : '');
@@ -779,6 +781,7 @@ export function ProductEditModal({
       site: parseOrNull(site),
     };
 
+    const parsedMinStock = Math.max(0, Math.round(Number(minStock) || 0));
     setSubmitting(true);
     setError(null);
     try {
@@ -792,6 +795,7 @@ export function ProductEditModal({
           name: name.trim(),
           category: category.trim() || 'Трансиверы',
           subcategory: subcategory.trim(),
+          minStock: parsedMinStock,
           pricesUsd,
           initialStock,
         });
@@ -801,6 +805,7 @@ export function ProductEditModal({
           name: name.trim(),
           category: category.trim() || 'Трансиверы',
           subcategory: subcategory.trim(),
+          minStock: parsedMinStock,
           pricesUsd,
         });
       }
@@ -870,15 +875,30 @@ export function ProductEditModal({
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">Подкатегория</label>
-          <input
-            type="text"
-            value={subcategory}
-            onChange={(e) => setSubcategory(e.target.value)}
-            placeholder="Например: Одноволоконные 1,25"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">Подкатегория</label>
+            <input
+              type="text"
+              value={subcategory}
+              onChange={(e) => setSubcategory(e.target.value)}
+              placeholder="Например: Одноволоконные 1,25"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Мин. остаток (порог)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={minStock}
+              onChange={(e) => setMinStock(e.target.value)}
+              placeholder="0"
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+            />
+          </div>
         </div>
 
         <div>
@@ -958,62 +978,64 @@ export function ProductEditModal({
   );
 }
 
-/* 5. Role / Team Member Switcher Modal */
-export function RoleSwitchModal({
+/* 5. Password-Verified Account Switcher Modal */
+export function AccountSwitchModal({
   teamMembers,
   currentMemberId,
-  currentRole,
-  currentName,
-  adminPasscodeRequired,
   onClose,
-  onSwitchMember,
+  onSwitchAccount,
 }: {
   teamMembers: TeamMember[];
   currentMemberId: string;
-  currentRole: RoleId;
-  currentName: string;
-  adminPasscodeRequired: boolean;
   onClose: () => void;
-  onSwitchMember: (params: {
+  onSwitchAccount: (params: {
     memberId?: string;
-    role: RoleId;
-    userName: string;
-    passcode?: string;
+    login?: string;
+    password: string;
   }) => Promise<void>;
 }) {
-  const [selectedMemberId, setSelectedMemberId] = useState<string>(currentMemberId);
-  const [selectedRole, setSelectedRole] = useState<RoleId>(currentRole);
-  const [userName, setUserName] = useState<string>(currentName);
-  const [passcode, setPasscode] = useState<string>('');
+  const activeMembers = useMemo(
+    () => teamMembers.filter((m) => m.isActive),
+    [teamMembers],
+  );
+  const initialSelected =
+    activeMembers.find((m) => m.id !== currentMemberId) ?? activeMembers[0] ?? null;
+
+  const [loginMode, setLoginMode] = useState<'select' | 'manual'>('select');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>(initialSelected?.id ?? '');
+  const [manualLogin, setManualLogin] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedMember = teamMembers.find((m) => m.id === selectedMemberId) ?? null;
-  const needsPasscode =
-    Boolean(selectedMember?.hasPin) || (selectedRole === 'admin' && adminPasscodeRequired);
-
-  const handleSelectMember = (member: TeamMember) => {
-    setSelectedMemberId(member.id);
-    setSelectedRole(member.role);
-    setUserName(member.name);
-    setPasscode('');
-    setError(null);
-  };
+  const selectedMember = activeMembers.find((m) => m.id === selectedMemberId) ?? null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    if (!password) {
+      setError('Введите пароль учётной записи');
+      return;
+    }
+    if (loginMode === 'manual' && !manualLogin.trim()) {
+      setError('Введите логин сотрудника');
+      return;
+    }
+    if (loginMode === 'select' && !selectedMemberId) {
+      setError('Выберите учётную запись');
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      await onSwitchMember({
-        memberId: selectedMember?.id,
-        role: selectedRole,
-        userName,
-        passcode: passcode || undefined,
-      });
+      await onSwitchAccount(
+        loginMode === 'manual'
+          ? { login: manualLogin.trim(), password }
+          : { memberId: selectedMemberId, password },
+      );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось переключить профиль');
+      setError(err instanceof Error ? err.message : 'Не удалось выполнить вход');
     } finally {
       setSubmitting(false);
     }
@@ -1021,68 +1043,92 @@ export function RoleSwitchModal({
 
   return (
     <ModalShell
-      title="Вход сотрудника и выбор роли"
-      subtitle="Выберите профиль команды; права проверяются на сервере при каждом действии"
+      title="Смена учётной записи"
+      subtitle="Переключение между профилями всегда подтверждается паролем выбранной учётной записи"
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-          {teamMembers.map((member) => {
-            const def = ROLE_DEFINITIONS[member.role];
-            const active = selectedMemberId === member.id;
-            return (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => handleSelectMember(member)}
-                className={`w-full p-3 rounded-lg border text-left transition-colors ${
-                  active
-                    ? 'border-[#0F4C81] bg-slate-50'
-                    : 'border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900">{member.name}</span>
-                  <span className="text-xs text-slate-500">
-                    {def.title}
-                    {member.hasPin ? ' · с ПИН-кодом' : ''}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                  {member.title} — {def.summary}
-                </p>
-              </button>
-            );
-          })}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-slate-700">
+            {loginMode === 'select' ? 'Активные сотрудники' : 'Вход по логину'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoginMode((m) => (m === 'select' ? 'manual' : 'select'));
+              setError(null);
+            }}
+            className="text-xs text-[#0F4C81] hover:underline font-medium"
+          >
+            {loginMode === 'select' ? 'Ввести логин вручную' : 'Выбрать из списка'}
+          </button>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">
-            Отображаемое имя (для журнала)
-          </label>
-          <input
-            type="text"
-            value={userName}
-            onChange={(e) => setUserName(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
-          />
-        </div>
-
-        {needsPasscode && (
+        {loginMode === 'select' ? (
+          <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
+            {activeMembers.map((member) => {
+              const def = ROLE_DEFINITIONS[member.role];
+              const active = selectedMemberId === member.id;
+              const isCurrent = member.id === currentMemberId;
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedMemberId(member.id);
+                    setPassword('');
+                    setError(null);
+                  }}
+                  className={`w-full p-3 rounded-lg border text-left transition-colors ${
+                    active ? 'border-[#0F4C81] bg-slate-50' : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-900">
+                      {member.name}
+                      {isCurrent ? ' (текущий)' : ''}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {def.title} · @{member.login}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                    <p className="text-xs text-slate-600 leading-relaxed">{member.title}</p>
+                    {!member.hasPassword && (
+                      <span className="text-[11px] text-amber-700 shrink-0">Пароль не задан</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              {selectedMember?.hasPin ? 'ПИН-код сотрудника' : 'Пароль администратора'}
-            </label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Логин</label>
             <input
-              type="password"
+              type="text"
               required
-              value={passcode}
-              onChange={(e) => setPasscode(e.target.value)}
-              placeholder="Введите код доступа"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+              value={manualLogin}
+              onChange={(e) => setManualLogin(e.target.value)}
+              placeholder="Например: director или manager1"
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
           </div>
         )}
+
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1">
+            Пароль{loginMode === 'select' && selectedMember ? ` для «${selectedMember.name}»` : ''}
+          </label>
+          <input
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Введите пароль выбранного профиля"
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+          />
+        </div>
 
         {error && <div className="text-xs font-medium text-red-700">{error}</div>}
 
@@ -1099,7 +1145,9 @@ export function RoleSwitchModal({
             disabled={submitting}
             className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors"
           >
-            {submitting ? 'Вход...' : `Войти как ${userName || ROLE_DEFINITIONS[selectedRole].title}`}
+            {submitting
+              ? 'Проверка...'
+              : `Войти${loginMode === 'select' && selectedMember ? ` как ${selectedMember.name}` : ''}`}
           </button>
         </div>
       </form>

@@ -15,8 +15,18 @@ import type {
  * Сам JSON-файл не удаляется — остаётся резервной копией.
  */
 
-interface LegacyTeamMember extends TeamMember {
+interface LegacyTeamMember {
+  id: string;
+  name: string;
+  login?: string;
+  role: TeamMember['role'];
+  title?: string;
+  hasPin?: boolean;
+  hasPassword?: boolean;
+  isActive?: boolean;
   pinHash?: string;
+  passwordHash?: string;
+  createdAt: string;
 }
 
 interface LegacyDb {
@@ -43,8 +53,8 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
     const insertProduct = db.prepare(`
       INSERT OR REPLACE INTO products (id, sku, name, category, subgroup, subcategory,
         price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-        is_archived, version, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+        min_stock, is_archived, version, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
     `);
     const insertStock = db.prepare(
       'INSERT OR REPLACE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
@@ -54,7 +64,8 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
       insertProduct.run(
         p.id, p.sku, p.name, p.category ?? '', p.subgroup ?? '', p.subcategory ?? '',
         p.pricesUsd?.stop ?? null, p.pricesUsd?.partner ?? null, p.pricesUsd?.wholesale ?? null,
-        p.pricesUsd?.retail ?? null, p.pricesUsd?.site ?? null, p.updatedAt ?? new Date().toISOString(),
+        p.pricesUsd?.retail ?? null, p.pricesUsd?.site ?? null, Math.max(0, Math.round(p.minStock ?? 0)),
+        p.updatedAt ?? new Date().toISOString(),
       );
       const buckets = (p.warehouses ?? {}) as Record<string, { stock: number; transit: number; reserve: number }>;
       for (const [whId, bucket] of Object.entries(buckets)) {
@@ -103,12 +114,27 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
 
     if (Array.isArray(legacy.teamMembers) && legacy.teamMembers.length > 0) {
       const insertMember = db.prepare(`
-        INSERT OR REPLACE INTO team_members (id, name, role, title, pin_hash, has_pin, is_active, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+        INSERT OR REPLACE INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const m of legacy.teamMembers) {
-        insertMember.run(m.id, m.name, m.role, m.title ?? '', m.pinHash ?? null, m.hasPin ? 1 : 0, m.createdAt);
-      }
+      legacy.teamMembers.forEach((m, idx) => {
+        const hash = m.passwordHash ?? m.pinHash ?? null;
+        const hasPwd = Boolean(hash && (m.hasPassword || m.hasPin));
+        const login = (m.login ?? m.id.replace(/^usr-/, '').replace(/-/g, '') ?? `user_${idx + 1}`).toLowerCase();
+        insertMember.run(
+          m.id,
+          m.name,
+          login,
+          m.role,
+          m.title ?? '',
+          hash,
+          hasPwd ? 1 : 0,
+          hash,
+          hasPwd ? 1 : 0,
+          m.isActive === false ? 0 : 1,
+          m.createdAt,
+        );
+      });
     }
 
     if (legacy.fx) {
