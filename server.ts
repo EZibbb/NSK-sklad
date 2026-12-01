@@ -1084,20 +1084,24 @@ async function startServer(): Promise<void> {
     res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   });
 
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist'));
-  if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve('dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+  // API-only mode is reserved for isolated HTTP integration tests.
+  // It deliberately skips Vite/static middleware and never changes normal startup.
+  if (process.env.OPTICSTOCK_API_ONLY !== '1') {
+    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist'));
+    if (!isProd) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.resolve('dist');
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    }
   }
 
   const port = Number(process.env.PORT) || 3000;
