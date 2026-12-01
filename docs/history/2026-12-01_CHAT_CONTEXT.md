@@ -362,3 +362,17 @@ PR #5 слит методом Squash. Merge commit: `8ac7cf13d6092b427601078080e
 4. Обсудить усиление минимальной длины пароля и rate limiting до публичного deployment.
 
 **Действия владельца сейчас:** не требуются. Не присылать пароли, токены или cookies.
+
+
+## 17. Дополнительная проверка транспорта сессии — 2026-12-01
+
+Проверены `src/api.ts`, `server.ts` и `authenticateWithPassword()`.
+
+- Bearer token в клиенте хранится в JS memory variable `authTokenInMemory`; localStorage/sessionStorage не используются для этого токена в проверенном API client.
+- Клиент отправляет `credentials: include` и, если есть token, `Authorization: Bearer`.
+- Сервер устанавливает cookie `opticstock_session` с `HttpOnly`, Path=/, Max-Age 7 дней; для HTTPS — `Secure; SameSite=None; Partitioned`, для HTTP — `SameSite=Lax`.
+- Cookie-auth unsafe methods защищены `X-Requested-With: OpticStock` и same-origin host check при наличии Origin. Это статический вывод; HTTP/browser CSRF rejection tests отсутствуют.
+- Ошибка неверной аутентификации унифицирована для неизвестного логина, отключённого аккаунта, отсутствующего пароля и неверного пароля; для неизвестного пользователя применяется dummy scrypt hash.
+- Token возвращается login/setup response JSON и одновременно устанавливается HttpOnly cookie; клиент очищает token из памяти при logout/401.
+
+Эти сведения добавлены в auth audit и CURRENT_STATE. Код не менялся. Продолжать статический аудит; реальные cookies, token values и заголовки владельцу не показывать и не запрашивать.
