@@ -136,3 +136,8 @@ Branch protection для приватного репозитория не уда
 - Результаты статической проверки auth/bootstrap/session/CSRF и матрицы API permissions находятся в `2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md`; код не менялся.
 - Последний подтверждённый commit документации на main: `dc062717db90242a20faad720678ff37ecd383df`.
 - Следующий шаг: продолжить статический auth review и подготовить план HTTP integration tests. До продуктового решения не менять account directory UX. Действия владельца не требуются.
+
+
+## Новое замечание auth hardening (2026-12-01)
+
+Дополнительно проверены cookie CSRF guard и login rate limiter. Cookie-auth unsafe requests требуют `X-Requested-With: OpticStock` и, если Origin передан, same-host Origin. Rate limiter хранит IP+login counters в глобальном Map; в текущем `server.ts` не найден общий сбор просроченных ключей, поэтому high-cardinality попытки могут накапливать записи в памяти. Это hardening concern, не подтверждённая эксплуатация. До публичного deployment проверить bounded/shared limiter и trust proxy configuration; добавить HTTP integration tests для CSRF и 401/403/429. Код не менялся.
