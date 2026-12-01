@@ -446,3 +446,22 @@ GitHub Actions PR CI run [46665099681](https://github.com/EZibbb/NSK-sklad/actio
 Подробный отчёт: `2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md`.
 
 **Текущая точка:** PR #8 завершён. Документы истории обновлены в main. Владельцу требуется обновить Codespace на main, чтобы получить merge PR #8 и актуальные документы; после pull локально повторять тесты не обязательно, так как текущий head ветки уже прошёл полный локальный прогон и CI. Не просить владельца передавать пароли, cookies, tokens или Authorization headers.
+
+
+## 23. Минимизация раскрытия метаданных сотрудников — merge PR #9 (2026-12-01)
+
+Владелец одобрил рекомендацию сохранить удобный выбор/переключение профиля, но минимизировать раскрываемые сведения. Ветка `security/minimize-account-metadata` прошла локальные проверки владельца в Codespaces: 64 store tests, HTTP auth integration suite, `npm run lint` и `npm run build` — успешно. Сборка показала известное предупреждение Vite о `__dirname`, но завершилась успешно.
+
+Изменения PR #9:
+- Публичные account hints содержат только `id` и `name`, без login/role/title/hasPassword.
+- Для первичной настройки выделен отдельный список активных не-admin аккаунтов, также только id/name, и он передаётся только пока initial setup действительно требуется.
+- Не-admin роли не получают полный `teamMembers` в `/api/state`; для UI switcher используется минимальный `accountOptions`.
+- `GET /api/team` защищён `canManageTeam`; администратор сохраняет доступ к полному каталогу для управления командой.
+- Экран входа и переключатель продолжают показывать выбор по имени; вход/переключение по-прежнему требуют пароль. Ручной ввод логина сохранён.
+- HTTP integration assertions проверяют минимальный публичный DTO и разделение доступа manager/admin.
+
+PR #9 [security: minimize exposed account metadata](https://github.com/EZibbb/NSK-sklad/pull/9) прошёл GitHub Actions PR CI run [46668144073](https://github.com/EZibbb/NSK-sklad/actions/runs/46668144073) — success. После явного разрешения владельца PR объединён Squash merge commit `649d3555a4fbb609f837dd9156ce5f2229e7d724`.
+
+Post-merge CI на момент записи ещё не был виден в GitHub Actions lookup и не помечается как успешный до подтверждения. Локальные проверки на ветке PR уже пройдены; после обновления Codespaces на main требуется проверить merge commit и дождаться post-merge CI.
+
+**Текущая точка:** PR #9 объединён. Документы истории обновляются напрямую в main. Следующая задача — подтвердить post-merge CI, затем продолжить hardening login rate limiter/password policy и подготовку initial setup/deployment. Не просить владельца передавать пароли, cookies, tokens или Authorization headers.
