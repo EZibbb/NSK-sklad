@@ -410,3 +410,12 @@ PR #5 слит методом Squash. Merge commit: `8ac7cf13d6092b427601078080e
 Подробный отчёт: `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`. HTTP suite проверяет 401, однократный setup/409, manager login, ряд 403 permission denials, cookie CSRF marker, admin FX update и logout token revocation. Не считать это полным auth security suite: остаются concurrent setup, invalid login parity, disabled member/role changes, mismatched Origin, Bearer/cookie distinctions, rate-limit boundary/reset/high-cardinality.
 
 **Следующее действие владельца:** обновить Codespace на main; никаких паролей или токенов предоставлять не нужно.
+
+
+## 21. HTTP session lifecycle и merge PR #7 — 2026-12-01
+
+PR #7 был проверен и объединён Squash Merge после явного разрешения владельца. Merge commit: `9190d52beab25432219832fdc181e51f0fd136ce`. Единственный изменённый файл — `server/auth.integration.test.ts` (+77/-2); производственный код не менялся. Владелец подтвердил в Codespaces 64 store tests, 27 HTTP assertions и успешный TypeScript lint. PR CI run 46662416324 прошёл успешно. Post-merge CI run 46664081131 на момент фиксации ещё выполнялся; не заявлять его успех без повторной проверки.
+
+Локальный Git владельца был восстановлен: `main` совпадал с `origin/main`, отдельная локальная ветка `test/auth-session-lifecycle-http` отслеживала удалённую ветку. После merge требуется обновить Codespaces на актуальный `main`, затем повторить `npm test` и `npm run lint`.
+
+Подробный отчёт: `docs/history/2026-12-01_HTTP_SESSION_LIFECYCLE_PR7.md`.
