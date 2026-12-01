@@ -1263,7 +1263,7 @@ export class WarehouseStore {
       };
     });
 
-    return tx();
+    return tx.immediate();
   }
 
   authenticateWithPassword(params: {
