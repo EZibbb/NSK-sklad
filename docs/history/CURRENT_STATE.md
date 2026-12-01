@@ -3,7 +3,7 @@
 **Обновлено:** 2026-12-01  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний merge commit с изменениями кода:** `c1ccf3a590110c2f2518ede990c56b5a32c20e8c` (PR #12; тесты).
+**Последний merge commit с изменениями кода:** `8cc817385e259ddbc0835ad3d3b150141606f8cf` (PR #14; исправление межпроцессной гонки initial setup).
 
 ## Краткий статус
 
@@ -296,3 +296,16 @@ PR #13 [test: cover initial setup rollback and persistence](https://github.com/E
 Отчёт: [initial setup rollback and persistence, PR #13](2026-12-01_INITIAL_SETUP_ROLLBACK_PR13.md).
 
 **Следующий этап:** проверить multi-process concurrency первичной настройки на общем SQLite-файле. PR #12 покрывает только два конкурентных запроса в одном Node-процессе. Возможная проблема DEFERRED transaction / WAL пока гипотеза; добавить воспроизводимый межпроцессный тест до изменения production-кода. Hosting/proxy topology не выбрана; `trust proxy` не менять до её подтверждения.
+
+
+## 30. Межпроцессная гонка первичной настройки — merge PR #14 (2026-12-01)
+
+PR #14 [fix: serialize initial setup across processes](https://github.com/EZibbb/NSK-sklad/pull/14) объединён Squash после явного разрешения владельца. Merge commit: `8cc817385e259ddbc0835ad3d3b150141606f8cf`; GitHub подтвердил `merged=true`, PR закрыт.
+
+В `completeInitialSetup()` транзакция переведена на `tx.immediate()`, чтобы получить SQLite write reservation до чтения bootstrap state и сериализовать первичную настройку между независимыми Node-процессами. Добавлен тестовый HTTP worker и воспроизводимый integration test на общей SQLite DB: ровно один HTTP 200 и один HTTP 409, затем проверяется сохранение credentials руководителя.
+
+Владелец подтвердил в Codespaces: 69 SQLite/store tests и HTTP auth integration tests (включая multi-process race), lint/TypeScript check и build прошли. PR CI [run 46737260916](https://github.com/EZibbb/NSK-sklad/actions/runs/46737260916), run #136 — success. Post-merge workflow lookup для merge commit вернул пустой список; post-merge CI не отмечается как подтверждённый.
+
+Подробности: [межпроцессная гонка initial setup, PR #14](2026-12-01_INITIAL_SETUP_MULTIPROCESS_RACE_PR14.md).
+
+**Следующий шаг:** безопасно обновить Codespaces до актуального `origin/main`, предварительно изучив локальную ветку, рабочее дерево и commits. Ранее обнаруженный локальный `main ahead 5` не сбрасывать и не push-ить без анализа. После обновления выполнить локальные проверки на merge commit. До выбора hosting/proxy topology не менять `trust proxy`; до внешнего открытия контролируемо завершить initial setup. Production deployment/DB пока отсутствуют.
