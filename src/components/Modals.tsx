@@ -7,6 +7,7 @@ import {
   type Product,
   type ProductPricesUsd,
   type TeamMember,
+  type PublicAccountHint,
   type WarehouseId,
   type WarehouseInfo,
 } from '../../shared/types.ts';
@@ -980,12 +981,12 @@ export function ProductEditModal({
 
 /* 5. Password-Verified Account Switcher Modal */
 export function AccountSwitchModal({
-  teamMembers,
+  accountOptions,
   currentMemberId,
   onClose,
   onSwitchAccount,
 }: {
-  teamMembers: TeamMember[];
+  accountOptions: PublicAccountHint[];
   currentMemberId: string;
   onClose: () => void;
   onSwitchAccount: (params: {
@@ -994,12 +995,8 @@ export function AccountSwitchModal({
     password: string;
   }) => Promise<void>;
 }) {
-  const activeMembers = useMemo(
-    () => teamMembers.filter((m) => m.isActive),
-    [teamMembers],
-  );
   const initialSelected =
-    activeMembers.find((m) => m.id !== currentMemberId) ?? activeMembers[0] ?? null;
+    accountOptions.find((m) => m.id !== currentMemberId) ?? accountOptions[0] ?? null;
 
   const [loginMode, setLoginMode] = useState<'select' | 'manual'>('select');
   const [selectedMemberId, setSelectedMemberId] = useState<string>(initialSelected?.id ?? '');
@@ -1008,7 +1005,7 @@ export function AccountSwitchModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedMember = activeMembers.find((m) => m.id === selectedMemberId) ?? null;
+  const selectedMember = accountOptions.find((m) => m.id === selectedMemberId) ?? null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1066,8 +1063,7 @@ export function AccountSwitchModal({
 
         {loginMode === 'select' ? (
           <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
-            {activeMembers.map((member) => {
-              const def = ROLE_DEFINITIONS[member.role];
+            {accountOptions.map((member) => {
               const active = selectedMemberId === member.id;
               const isCurrent = member.id === currentMemberId;
               return (
@@ -1088,15 +1084,6 @@ export function AccountSwitchModal({
                       {member.name}
                       {isCurrent ? ' (текущий)' : ''}
                     </span>
-                    <span className="text-xs text-slate-500">
-                      {def.title} · @{member.login}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <p className="text-xs text-slate-600 leading-relaxed">{member.title}</p>
-                    {!member.hasPassword && (
-                      <span className="text-[11px] text-amber-700 shrink-0">Пароль не задан</span>
-                    )}
                   </div>
                 </button>
               );

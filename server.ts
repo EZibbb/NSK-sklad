@@ -395,10 +395,15 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  // Team members list & management (Admin only for mutations)
-  app.get('/api/team', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
-    res.json(warehouseStore.getTeamMembers());
-  });
+  // Full team directory and management (requires canManageTeam)
+  app.get(
+    '/api/team',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json(warehouseStore.getTeamMembers());
+    },
+  );
 
   app.post(
     '/api/team',
@@ -483,7 +488,7 @@ async function startServer(): Promise<void> {
   // Read state snapshot
   app.get('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     await warehouseStore.syncFxRate(false);
-    const snapshot = warehouseStore.getSnapshot();
+    const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam);
     res.json(snapshot);
   });
 
