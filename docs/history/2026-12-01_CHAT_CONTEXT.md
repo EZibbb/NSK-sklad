@@ -530,3 +530,16 @@ PR #12 [test: verify one-time initial setup guard](https://github.com/EZibbb/NSK
 Подробный отчёт: `2026-12-01_INITIAL_SETUP_ROLLBACK_PR13.md`.
 
 **Следующая точка:** отдельный тест конкуренции initial setup из двух Node-процессов на общей SQLite DB. Существующий PR #12 покрывает лишь два запроса внутри одного процесса. DEFERRED/WAL lock-upgrade риск — гипотеза, не подтверждённый дефект; сначала воспроизвести, затем принимать решение о production-изменении. Локальную историю Codespaces `main ahead 5` по-прежнему не сбрасывать и не push-ить без анализа.
+
+
+## 30. Межпроцессная гонка первичной настройки и merge PR #14 — 2026-12-01
+
+PR #14 [fix: serialize initial setup across processes](https://github.com/EZibbb/NSK-sklad/pull/14) успешно объединён Squash после явного согласия владельца. Merge commit: `8cc817385e259ddbc0835ad3d3b150141606f8cf`; GitHub подтвердил PR closed/merged=true.
+
+Причина: DEFERRED transaction могла допустить read-to-write lock-upgrade race, когда два независимых Node-процесса одновременно выполняли initial setup на общей SQLite DB. Исправление — `tx.immediate()` в `completeInitialSetup()`; второй процесс ждёт write lock и после первого завершения получает HTTP 409. Добавлен отдельный test-only HTTP worker и межпроцессный integration test: ровно один HTTP 200 и один HTTP 409, сохранение password hash руководителя проверяется в БД.
+
+Владелец выполнил в Codespaces на PR branch: 69 SQLite/store tests, HTTP auth integration suite включая multi-process race, `npm run lint` и `npm run build` — успешно. GitHub Actions PR CI run [46737260916](https://github.com/EZibbb/NSK-sklad/actions/runs/46737260916), run #136 — success. Workflow lookup для merge commit вернул пустой список; post-merge CI не подтверждён.
+
+Отчёт: `docs/history/2026-12-01_INITIAL_SETUP_MULTIPROCESS_RACE_PR14.md`.
+
+**Текущая точка:** PR #14 завершён, исправление находится в main. Следующее действие — безопасно проверить локальное состояние Codespaces и обновить его на origin/main; не сбрасывать и не push-ить ранее замеченные пять локальных commits без анализа. После обновления повторить tests/lint/build на merge commit. Действия с production не выполнять: deployment/production DB отсутствуют.
