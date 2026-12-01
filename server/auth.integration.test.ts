@@ -79,9 +79,12 @@ async function run(): Promise<void> {
   const publicBootstrapResponse = await request('/api/auth/bootstrap');
   assert.equal(publicBootstrapResponse.status, 200);
   const publicBootstrap = await publicBootstrapResponse.json() as {
+    needsInitialSetup: boolean;
     accounts: Array<Record<string, unknown>>;
     setupAccounts: Array<Record<string, unknown>>;
   };
+  assert.equal(publicBootstrap.needsInitialSetup, true,
+    'fresh test database must report that initial setup is required');
   assert.ok(publicBootstrap.accounts.length > 0);
   for (const account of [...publicBootstrap.accounts, ...publicBootstrap.setupAccounts]) {
     assert.deepEqual(Object.keys(account).sort(), ['id', 'name'],
@@ -108,19 +111,34 @@ async function run(): Promise<void> {
   });
   assert.equal(shortMemberSetup.status, 400, 'new employee password shorter than 8 characters is rejected');
 
-  const setup = await request('/api/auth/setup', {
-    method: 'POST',
-    body: {
-      directorPassword,
-      memberPasswords: {
-        'usr-manager-1': managerPassword,
-        'usr-storekeeper': storekeeperPassword,
-      },
+  const setupBody = {
+    directorPassword,
+    memberPasswords: {
+      'usr-manager-1': managerPassword,
+      'usr-storekeeper': storekeeperPassword,
     },
-  });
-  assert.equal(setup.status, 200, 'first-time setup should succeed');
+  };
+  const concurrentSetupResponses = await Promise.all([
+    request('/api/auth/setup', { method: 'POST', body: setupBody }),
+    request('/api/auth/setup', { method: 'POST', body: setupBody }),
+  ]);
+  const setupStatuses = concurrentSetupResponses.map((response) => response.status).sort();
+  assert.deepEqual(setupStatuses, [200, 409],
+    'only one concurrent initial setup request may succeed');
+  const setup = concurrentSetupResponses.find((response) => response.status === 200)!;
   const directorSession = await setup.json() as { token: string };
   assert.ok(directorSession.token, 'setup should issue an admin session token');
+
+  const completedBootstrapResponse = await request('/api/auth/bootstrap');
+  assert.equal(completedBootstrapResponse.status, 200);
+  const completedBootstrap = await completedBootstrapResponse.json() as {
+    needsInitialSetup: boolean;
+    setupAccounts: Array<Record<string, unknown>>;
+  };
+  assert.equal(completedBootstrap.needsInitialSetup, false,
+    'bootstrap must report setup complete after admin password is set');
+  assert.deepEqual(completedBootstrap.setupAccounts, [],
+    'initial setup account hints must disappear after setup completes');
 
   // Simulate a pre-existing legacy account with a short password. Login must remain compatible.
   const legacyPassword = 'oldpw';
