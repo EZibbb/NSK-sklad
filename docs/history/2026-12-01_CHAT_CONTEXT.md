@@ -505,3 +505,16 @@ Post-merge CI на момент записи ещё не был виден в Gi
 Важное: Codespaces до переключения на feature branch показывал локальный `main` как `ahead 5` относительно origin/main. Не выполнять reset/force push и не отправлять локальные коммиты без предварительного анализа. После завершения PR локальная активная ветка пользователя — `security/password-minimum-8`.
 
 Подробный отчёт: `2026-12-01_PASSWORD_POLICY_PR11.md`. Следующий security этап — trust proxy/client IP; настройку не менять до выбора и проверки hosting/proxy topology.
+
+
+## Merge PR #12 — однократная первичная настройка (2026-12-01)
+
+Владелец подтвердил локальные проверки ветки `test/initial-setup-bootstrap-guard` в Codespaces: 66 store/SQLite tests, HTTP auth integration suite, `npm run lint` и `npm run build` прошли. Сборка завершилась успешно с известным предупреждением Vite о `__dirname`.
+
+PR #12 [test: verify one-time initial setup guard](https://github.com/EZibbb/NSK-sklad/pull/12) прошёл GitHub Actions CI [run 46729377988](https://github.com/EZibbb/NSK-sklad/actions/runs/46729377988) — success. После отдельного явного разрешения владельца PR объединён Squash commit `c1ccf3a590110c2f2518ede990c56b5a32c20e8c`; GitHub подтвердил `merged=true`, PR закрыт.
+
+Изменён только `server/auth.integration.test.ts`; production-код не менялся. Новые HTTP assertions проверяют два одновременных initial setup запроса (ровно один успех, второй HTTP 409) и завершённое состояние bootstrap без initial-setup hints.
+
+Подробный отчёт: `2026-12-01_INITIAL_SETUP_BOOTSTRAP_PR12.md`.
+
+**Текущая точка:** PR #12 завершён. Перед внешним открытием приложения необходимо контролируемо завершить первичную настройку и убедиться, что bootstrap сообщает setup complete. Hosting/proxy topology всё ещё не выбрана; `trust proxy` не менять до её подтверждения. Ранее зафиксированное состояние локального Codespaces `main` как `ahead 5` не сбрасывать и не push-ить без отдельного анализа. После PR #12 локальная активная ветка пользователя — `test/initial-setup-bootstrap-guard`.
