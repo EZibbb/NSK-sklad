@@ -518,3 +518,15 @@ PR #12 [test: verify one-time initial setup guard](https://github.com/EZibbb/NSK
 Подробный отчёт: `2026-12-01_INITIAL_SETUP_BOOTSTRAP_PR12.md`.
 
 **Текущая точка:** PR #12 завершён. Перед внешним открытием приложения необходимо контролируемо завершить первичную настройку и убедиться, что bootstrap сообщает setup complete. Hosting/proxy topology всё ещё не выбрана; `trust proxy` не менять до её подтверждения. Ранее зафиксированное состояние локального Codespaces `main` как `ahead 5` не сбрасывать и не push-ить без отдельного анализа. После PR #12 локальная активная ветка пользователя — `test/initial-setup-bootstrap-guard`.
+
+
+
+## Merge PR #13 — rollback и persistence первичной настройки (2026-12-01)
+
+После явного подтверждения владельца PR #13 [test: cover initial setup rollback and persistence](https://github.com/EZibbb/NSK-sklad/pull/13) объединён Squash commit `727c92a941bb9ef6959d2c4ddbbdaa7460226de7`; GitHub подтвердил `merged=true`, PR закрыт.
+
+Изменён только `server/store.test.ts`. Владелец подтвердил в Codespaces: 69 store/SQLite tests, HTTP auth integration, lint и build прошли. GitHub Actions CI run [46731115350](https://github.com/EZibbb/NSK-sklad/actions/runs/46731115350) — success. В ходе проверки выяснилось, что authenticateWithPassword закономерно возвращает 409, пока initial setup не завершён; rollback теперь проверяется по `hasPassword=false` у руководителя и сотрудников.
+
+Подробный отчёт: `2026-12-01_INITIAL_SETUP_ROLLBACK_PR13.md`.
+
+**Следующая точка:** отдельный тест конкуренции initial setup из двух Node-процессов на общей SQLite DB. Существующий PR #12 покрывает лишь два запроса внутри одного процесса. DEFERRED/WAL lock-upgrade риск — гипотеза, не подтверждённый дефект; сначала воспроизвести, затем принимать решение о production-изменении. Локальную историю Codespaces `main ahead 5` по-прежнему не сбрасывать и не push-ить без анализа.
