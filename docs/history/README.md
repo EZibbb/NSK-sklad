@@ -17,6 +17,8 @@
 - [HTTP integration tests авторизации от 2026-12-01](2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md) — изолированный HTTP test harness, 13 проверок маршрутов авторизации, CI и merge PR #6.
 - [Аудит авторизации и ролевого доступа от 2026-12-01](2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md) — проверка `/api/state`, списка сотрудников, переключения профиля, middleware и rate limit.
 
+- [HTTP session lifecycle tests и merge PR #7 от 2026-12-01](2026-12-01_HTTP_SESSION_LIFECYCLE_PR7.md) — проверки отзыва HTTP-сессий при смене роли, отключении и удалении сотрудника.
+
 ## Правила ведения истории
 
 1. После каждой содержательной рабочей сессии добавлять отдельный Markdown-журнал с датой в имени.
