@@ -52,7 +52,7 @@ export function AuthGate({
   const handleSetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (Array.from(directorPassword).length < 8 || directorPassword.length > 128) {
+    if (Array.from(directorPassword).length < 8 || Array.from(directorPassword).length > 128) {
       setError('Пароль руководителя должен содержать от 8 до 128 символов');
       return;
     }
@@ -61,7 +61,7 @@ export function AuthGate({
       return;
     }
     for (const [mId, pwd] of Object.entries(memberPasswords)) {
-      if (pwd !== '' && (Array.from(pwd).length < 8 || pwd.length > 128)) {
+      if (pwd !== '' && (Array.from(pwd).length < 8 || Array.from(pwd).length > 128)) {
         const acc = setupAccounts.find((a) => a.id === mId);
         setError(`Пароль для «${acc?.name ?? mId}» должен содержать от 8 до 128 символов`);
         return;
