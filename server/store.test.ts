@@ -1243,6 +1243,68 @@ console.log('Тесты склада (SQLite):');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+
+// 12. Первичная настройка: rollback при ошибке и сохранение после повторного открытия SQLite
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-initial-setup-'));
+  const dbPath = path.join(dir, 'initial-setup.sqlite');
+  let store = new WarehouseStore(dbPath);
+
+  test('ошибка при установке пароля сотрудника откатывает всю первичную настройку', () => {
+    assert.throws(
+      () => store.completeInitialSetup({
+        directorPassword: 'Director-Password-2026',
+        memberPasswords: {
+          'usr-manager-1': 'Manager-Password-2026',
+          'usr-manager-2': 'short',
+        },
+      }),
+      (err) => err instanceof HttpError && err.status === 400,
+    );
+    assert.equal(store.needsInitialSetup(), true,
+      'failed setup must leave initial setup enabled');
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'director', password: 'Director-Password-2026' }),
+      (err) => err instanceof HttpError && err.status === 409,
+    );
+    assert.throws(
+      () => store.authenticateWithPassword({ login: 'manager1', password: 'Manager-Password-2026' }),
+      (err) => err instanceof HttpError && err.status === 401,
+    );
+  });
+
+  test('после отката первичную настройку можно повторить успешно', () => {
+    store.completeInitialSetup({
+      directorPassword: 'Director-Password-2026',
+      memberPasswords: {
+        'usr-manager-1': 'Manager-Password-2026',
+      },
+    });
+    assert.equal(store.needsInitialSetup(), false);
+    assert.equal(
+      store.authenticateWithPassword({ login: 'director', password: 'Director-Password-2026' }).role,
+      'admin',
+    );
+  });
+
+  store.close();
+  store = new WarehouseStore(dbPath);
+  test('завершённая первичная настройка сохраняется после повторного открытия SQLite', () => {
+    assert.equal(store.needsInitialSetup(), false);
+    assert.equal(
+      store.authenticateWithPassword({ login: 'director', password: 'Director-Password-2026' }).role,
+      'admin',
+    );
+    assert.equal(
+      store.authenticateWithPassword({ login: 'manager1', password: 'Manager-Password-2026' }).login,
+      'manager1',
+    );
+  });
+
+  store.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
 
