@@ -224,3 +224,16 @@ Post-merge CI для commit `4d09dc0e0ba3fdf1f67da33a9a41d46f28615d22` чере�
 **Следующий этап:** аудит `trust proxy` и определение безопасного IP источника с учётом выбранной deployment topology; затем оценить password policy и shared limiter для multi-instance deployment. До публичного запуска также закрыть initial setup, persistent storage и backup/restore.
 
 **Действия владельца сейчас:** не требуются. PR #10 уже слит; следующий запрос к владельцу — обновить Codespaces на main и повторить тесты, когда будет удобно.
+
+
+## 25. Проверка Express trust proxy и client IP — 2026-12-01
+
+Проверен актуальный `server.ts` на main (blob SHA `4ca58421a886ad55c565cb77f907fe91346b0179`). Конфигурация: `app.set('trust proxy', 1)`. Login rate limiter формирует ключ IP из `req.ip` и использует его как основание независимого IP-level bucket. В других местах `req.ip`/X-Forwarded-For для security decisions в проверенных совпадениях не обнаружены.
+
+Вывод: значение `1` корректно только при гарантированной и проверенной топологии с ровно одним доверенным proxy hop перед Express и корректной обработкой X-Forwarded-For на proxy. Если приложение доступно напрямую либо ingress сохраняет недоверенный client-supplied X-Forwarded-For, клиент потенциально может влиять на вычисляемый `req.ip`. Если proxy hops переменны, числовое доверие по hop count также может приводить к неверной идентификации клиента. Это условный, но значимый риск конфигурации; фактическая эксплуатация не подтверждена, поскольку hosting не выбран и приложение не размещено.
+
+HTTP auth integration harness обращается к серверу по loopback и не передаёт X-Forwarded-For; существующие rate-limit tests проверяют IP bucket, но не spoofing/forwarded-header trust. Поэтому тесты не подтверждают корректность production proxy topology.
+
+Решение: пока не менять `trust proxy` вслепую. Для локального/direct режима безопасный Express default — не доверять forwarded headers. Для deployment нужно выбрать один из вариантов: доверять конкретным proxy IP/subnets или задать число hops только после подтверждения фиксированной цепочки; обеспечить, чтобы ingress перезаписывал/санитизировал X-Forwarded-For и исключить обход ingress к origin. После выбора платформы добавить тесты для direct request с поддельным X-Forwarded-For, корректного доверенного proxy и недоверенного дополнительного hop.
+
+**Следующий этап:** уточнить deployment topology при выборе hosting; до этого сохранить finding как pre-deployment blocker. Код не менялся.
