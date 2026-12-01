@@ -204,3 +204,26 @@
 - Счётчики находятся в глобальном `Map`. В просмотренном `server.ts` не найден периодический/общий сбор просроченных ключей: resetAt проверяется только при повторном обращении к тому же ключу. Поэтому большое число уникальных IP/login комбинаций потенциально может накапливать записи в памяти процесса до рестарта. Это hardening concern, а не подтверждённая эксплуатация или текущий инцидент.
 
 Рекомендация до публичного deployment: ограничить размер/срок жизни локального Map либо перенести limiter в bounded/shared store; проверить trusted proxy configuration и провести HTTP tests для cookie CSRF cases, 401/403/429 и reset window. Не менять код без отдельной ветки, PR, CI и согласия владельца.
+
+
+## Дополнительная статическая проверка: setup, password login и session lifecycle
+
+Проверены методы `completeInitialSetup()`, `authenticateWithPassword()`, `issueSession()`, `verifySessionToken()`, `revokeSessionByToken()` и соответствующие HTTP routes.
+
+Подтверждено:
+- Первичная настройка выполняется внутри SQLite transaction и повторно проверяет `needsInitialSetup()` внутри транзакции. После установки пароля активного admin повторный вызов должен завершиться HTTP error 409. Это защищает от повторного прохождения setup после завершения.
+- `/api/auth/setup` намеренно не требует существующей сессии, поскольку это первоначальное provisioning. При этом endpoint должен быть доступен только в контролируемом окне до публичного открытия; production deployment пока отсутствует.
+- Login принимает пароль, а аккаунт ищет по memberId или нормализованному login. Для неизвестного/неактивного/без пароля аккаунта выполняется проверка dummy scrypt hash; наружу возвращается одинаковое сообщение «Неверный логин или пароль».
+- Пароль хешируется scrypt с отдельной случайной 16-byte salt; серверная политика сейчас допускает минимум 4 символа (максимум 128). Это слабая минимальная политика для будущего публичного сервиса, но изменение требует UX/product согласования.
+- Session token генерируется как 32 random bytes base64url; в SQLite хранится SHA-256 hash, не исходный токен. TTL по умолчанию 7 дней; просроченные записи очищаются при выдаче новой сессии.
+- Проверка сессии проверяет hash token, revoke state, expiry и активность пользователя. Важно: роль и имя берутся из актуальной записи team_members, а не доверяются сохранённой роли в session row; значит, изменение роли влияет на действующую сессию при следующем запросе. Отключённый/удалённый пользователь перестаёт проходить проверку.
+- Logout отзывает текущий токен; смена пароля/отключение сотрудника используют revoke sessions (по ранее просмотренному store code).
+
+### Оставшиеся ограничения / план тестирования
+
+- Store tests покрывают token issue/verify/expiry/revoke, но HTTP routes и middleware не покрыты интеграционными тестами.
+- Добавить тесты: setup succeeds once / second attempt 409; concurrent setup race; login success/failure and indistinguishable errors; disabled member rejected; role change reflected by existing token; logout revokes cookie session; cookie unsafe request rejects missing/wrong X-Requested-With and mismatched Origin; bearer path unaffected; rate limit 10th/11th failure and reset after window.
+- Rate limiter currently keys by IP + supplied memberId/login. При использовании произвольных memberId атакующий может создавать множество разных ключей; это дополнительно усиливает риск роста in-memory Map и потенциального обхода лимита на уровне IP. До публичного deployment предпочтителен комбинированный IP-level + account-level bounded/shared limiter.
+- Не проводились динамические HTTP тесты, нагрузочные тесты или production tests. Никаких выводов о подтверждённой эксплуатации не делаем.
+
+**Статус:** статический review; код не изменён. Следующий практический этап — безопасно организовать HTTP integration test harness, который использует отдельную временную SQLite DB и тестовые credentials из тестового fixture, не затрагивая рабочую базу и не запрашивая у владельца пароли/токены.
