@@ -339,3 +339,26 @@ PR #5 слит методом Squash. Merge commit: `8ac7cf13d6092b427601078080e
 Следующий шаг: проверить все тестовые файлы и auth/session lifecycle, затем спросить владельца, приемлем ли публичный список профилей на экране входа. Возможные продуктовые варианты: сохранить список как осознанный компромисс; перейти на ручной ввод логина; или выдавать до входа только минимальные display labels. Ничего не менять без решения владельца.
 
 Никогда не запрашивать у владельца пароли, session tokens, cookies или Authorization headers.
+
+
+## 16. Инвентаризация auth tests и session lifecycle — 2026-12-01
+
+Продолжен статический аудит. Проверены `package.json`, корневой каталог, `server/`, `server/store.test.ts`, реализация session methods в `server/store.ts`.
+
+Подтверждено:
+- `npm test` запускает только `tsx server/store.test.ts`; в проверенных корневом и `server/` каталогах отдельного HTTP integration test файла нет.
+- Store tests проверяют выпуск/проверку токена, отклонение поддельного и пустого токена, сохранение сессии после повторного открытия БД, отзыв токена, отзыв всех сессий при удалении сотрудника, истечение TTL, запрет неадминского impersonation и отзыв сессий при смене пароля/роли/деактивации.
+- Прямых тестов `getPublicAccountHints()` и `getAuthBootstrapState()` нет. Нет route-level integration coverage для `requireAuth`, `requirePermission`, CSRF/source guard и HTTP 401/403/429 в текущем test script.
+- Сессия: 32-byte криптографически случайный base64url token; в SQLite хранится SHA-256 hash; TTL по умолчанию 7 дней; expiry/revocation/active member проверяются на валидации; истёкшие записи удаляются при выпуске новой сессии.
+- Пароли: Node.js scrypt, случайная соль 16 bytes, derived key 32 bytes, сравнение timingSafeEqual. Минимальная длина — 4 символа, максимальная — 128.
+- `POST /api/auth/setup` доступен без существующей сессии, но транзакционно блокируется после установки пароля активного администратора. Поскольку приложение пока не развёрнуто, это не текущая публичная экспозиция, но важный deployment gate: завершить setup в контролируемой среде до внешнего открытия приложения.
+
+Подробности добавлены в `2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md`; `CURRENT_STATE.md` обновлён. Код не менялся.
+
+Дальше:
+1. Получить продуктовое решение по account enumeration в bootstrap и функции выбора профиля.
+2. Перед deployment обеспечить безопасное initial setup и рассмотреть защиту provisioning endpoint.
+3. Спроектировать HTTP integration tests и прямые store tests для bootstrap hints.
+4. Обсудить усиление минимальной длины пароля и rate limiting до публичного deployment.
+
+**Действия владельца сейчас:** не требуются. Не присылать пароли, токены или cookies.
