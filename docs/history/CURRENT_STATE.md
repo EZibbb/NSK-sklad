@@ -3,7 +3,7 @@
 **Обновлено:** 2026-12-01  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний подтверждённый commit приложения (код):** `1bfbca3f9680babe94a188f0795b53513b25d62f`
+**Последний подтверждённый commit в main:** `6af24d08f0c6740677ded8bcc2ed0863caed2d82`
 
 ## Краткий статус
 
@@ -15,9 +15,21 @@
 - [x] Проверены все 8 PNG визуально и выполнен поиск ссылок на ресурсы в исходниках.
 - [x] Выполнен поиск прямых импортов `@google/genai`, `motion` и `autoprefixer`; не найдены.
 - [x] Подтверждено владельцем: приложение пока нигде не размещено; production-хостинга и production-БД нет.
-- [ ] Lock-файл npm не создан; переход на `npm ci` не выполнен.
-- [ ] Полный dependency graph через `npm ls` не проверен из-за отсутствия lock-файла и локальной установки.
+- [x] `package-lock.json` добавлен в PR #4 и слит в main.
+- [x] Удалены неиспользуемые прямые зависимости `@google/genai`, `motion`, `autoprefixer`.
+- [x] Проверены `npm ci`, `npm ls --depth=0`, lint, 64 теста, build и `git diff --check` в Codespaces.
+- [x] CI для PR #4 завершился успешно.
+- [ ] Отдельный push-triggered CI run после merge ещё не подтверждён.
 - [ ] Оптимизационные изменения исходного кода не начинались.
+
+## Последнее изменение зависимостей
+
+- PR #4: [удаление неиспользуемых зависимостей и добавление lockfile](https://github.com/EZibbb/NSK-sklad/pull/4) — слит в main методом Squash.
+- Merge commit: `6af24d08f0c6740677ded8bcc2ed0863caed2d82`.
+- CI PR #4: [run 46635444532](https://github.com/EZibbb/NSK-sklad/actions/runs/46635444532) — успешно.
+- `package-lock.json` присутствует в main; lockfileVersion 3, 250 package entries.
+- Удалены `@google/genai`, `motion`, `autoprefixer`; исходники приложения не менялись.
+- Подробности: [журнал dependency cleanup](2026-12-01_DEPENDENCY_CLEANUP_AND_LOCKFILE.md).
 
 ## CI
 
@@ -67,13 +79,11 @@ CI/CD: настроен CI; автоматический deployment/CD пока 
 
 ## Следующие шаги
 
-1. Получить корректный `package-lock.json` через npm в checkout проекта на Node 22.23.5 / npm 10.9.9.
-2. Проверить `npm ci`, `npm ls --depth=0`, lint, tests и build.
-3. Подготовить отдельный PR на удаление зависимостей только если dependency graph и CI подтвердят безопасность.
-4. Продолжить аудит SQLite-запросов/индексов и snapshot/API.
-5. После этого — небольшие измеряемые улучшения UI/API/SQLite, каждое отдельно и с CI.
-6. До первого deployment выбрать платформу, persistent storage для SQLite, backup strategy и deployment flow.
-7. Code splitting и декомпозицию крупных компонентов оставить на более поздние этапы.
+1. Проверить push-triggered CI на merge commit `6af24d08f0c6740677ded8bcc2ed0863caed2d82`.
+2. Продолжить аудит SQLite-запросов/индексов и snapshot/API.
+3. После аудита — небольшие измеряемые улучшения UI/API/SQLite, каждое отдельно и с CI.
+4. До первого deployment выбрать платформу, persistent storage для SQLite, backup strategy и deployment flow.
+5. Code splitting и декомпозицию крупных компонентов оставить на более поздние этапы.
 
 ## Правила изменений
 
