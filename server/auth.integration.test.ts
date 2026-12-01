@@ -296,18 +296,18 @@ async function run(): Promise<void> {
   for (let i = 0; i < 9; i += 1) {
     const failed = await request('/api/auth/login', {
       method: 'POST',
-      body: { memberId: 'rate-limit-reset-check', password: 'Wrong-Password-2026!' },
+      body: { memberId: 'usr-director', password: 'Wrong-Password-2026!' },
     });
     assert.equal(failed.status, 401);
   }
   const resetBySuccess = await request('/api/auth/login', {
     method: 'POST',
-    body: { memberId: 'rate-limit-reset-check', password: managerPassword },
+    body: { memberId: 'usr-director', password: directorPassword },
   });
   assert.equal(resetBySuccess.status, 200, 'successful login is allowed before the rate limit threshold');
   const afterSuccessfulReset = await request('/api/auth/login', {
     method: 'POST',
-    body: { memberId: 'rate-limit-reset-check', password: 'Wrong-Password-2026!' },
+    body: { memberId: 'usr-director', password: 'Wrong-Password-2026!' },
   });
   assert.equal(afterSuccessfulReset.status, 401, 'successful login clears the prior failure counter');
 
