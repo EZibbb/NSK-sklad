@@ -283,3 +283,16 @@ PR #12 [test: verify one-time initial setup guard](https://github.com/EZibbb/NSK
 Отчёт: [initial setup bootstrap guard, PR #12](2026-12-01_INITIAL_SETUP_BOOTSTRAP_PR12.md).
 
 **Следующий этап:** продолжить pre-deployment security review. Не менять `trust proxy` до выбора и проверки hosting/proxy topology. Перед внешним открытием приложения необходимо контролируемо завершить initial setup и убедиться, что bootstrap больше не предлагает настройку.
+
+
+## 29. Rollback и persistence первичной настройки — merge PR #13 — 2026-12-01
+
+PR #13 [test: cover initial setup rollback and persistence](https://github.com/EZibbb/NSK-sklad/pull/13) объединён в `main` методом Squash после явного подтверждения владельца. Merge commit: `727c92a941bb9ef6959d2c4ddbbdaa7460226de7`.
+
+Изменён только `server/store.test.ts`. Добавлены проверки: невалидный пароль сотрудника откатывает пароль руководителя и ранее обработанного сотрудника; первичную настройку можно повторить после rollback; завершённая настройка и credentials сохраняются после закрытия и повторного открытия SQLite. Исправленная проверка rollback читает DTO команды и подтверждает `hasPassword=false`; HTTP 409 при попытке входа руководителя до завершения setup является ожидаемым поведением.
+
+Владелец подтвердил в Codespaces: 69 store/SQLite tests, HTTP auth integration, lint и build прошли. GitHub Actions CI [run 46731115350](https://github.com/EZibbb/NSK-sklad/actions/runs/46731115350) — completed / success. Известное предупреждение Vite о `__dirname` осталось неблокирующим.
+
+Отчёт: [initial setup rollback and persistence, PR #13](2026-12-01_INITIAL_SETUP_ROLLBACK_PR13.md).
+
+**Следующий этап:** проверить multi-process concurrency первичной настройки на общем SQLite-файле. PR #12 покрывает только два конкурентных запроса в одном Node-процессе. Возможная проблема DEFERRED transaction / WAL пока гипотеза; добавить воспроизводимый межпроцессный тест до изменения production-кода. Hosting/proxy topology не выбрана; `trust proxy` не менять до её подтверждения.
