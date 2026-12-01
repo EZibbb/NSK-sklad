@@ -161,3 +161,16 @@ Branch protection для приватного репозитория не уда
 - Остались непокрытыми concurrent setup, invalid login parity, role-change/disabled-member lifecycle, mismatched Origin, Bearer-vs-cookie CSRF, rate-limit boundary/reset/high-cardinality. Статические hardening concerns по password minimum 4 и unbounded in-memory login limiter остаются открытыми.
 - Следующий шаг: расширить HTTP tests на перечисленные сценарии; затем отдельно предложить минимальный hardening plan. Любые изменения поведения — отдельная ветка/PR/CI/согласие владельца.
 - Текущее действие владельца: после merge обновить локальный Codespace на main.
+
+
+## HTTP session lifecycle и merge PR #7 — 2026-12-01
+
+- PR #7 [test: cover HTTP auth session lifecycle after team changes](https://github.com/EZibbb/NSK-sklad/pull/7) объединён методом Squash после явного разрешения владельца.
+- Merge commit: `9190d52beab25432219832fdc181e51f0fd136ce`.
+- Изменён только `server/auth.integration.test.ts` (+77/-2); production code не менялся.
+- Добавлены HTTP-проверки отзыва сессии при смене роли, отключении и удалении сотрудника; после смены роли повторный вход получает актуальные права.
+- Локально в Codespaces подтверждены 64 store tests, 27 HTTP assertions и успешный `npm run lint`.
+- PR CI run 46662416324 — success. Post-merge CI run 46664081131 на момент обновления ещё выполнялся; результат не подтверждён.
+- Подробности и ограничения: [HTTP_SESSION_LIFECYCLE_PR7](2026-12-01_HTTP_SESSION_LIFECYCLE_PR7.md).
+
+**Следующий шаг:** дождаться post-merge CI, затем обновить Codespaces на `main` и повторить `npm test` и `npm run lint`.
