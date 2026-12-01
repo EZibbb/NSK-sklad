@@ -3,7 +3,7 @@
 **Обновлено:** 2026-12-01  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний commit перед обновлением документации runtime-диагностики:** `f343da13255fd8de9b193a8c93b875b71451942f`
+**Последний merge commit с изменениями кода:** `dd5c67cdeff40d2d6d411a2f51384556039576dc` (PR #8).
 
 ## Краткий статус
 
@@ -21,6 +21,8 @@
 - [x] CI для PR #4 завершился успешно.
 - [x] Push-triggered CI после обновления истории в main прошёл успешно: [run 46636483304](https://github.com/EZibbb/NSK-sklad/actions/runs/46636483304).
 - [x] Выполнен статический аудит SQLite, индексов, snapshot и API; результаты записаны в отдельный журнал.
+- [x] PR #8 слит через Squash: HTTP CSRF/Origin, invalid-login parity и login rate-limit integration coverage расширено до 67 assertions; изменён только test file.
+- [x] Владелец подтвердил в Codespaces: 64 store tests, 67 HTTP assertions и `npm run lint` прошли; PR CI run 46665099681 — success.
 - [x] Первый и второй runtime-этапы SQLite-диагностики выполнены на синтетической in-memory БД; планы, COUNT/page, глубокая пагинация, mapping и JSON-сериализация сохранены в отчёте.
 - [x] Подготовлено минимальное изменение initial snapshot: PR #5 слит в main через Squash merge (commit `8ac7cf13d6092b427601078080eb625ba0c1a546`); PR CI run 46645900534 успешен, post-merge CI run 46646384923 ожидает выполнения.
 
@@ -174,3 +176,17 @@ Branch protection для приватного репозитория не уда
 - Подробности и ограничения: [HTTP_SESSION_LIFECYCLE_PR7](2026-12-01_HTTP_SESSION_LIFECYCLE_PR7.md).
 
 **Следующий шаг:** дождаться post-merge CI, затем обновить Codespaces на `main` и повторить `npm test` и `npm run lint`.
+
+
+## HTTP CSRF, Origin и login rate-limit tests — PR #8 (2026-12-01)
+
+- PR #8 [test: cover CSRF origin and login rate limiting](https://github.com/EZibbb/NSK-sklad/pull/8) объединён методом Squash после явного разрешения владельца.
+- Merge commit: `dd5c67cdeff40d2d6d411a2f51384556039576dc`.
+- Изменён только `server/auth.integration.test.ts` (+87/-2); production code не менялся.
+- Добавлены проверки cookie GET, same-origin и foreign-Origin поведения, cookie logout CSRF marker, одинакового публичного ответа для unknown account/wrong password, границы 10/11 попыток, high-cardinality отдельных ключей и сброса счётчика успешным входом.
+- Владелец подтвердил в Codespaces: 64 store tests, 67 HTTP assertions и `npm run lint` прошли.
+- PR CI run [46665099681](https://github.com/EZibbb/NSK-sklad/actions/runs/46665099681) завершился success. Post-merge push CI на момент обновления документа отдельно не подтверждён.
+- Важное зафиксированное ограничение: вариация caller-supplied memberId/login создаёт отдельные buckets с одного IP; текущий in-memory limiter этим PR не исправлялся.
+- Подробности: [HTTP_CSRF_RATE_LIMIT_PR8](2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md).
+
+**Следующий шаг:** продолжить аудит по оставшимся auth/deployment рискам и получить продуктовые решения по account metadata/bootstrap UX. До публичного deployment отдельно спроектировать hardening login rate limiter и password policy. После обновления документации владельцу нужно обновить Codespace на `main`; запускать тесты повторно можно после pull.
