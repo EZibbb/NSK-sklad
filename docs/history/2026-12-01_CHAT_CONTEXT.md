@@ -233,3 +233,30 @@ Actor plan использует MULTI-INDEX OR по idx_ledger_actor_id, зат�
 Вывод: наиболее очевидный кандидат — убрать полный ledger из initial snapshot, сохранив его в SQLite и доступным через пагинацию. 27,22 MiB — только массив ledger, не полный API payload и не сетевой/браузерный замер. Синтетические значения не доказывают production latency.
 
 Следующий шаг: статически проверить все обращения к `snapshot.ledger`, контракт `/api/state`, bootstrap/restore flow и тесты. Затем подготовить безопасное предложение по API/UI. Исходники не менялись; никакие ветки/PR не создавались.
+
+
+## 12. Рабочая сессия: оптимизация initial snapshot / PR #5 — 2026-12-01
+
+Проведена проверка всех внутренних потребителей `snapshot.ledger` и контракта API. Обнаружено:
+- App использовал длину массива для счётчика в Sidebar и передавал массив в AuditView.
+- AuditView использовал длину/первую запись как refresh key, fallback total и подпись «Все операции».
+- `/api/state` копировал полный ledger для удаления `impersonatedBy` у не-администраторов.
+- `/api/ledger` уже реализует пагинацию и role-based redaction через `includeImpersonatedBy: isAdmin`.
+
+Подготовлена ветка `perf/omit-ledger-from-state-snapshot` и PR #5: https://github.com/EZibbb/NSK-sklad/pull/5
+
+Изменение:
+- `getSnapshot()` возвращает scalar `ledgerCount` вместо массива всех записей.
+- Общий тип `WarehouseStateSnapshot` обновлён.
+- App и Sidebar используют `ledgerCount`.
+- AuditView загружает записи только через существующий paginated API; count сохраняет refresh key и подписи.
+- Удалена ненужная обработка всего ledger в `/api/state`; приватное поле `impersonatedBy` по-прежнему удаляется из non-admin paginated response на сервере.
+- Store tests проверяют отсутствие массива в snapshot, равенство счётчика общему числу записей и доступность истории через страницы.
+
+CI:
+- Первичный run 46645808865 выявил одну оставшуюся ссылку `ledger.length` в подписи фильтра AuditView; TypeScript check упал до тестов/build.
+- Исправление внесено в PR.
+- Run 46645900534 завершился success: TypeScript check, tests и production build прошли.
+- Head commit: `16e6693c717047373007836768fa4caf33bc18a3`.
+
+PR #5 остаётся open и не merged. Исходный код в main не менялся. Merge — только после отдельного явного согласия владельца. После merge нужна функциональная проверка в Codespaces (вход, Sidebar, AuditView для admin/non-admin, пагинация/фильтры и `impersonatedBy` privacy). Синтетический benchmark не является production или browser benchmark.
