@@ -1155,11 +1155,14 @@ export class WarehouseStore {
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
-      login: r.login ?? r.id,
-      role: r.role as RoleId,
-      title: r.title,
-      hasPassword: r.has_password === 1 && Boolean(r.password_hash),
     }));
+  }
+
+  getInitialSetupAccountHints(): PublicAccountHint[] {
+    const rows = this.db
+      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 AND role <> 'admin' ORDER BY created_at, rowid")
+      .all() as Array<{ id: string; name: string }>;
+    return rows.map((r) => ({ id: r.id, name: r.name }));
   }
 
   needsInitialSetup(): boolean {
@@ -1175,6 +1178,7 @@ export class WarehouseStore {
     const verified = this.verifySessionToken(sessionToken);
     const needsInitialSetup = this.needsInitialSetup();
     const accounts = this.getPublicAccountHints();
+    const setupAccounts = this.getInitialSetupAccountHints();
     return {
       authenticated: Boolean(verified),
       needsInitialSetup,
@@ -1189,6 +1193,7 @@ export class WarehouseStore {
           }
         : null,
       accounts,
+      setupAccounts,
     };
   }
 
@@ -1679,7 +1684,7 @@ export class WarehouseStore {
 
   // --- Снимки и справочники ---
 
-  getSnapshot(): WarehouseStateSnapshot {
+  getSnapshot(includeTeamMembers = true): WarehouseStateSnapshot {
     return {
       products: this.assembleProducts(),
       transfers: (this.db
@@ -1693,7 +1698,8 @@ export class WarehouseStore {
       ).c,
       fx: this.readFx(),
       warehouses: this.getWarehouses(),
-      teamMembers: this.getTeamMembers(),
+      accountOptions: this.getPublicAccountHints(),
+      teamMembers: includeTeamMembers ? this.getTeamMembers() : [],
     };
   }
 
