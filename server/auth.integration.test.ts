@@ -93,7 +93,13 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
     sourceDb.close();
   }
 
-  const workers = (['a', 'b'] as const).map((workerId, index) => {
+  const workers: Array<{
+    worker: ReturnType<typeof spawn>;
+    workerBaseUrl: string;
+    getOutput: () => string;
+  }> = [];
+
+  async function startRaceWorker(workerId: 'a' | 'b', index: number) {
     const workerPort = port + index + 1;
     const workerBaseUrl = `http://127.0.0.1:${workerPort}`;
     const worker = spawn(
@@ -117,20 +123,17 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
     worker.stdout.on('data', (chunk) => { output += chunk.toString(); });
     worker.stderr.on('data', (chunk) => { output += chunk.toString(); });
     raceChildren.push(worker);
-    return { worker, workerBaseUrl, getOutput: () => output };
-  });
+    const entry = { worker, workerBaseUrl, getOutput: () => output };
+    workers.push(entry);
 
-  async function waitForWorkerServer(
-    entry: typeof workers[number],
-  ): Promise<void> {
     const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
-      if (entry.worker.exitCode !== null) {
+      if (worker.exitCode !== null) {
         throw new Error(`Multi-process test server exited early:\n${entry.getOutput()}`);
       }
       try {
-        const response = await fetch(`${entry.workerBaseUrl}/api/team`);
-        if (response.status === 401) return;
+        const response = await fetch(`${workerBaseUrl}/api/team`);
+        if (response.status === 401) return entry;
       } catch {
         // Server is still starting.
       }
@@ -139,7 +142,9 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
     throw new Error(`Multi-process test server did not become ready:\n${entry.getOutput()}`);
   }
 
-  await Promise.all(workers.map(waitForWorkerServer));
+  // Start sequentially so SQLite initialization itself is not part of the race.
+  await startRaceWorker('a', 0);
+  await startRaceWorker('b', 1);
 
   const body = {
     directorPassword: 'Director-Race-Process-2026!',
