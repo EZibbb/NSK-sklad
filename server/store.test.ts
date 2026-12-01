@@ -488,6 +488,17 @@ console.log('Тесты склада (SQLite):');
     );
   });
 
+  test('новые пароли требуют минимум 8 и максимум 128 символов', () => {
+    assert.throws(
+      () => store.completeInitialSetup({ directorPassword: '1234567' }),
+      (e) => e instanceof HttpError && e.status === 400,
+    );
+    assert.throws(
+      () => store.completeInitialSetup({ directorPassword: 'x'.repeat(129) }),
+      (e) => e instanceof HttpError && e.status === 400,
+    );
+  });
+
   const setupRes = store.completeInitialSetup({
     directorPassword: 'dir-secret-2026',
     memberPasswords: {
@@ -501,6 +512,21 @@ console.log('Тесты склада (SQLite):');
     assert.throws(
       () => store.completeInitialSetup({ directorPassword: 'another-password' }),
       (e) => e instanceof HttpError && e.status === 409,
+    );
+  });
+
+  test('пароли с пробелами и Unicode принимаются без обрезки', () => {
+    const unicodePassphrase = 'пароль 🔐';
+    const member = store.addTeamMember({
+      name: 'Unicode пароль',
+      login: 'unicode_pwd',
+      role: 'manager',
+      title: '',
+      password: unicodePassphrase,
+    });
+    assert.equal(
+      store.authenticateWithPassword({ memberId: member.id, password: unicodePassphrase }).login,
+      'unicode_pwd',
     );
   });
 
