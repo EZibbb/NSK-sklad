@@ -395,7 +395,7 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  // Team members list & management (Admin only for mutations)
+  // Full team directory and management (requires canManageTeam)
   app.get(
     '/api/team',
     requireAuth,
