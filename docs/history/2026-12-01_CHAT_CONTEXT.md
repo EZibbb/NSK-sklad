@@ -465,3 +465,12 @@ PR #9 [security: minimize exposed account metadata](https://github.com/EZibbb/NS
 Post-merge CI на момент записи ещё не был виден в GitHub Actions lookup и не помечается как успешный до подтверждения. Локальные проверки на ветке PR уже пройдены; после обновления Codespaces на main требуется проверить merge commit и дождаться post-merge CI.
 
 **Текущая точка:** PR #9 объединён. Документы истории обновляются напрямую в main. Следующая задача — подтвердить post-merge CI, затем продолжить hardening login rate limiter/password policy и подготовку initial setup/deployment. Не просить владельца передавать пароли, cookies, tokens или Authorization headers.
+
+
+## Merge PR #10 — 2026-12-01
+
+Владелец подтвердил локальную проверку ветки `security/harden-login-rate-limit`: 64 SQLite/store tests, HTTP auth integration tests, lint и production build прошли. После отдельного явного подтверждения PR #10 [security: harden login rate limiting](https://github.com/EZibbb/NSK-sklad/pull/10) объединён Squash merge commit `4d09dc0e0ba3fdf1f67da33a9a41d46f28615d22`. PR был открыт и mergeable; GitHub вернул `merged=true`. Post-merge CI status lookup вернул пустые результаты, поэтому post-merge CI остаётся неподтверждённым.
+
+Следующий этап — статический аудит `trust proxy` и источника client IP. Не делать предположений о числе/типе proxy hops до выбора hosting topology. In-memory limiter по-прежнему не синхронизирован между несколькими экземплярами; для такого deployment потребуется shared backend. Никаких секретов, cookies, tokens или Authorization headers не запрашивать.
+
+**Действия владельца сейчас: не требуются.**
