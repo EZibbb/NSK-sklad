@@ -141,3 +141,12 @@ Branch protection для приватного репозитория не уда
 ## Новое замечание auth hardening (2026-12-01)
 
 Дополнительно проверены cookie CSRF guard и login rate limiter. Cookie-auth unsafe requests требуют `X-Requested-With: OpticStock` и, если Origin передан, same-host Origin. Rate limiter хранит IP+login counters в глобальном Map; в текущем `server.ts` не найден общий сбор просроченных ключей, поэтому high-cardinality попытки могут накапливать записи в памяти. Это hardening concern, не подтверждённая эксплуатация. До публичного deployment проверить bounded/shared limiter и trust proxy configuration; добавить HTTP integration tests для CSRF и 401/403/429. Код не менялся.
+
+
+## Продолжение auth review: setup и session lifecycle (2026-12-01)
+
+Статически проверены `completeInitialSetup`, `authenticateWithPassword`, session issue/verify/revoke и связанные routes. Setup повторно проверяет флаг внутри SQLite transaction; после завершения повторный вызов отклоняется. Login использует scrypt + dummy hash для неизвестных аккаунтов и унифицированное сообщение ошибки. Session token — 32 random bytes, в БД хранится SHA-256 hash, TTL 7 дней; verify проверяет expiry/revoke/active member и берёт актуальную роль из team_members. Изменение роли отражается на существующем токене.
+
+Новые hardening points: минимальная длина пароля 4 символа; rate-limit key включает IP + переданный memberId/login, поэтому вариация произвольных ID может создавать множество ключей и ослаблять IP-level throttling; Map не имеет общей очистки. До публичного deployment рекомендован bounded/shared limiter с IP-level и account-level controls, усиление password policy и закрытое окно первоначального setup.
+
+Интеграционных HTTP tests пока нет. Следующий этап — безопасный test harness на отдельной временной SQLite DB для setup/login/logout, role changes, CSRF, 401/403/429. Код приложения не менялся; изменения остаются документационными.
