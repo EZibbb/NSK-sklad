@@ -320,7 +320,7 @@ export interface WarehouseStateSnapshot {
   products: Product[];
   transfers: TransferOrder[];
   reservations: Reservation[];
-  ledger: LedgerEntry[];
+  ledgerCount: number;
   fx: FxRateInfo;
   warehouses: WarehouseInfo[];
   teamMembers: TeamMember[];

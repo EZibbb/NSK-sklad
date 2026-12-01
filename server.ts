@@ -484,13 +484,6 @@ async function startServer(): Promise<void> {
   app.get('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     await warehouseStore.syncFxRate(false);
     const snapshot = warehouseStore.getSnapshot();
-    if (req.auth!.role !== 'admin') {
-      snapshot.ledger = snapshot.ledger.map((entry) => {
-        const copy = { ...entry };
-        delete copy.impersonatedBy;
-        return copy;
-      });
-    }
     res.json(snapshot);
   });
 

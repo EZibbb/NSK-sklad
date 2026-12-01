@@ -14,7 +14,7 @@ import {
 import { api, formatDateTime, warehouseLabel } from '../api.ts';
 
 interface AuditViewProps {
-  ledger: LedgerEntry[];
+  ledgerCount: number;
   warehouses: WarehouseInfo[];
   currentRole: RoleId;
 }
@@ -51,7 +51,7 @@ const GROUP_TABS: Array<{ id: LedgerActionGroup; label: string }> = [
 
 const PAGE_LIMIT = 50;
 
-export function AuditView({ ledger, warehouses, currentRole }: AuditViewProps) {
+export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewProps) {
   const isDirector = currentRole === 'admin';
 
   const [groupFilter, setGroupFilter] = useState<LedgerActionGroup>('all');
@@ -90,7 +90,8 @@ export function AuditView({ ledger, warehouses, currentRole }: AuditViewProps) {
     }
   }, [isDirector]);
 
-  const snapshotRefreshKey = `${ledger.length}:${ledger[0]?.id ?? ''}`;
+  // Ledger is fetched via pagination; the count changes when a new entry is appended.
+  const snapshotRefreshKey = ledgerCount;
 
   // Загружаем список сотрудников и исторических акторов только для Руководителя
   useEffect(() => {
@@ -216,7 +217,7 @@ export function AuditView({ ledger, warehouses, currentRole }: AuditViewProps) {
   };
 
   const items = pageData?.items ?? [];
-  const total = pageData?.total ?? ledger.length;
+  const total = pageData?.total ?? ledgerCount;
   const currentPage = pageData?.page ?? page;
   const totalPages = pageData?.totalPages ?? 1;
   const startIdx = total === 0 ? 0 : (currentPage - 1) * PAGE_LIMIT + 1;
@@ -301,7 +302,7 @@ export function AuditView({ ledger, warehouses, currentRole }: AuditViewProps) {
               className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
             >
               <option value="all">
-                {isDirector && groupFilter !== 'all' ? 'Все операции группы' : `Все операции (${ledger.length})`}
+                {isDirector && groupFilter !== 'all' ? 'Все операции группы' : `Все операции (${ledgerCount})`}
               </option>
               {availableActionKeys.map((key) => (
                 <option key={key} value={key}>

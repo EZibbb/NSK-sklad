@@ -262,7 +262,7 @@ export default function App() {
       products: snapshot.products.length,
       inTransit: snapshot.transfers.filter((t) => t.status === 'in_transit').length,
       activeReserves: snapshot.reservations.filter((r) => r.status === 'active').length,
-      ledger: snapshot.ledger.length,
+      ledger: snapshot.ledgerCount,
     };
   }, [snapshot]);
 
@@ -560,7 +560,7 @@ export default function App() {
 
               {activeSection === 'audit' && (
                 <AuditView
-                  ledger={snapshot.ledger}
+                  ledgerCount={snapshot.ledgerCount}
                   warehouses={snapshot.warehouses}
                   currentRole={role}
                 />

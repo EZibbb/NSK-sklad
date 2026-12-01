@@ -237,9 +237,14 @@ console.log('Тесты склада (SQLite):');
   for (let i = 0; i < 600; i += 1) {
     store.adjustStock({ productId: p.id, warehouseId: 'msk', mode: 'in', quantity: 1, comment: `i=${i}`, ...ACTOR });
   }
-  test('журнал хранится без лимита 500', () => {
+  test('snapshot хранит только количество записей, а полный журнал доступен через пагинацию', () => {
     const snap = store.getSnapshot();
-    assert.ok(snap.ledger.length > 600, `ожидалось > 600, получено ${snap.ledger.length}`);
+    const page = store.queryLedgerPaginated({ page: 1, limit: 200 });
+
+    assert.ok(snap.ledgerCount > 600, `ожидалось > 600, получено ${snap.ledgerCount}`);
+    assert.equal('ledger' in snap, false);
+    assert.equal(page.total, snap.ledgerCount);
+    assert.equal(page.items.length, 200);
   });
   cleanup();
 }
@@ -374,8 +379,8 @@ console.log('Тесты склада (SQLite):');
   });
 
   test('журнал фиксирует операции со складами', () => {
-    const snap = store.getSnapshot();
-    const whActions = snap.ledger.filter((e) => e.action.startsWith('warehouse_'));
+    const ledgerPage = store.queryLedgerPaginated({ page: 1, limit: 200 });
+    const whActions = ledgerPage.items.filter((e) => e.action.startsWith('warehouse_'));
     assert.ok(whActions.length >= 4, `ожидалось >= 4 записей о складах, получено ${whActions.length}`);
   });
   cleanup();
