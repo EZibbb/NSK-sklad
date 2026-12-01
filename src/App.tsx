@@ -52,6 +52,7 @@ export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
   const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
   const [authAccounts, setAuthAccounts] = useState<PublicAccountHint[]>([]);
+  const [setupAccounts, setSetupAccounts] = useState<PublicAccountHint[]>([]);
 
   const [memberId, setMemberId] = useState<string>('');
   const [role, setRole] = useState<RoleId>('manager');
@@ -121,6 +122,7 @@ export default function App() {
     if (boot) {
       setNeedsInitialSetup(boot.needsInitialSetup);
       setAuthAccounts(boot.accounts);
+      setSetupAccounts(boot.setupAccounts);
     }
   }, []);
 
@@ -143,6 +145,7 @@ export default function App() {
       const boot = await api.getAuthBootstrap();
       setNeedsInitialSetup(boot.needsInitialSetup);
       setAuthAccounts(boot.accounts);
+      setSetupAccounts(boot.setupAccounts);
       if (boot.authenticated && boot.session) {
         applyAuthenticatedSession(boot.session);
         const data = await api.getState();
@@ -298,6 +301,7 @@ export default function App() {
       <AuthGate
         needsInitialSetup={needsInitialSetup}
         accounts={authAccounts}
+        setupAccounts={setupAccounts}
         onCompleteSetup={handleCompleteSetup}
         onLogin={handleLogin}
       />
@@ -732,7 +736,7 @@ export default function App() {
 
       {accountModalOpen && snapshot && (
         <AccountSwitchModal
-          teamMembers={snapshot.teamMembers}
+          accountOptions={snapshot.accountOptions}
           currentMemberId={memberId}
           onClose={() => setAccountModalOpen(false)}
           onSwitchAccount={handleLogin}
