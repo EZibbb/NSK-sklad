@@ -520,7 +520,7 @@ export function AdminControlView({
   const handleAddMemberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTeamError(null);
-    if (Array.from(newPassword).length < 8 || newPassword.length > 128) {
+    if (Array.from(newPassword).length < 8 || Array.from(newPassword).length > 128) {
       setTeamError('Пароль сотрудника должен содержать от 8 до 128 символов');
       return;
     }
@@ -546,7 +546,7 @@ export function AdminControlView({
 
   const handleSavePassword = async (id: string) => {
     setTeamError(null);
-    if (Array.from(passwordDraft).length < 8 || passwordDraft.length > 128) {
+    if (Array.from(passwordDraft).length < 8 || Array.from(passwordDraft).length > 128) {
       setTeamError('Новый пароль должен содержать от 8 до 128 символов');
       return;
     }
