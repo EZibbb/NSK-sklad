@@ -419,3 +419,30 @@ PR #7 был проверен и объединён Squash Merge после яв
 Локальный Git владельца был восстановлен: `main` совпадал с `origin/main`, отдельная локальная ветка `test/auth-session-lifecycle-http` отслеживала удалённую ветку. После merge требуется обновить Codespaces на актуальный `main`, затем повторить `npm test` и `npm run lint`.
 
 Подробный отчёт: `docs/history/2026-12-01_HTTP_SESSION_LIFECYCLE_PR7.md`.
+
+
+## 22. HTTP CSRF, Origin и login rate-limit tests — merge PR #8 (2026-12-01)
+
+В отдельной ветке `test/auth-csrf-rate-limit-http` расширен `server/auth.integration.test.ts`. Изменён только test file (+87/-2); production code не менялся.
+
+Покрыты:
+- cookie-authenticated GET без CSRF marker;
+- same-origin unsafe request с marker и foreign-Origin rejection;
+- cookie logout без marker;
+- одинаковый публичный ответ для неизвестного аккаунта и неверного пароля;
+- десять неудачных попыток на один IP+account key и 429 на следующую;
+- отдельные buckets при разных caller-supplied identifiers (тест документирует ограничение текущего limiter);
+- сброс failure counter после успешного входа.
+
+Владелец обновил Codespaces до head commit `9ac2763173e1644d89c05c71aa434455135f4b66` и подтвердил:
+- 64 store/SQLite tests passed;
+- 67 HTTP auth integration assertions passed;
+- `npm run lint` / `tsc --noEmit` прошёл.
+
+GitHub Actions PR CI run [46665099681](https://github.com/EZibbb/NSK-sklad/actions/runs/46665099681) — completed / success. После этого владелец явно разрешил merge. PR #8 слит Squash commit `dd5c67cdeff40d2d6d411a2f51384556039576dc`; GitHub подтвердил merged=true, PR closed. Изменений production-кода нет.
+
+Отдельно зафиксировано ограничение: смена caller-supplied memberId/login создаёт новый bucket с того же IP; rate limiter остаётся in-memory. Это не было исправлено в PR #8. До публичного deployment нужен отдельный план bounded/shared rate limiting, IP-level/account-level controls, trust proxy validation и усиления password policy.
+
+Подробный отчёт: `2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md`.
+
+**Текущая точка:** PR #8 завершён. Документы истории обновлены в main. Владельцу требуется обновить Codespace на main, чтобы получить merge PR #8 и актуальные документы; после pull локально повторять тесты не обязательно, так как текущий head ветки уже прошёл полный локальный прогон и CI. Не просить владельца передавать пароли, cookies, tokens или Authorization headers.
