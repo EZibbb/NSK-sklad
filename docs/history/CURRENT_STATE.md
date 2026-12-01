@@ -28,9 +28,9 @@
 
 - [Статический аудит SQLite, запросов и snapshot/API](2026-12-01_SQLITE_QUERY_AND_SNAPSHOT_AUDIT.md) — схема, индексы, unbounded `/api/state` snapshot, серверная пагинация и исходные гипотезы.
 - [Runtime-диагностика SQLite и EXPLAIN QUERY PLAN](2026-12-01_SQLITE_RUNTIME_DIAGNOSTICS.md) — два прогона на синтетической in-memory базе: 12 000 товаров, 36 000 строк остатков и 80 000 ledger rows. Во втором прогоне: raw SQL-read 251.044/405.746 ms, mapping 80 000 записей 25.879/53.911 ms, JSON.stringify 154.748/201.936 ms, JSON-массив ledger 27.22 MiB. Это не end-to-end измерение и не production benchmark.
-- Подтверждено по коду: `getSnapshot()` загружает и маппит весь ledger, тогда как AuditView дополнительно получает постраничный ledger. Главный кандидат — исследовать исключение полного ledger из initial snapshot, сохранив полную историю в SQLite и API pagination.
+- Историческое наблюдение до PR #5: `getSnapshot()` загружал и маппил весь ledger, тогда как AuditView дополнительно получал постраничный ledger. Это устранено PR #5: snapshot содержит только `ledgerCount`, полная история остаётся в SQLite и доступна через API pagination.
 - Warehouse OR и text search показали scan-планы, но первые страницы оставались быстрыми. Точный actor SQL использует MULTI-INDEX OR и временный B-tree для сортировки; страница сотрудника заняла около 23–35 ms. Индексы пока не менять без дополнительного анализа.
-- Проверены все внутренние потребители `snapshot.ledger`, контракт `/api/state`, AuditView, Sidebar, тесты и role-based redaction в `/api/ledger`. Подготовлен PR #5: snapshot возвращает `ledgerCount`, записи журнала остаются в SQLite и выдаются через пагинацию. CI run 46645900534 успешен; PR ещё не слит.
+- Проверены все внутренние потребители `snapshot.ledger`, контракт `/api/state`, AuditView, Sidebar, тесты и role-based redaction в `/api/ledger`. PR #5 слит в main: snapshot возвращает `ledgerCount`, записи журнала остаются в SQLite и выдаются через пагинацию. CI run 46645900534 успешен.
 
 ## Контекст и передача работы
 
