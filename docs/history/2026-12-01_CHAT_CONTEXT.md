@@ -494,3 +494,14 @@ Post-merge CI на момент записи ещё не был виден в Gi
 Для single-factor password NIST SP 800-63B-4 (2025) указывает минимум 15 символов, blocklist распространённых/ожидаемых/скомпрометированных значений и отсутствие composition rules; это reference guidance, не обязательный для проекта закон. Рекомендация: перейти на 15–128 для новых/сменяемых паролей, поддержать passphrases/Unicode, без обязательных классов и периодической ротации; старые пароли не ломать внезапно, а обновлять контролируемо. Код не менялся — ждём продуктового решения владельца.
 
 Источники: NIST FAQ https://pages.nist.gov/800-63-4-Implementation-Resources/faqs/ и SP 800-63B-4 https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf.
+
+
+## Реализация парольной политики и merge PR #11 — 2026-12-01
+
+Владелец выбрал минимум 8 символов (после обсуждения вариантов 15 и 6); максимум 128. PR #11 [security: require 8 characters for new passwords](https://github.com/EZibbb/NSK-sklad/pull/11) реализовал серверную/UI-проверку, сохранил возможность входа со старыми короткими паролями, добавил тесты границ, Unicode/passphrases и HTTP сценариев. Пробелы не обрезаются. Composition rules и периодическая ротация не добавлялись.
+
+Владелец выполнил на feature branch в Codespaces: 66 SQLite/store tests и HTTP auth integration прошли; lint и build прошли. GitHub Actions CI run #117 также завершился успешно. После отдельного явного подтверждения PR #11 объединён Squash commit `c35a2514dc65c984d24941ac68578bafe6a8545d`; PR closed/merged=true. `server/store.ts` перечитан из main, серверная проверка 8–128 подтверждена.
+
+Важное: Codespaces до переключения на feature branch показывал локальный `main` как `ahead 5` относительно origin/main. Не выполнять reset/force push и не отправлять локальные коммиты без предварительного анализа. После завершения PR локальная активная ветка пользователя — `security/password-minimum-8`.
+
+Подробный отчёт: `2026-12-01_PASSWORD_POLICY_PR11.md`. Следующий security этап — trust proxy/client IP; настройку не менять до выбора и проверки hosting/proxy topology.
