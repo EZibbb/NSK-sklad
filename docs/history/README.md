@@ -21,6 +21,7 @@
 - [HTTP CSRF и login rate-limit tests, PR #8 от 2026-12-01](2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md) — 67 HTTP assertions, Origin/CSRF checks, invalid-login parity, rate-limit boundary/reset и merge.
 - [Минимизация раскрытия метаданных сотрудников, PR #9 от 2026-12-01](2026-12-01_HTTP_ACCOUNT_METADATA_PR9.md) — минимальные account hints, ограничение доступа к team directory и merge.
 - [Усиление login rate limiter, PR #10 от 2026-12-01](2026-12-01_LOGIN_RATE_LIMIT_HARDENING_PR10.md) — IP-level и account-level ограничения, bounded in-memory состояние, тесты и merge.
+- [Аудит trust proxy и client IP от 2026-12-01](2026-12-01_TRUST_PROXY_CLIENT_IP_AUDIT.md) — оценка `trust proxy = 1`, риски X-Forwarded-For и условия безопасной настройки.
 
 ## Правила ведения истории
 
