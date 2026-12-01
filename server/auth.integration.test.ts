@@ -14,6 +14,8 @@ const dbPath = path.join(tempDir, 'auth-test.sqlite');
 const port = 31000 + (process.pid % 20000);
 const baseUrl = `http://127.0.0.1:${port}`;
 const managerPassword = 'Manager-Test-2026!';
+const manager2Password = 'Manager2-Test-2026!';
+const storekeeperPassword = 'Storekeeper-Test-2026!';
 const directorPassword = 'Director-Test-2026!';
 
 const child = spawn(
@@ -79,7 +81,11 @@ async function run(): Promise<void> {
     method: 'POST',
     body: {
       directorPassword,
-      memberPasswords: { 'usr-manager-1': managerPassword },
+      memberPasswords: {
+        'usr-manager-1': managerPassword,
+        'usr-manager-2': manager2Password,
+        'usr-storekeeper': storekeeperPassword,
+      },
     },
   });
   assert.equal(setup.status, 200, 'first-time setup should succeed');
@@ -151,7 +157,76 @@ async function run(): Promise<void> {
   const afterLogout = await request('/api/team', { token: managerSession.token });
   assert.equal(afterLogout.status, 401, 'revoked session must no longer authorize requests');
 
-  console.log('HTTP auth integration tests: 13 assertions passed.');
+  // Role changes revoke the old session; a fresh login receives the current role.
+  const managerRelogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-manager-1', password: managerPassword },
+  });
+  assert.equal(managerRelogin.status, 200, 'manager can log in before role change');
+  const managerReloginSession = await managerRelogin.json() as { token: string };
+  const roleChange = await request('/api/team/usr-manager-1', {
+    method: 'PATCH',
+    token: directorSession.token,
+    body: { role: 'storekeeper' },
+  });
+  assert.equal(roleChange.status, 200, 'admin can change manager role');
+  const afterRoleChange = await request('/api/team', { token: managerReloginSession.token });
+  assert.equal(afterRoleChange.status, 401, 'role change revokes the existing session');
+  const storekeeperLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-manager-1', password: managerPassword },
+  });
+  assert.equal(storekeeperLogin.status, 200, 'member can log in after role change');
+  const storekeeperSession = await storekeeperLogin.json() as {
+    token: string;
+    role: string;
+    permissions: { canFulfillReserve: boolean };
+  };
+  assert.equal(storekeeperSession.role, 'storekeeper', 'fresh session uses the updated role');
+  assert.equal(storekeeperSession.permissions.canFulfillReserve, true, 'fresh session receives storekeeper permissions');
+
+  // Deactivation revokes existing sessions and blocks subsequent password login.
+  const manager2Login = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-manager-2', password: manager2Password },
+  });
+  assert.equal(manager2Login.status, 200, 'second manager can log in before deactivation');
+  const manager2Session = await manager2Login.json() as { token: string };
+  const deactivateManager = await request('/api/team/usr-manager-2', {
+    method: 'PATCH',
+    token: directorSession.token,
+    body: { isActive: false },
+  });
+  assert.equal(deactivateManager.status, 200, 'admin can deactivate a member');
+  const manager2AfterDeactivation = await request('/api/team', { token: manager2Session.token });
+  assert.equal(manager2AfterDeactivation.status, 401, 'deactivation revokes the existing session');
+  const disabledLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-manager-2', password: manager2Password },
+  });
+  assert.equal(disabledLogin.status, 401, 'disabled member cannot log in again');
+
+  // Deletion revokes sessions before the account disappears.
+  const seededStorekeeperLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
+  });
+  assert.equal(seededStorekeeperLogin.status, 200, 'storekeeper can log in before deletion');
+  const seededStorekeeperSession = await seededStorekeeperLogin.json() as { token: string };
+  const deleteStorekeeper = await request('/api/team/usr-storekeeper', {
+    method: 'DELETE',
+    token: directorSession.token,
+  });
+  assert.equal(deleteStorekeeper.status, 200, 'admin can delete another member');
+  const storekeeperAfterDeletion = await request('/api/team', { token: seededStorekeeperSession.token });
+  assert.equal(storekeeperAfterDeletion.status, 401, 'deletion revokes the existing session');
+  const deletedLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
+  });
+  assert.equal(deletedLogin.status, 401, 'deleted member cannot log in again');
+
+  console.log('HTTP auth integration tests: 27 assertions passed.');
 }
 
 try {
