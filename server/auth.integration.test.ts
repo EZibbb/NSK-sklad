@@ -311,7 +311,7 @@ async function run(): Promise<void> {
   });
   assert.equal(afterSuccessfulReset.status, 401, 'successful login clears the prior failure counter');
 
-  console.log('HTTP auth integration tests: 58+ assertions passed.');
+  console.log('HTTP auth integration tests: 67 assertions passed.');
 }
 
 try {
