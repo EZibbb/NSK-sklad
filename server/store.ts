@@ -72,8 +72,9 @@ function assertValidPassword(password: unknown, label = 'Пароль'): string 
   if (typeof password !== 'string') {
     throw new HttpError(400, `${label} обязателен`);
   }
-  if (password.trim().length < 4 || password.length > 128) {
-    throw new HttpError(400, `${label} должен содержать от 4 до 128 символов`);
+  const passwordLength = Array.from(password).length;
+  if (passwordLength < 8 || passwordLength > 128) {
+    throw new HttpError(400, `${label} должен содержать от 8 до 128 символов`);
   }
   return password;
 }
