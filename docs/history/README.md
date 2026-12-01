@@ -22,7 +22,8 @@
 - [Минимизация раскрытия метаданных сотрудников, PR #9 от 2026-12-01](2026-12-01_HTTP_ACCOUNT_METADATA_PR9.md) — минимальные account hints, ограничение доступа к team directory и merge.
 - [Усиление login rate limiter, PR #10 от 2026-12-01](2026-12-01_LOGIN_RATE_LIMIT_HARDENING_PR10.md) — IP-level и account-level ограничения, bounded in-memory состояние, тесты и merge.
 - [Аудит trust proxy и client IP от 2026-12-01](2026-12-01_TRUST_PROXY_CLIENT_IP_AUDIT.md) — оценка `trust proxy = 1`, риски X-Forwarded-For и условия безопасной настройки.
-- [Аудит парольной политики от 2026-12-01](2026-12-01_PASSWORD_POLICY_AUDIT.md) — минимальная длина 4, scrypt, отсутствие blocklist/MFA и рекомендация по усилению.
+- [Аудит парольной политики от 2026-12-01](2026-12-01_PASSWORD_POLICY_AUDIT.md) — исходное состояние, scrypt, отсутствие blocklist/MFA.
+- [Политика паролей и реализация, PR #11 от 2026-12-01](2026-12-01_PASSWORD_POLICY_PR11.md) — минимум 8, максимум 128 символов, совместимость со старыми паролями, тесты и merge.
 
 ## Правила ведения истории
 
