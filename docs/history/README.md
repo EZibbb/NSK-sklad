@@ -12,7 +12,7 @@
 - [Удаление неиспользуемых зависимостей и lockfile от 2026-12-01](2026-12-01_DEPENDENCY_CLEANUP_AND_LOCKFILE.md) — PR #4, проверки npm/CI и merge в main.
 - [Контекст переписки и передачи работы от 2026-12-01](2026-12-01_CHAT_CONTEXT.md) — договорённости с владельцем, рабочие правила, выполненные этапы и точка продолжения.
 - [Аудит SQLite, запросов и snapshot/API от 2026-12-01](2026-12-01_SQLITE_QUERY_AND_SNAPSHOT_AUDIT.md) — схема, индексы, полная загрузка ledger через snapshot, пагинация и план измерений.
-- [Runtime-диагностика SQLite от 2026-12-01](2026-12-01_SQLITE_RUNTIME_DIAGNOSTICS.md) — синтетическая in-memory база, EXPLAIN QUERY PLAN, замеры median/p95, ограничения и следующий этап проверки snapshot.
+- [Runtime-диагностика SQLite от 2026-12-01](2026-12-01_SQLITE_RUNTIME_DIAGNOSTICS.md) — синтетическая in-memory база, EXPLAIN QUERY PLAN, замеры median/p95 и ограничения.\n- [Удаление полного ledger из initial snapshot от 2026-12-01](2026-12-01_SNAPSHOT_LEDGER_OPTIMIZATION.md) — аудит потребителей, PR #5, изменение контракта snapshot и CI.
 
 ## Правила ведения истории
 
