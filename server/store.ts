@@ -1178,7 +1178,7 @@ export class WarehouseStore {
     const verified = this.verifySessionToken(sessionToken);
     const needsInitialSetup = this.needsInitialSetup();
     const accounts = this.getPublicAccountHints();
-    const setupAccounts = this.getInitialSetupAccountHints();
+    const setupAccounts = needsInitialSetup ? this.getInitialSetupAccountHints() : [];
     return {
       authenticated: Boolean(verified),
       needsInitialSetup,
