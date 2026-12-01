@@ -1263,14 +1263,13 @@ console.log('Тесты склада (SQLite):');
     );
     assert.equal(store.needsInitialSetup(), true,
       'failed setup must leave initial setup enabled');
-    assert.throws(
-      () => store.authenticateWithPassword({ login: 'director', password: 'Director-Password-2026' }),
-      (err) => err instanceof HttpError && err.status === 409,
-    );
-    assert.throws(
-      () => store.authenticateWithPassword({ login: 'manager1', password: 'Manager-Password-2026' }),
-      (err) => err instanceof HttpError && err.status === 401,
-    );
+    const members = store.getTeamMembers();
+    assert.equal(members.find((member) => member.id === 'usr-director')?.hasPassword, false,
+      'director password must be rolled back');
+    assert.equal(members.find((member) => member.id === 'usr-manager-1')?.hasPassword, false,
+      'first employee password must be rolled back');
+    assert.equal(members.find((member) => member.id === 'usr-manager-2')?.hasPassword, false,
+      'invalid employee password must not be stored');
   });
 
   test('после отката первичную настройку можно повторить успешно', () => {
