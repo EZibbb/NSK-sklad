@@ -190,3 +190,17 @@
 ### Вывод по матрице
 
 Ролевые ограничения на изменяющие складские операции в статически просмотренных маршрутах присутствуют. Основные выявленные вопросы находятся не в обходе permission на mutation, а в избыточной выдаче directory metadata (публичный bootstrap и authenticated snapshot/team endpoint), отсутствии HTTP integration tests и pre-deployment setup/password-policy controls.
+
+
+## Дополнительная проверка: детали CSRF guard и хранения rate-limit counters
+
+Повторно просмотрены реализации `isCookieCsrfBlocked()`, `isSameOriginIfPresent()`, `checkLoginRateLimit()`, `recordLoginFailure()`, `clearLoginFailures()` и login route в `server.ts`.
+
+Подтверждено:
+- CSRF/source guard применяется только когда сессия пришла из cookie; Bearer-auth не зависит от cookie CSRF checks.
+- Для cookie-authenticated методов, отличных от GET/HEAD/OPTIONS, требуется `X-Requested-With: OpticStock`; если заголовок Origin присутствует, его host должен совпасть с Host. Отсутствующий Origin не блокируется. Это статическая проверка; браузерные/HTTP integration tests отсутствуют.
+- Express настроен с `trust proxy = 1`; корректность IP для rate limiting зависит от реальной топологии доверенного reverse proxy после выбора deployment platform.
+- Login limiter считает до 10 неудачных попыток за 5 минут на ключ IP + нормализованный login/memberId; успешный вход удаляет соответствующий ключ.
+- Счётчики находятся в глобальном `Map`. В просмотренном `server.ts` не найден периодический/общий сбор просроченных ключей: resetAt проверяется только при повторном обращении к тому же ключу. Поэтому большое число уникальных IP/login комбинаций потенциально может накапливать записи в памяти процесса до рестарта. Это hardening concern, а не подтверждённая эксплуатация или текущий инцидент.
+
+Рекомендация до публичного deployment: ограничить размер/срок жизни локального Map либо перенести limiter в bounded/shared store; проверить trusted proxy configuration и провести HTTP tests для cookie CSRF cases, 401/403/429 и reset window. Не менять код без отдельной ветки, PR, CI и согласия владельца.
