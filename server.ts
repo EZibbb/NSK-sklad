@@ -95,15 +95,17 @@ function checkLoginRateLimit(ipKey: string, accountKey: string): void {
 function recordLoginFailure(ipKey: string, accountKey: string): void {
   const now = Date.now();
   loginFailureOperations += 1;
+  const keys = [ipKey, accountKey];
+  let missingKeys = keys.filter((key) => !loginFailures.has(key));
+
   if (
     loginFailureOperations % LOGIN_RATE_LIMIT_CLEANUP_INTERVAL === 0 ||
-    loginFailures.size >= LOGIN_RATE_LIMIT_MAX_ENTRIES
+    loginFailures.size + missingKeys.length > LOGIN_RATE_LIMIT_MAX_ENTRIES
   ) {
     pruneExpiredLoginFailures(now);
+    missingKeys = keys.filter((key) => !loginFailures.has(key));
   }
 
-  const keys = [ipKey, accountKey];
-  const missingKeys = keys.filter((key) => !loginFailures.has(key));
   if (loginFailures.size + missingKeys.length > LOGIN_RATE_LIMIT_MAX_ENTRIES) {
     throw new HttpError(503, 'Защита входа временно перегружена. Попробуйте позже');
   }
