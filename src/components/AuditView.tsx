@@ -302,7 +302,7 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
               className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
             >
               <option value="all">
-                {isDirector && groupFilter !== 'all' ? 'Все операции группы' : `Все операции (${ledger.length})`}
+                {isDirector && groupFilter !== 'all' ? 'Все операции группы' : `Все операции (${ledgerCount})`}
               </option>
               {availableActionKeys.map((key) => (
                 <option key={key} value={key}>
