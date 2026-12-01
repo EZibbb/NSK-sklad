@@ -4,6 +4,8 @@
  * Сервер стартует отдельным процессом на временной SQLite DB.
  */
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import Database from 'better-sqlite3';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,7 +16,6 @@ const dbPath = path.join(tempDir, 'auth-test.sqlite');
 const port = 31000 + (process.pid % 20000);
 const baseUrl = `http://127.0.0.1:${port}`;
 const managerPassword = 'Manager-Test-2026!';
-const manager2Password = 'Manager2-Test-2026!';
 const storekeeperPassword = 'Storekeeper-Test-2026!';
 const directorPassword = 'Director-Test-2026!';
 
@@ -92,13 +93,27 @@ async function run(): Promise<void> {
   const unauthenticated = await request('/api/team');
   assert.equal(unauthenticated.status, 401, 'unauthenticated API request must be rejected');
 
+  const shortDirectorSetup = await request('/api/auth/setup', {
+    method: 'POST',
+    body: { directorPassword: '1234567' },
+  });
+  assert.equal(shortDirectorSetup.status, 400, 'new director password shorter than 8 characters is rejected');
+
+  const shortMemberSetup = await request('/api/auth/setup', {
+    method: 'POST',
+    body: {
+      directorPassword,
+      memberPasswords: { 'usr-manager-1': '1234567' },
+    },
+  });
+  assert.equal(shortMemberSetup.status, 400, 'new employee password shorter than 8 characters is rejected');
+
   const setup = await request('/api/auth/setup', {
     method: 'POST',
     body: {
       directorPassword,
       memberPasswords: {
         'usr-manager-1': managerPassword,
-        'usr-manager-2': manager2Password,
         'usr-storekeeper': storekeeperPassword,
       },
     },
@@ -106,6 +121,16 @@ async function run(): Promise<void> {
   assert.equal(setup.status, 200, 'first-time setup should succeed');
   const directorSession = await setup.json() as { token: string };
   assert.ok(directorSession.token, 'setup should issue an admin session token');
+
+  // Simulate a pre-existing legacy account with a short password. Login must remain compatible.
+  const legacyPassword = 'oldpw';
+  const legacySalt = crypto.randomBytes(16).toString('hex');
+  const legacyHash = crypto.scryptSync(legacyPassword, legacySalt, 32).toString('hex');
+  const legacyDb = new Database(dbPath);
+  legacyDb.prepare(
+    'UPDATE team_members SET password_hash = ?, has_password = 1 WHERE id = ?',
+  ).run(`${legacySalt}:${legacyHash}`, 'usr-manager-2');
+  legacyDb.close();
 
   const repeatedSetup = await request('/api/auth/setup', {
     method: 'POST',
@@ -137,6 +162,35 @@ async function run(): Promise<void> {
     assert.deepEqual(Object.keys(account).sort(), ['id', 'name'],
       'account switch options expose only id and display name');
   }
+
+  const shortNewEmployee = await request('/api/team', {
+    method: 'POST',
+    token: directorSession.token,
+    body: { name: 'Short Password', login: 'short_password', role: 'manager', password: '1234567' },
+  });
+  assert.equal(shortNewEmployee.status, 400, 'new team member password shorter than 8 characters is rejected');
+
+  const validNewEmployee = await request('/api/team', {
+    method: 'POST',
+    token: directorSession.token,
+    body: { name: 'Password Test', login: 'password_test', role: 'manager', password: 'eight888' },
+  });
+  assert.equal(validNewEmployee.status, 201, 'new team member accepts an 8-character password');
+  const passwordTestMember = await validNewEmployee.json() as { id: string };
+
+  const shortPasswordReset = await request(`/api/team/${passwordTestMember.id}`, {
+    method: 'PATCH',
+    token: directorSession.token,
+    body: { newPassword: '1234567' },
+  });
+  assert.equal(shortPasswordReset.status, 400, 'password reset rejects fewer than 8 characters');
+
+  const validPasswordReset = await request(`/api/team/${passwordTestMember.id}`, {
+    method: 'PATCH',
+    token: directorSession.token,
+    body: { newPassword: 'newpass8' },
+  });
+  assert.equal(validPasswordReset.status, 200, 'password reset accepts 8 characters');
 
   const adminTeamRead = await request('/api/team', { token: directorSession.token });
   assert.equal(adminTeamRead.status, 200, 'admin can read the full team directory');
@@ -252,7 +306,7 @@ async function run(): Promise<void> {
   // Deactivation revokes existing sessions and blocks subsequent password login.
   const manager2Login = await request('/api/auth/login', {
     method: 'POST',
-    body: { memberId: 'usr-manager-2', password: manager2Password },
+    body: { memberId: 'usr-manager-2', password: legacyPassword },
   });
   assert.equal(manager2Login.status, 200, 'second manager can log in before deactivation');
   const manager2Session = await manager2Login.json() as { token: string };
@@ -266,7 +320,7 @@ async function run(): Promise<void> {
   assert.equal(manager2AfterDeactivation.status, 401, 'deactivation revokes the existing session');
   const disabledLogin = await request('/api/auth/login', {
     method: 'POST',
-    body: { memberId: 'usr-manager-2', password: manager2Password },
+    body: { memberId: 'usr-manager-2', password: legacyPassword },
   });
   assert.equal(disabledLogin.status, 401, 'disabled member cannot log in again');
 
