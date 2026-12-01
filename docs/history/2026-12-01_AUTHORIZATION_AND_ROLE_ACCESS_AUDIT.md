@@ -227,3 +227,11 @@
 - Не проводились динамические HTTP тесты, нагрузочные тесты или production tests. Никаких выводов о подтверждённой эксплуатации не делаем.
 
 **Статус:** статический review; код не изменён. Следующий практический этап — безопасно организовать HTTP integration test harness, который использует отдельную временную SQLite DB и тестовые credentials из тестового fixture, не затрагивая рабочую базу и не запрашивая у владельца пароли/токены.
+
+## HTTP integration tests — результат 2026-12-01
+
+Реализован и объединён PR #6 (`dbe44fc0e37f0e3d64bb77f9d241b5859eb1d1a0`). Изолированный harness запускает API-only сервер отдельным процессом с временной SQLite DB. Локально владелец подтвердил 64 store tests + 13 HTTP assertions passed и `npm run lint` success; GitHub Actions CI run 46658014234 success (typecheck, tests, build).
+
+Покрыты HTTP 401 для неавторизованного доступа, setup once/409, manager login, manager 403 для privileged routes, cookie CSRF marker, admin FX update и logout revocation. Детальный перечень и ограничения — в `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`.
+
+Непокрытые сценарии: concurrent setup race; invalid login error parity; disabled member и role change; cookie logout отдельно от Bearer; mismatched Origin; Bearer CSRF behavior; rate-limit boundary/reset/high-cardinality. Предыдущие hardening замечания по минимуму пароля 4 и in-memory login limiter остаются открытыми.
