@@ -18,7 +18,7 @@
 - [Аудит авторизации и ролевого доступа от 2026-12-01](2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md) — проверка `/api/state`, списка сотрудников, переключения профиля, middleware и rate limit.
 
 - [HTTP session lifecycle tests и merge PR #7 от 2026-12-01](2026-12-01_HTTP_SESSION_LIFECYCLE_PR7.md) — проверки отзыва HTTP-сессий при смене роли, отключении и удалении сотрудника.
-- [HTTP CSRF и login rate-limit tests, PR #8 от 2026-12-01](2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md) — 67 HTTP assertions, Origin/CSRF checks, invalid-login parity, rate-limit boundary/reset и merge.
+- [HTTP CSRF и login rate-limit tests, PR #8 от 2026-12-01](2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md) — 67 HTTP assertions, Origin/CSRF checks, invalid-login parity, rate-limit boundary/reset и merge.\n- [Минимизация раскрытия метаданных сотрудников, PR #9 от 2026-12-01](2026-12-01_HTTP_ACCOUNT_METADATA_PR9.md) — минимальные account hints, ограничение доступа к team directory и merge.
 
 ## Правила ведения истории
 
