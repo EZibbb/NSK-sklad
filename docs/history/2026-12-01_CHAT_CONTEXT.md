@@ -485,3 +485,12 @@ Post-merge CI на момент записи ещё не был виден в Gi
 Отчёт: `2026-12-01_TRUST_PROXY_CLIENT_IP_AUDIT.md`.
 
 **Действия владельца сейчас:** не требуются; выбор hosting пока не входит в текущую задачу.
+
+
+## Password policy review — 2026-12-01
+
+В `server/store.ts` новый пароль должен иметь 4–128 символов (минимум по `trim()`); UI initial setup отражает тот же минимум. Проверка применяется при установке/смене пароля, но login не ограничивает длину уже существующего пароля. Хеширование — `scryptSync`, random salt 16 bytes, derived key 32 bytes, сравнение `timingSafeEqual`. Не найдено blocklist, MFA или composition rules.
+
+Для single-factor password NIST SP 800-63B-4 (2025) указывает минимум 15 символов, blocklist распространённых/ожидаемых/скомпрометированных значений и отсутствие composition rules; это reference guidance, не обязательный для проекта закон. Рекомендация: перейти на 15–128 для новых/сменяемых паролей, поддержать passphrases/Unicode, без обязательных классов и периодической ротации; старые пароли не ломать внезапно, а обновлять контролируемо. Код не менялся — ждём продуктового решения владельца.
+
+Источники: NIST FAQ https://pages.nist.gov/800-63-4-Implementation-Resources/faqs/ и SP 800-63B-4 https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf.
