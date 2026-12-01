@@ -42,6 +42,8 @@
 - `2026-12-01_RUNTIME_ASSETS_DEPENDENCY_REVIEW.md` — runtime, env, AI Studio, assets и зависимости.
 - `2026-12-01_DEPLOYMENT_STATUS.md` — подтверждение, что deployment пока отсутствует.
 - `2026-12-01_DEPENDENCY_CLEANUP_AND_LOCKFILE.md` — выполнение и merge PR #4.
+- `2026-12-01_SQLITE_QUERY_AND_SNAPSHOT_AUDIT.md` — статический аудит SQLite, запросов и snapshot/API.
+- `2026-12-01_SQLITE_RUNTIME_DIAGNOSTICS.md` — первый runtime-этап: синтетическая SQLite, EXPLAIN QUERY PLAN и замеры.
 - Этот файл — контекст переписки и передачи работы.
 
 После каждой содержательной сессии добавлять датированный журнал с результатами и решениями; обновлять `CURRENT_STATE.md`; обновлять README, если появился новый документ. Фиксировать факты, отделяя их от гипотез. Не записывать секреты, токены, пароли, содержимое .env или персональные данные.
@@ -135,3 +137,74 @@ CI для PR #4 прошёл успешно: https://github.com/EZibbb/NSK-sklad
 CI для последнего документационного commit `8dcc0b69db42de435520e46b0294ad0c3122ce53` запущен: run [46637624204](https://github.com/EZibbb/NSK-sklad/actions/runs/46637624204). На момент записи ещё выполняется; не считать успешным до completed/success.
 
 **Действия владельца:** на этом этапе не требуются; перед runtime-измерениями может понадобиться открыть Codespaces и выполнить подготовленный read-only сценарий по отдельной инструкции.
+
+
+## 10. Рабочая сессия: runtime-диагностика SQLite — 2026-12-01
+
+В продолжение статического аудита выполнен первый runtime-этап на временной SQLite базе в памяти. Цель — проверить планы запросов и получить baseline до возможной оптимизации. Владелец попросил зафиксировать результаты в GitHub history.
+
+### Подготовка Codespaces
+
+- В Codespaces использовались Node.js `v24.22.2`, npm `11.19.1`, `better-sqlite3@12.11.1`.
+- При первом запуске диагностического скрипта обнаружено несовпадение native ABI: установленный бинарник был собран под Node ABI 127, активный Node 24 требовал ABI 137. Ошибка произошла при загрузке native binding, до исполнения SQL.
+- Владелец выполнил `npm rebuild better-sqlite3`; проверка прошла, SQLite version `3.53.2`.
+- Проверка схемы через PRAGMA прошла. Диагностический скрипт в `/tmp/opticstock-sqlite-audit.ts` был исправлен: top-level dynamic import заменён статическим импортом.
+- Первый запуск после исправления завершился полностью: `DIAGNOSTIC COMPLETE`.
+
+### Синтетическая база и результаты
+
+Создано только в `:memory:`:
+- 12 000 products;
+- 36 000 stock_levels;
+- 80 000 ledger;
+- 3 warehouses.
+Seed: 924.7 ms.
+
+Основные медианы/p95:
+- products category page: 0.175 / 0.213 ms;
+- products text search: 9.135 / 13.512 ms;
+- products deficit count: 8.453 / 12.553 ms;
+- stock for 50 products: 0.123 / 0.188 ms;
+- ledger date page: 3.342 / 8.479 ms;
+- ledger warehouse OR page: 0.094 / 0.103 ms;
+- ledger action page: 0.119 / 0.168 ms;
+- ledger actor page: 0.135 / 0.282 ms;
+- ledger text search page: 0.223 / 0.331 ms;
+- full ledger SQL read (80 000 rows): 252.553 / 369.357 ms (7 samples).
+
+EXPLAIN:
+- category products использует `idx_products_active_cat`;
+- action ledger использует `idx_ledger_action`;
+- date ledger использует `idx_ledger_ts`, но требует временный B-tree для сортировки по id;
+- warehouse OR, actor и text ledger показали `SCAN ledger`;
+- product deficit выполняет correlated subquery, при этом stock_levels ищется через PK по product_id/warehouse_id;
+- stock page использует PK stock_levels.
+
+Ограничения:
+- данные синтетические и не являются копией реальной базы;
+- тест actor использовал упрощённое условие и не полностью совпадал с веткой `buildLedgerWhere()` для существующего team member;
+- замеры страниц ledger не включали отдельный COUNT, глубокую страницу, полный mapping всех строк в LedgerEntry, JSON.stringify, HTTP/network и browser bootstrap;
+- scan plan не равен доказанной медлительности: на этом seed страницы с LIMIT 50 были быстрыми;
+- production deployment и production SQLite отсутствуют.
+
+### Сверка с реальным кодом
+
+Повторно просмотрен `server/store.ts` на main:
+- `getSnapshot()` включает все записи ledger, загружая `SELECT * FROM ledger ORDER BY id DESC` и маппя каждую через `rowToLedgerEntry`;
+- AuditView отдельно запрашивает постраничный ledger через `queryLedgerPaginated()`;
+- `queryLedgerPaginated()` делает COUNT и отдельный page SELECT;
+- `queryProductsPaginated()` также делает COUNT и page SELECT;
+- реальный actor-фильтр для найденного team member: `actor_id = ? OR (actor_id IS NULL AND LOWER(actor_name) = LOWER(?))`.
+
+### Решение и следующий шаг
+
+Никаких индексов и запросов не менять по результатам этого прогона. Главный кандидат для дальнейшего исследования — исключение полного ledger из initial snapshot, если измерения подтвердят выигрыш; полная история должна остаться в SQLite и быть доступна через постраничный API.
+
+Следующий диагностический этап:
+1. Точные SQL/параметры для реальных action и team members.
+2. Отдельные замеры COUNT и SELECT для фильтров и их комбинаций.
+3. Первая и глубокая страницы ledger.
+4. Mapping 80 000 строк и JSON.stringify/размер payload.
+5. Проверка всех потребителей `snapshot.ledger` перед любым изменением API/UI.
+
+**Исходники приложения не менялись.** Диагностический файл был временным в Codespaces. Никаких веток или PR с кодом не создавалось. Документация `docs/history/` обновляется напрямую в main по ранее данному владельцем разрешению; изменения кода по-прежнему требуют отдельной ветки, PR, успешного CI и явного разрешения на merge.
