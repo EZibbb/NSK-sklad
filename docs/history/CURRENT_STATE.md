@@ -3,7 +3,7 @@
 **Обновлено:** 2026-12-01  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний merge commit с изменениями кода:** `dd5c67cdeff40d2d6d411a2f51384556039576dc` (PR #8).
+**Последний merge commit с изменениями кода:** `649d3555a4fbb609f837dd9156ce5f2229e7d724` (PR #9).
 
 ## Краткий статус
 
@@ -190,3 +190,20 @@ Branch protection для приватного репозитория не уда
 - Подробности: [HTTP_CSRF_RATE_LIMIT_PR8](2026-12-01_HTTP_CSRF_RATE_LIMIT_PR8.md).
 
 **Следующий шаг:** продолжить аудит по оставшимся auth/deployment рискам и получить продуктовые решения по account metadata/bootstrap UX. До публичного deployment отдельно спроектировать hardening login rate limiter и password policy. После обновления документации владельцу нужно обновить Codespace на `main`; запускать тесты повторно можно после pull.
+
+
+## Минимизация раскрытия метаданных сотрудников — PR #9 (2026-12-01)
+
+- PR #9 [security: minimize exposed account metadata](https://github.com/EZibbb/NSK-sklad/pull/9) объединён методом Squash после явного разрешения владельца.
+- Merge commit: `649d3555a4fbb609f837dd9156ce5f2229e7d724`.
+- Изменены 7 файлов: `server.ts`, `server/store.ts`, `server/auth.integration.test.ts`, `shared/types.ts`, `src/App.tsx`, `src/components/AuthGate.tsx`, `src/components/Modals.tsx`.
+- Публичный `GET /api/auth/bootstrap` и варианты выбора/переключения профиля теперь отдают только `id` и `name`; логин, роль, должность и `hasPassword` больше не раскрываются в публичных hints.
+- Первичная настройка получает отдельный минимальный список активных не-admin сотрудников (id/name); он выдаётся только пока требуется initial setup.
+- Полный `teamMembers` в `GET /api/state` возвращается только ролям с `canManageTeam`; для остальных передаются минимальные `accountOptions`. `GET /api/team` теперь также требует `canManageTeam`.
+- UI входа и смены профиля сохраняет выбор по имени и парольную проверку целевого профиля; ручной ввод логина не удалён. Полные данные команды остаются доступны руководителю для управления.
+- Добавлены HTTP assertions на минимальный публичный DTO, отсутствие admin в initial-setup options, ограничение manager доступа к directory и сохранение полного team data для admin.
+- Владелец подтвердил в Codespaces: 64 store tests, HTTP auth integration suite, `npm run lint` и `npm run build` завершились успешно. Vite вывел ранее известное предупреждение о `__dirname`; build завершился успешно.
+- PR CI run [46668144073](https://github.com/EZibbb/NSK-sklad/actions/runs/46668144073) — success. Post-merge CI для commit `649d3555a4fbb609f837dd9156ce5f2229e7d724` на момент этой записи ещё не появился в выдаче; не считать его подтверждённым.
+- Подробности: [HTTP account metadata hardening PR #9](2026-12-01_HTTP_ACCOUNT_METADATA_PR9.md).
+
+**Следующий шаг:** дождаться post-merge CI, затем обновить Codespaces на `main` и выполнить `npm test`, `npm run lint` и `npm run build` на merge commit. Дальше продолжить оставшийся auth/deployment hardening (rate limiter, password policy, initial setup controls).
