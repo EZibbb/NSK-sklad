@@ -248,28 +248,6 @@ function requirePermission(perm: keyof RolePermissions) {
   };
 }
 
-function checkLoginRateLimit(key: string): void {
-  const now = Date.now();
-  const entry = loginFailures.get(key);
-  if (entry && entry.resetAt > now && entry.count >= 10) {
-    throw new HttpError(429, 'Слишком много неудачных попыток входа. Попробуйте через 5 минут');
-  }
-}
-
-function recordLoginFailure(key: string): void {
-  const now = Date.now();
-  const entry = loginFailures.get(key);
-  if (!entry || entry.resetAt <= now) {
-    loginFailures.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function clearLoginFailures(key: string): void {
-  loginFailures.delete(key);
-}
-
 function buildSessionPayload(params: {
   token: string;
   memberId: string;
