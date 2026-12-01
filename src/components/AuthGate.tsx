@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Lock, ShieldCheck, UserCheck } from 'lucide-react';
-import { ROLE_DEFINITIONS, type PublicAccountHint } from '../../shared/types.ts';
+import type { PublicAccountHint } from '../../shared/types.ts';
 
 interface AuthGateProps {
   needsInitialSetup: boolean;
   accounts: PublicAccountHint[];
+  setupAccounts: PublicAccountHint[];
   onCompleteSetup: (payload: {
     directorPassword: string;
     memberPasswords: Record<string, string>;
@@ -19,6 +20,7 @@ interface AuthGateProps {
 export function AuthGate({
   needsInitialSetup,
   accounts,
+  setupAccounts,
   onCompleteSetup,
   onLogin,
 }: AuthGateProps) {
@@ -28,7 +30,7 @@ export function AuthGate({
   const [memberPasswords, setMemberPasswords] = useState<Record<string, string>>({});
 
   // Regular login state
-  const defaultAccount = accounts.find((a) => a.role === 'manager') ?? accounts[0] ?? null;
+  const defaultAccount = accounts[0] ?? null;
   const [selectedId, setSelectedId] = useState<string>(defaultAccount?.id ?? '');
   const [loginMode, setLoginMode] = useState<'select' | 'manual'>('select');
   const [manualLogin, setManualLogin] = useState('');
@@ -39,12 +41,12 @@ export function AuthGate({
 
   useEffect(() => {
     if (accounts.length > 0 && !accounts.some((a) => a.id === selectedId)) {
-      const next = accounts.find((a) => a.role === 'manager') ?? accounts[0];
+      const next = accounts[0];
       if (next) setSelectedId(next.id);
     }
   }, [accounts, selectedId]);
 
-  const otherAccounts = accounts.filter((a) => a.role !== 'admin');
+  const otherAccounts = setupAccounts;
   const selectedAccount = accounts.find((a) => a.id === selectedId) ?? null;
 
   const handleSetupSubmit = async (e: React.FormEvent) => {
@@ -60,7 +62,7 @@ export function AuthGate({
     }
     for (const [mId, pwd] of Object.entries(memberPasswords)) {
       if (pwd !== '' && (pwd.trim().length < 4 || pwd.length > 128)) {
-        const acc = accounts.find((a) => a.id === mId);
+        const acc = setupAccounts.find((a) => a.id === mId);
         setError(`Пароль для «${acc?.name ?? mId}» должен содержать от 4 до 128 символов`);
         return;
       }
@@ -174,7 +176,7 @@ export function AuthGate({
                       <div>
                         <div className="text-xs font-semibold text-slate-900">{acc.name}</div>
                         <div className="text-[11px] text-slate-500">
-                          {ROLE_DEFINITIONS[acc.role].title} · @{acc.login}
+                          Начальный пароль сотрудника
                         </div>
                       </div>
                       <input
@@ -264,12 +266,10 @@ export function AuthGate({
                           {acc.name}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">
-                          {ROLE_DEFINITIONS[acc.role].title} · @{acc.login}
+                          Выберите профиль по имени
                         </div>
                       </div>
-                      {!acc.hasPassword && acc.role !== 'admin' && (
-                        <span className="text-[11px] text-amber-700 shrink-0">Без пароля</span>
-                      )}
+
                     </button>
                   );
                 })}
