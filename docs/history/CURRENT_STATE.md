@@ -3,7 +3,7 @@
 **Обновлено:** 2026-12-01  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний merge commit с изменениями кода:** `649d3555a4fbb609f837dd9156ce5f2229e7d724` (PR #9).
+**Последний merge commit с изменениями кода:** `4d09dc0e0ba3fdf1f67da33a9a41d46f28615d22` (PR #10).
 
 ## Краткий статус
 
@@ -205,3 +205,22 @@ Branch protection для приватного репозитория не уда
 - Подробности: [HTTP account metadata hardening PR #9](2026-12-01_HTTP_ACCOUNT_METADATA_PR9.md).
 
 **Следующий шаг:** дождаться post-merge CI, затем обновить Codespaces на `main` и выполнить `npm test`, `npm run lint` и `npm run build` на merge commit. Дальше продолжить оставшийся auth/deployment hardening (rate limiter, password policy, initial setup controls).
+
+
+## 24. Усиление login rate limiter и merge PR #10 — 2026-12-01
+
+PR #10 [security: harden login rate limiting](https://github.com/EZibbb/NSK-sklad/pull/10) объединён в `main` методом Squash после явного разрешения владельца. Merge commit: `4d09dc0e0ba3fdf1f67da33a9a41d46f28615d22`.
+
+Владелец подтвердил в Codespaces на ветке PR:
+- 64 SQLite/store tests passed;
+- HTTP auth integration tests passed;
+- `npm run lint` / `tsc --noEmit` прошёл;
+- `npm run build` прошёл (1 670 modules; JS 399.80 kB / gzip 104.40 kB; известное предупреждение Vite о `__dirname`).
+
+PR #10 устраняет подтверждённые недостатки предыдущего login limiter: добавляет независимое IP-level ограничение наряду с account/IP bucket, ограничивает/очищает in-memory состояние. Ограничение: in-memory limiter не является общим между несколькими экземплярами приложения и сбрасывается при перезапуске; для горизонтального масштабирования потребуется shared storage. Требуется отдельно проверить доверенную proxy topology и реальное извлечение client IP до публичного deployment.
+
+Post-merge CI для commit `4d09dc0e0ba3fdf1f67da33a9a41d46f28615d22` через доступный workflow lookup не подтверждён (lookup вернул пустые runs/statuses); не помечать его как успешный без отдельной проверки в GitHub Actions. Локальные проверки владельца на PR head прошли до merge.
+
+**Следующий этап:** аудит `trust proxy` и определение безопасного IP источника с учётом выбранной deployment topology; затем оценить password policy и shared limiter для multi-instance deployment. До публичного запуска также закрыть initial setup, persistent storage и backup/restore.
+
+**Действия владельца сейчас:** не требуются. PR #10 уже слит; следующий запрос к владельцу — обновить Codespaces на main и повторить тесты, когда будет удобно.
