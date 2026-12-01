@@ -391,3 +391,12 @@ PR #5 слит методом Squash. Merge commit: `8ac7cf13d6092b427601078080e
 Следующий этап: продолжить статическую проверку auth route behavior и определить минимальный план HTTP integration tests. Вопросы, требующие продуктового решения владельца, не менять молча: публичный список аккаунтов на экране входа и список профилей для переключения. Никаких паролей, токенов, cookies или Authorization headers не запрашивать.
 
 **Действия владельца сейчас: не требуются.**
+
+
+## 19. Продолжение auth review: setup и session lifecycle — 2026-12-01
+
+Проверены `completeInitialSetup()`, `authenticateWithPassword()`, session issue/verify/revoke и связанные routes. Setup защищён повторной проверкой внутри SQLite transaction; повторный setup после установки пароля должен вернуть 409. Login использует scrypt и dummy hash для неизвестного пользователя; ошибки неверных credentials унифицированы. Сессия: 32-byte random base64url token, хранится SHA-256 hash, TTL 7 дней; verify проверяет revoke/expiry/active member и использует актуальную роль из team_members. Изменение роли должно применяться к уже выданной сессии.
+
+Новые hardening points: минимум пароля 4 символа; rate-limit key основан на IP + предоставленном memberId/login, что позволяет плодить уникальные ключи через произвольные ID и усиливает проблему unbounded in-memory Map. До публичного deployment нужен bounded/shared limiter с IP-level/account-level controls, усиление password policy и контролируемое закрытие setup endpoint.
+
+Документы обновлены: `2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md`, `CURRENT_STATE.md`. Код не менялся. Следующий шаг — HTTP integration test harness на отдельной временной SQLite DB; никаких рабочих credentials, cookies или tokens от владельца не запрашивать.
