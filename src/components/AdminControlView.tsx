@@ -520,8 +520,8 @@ export function AdminControlView({
   const handleAddMemberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTeamError(null);
-    if (newPassword.trim().length < 4 || newPassword.length > 128) {
-      setTeamError('Пароль сотрудника должен содержать от 4 до 128 символов');
+    if (Array.from(newPassword).length < 8 || Array.from(newPassword).length > 128) {
+      setTeamError('Пароль сотрудника должен содержать от 8 до 128 символов');
       return;
     }
     setTeamBusy(true);
@@ -546,8 +546,8 @@ export function AdminControlView({
 
   const handleSavePassword = async (id: string) => {
     setTeamError(null);
-    if (passwordDraft.trim().length < 4 || passwordDraft.length > 128) {
-      setTeamError('Новый пароль должен содержать от 4 до 128 символов');
+    if (Array.from(passwordDraft).length < 8 || Array.from(passwordDraft).length > 128) {
+      setTeamError('Новый пароль должен содержать от 8 до 128 символов');
       return;
     }
     setTeamBusy(true);
@@ -1629,12 +1629,12 @@ export function AdminControlView({
                                 type="password"
                                 value={passwordDraft}
                                 onChange={(e) => setPasswordDraft(e.target.value)}
-                                placeholder="Мин. 4 симв."
+                                placeholder="Мин. 8 симв."
                                 className="w-28 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                               />
                               <button
                                 type="button"
-                                disabled={teamBusy || passwordDraft.trim().length < 4}
+                                disabled={teamBusy || Array.from(passwordDraft).length < 8}
                                 onClick={() => handleSavePassword(m.id)}
                                 className="p-1 rounded bg-emerald-700 text-white disabled:opacity-50"
                                 title="Сохранить пароль"
@@ -1861,12 +1861,12 @@ export function AdminControlView({
               <div className="md:col-span-3 flex items-end gap-2">
                 <div className="flex-1">
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    Пароль (мин. 4)
+                    Пароль (мин. 8)
                   </label>
                   <input
                     type="password"
                     required
-                    minLength={4}
+                    minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Пароль"
