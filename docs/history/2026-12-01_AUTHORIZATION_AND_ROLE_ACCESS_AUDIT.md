@@ -158,3 +158,35 @@
 - Login endpoint возвращает session metadata и token в JSON response, а также устанавливает HttpOnly cookie. Клиент удерживает token в памяти и очищает его при logout/401; не обнаружено сохранения token в web storage.
 
 Ограничение: это статическая проверка реализации; поведение cookies, proxy headers, cross-origin browser flows и CSRF rejection не подтверждено отдельными HTTP/browser integration tests.
+
+
+## Сверка полного набора API routes с ролевыми разрешениями
+
+Выполнена инвентаризация route declarations в `server.ts` и сопоставление с `ROLE_DEFINITIONS`.
+
+### Защищённые изменяющие операции
+
+По статическому route review обнаружены соответствующие `requirePermission` на:
+- управление сотрудниками: `canManageTeam`;
+- создание/изменение/архивирование/восстановление складов: `canManageWarehouses`;
+- изменение FX: `canManageFx`;
+- резервы: `canReserve`, отгрузка резерва: `canFulfillReserve`;
+- перемещения: `canTransfer`;
+- корректировка остатков: `canAdjustStock`;
+- создание/удаление товара: `canEditProducts`;
+- изменение цены и массовая корректировка цен: `canEditPrices`;
+- CSV preview/import: `canImportCsv`;
+- impersonation и экспорт журнала/список actor options: `canManageTeam`.
+
+Не обнаружено очевидного изменяющего business route, который должен требовать отдельное permission, но полностью обходил бы `requirePermission`. Это статическая проверка middleware chain, а не runtime 401/403 test.
+
+### Чтение и экспорт
+
+- Большинство read routes требуют действующую сессию (`requireAuth`), а не admin permission; это соответствует чтению каталога/складских данных ролями, которым разрешено работать с ними.
+- `GET /api/ledger` реализует дополнительную серверную проверку: менеджер/кладовщик не могут использовать расширенную группу, actor и date filters; для не-admin также отключается выдача `impersonatedBy`.
+- `GET /api/csv/export` требует авторизацию, но не `canManageTeam` или `canImportCsv`; это экспорт каталога, не экспорт audit ledger. Не путать с `GET /api/ledger/export`, который ограничен `canManageTeam`.
+- `GET /api/team` и `GET /api/state` возвращают справочник сотрудников любому аутентифицированному пользователю; это описано выше как account metadata disclosure, функционально связанное с account switcher.
+
+### Вывод по матрице
+
+Ролевые ограничения на изменяющие складские операции в статически просмотренных маршрутах присутствуют. Основные выявленные вопросы находятся не в обходе permission на mutation, а в избыточной выдаче directory metadata (публичный bootstrap и authenticated snapshot/team endpoint), отсутствии HTTP integration tests и pre-deployment setup/password-policy controls.
