@@ -13,6 +13,9 @@ import path from 'node:path';
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opticstock-auth-http-'));
 const dbPath = path.join(tempDir, 'auth-test.sqlite');
+const raceDbPath = path.join(tempDir, 'initial-setup-race.sqlite');
+const raceBarrierDir = path.join(tempDir, 'initial-setup-race-barrier');
+fs.mkdirSync(raceBarrierDir);
 const port = 31000 + (process.pid % 20000);
 const baseUrl = `http://127.0.0.1:${port}`;
 const managerPassword = 'Manager-Test-2026!';
@@ -38,6 +41,7 @@ const child = spawn(
 let childOutput = '';
 child.stdout.on('data', (chunk) => { childOutput += chunk.toString(); });
 child.stderr.on('data', (chunk) => { childOutput += chunk.toString(); });
+const raceChildren: Array<ReturnType<typeof spawn>> = [];
 
 async function waitForServer(): Promise<void> {
   const deadline = Date.now() + 20_000;
@@ -56,7 +60,8 @@ async function waitForServer(): Promise<void> {
   throw new Error(`Test server did not become ready:\n${childOutput}`);
 }
 
-async function request(
+async function requestAt(
+  targetBaseUrl: string,
   route: string,
   options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string } = {},
 ): Promise<Response> {
@@ -66,15 +71,115 @@ async function request(
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.requestedWith) headers['X-Requested-With'] = 'OpticStock';
   if (options.origin) headers.Origin = options.origin;
-  return fetch(`${baseUrl}${route}`, {
+  return fetch(`${targetBaseUrl}${route}`, {
     method: options.method ?? 'GET',
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
 }
 
+async function request(
+  route: string,
+  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string } = {},
+): Promise<Response> {
+  return requestAt(baseUrl, route, options);
+}
+
+async function runMultiprocessInitialSetupRace(): Promise<void> {
+  const sourceDb = new Database(dbPath);
+  try {
+    await sourceDb.backup(raceDbPath);
+  } finally {
+    sourceDb.close();
+  }
+
+  const workers: Array<{
+    worker: ReturnType<typeof spawn>;
+    workerBaseUrl: string;
+    getOutput: () => string;
+  }> = [];
+
+  async function startRaceWorker(workerId: 'a' | 'b', index: number) {
+    const workerPort = port + index + 1;
+    const workerBaseUrl = `http://127.0.0.1:${workerPort}`;
+    const worker = spawn(
+      process.execPath,
+      ['./node_modules/tsx/dist/cli.mjs', 'server/initial-setup-race-server.ts'],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          DB_PATH: raceDbPath,
+          PORT: String(workerPort),
+          OPTICSTOCK_API_ONLY: '1',
+          NODE_ENV: 'test',
+          RACE_BARRIER_DIR: raceBarrierDir,
+          RACE_WORKER_ID: workerId,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    let output = '';
+    worker.stdout.on('data', (chunk) => { output += chunk.toString(); });
+    worker.stderr.on('data', (chunk) => { output += chunk.toString(); });
+    raceChildren.push(worker);
+    const entry = { worker, workerBaseUrl, getOutput: () => output };
+    workers.push(entry);
+
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline) {
+      if (worker.exitCode !== null) {
+        throw new Error(`Multi-process test server exited early:\n${entry.getOutput()}`);
+      }
+      try {
+        const response = await fetch(`${workerBaseUrl}/api/team`);
+        if (response.status === 401) return entry;
+      } catch {
+        // Server is still starting.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`Multi-process test server did not become ready:\n${entry.getOutput()}`);
+  }
+
+  // Start sequentially so SQLite initialization itself is not part of the race.
+  await startRaceWorker('a', 0);
+  await startRaceWorker('b', 1);
+
+  const body = {
+    directorPassword: 'Director-Race-Process-2026!',
+    memberPasswords: {
+      'usr-manager-1': 'Manager-Race-Process-2026!',
+    },
+  };
+  const responses = await Promise.all(workers.map((entry) =>
+    requestAt(entry.workerBaseUrl, '/api/auth/setup', { method: 'POST', body }),
+  ));
+  const statuses = responses.map((response) => response.status).sort();
+  const responseBodies = await Promise.all(responses.map((response) => response.text()));
+  assert.deepEqual(
+    statuses,
+    [200, 409],
+    `two separate Node processes sharing one SQLite file must produce one success and one HTTP 409; statuses=${statuses.join(',')}; bodies=${responseBodies.join(' | ')}; workers=${workers.map((entry) => entry.getOutput()).join(' | ')}`,
+  );
+
+  const resultDb = new Database(raceDbPath);
+  try {
+    const director = resultDb.prepare(
+      "SELECT has_password, password_hash FROM team_members WHERE id = 'usr-director'",
+    ).get() as { has_password: number; password_hash: string | null };
+    assert.equal(director.has_password, 1);
+    assert.ok(director.password_hash);
+  } finally {
+    resultDb.close();
+  }
+
+  console.log('Multi-process initial setup race test passed (one HTTP 200, one HTTP 409).');
+}
+
 async function run(): Promise<void> {
   await waitForServer();
+  await runMultiprocessInitialSetupRace();
 
   const publicBootstrapResponse = await request('/api/auth/bootstrap');
   assert.equal(publicBootstrapResponse.status, 200);
@@ -438,11 +543,12 @@ async function run(): Promise<void> {
 try {
   await run();
 } finally {
+  for (const raceChild of raceChildren) raceChild.kill('SIGTERM');
   child.kill('SIGTERM');
-  await new Promise((resolve) => {
-    if (child.exitCode !== null) return resolve(undefined);
-    child.once('exit', () => resolve(undefined));
+  await Promise.all([child, ...raceChildren].map((processChild) => new Promise((resolve) => {
+    if (processChild.exitCode !== null) return resolve(undefined);
+    processChild.once('exit', () => resolve(undefined));
     setTimeout(resolve, 3_000);
-  });
+  })));
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
