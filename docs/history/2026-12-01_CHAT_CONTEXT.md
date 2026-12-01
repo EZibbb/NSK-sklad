@@ -400,3 +400,13 @@ PR #5 слит методом Squash. Merge commit: `8ac7cf13d6092b427601078080e
 Новые hardening points: минимум пароля 4 символа; rate-limit key основан на IP + предоставленном memberId/login, что позволяет плодить уникальные ключи через произвольные ID и усиливает проблему unbounded in-memory Map. До публичного deployment нужен bounded/shared limiter с IP-level/account-level controls, усиление password policy и контролируемое закрытие setup endpoint.
 
 Документы обновлены: `2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md`, `CURRENT_STATE.md`. Код не менялся. Следующий шаг — HTTP integration test harness на отдельной временной SQLite DB; никаких рабочих credentials, cookies или tokens от владельца не запрашивать.
+
+## 20. HTTP integration tests авторизации и merge PR #6 — 2026-12-01
+
+В отдельной ветке `test/auth-http-integration` добавлены API-only startup mode и HTTP integration suite с отдельным процессом и временной SQLite DB. `npm test` запускает 64 store tests и 13 HTTP assertions. Владелец локально подтвердил: все тесты пройдены, `npm run lint` без ошибок. GitHub Actions check `Typecheck, tests and build` завершился success (run 46658014234).
+
+Владелец явно разрешил merge. PR #6 объединён squash commit `dbe44fc0e37f0e3d64bb77f9d241b5859eb1d1a0`.
+
+Подробный отчёт: `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`. HTTP suite проверяет 401, однократный setup/409, manager login, ряд 403 permission denials, cookie CSRF marker, admin FX update и logout token revocation. Не считать это полным auth security suite: остаются concurrent setup, invalid login parity, disabled member/role changes, mismatched Origin, Bearer/cookie distinctions, rate-limit boundary/reset/high-cardinality.
+
+**Следующее действие владельца:** обновить Codespace на main; никаких паролей или токенов предоставлять не нужно.
