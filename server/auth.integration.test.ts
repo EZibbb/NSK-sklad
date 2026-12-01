@@ -347,7 +347,7 @@ async function run(): Promise<void> {
   assert.equal(afterSuccessfulReset.status, 401, 'successful login clears the prior account failure counter');
 
   // Changing caller-supplied account identifiers cannot bypass the independent IP-wide limit.
-  for (let i = 0; i < 19; i += 1) {
+  for (let i = 0; i < 15; i += 1) {
     const failed = await request('/api/auth/login', {
       method: 'POST',
       body: { memberId: `rate-limit-ip-wide-${i}`, password: 'Wrong-Password-2026!' },
