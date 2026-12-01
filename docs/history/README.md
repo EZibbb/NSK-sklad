@@ -14,6 +14,7 @@
 - [Аудит SQLite, запросов и snapshot/API от 2026-12-01](2026-12-01_SQLITE_QUERY_AND_SNAPSHOT_AUDIT.md) — схема, индексы, полная загрузка ledger через snapshot, пагинация и план измерений.
 - [Runtime-диагностика SQLite от 2026-12-01](2026-12-01_SQLITE_RUNTIME_DIAGNOSTICS.md) — синтетическая in-memory база, EXPLAIN QUERY PLAN, замеры median/p95 и ограничения.
 - [Удаление полного ledger из initial snapshot от 2026-12-01](2026-12-01_SNAPSHOT_LEDGER_OPTIMIZATION.md) — аудит потребителей, PR #5, изменение контракта snapshot и CI.
+- [HTTP integration tests авторизации от 2026-12-01](2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md) — изолированный HTTP test harness, 13 проверок маршрутов авторизации, CI и merge PR #6.
 - [Аудит авторизации и ролевого доступа от 2026-12-01](2026-12-01_AUTHORIZATION_AND_ROLE_ACCESS_AUDIT.md) — проверка `/api/state`, списка сотрудников, переключения профиля, middleware и rate limit.
 
 ## Правила ведения истории
