@@ -1150,8 +1150,8 @@ export class WarehouseStore {
 
   getPublicAccountHints(): PublicAccountHint[] {
     const rows = this.db
-      .prepare('SELECT * FROM team_members WHERE is_active = 1 ORDER BY created_at, rowid')
-      .all() as TeamRow[];
+      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at, rowid")
+      .all() as Array<{ id: string; name: string }>;
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
