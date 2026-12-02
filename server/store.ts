@@ -41,7 +41,7 @@ const DEFAULT_WAREHOUSES: Array<{
   { id: 'rov', code: 'ROV', city: 'Ростов-на-Дону', shortName: 'Ростов', address: 'ул. Доватора, 148' },
 ];
 import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
-import { inspectAndParseCatalogCsv, parseCatalogCsv } from './csvParser.ts';
+import { inspectAndParseCatalogCsv, parseCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -118,14 +118,6 @@ function buildDefaultTeamMembers(): Array<{
       id: 'usr-manager-1',
       name: 'Менеджер 1',
       login: 'manager1',
-      role: 'manager',
-      title: 'Менеджер отдела продаж',
-      createdAt: nowIso,
-    },
-    {
-      id: 'usr-manager-2',
-      name: 'Менеджер 2',
-      login: 'manager2',
       role: 'manager',
       title: 'Менеджер отдела продаж',
       createdAt: nowIso,
@@ -428,11 +420,11 @@ export class WarehouseStore {
     }
     const warehouses = this.getWarehouses();
     const activeWarehouses = warehouses.filter((w) => w.isActive);
-    const parsedItems = parseCatalogCsv(
-      csvText,
-      activeWarehouses.length > 0 ? activeWarehouses : warehouses,
-      { distribution: 'ratio_50_30_20' },
-    );
+    const seedWarehouses = activeWarehouses.length > 0 ? activeWarehouses : warehouses;
+    // Не импортируем встроенный сводный прайс: без явных колонок каждого склада
+    // невозможно достоверно определить физическое расположение остатков.
+    if (validateWarehouseStockColumns(csvText, seedWarehouses).length > 0) return;
+    const parsedItems = parseCatalogCsv(csvText, seedWarehouses);
     const nowIso = new Date().toISOString();
 
     const tx = this.db.transaction(() => {
@@ -3095,11 +3087,18 @@ export class WarehouseStore {
     csvText: string;
     distribution?: CsvDistributionStrategy;
     targetWarehouseId?: string;
+    requireWarehouseColumns?: boolean;
   }): CsvPreviewResult {
     const warehouses = this.getWarehouses();
     const activeWarehouses = warehouses.filter((w) => w.isActive);
     const targetList = activeWarehouses.length > 0 ? activeWarehouses : warehouses;
 
+    if (params.requireWarehouseColumns) {
+      const validationErrors = validateWarehouseStockColumns(params.csvText, targetList);
+      if (validationErrors.length > 0) {
+        throw new HttpError(400, validationErrors.join(' '));
+      }
+    }
     const bundle = inspectAndParseCatalogCsv(params.csvText, targetList, {
       distribution: params.distribution ?? 'single_warehouse',
       targetWarehouseId: params.targetWarehouseId,
@@ -3145,6 +3144,7 @@ export class WarehouseStore {
     mode: 'update_prices' | 'replace_all';
     distribution?: CsvDistributionStrategy;
     targetWarehouseId?: string;
+    requireWarehouseColumns?: boolean;
     actorId?: string;
     actorName: string;
     actorRole: RoleId;
@@ -3159,6 +3159,12 @@ export class WarehouseStore {
       this.requireWarehouse(params.targetWarehouseId, true);
     }
 
+    if (params.requireWarehouseColumns) {
+      const validationErrors = validateWarehouseStockColumns(params.csvText, targetList);
+      if (validationErrors.length > 0) {
+        throw new HttpError(400, validationErrors.join(' '));
+      }
+    }
     const bundle = inspectAndParseCatalogCsv(params.csvText, targetList, {
       distribution,
       targetWarehouseId: params.targetWarehouseId,
