@@ -59,3 +59,5 @@
 - [NEXORA — дополнительная проверка складских API, CSV и CI, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#15-дополнительная-проверка-складских-маршрутов-csv-и-эксплуатационной-конфигурации--2026-12-02) — актуализация покрытия HTTP permissions, округления количеств, CSV import modes, inbound transit и production readiness.
 
 - [NEXORA — дополнительный аудит целостности складских операций, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#30-аудит-целостности-складских-операций-и-конкурентного-доступа--2026-12-02) — резервы, приход/списание, внутренние перемещения, строгие целые количества, SQLite constraints, конкурентные сценарии и fault-injection; NS-084…NS-091.
+
+- [NEXORA — аудит серверных API permissions и повторных запросов, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#31-аудит-серверных-api-permissions-повторных-запросов-и-actor-attribution--2026-12-02) — ролевая матрица, HTTP integration coverage, transfer approvals, idempotency, actor attribution, CSV preview-confirm и export scope; NS-092…NS-099.
