@@ -4057,3 +4057,152 @@ Preview должен использовать ту же модель ренде�
 Аудит read-only: код, схема SQLite, каталог, остатки и пользовательские данные не менялись; тесты/build не запускались.
 
 Следующий блок 66: аудит списка КП, поиска, фильтрации, пагинации, метрик и пользовательских сценариев менеджера/руководителя — текущих заготовок в каталоге/контрагентах нет, проверить доступные query patterns и подготовить контракт API/UI без реализации.
+
+## 66. Аудит реестра КП: список, поиск, фильтры, пагинация и рабочие показатели — 2026-12-03
+
+### 66.1. Наличие текущего модуля КП
+
+Проверены shared/types.ts, server/store.ts, server.ts, src/api.ts, src/App.tsx, CatalogView.tsx, AdminControlView.tsx, AuditView.tsx и store/auth integration tests.
+
+Подтверждено:
+- В типах нет Quote/QuoteRevision/QuoteListItem/QuoteFilter/QuoteDashboard; нет quote endpoints, quote list page или отдельного экрана коммерческих предложений.
+- Следовательно, текущий реестр КП, поиск по номеру/клиенту/менеджеру, статусы, фильтры дат и показатели КП ещё не реализованы. Ниже фиксируется целевой контракт, а не описание существующего UI.
+- Нельзя считать существующие карточки каталога, резервы, журнал или AdminControlView готовым реестром КП: это другие сущности и сценарии.
+
+### 66.2. Существующие паттерны поиска и пагинации
+
+- GET /api/products поддерживает page, limit, search, category, deficitOnly. Store нормализует page/limit, ограничивает limit максимумом 200, считает total, корректирует страницу за пределы totalPages, возвращает PaginatedResult и загружает stock levels только для товаров текущей страницы.
+- GET /api/ledger поддерживает page, limit, action/group, warehouseId, actor, dateFrom/dateTo, search; для расширенных фильтров проверяет роль и возвращает PaginatedResult. Для не-admin выдача редактирует impersonatedBy.
+- PaginatedResult<T> имеет items, total, page, limit, totalPages.
+- В AdminControlView применяется 180 ms debounce для серверного поиска товаров, загрузка страницы по фильтрам и cancelled flag, который не позволяет устаревшему ответу перезаписать UI. Сам HTTP запрос при этом не abort-ится.
+- AuditView применяет debounce для поиска, постраничную загрузку журнала, loading/error state и отмену применения устаревшего ответа.
+- CatalogView фильтрует уже загруженный массив products локально через useMemo: текст по SKU/name/category/subgroup/subcategory, категория и stock filter; строит иерархическое дерево и агрегаты категорий/подгрупп. Это не серверная пагинация основного каталога.
+- AdminControlView использует серверную пагинацию каталога для своей вкладки products, но это не общий механизм для других сущностей.
+- GET /api/state snapshot содержит все transfers и reservations без пагинации. Каталог products также присутствует в snapshot. Поэтому текущая модель bootstrap загружает эти коллекции целиком; это известный scalability concern, но не повод менять его в этом блоке.
+- Для будущего реестра нужна стабильная сортировка с уникальным tie-breaker (например created_at DESC, id DESC), иначе записи могут повторяться/пропускаться между страницами при параллельном создании.
+- Поиск каталога и ledger использует LOWER(...) LIKE '%query%'; обычный B-tree индекс не гарантирует ускорение поиска с ведущим wildcard. Разделить точный поиск по номеру и текстовый поиск по клиенту/контрагенту.
+- Существующие тесты проверяют product/ledger pagination, totalPages, поиск и фильтры. Аналогичных тестов для КП естественно нет.
+
+### 66.3. Целевой реестр КП для менеджера
+
+Предлагаемая строка списка:
+- Номер КП (или «Черновик» для draft без официального номера).
+- Дата создания и дата выпуска.
+- Клиент/контрагент — название, не полные реквизиты.
+- Ответственный менеджер.
+- Организация-продавец.
+- Статус draft / prepared / sent / cancelled.
+- Сумма и валюта по snapshot текущей revision; для draft — предварительный расчёт с пометкой, что это не зафиксированный документ.
+- Срок актуальности, если указан.
+- Количество строк/товаров.
+- Наличие активного резерва — индикатор, не подмена статуса КП.
+
+Действия: открыть карточку/preview; продолжить редактирование draft; создать новую revision; подтвердить отправку prepared revision; аннулировать с причиной; создать резерв отдельным действием по строке КП и складу. Просмотр/редактирование списка не меняет остатки.
+
+Менеджер по умолчанию видит только свои/назначенные ему КП согласно NS-467. Руководитель видит общий список и фильтрует по менеджеру/продавцу. Список не раскрывает чужие суммы и клиентские данные менеджерам без отдельного решения.
+
+### 66.4. Фильтры и поиск
+
+Предлагаемые параметры:
+- status: all/draft/prepared/sent/cancelled;
+- dateFrom/dateTo с однозначной семантикой — дата создания или дата выпуска; желательно раздельные фильтры, если нужны оба;
+- managerMemberId — только руководителю и в пределах разрешённых записей;
+- sellerOrganizationId — только доступные продавцы; руководитель может выбрать любой;
+- counterpartyId — по ACL пользователя;
+- currency — если КП допускают разные валюты;
+- hasActiveReservation — true/false;
+- amountFrom/amountTo — только в одной валюте либо с отдельной нормализацией; нельзя смешивать USD/RUB без FX snapshot;
+- точный quoteNumber — отдельный exact-match параметр;
+- свободный search — контрагент, комментарий/предмет КП, возможно SKU/название товара, но только в доступных документах.
+
+Правила:
+- Все фильтры комбинируются через AND; enum/IDs валидируются на сервере.
+- Пустые/неизвестные фильтры не должны незаметно расширять права.
+- При смене фильтра или search page сбрасывается на 1.
+- Диапазон дат проверяется; timezone определяется правилами документа/пользователя, не случайным браузерным timezone.
+- Exact quote number имеет приоритет над широким text search.
+- Поиск применяется после ACL scope: нельзя сначала искать чужие документы и скрывать их только на клиенте.
+- В ответе менеджеру total/count не должен раскрывать объём чужой коммерческой активности.
+
+### 66.5. Пагинация и API-контракт (проект, не реализация)
+
+Предлагаемый endpoint:
+GET /api/quotes?page=1&limit=25&search=&quoteNumber=&status=&dateFrom=&dateTo=&managerMemberId=&sellerOrganizationId=&counterpartyId=&currency=&hasActiveReservation=
+
+Ответ — PaginatedResult<QuoteListItem> плюс необязательные агрегаты, вычисленные только по тому же ACL scope:
+- items, total, page, limit, totalPages;
+- optional summary: countByStatus и amount totals grouped by currency.
+
+QuoteListItem содержит минимальные поля списка: quoteId, revisionId/currentRevision, quoteNumber|null, status, counterpartyDisplayName, sellerDisplayName, assignedManagerId/name, createdAt, preparedAt, sentAt, validUntil, currency, totalMinorUnits/exact decimal string, lineCount, activeReservationCount/indicator, updatedAt/version.
+
+Рекомендуемые ограничения:
+- default limit 25 или 50; maximum 100 для quote list (не обязательно наследовать 200 для товаров/ledger).
+- сортировка по умолчанию created_at DESC, id DESC; allowlist сортировок: createdAt, preparedAt, quoteNumber, total, counterpartyName, status; направление только ASC/DESC.
+- total и countByStatus считают только документы, доступные текущему actor.
+- суммы группировать по валюте.
+- Для MVP offset pagination приемлема при строгом tie-breaker; cursor pagination можно добавить при росте объёма.
+- totalPages для пустого результата следует единой семантике проекта (сейчас store возвращает минимум 1).
+- stale page нормализуется в пределах totalPages.
+- Ответ не содержит полные реквизиты, длинные comments, банковские данные, bytes документов или все revision events; подробности — отдельный защищённый endpoint.
+
+### 66.6. Руководительская панель и метрики
+
+Предлагаемые метрики по КП и ACL/периоду:
+- количество draft, prepared, sent, cancelled;
+- сумма prepared/sent отдельно и группировка по валюте;
+- количество выпущенных КП и доля отправленных;
+- среднее время draft → prepared и prepared → sent, если timestamps достоверны;
+- количество КП по менеджеру и продавцу;
+- активные резервы, связанные с КП, отдельным показателем;
+- просроченные prepared КП по validUntil;
+- отменённые КП и причины — руководителю.
+
+Не считать draft выпущенным документом; prepared отправленным; sent оплаченной продажей; резерв отгрузкой/выручкой; fulfilment подтверждением отправки КП. Не складывать разные валюты без утверждённой FX policy. Не включать рейтинг менеджеров в MVP без отдельного решения — метрики сначала операционные.
+
+### 66.7. UX состояния и доступность
+
+- Отдельные состояния initial loading, background refresh, empty (ещё нет КП), no results (фильтры ничего не нашли), error/retry.
+- Не показывать «КП отсутствуют» при ошибке сети.
+- Сохранять фильтры при возврате из карточки, но при смене пользователя/impersonation сбрасывать или повторно проверять весь scope.
+- Debounce 180–250 ms соответствует существующему UI pattern; server-side validation и stale response protection обязательны; желательно AbortController.
+- При смене фильтра page возвращается на 1.
+- Сортировка и фильтры доступны с клавиатуры, с labels и видимым focus.
+- Sent/cancelled требуют отдельного подтверждения; cancellation reason обязателен.
+- На мобильном экране сохранять номер, клиента, статус, дату и сумму; второстепенные поля можно раскрывать.
+- Никакой автоматической отправки, создания резерва или изменения склада при открытии строки.
+
+### 66.8. Требования мастер-ТЗ
+
+- **NS-478 — Quote registry.** Отдельный реестр КП с менеджерским и руководительским scope.
+- **NS-479 — Quote list DTO.** Компактный QuoteListItem, не полная сущность/revisions/artifact bytes.
+- **NS-480 — Server-side quote search.** Exact quote number и text search по разрешённым полям после ACL.
+- **NS-481 — Quote filters.** Статусы, даты, менеджер, продавец, контрагент, валюта и active reservation после утверждения состава.
+- **NS-482 — Stable pagination and sorting.** page/limit с max cap, стабильный tie-breaker и allowlist сортировок; оценить cursor pagination.
+- **NS-483 — ACL-scoped totals.** total, countByStatus и dashboard aggregates только в пределах доступа пользователя.
+- **NS-484 — Currency-safe aggregates.** Суммы группировать по валюте; не смешивать номиналы без утверждённой конвертации/FX snapshot.
+- **NS-485 — Dashboard semantics.** Различать draft/prepared/sent/cancelled, reservation, fulfilment и фактическую продажу; quote amount не является выручкой.
+- **NS-486 — Quote list UX states.** loading/empty/no-results/error/retry, сохранение фильтров и безопасный refresh.
+- **NS-487 — Stale request protection.** Отменять/игнорировать устаревшие запросы при смене search/filter/page/user.
+- **NS-488 — Quote list authorization.** Не раскрывать менеджеру total, facets, customer names, amounts и чужие статусы вне ACL.
+- **NS-489 — Quote list regression tests.** exact/text search, фильтры, date boundaries/timezone, pagination bounds, concurrent inserts, stable sort, manager isolation и dashboard aggregates.
+
+### 66.9. Открытые решения владельца продукта
+
+1. Сколько строк показывать на странице: 25 или 50?
+2. Нужны ли менеджерам фильтры только по своим КП, а руководителю — по всем менеджерам?
+3. Дата в фильтре — создание, выпуск или обе?
+4. Нужен ли поиск по SKU/товарам внутри КП или достаточно номера/клиента?
+5. Показывать ли менеджеру ограниченные метаданные чужих КП в общей доске?
+6. Какие метрики руководителю нужны в MVP, кроме количества и сумм по статусам?
+7. Нужен ли фильтр по активному резерву и просроченным КП?
+8. Нужна ли выгрузка реестра КП в Excel/CSV; кто может экспортировать?
+9. Нужна ли cursor pagination сразу или offset достаточно?
+10. Какие валюты допустимы в КП и в каких валютах руководитель хочет видеть сводку?
+
+### Итог блока 66
+
+Модуль КП и его реестр отсутствуют. В приложении уже есть паттерны server-side pagination для products/ledger, компактный PaginatedResult, debounce/stale response protection в AdminControlView/AuditView и локальная фильтрация/агрегация каталога. Главный текущий разрыв — /api/state всё ещё отдаёт все transfers/reservations и каталог целиком; product pagination используется в административной вкладке, а не как основной CatalogView data source. Для будущего КП определён отдельный ACL-scoped registry contract, фильтры, DTO, стабильная сортировка, currency-safe показатели и UI states. Добавлены требования NS-478…NS-489.
+
+Аудит read-only: код, схема SQLite, каталог, остатки и пользовательские данные не менялись; тесты/build не запускались.
+
+Следующий блок 67: аудит карточки КП и редактора строк — состав полей, выбор контрагента/продавца/товара, единицы измерения, скидки, комментарии, сроки и сохранение draft; сверить с существующими типами Product/PriceTier/CompanyProfile и выявить недостающие доменные правила.
