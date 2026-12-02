@@ -97,3 +97,5 @@
 - [NEXORA — аудит идентичности товаров, архивации и ссылочной целостности, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#51-аудит-идентичности-товара-архивации-и-ссылочной-целостности--2026-12-02) — stable product ID, SKU ambiguity, archive with stock, restore workflow, document snapshots, FK policy; NS-293…NS-301.
 
 - [NEXORA — аудит истории изменений и версионирования товарных карточек, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#52-аудит-истории-изменений-и-версионирования-товарных-карточек--2026-12-02) — product version vs history, partial diffs, bulk repricing, CSV row-level audit, historical reconstruction and immutable snapshots; NS-302…NS-312.
+
+- [NEXORA — аудит исторических цен, резервов, валютного курса и денежной точности, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#53-аудит-исторических-цен-резервов-валютного-курса-и-точности-денежных-расчётов--2026-12-02) — dynamic reserve pricing, FX history/snapshots, currency conversion, rounding policy and future quote pricing; NS-313…NS-321.
