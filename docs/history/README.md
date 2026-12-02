@@ -91,3 +91,5 @@
 - [NEXORA — сквозной аудит складских операций и согласованности количеств, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#48-сквозной-аудит-складских-операций-согласованности-количеств-и-транзакционных-границ--2026-12-02) — release/fulfill reserves, receive/cancel transfers, маскирующие MAX(0) updates, SQLite CHECK constraints и fault-injection; NS-269…NS-273.
 
 - [NEXORA — аудит входящих поставок и реестра входящего транзита, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#49-аудит-входящих-поставок-от-заводапоставщика-и-реестра-входящего-транзита--2026-12-02) — CSV review registry, source hash/idempotency, недостающая inbound shipment lifecycle, partial receiving и actor attribution; NS-274…NS-282.
+
+- [NEXORA — аудит CSV-каталога, round-trip и безопасного импорта, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#50-аудит-csv-каталога-round-trip-сопоставления-sku-и-destructive-replace_all--2026-12-02) — warehouse bucket round-trip, duplicate SKU, SKU/name conflicts, destructive replace_all, reserve > stock и preview integrity; NS-283…NS-292.
