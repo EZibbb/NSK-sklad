@@ -1540,7 +1540,7 @@ console.log('Тесты склада (SQLite):');
     'SKU-TRANSIT-1,"Оптический модуль",10,Текстовое значение,7,2',
     'SKU-TRANSIT-2,"Кабель оптический",20,,3,0',
     'SKU-NO-TRANSIT,"Патч-корд",5,,0,0',
-  ].join('\\r\\n');
+  ].join('\r\n');
 
   const preview = store.previewInboundTransitSource({
     csvText: sourceCsv,
@@ -1583,7 +1583,7 @@ console.log('Тесты склада (SQLite):');
 
   assert.throws(
     () => store.previewInboundTransitSource({
-      csvText: 'Артикул,Номенклатура,Транзит\\nSKU-BAD,"Ошибка",1.5',
+      csvText: 'Артикул,Номенклатура,Транзит\nSKU-BAD,"Ошибка",1.5',
       sourceFileName: 'invalid.csv',
     }),
     (err) => err instanceof HttpError && err.status === 400,
