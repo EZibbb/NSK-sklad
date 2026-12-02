@@ -2107,3 +2107,51 @@ Ledger хранит полезные записи, actor attribution и част
 ### 44.4 Вывод
 
 Главный production blocker остаётся неизменным: SQLite работает в WAL, но в репозитории нет operational backup/restore процесса, утверждённых RPO/RTO, off-site encrypted copies, monitoring и доказанного restore drill. CSV upload сейчас передаёт текст через JSON и не создаёт серверных файлов, однако клиент читает файл целиком, парсер материализует все строки, а общий лимит 5 МБ не сопровождается единым UX/413 contract. CSV Formula Injection уже зарегистрирован в NS-193 и подтверждён повторно; его не следует считать закрытым простым CSV quoting. Требования NS-241…NS-252 добавить в мастер-ТЗ как отдельный filesystem/recovery scope, не дублируя ранее зарегистрированные пункты. Код, конфигурация, SQLite и пользовательские данные не менялись; тесты, backup, restore и integrity checks в этом read-only блоке не запускались.
+
+## 45. Аудит производственной безопасности, сетевых границ и защиты от злоупотреблений — 2026-12-02
+
+**Тип проверки:** read-only статический аудит актуального `main`; приложение, SQLite и пользовательские данные не изменялись.
+
+### Проверенные файлы и компоненты
+
+- `server.ts`: Express bootstrap, `trust proxy`, JSON parser, auth/setup/login/logout routes, error handler, startup/listen.
+- `server/store.ts`: password hashing, login rate-limit reservations/counters, session issue/verify/revoke.
+- `server/auth.integration.test.ts`, `server/store.test.ts`: HTTP auth и rate-limit/multiprocess tests.
+- `.env.example`, `.gitignore`, `package.json`, `.github/workflows/ci.yml`.
+- Сверены ранее зафиксированные документы о trust proxy, login rate limit, password policy, setup и production readiness; повторно не открывались уже закрытые выводы без необходимости.
+
+### Подтверждённые технические факты
+
+1. Login rate limiter реализован в SQLite: отдельные ключи IP и account/member, лимиты 50 для IP и 10 для account/member на 5-минутное окно; параллельные попытки резервируются транзакционно через `IMMEDIATE`. Есть очистка просроченных записей, ограничение объёма таблиц и обработка success/failure/release.
+2. Существующие тесты проверяют совместное ограничение двумя экземплярами store, сохранение счётчиков после повторного открытия SQLite, повторное завершение reservation и отдельный multi-process HTTP сценарий. Ранее в журнале зафиксирован успешный прогон этих тестов владельцем; в рамках этого read-only блока тесты повторно не запускались.
+3. Ограничение попыток применяется непосредственно в `POST /api/auth/login`. Общего Express middleware для rate limiting остальных API маршрутов в проверенном `server.ts` не обнаружено.
+4. Express принимает JSON до 5 MB. В проверенном bootstrap не обнаружены общий request timeout, ограничение числа одновременных запросов или общий per-IP/per-session budget для дорогих API операций. CSV/parser memory limits и production graceful shutdown уже рассмотрены в блоках 44 и 41 соответственно; здесь не дублируются.
+5. `app.set('trust proxy', 1)` остаётся активным, а login limiter использует `req.ip`. Корректность зависит от реальной цепочки ingress/proxy, очистки forwarded headers и недоступности origin в обход ingress. Hosting/proxy topology пока не утверждены. Ранее выявленный риск и требуемые spoofing tests сохраняются как production gate, без повторного технического изменения.
+6. Пароли хешируются через Node.js `scryptSync` с случайной 16-байтовой солью и сравнением через `timingSafeEqual`. Сессии создаются из 32 случайных байт; в SQLite сохраняется hash токена, а не исходный bearer token. Срок сессии по умолчанию — 7 дней; проверка учитывает expiry, revoke и активность сотрудника.
+7. В `.gitignore` исключены `.env*` с явным исключением `.env.example`, а также `data/`. В example перечислены только placeholder-переменные `GEMINI_API_KEY`, `APP_URL`, `DB_PATH`; фактические значения секретов не читались и не записывались.
+8. В серверном коде обнаружены базовые `console.log` для старта и `console.error` для startup/unhandled errors. Проверенный error handler не сериализует ошибку клиенту — клиент получает общий HTTP 500. Структурированного logger, request/correlation ID и формализованной политики redaction в проверенном bootstrap не обнаружено.
+9. Явного CORS middleware в проверенном server bootstrap не обнаружено. Это не подтверждает наличие или отсутствие дополнительных ограничений на внешнем reverse proxy; production deployment должен сохранять same-origin архитектуру либо явно определить допустимые origins.
+10. `/api/auth/setup` остаётся публичным маршрутом первичной настройки до завершения one-time setup и защищается бизнес-проверкой/транзакцией, а не пользовательской сессией. Риск первого захвата admin до владельца уже отмечался в прежних auth-документах; повторно не объявляется новым дефектом, но остаётся обязательным pre-deployment gate.
+
+### Новые требования и риски для мастер-ТЗ
+
+- **NS-253 — Общая защита API от злоупотреблений.** Определить разумные per-IP/per-session ограничения для чувствительных и ресурсоёмких маршрутов, лимиты concurrency/request duration и безопасные ответы 429/503. Login limiter не считать общей DoS-защитой. Конкретные значения согласовать после определения deployment и ожидаемой нагрузки.
+- **NS-254 — Доверенная сетевая граница.** До production зафиксировать ingress/proxy topology, доверенные адреса/hops, overwrite/sanitization forwarded headers и запрет прямого доступа к origin; добавить интеграционные тесты spoofed и trusted/untrusted proxy. Связано с ранее зарегистрированным trust-proxy риском.
+- **NS-255 — Защита первичной настройки при deployment.** До внешней публикации обеспечить контролируемое первое создание admin credentials: закрытый доступ на период setup либо deployment bootstrap gate. Нельзя полагаться на то, что случайный первый пользователь будет владельцем установки.
+- **NS-256 — Безопасное журналирование и диагностика.** Ввести структурированные события с request/correlation ID и redaction для credentials, cookies, Authorization, session tokens и персональных данных; не писать тела login/setup запросов и секреты в логи. Сохранять внутреннюю диагностику без раскрытия stack/SQL клиенту.
+- **NS-257 — Политика внешнего доступа и CORS.** Документировать same-origin deployment как базовую модель; если потребуется отдельный frontend origin — задать точный allowlist, credential policy и CSRF contract. Не включать permissive wildcard как default.
+- **NS-258 — Эксплуатационный мониторинг безопасности.** Определить наблюдаемость всплесков 401/403/429/5xx, заполнения rate-limit storage, перегрузки SQLite и отказов auth/setup без логирования секретов; задать alert thresholds и retention.
+
+### Что не подтверждено
+
+- Фактическая production proxy topology, firewall/network policy, TLS termination и закрытие origin от прямого доступа.
+- Наличие внешнего WAF/rate limiting, request timeout/concurrency limits на hosting/ingress.
+- Центральный лог-сборщик, доступы к логам, retention, alerting и secret-scanning в CI.
+- Реальный production threat model и ожидаемое число одновременно работающих сотрудников.
+- Наличие дополнительных CORS/network restrictions вне репозитория.
+
+### Итог блока 45
+
+Login-specific rate limiting, password hashing и session token hashing имеют проверяемую реализацию; для login limiter есть unit/multiprocess coverage. При этом это не заменяет общую защиту API и инфраструктурные controls. Главные deployment gates — подтверждённая proxy topology, контролируемый one-time setup, ограничения ресурсов API, безопасное журналирование и мониторинг.
+
+Код, конфигурация приложения, SQLite, каталог и остатки в этом блоке не изменялись. Тесты и build в рамках блока не запускались. Следующий этап: блок 46 — сквозная проверка сетевого периметра, production deployment assumptions и отказоустойчивости с учётом уже зарегистрированных NS-211…220, NS-241…252 и NS-253…258.
