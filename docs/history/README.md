@@ -10,6 +10,8 @@
 - [Блок 68 — печатная форма КП и PDF-артефакты](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#68-аудит-печатной-формы-кп-состав-документа-pdfdocxxlsx-assets-и-воспроизводимость--2026-12-03) — canonical immutable PDF, optional DOCX/XLSX, seller-specific assets, secure artifact ACL, deterministic print; NS-506…NS-519.
 
 
+- [Блок 69 — управление продавцами, шаблонами и фирменными активами](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#69-аудит-управления-шаблонами-фирменными-активами-и-настройками-продавца--2026-12-03) — seller registry, manager ACL, versioned templates, immutable assets, publication workflow and audit trail; NS-521…NS-534.
+
 - [Блок 68 — печатная форма КП, PDF/DOCX/XLSX и защищённое хранение](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#68-аудит-печатной-формы-коммерческого-предложения-pdf-docxxlsx-графические-активы-и-воспроизводимость--2026-12-03) — документная структура, immutable PDF artifact, renderer/template versions, brand asset upload, private storage, ACL и проверка воспроизводимости; NS-506…NS-520.
 
 - [Блок 67 — карточка КП и редактор строк](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#67-аудит-карточки-кп-и-редактора-товарных-строк--2026-12-03) — quote header/line model, product and party snapshots, UOM, decimal-safe pricing, draft persistence; NS-490…NS-505.
