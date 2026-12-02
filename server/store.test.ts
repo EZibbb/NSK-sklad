@@ -1229,6 +1229,13 @@ console.log('Тесты склада (SQLite):');
   });
 
   test('getLedgerActors объединяет активных сотрудников и исторических акторов без дублей', () => {
+    // Создаём историческую системную запись явно: импорт выше выполнялся от имени тестового пользователя.
+    store.importCsv({
+      csvText: 'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв\\r\\nBASE-P,"База",1,2,3,4,5,0,0,0',
+      mode: 'update_prices',
+      actorName: 'Система',
+      actorRole: 'admin',
+    });
     const actors = store.getLedgerActors();
     assert.ok(actors.some((a) => a.id === 'usr-director' && a.isActive));
     assert.ok(actors.some((a) => a.id === 'usr-manager-1' && a.isActive));
