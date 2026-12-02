@@ -482,7 +482,7 @@ Store unit tests подтверждают бизнес-правила для р�
 | NS-003 | Базовые транзакционные проверки есть; требуется целостностная проверка всех write/import paths |
 | NS-004 | Не реализовано: полноценный inbound shipment document/workflow отсутствует |
 | NS-005 | Частично: inbound transit review registry есть, lifecycle actions не обнаружены в HTTP API |
-| NS-006 | Частично: registry import сохраняет actorName/actorRole в параметрах импорта? Схема реестра не содержит actor columns и отдельного ledger event не обнаружено |
+| NS-006 | Не соответствует полностью: actorName/actorRole принимаются API/store, но не записываются в таблицу реестра; отдельный ledger event при импорте не создаётся |
 | NS-007 | Не реализовано: internal transfer approval workflow отсутствует |
 | NS-008 | Не реализовано: transfer receive принимает полный объём; inbound shipment entity отсутствует |
 | NS-009 | Частично: fallback по SKU остаётся неоднозначным |
