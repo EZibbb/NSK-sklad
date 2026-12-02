@@ -3064,3 +3064,115 @@ Do not convert existing free-text values into normalized IDs until a read-only d
 Новые требования NS-349…NS-360 включены в аудит. Текущие catalog data не инвентаризировались и не менялись; никакой taxonomy migration не выполнялась. Код и пользовательские данные не менялись. Тесты/build не запускались.
 
 Следующий блок 57: аудит карточки товара и полного жизненного цикла номенклатуры с точки зрения будущего КП — создание вручную, редактирование, архивирование/восстановление, медиа и история версий; проверить, как избежать использования архивного/изменённого товара в новых документах и сохранить старые snapshots.
+
+## 57. Аудит карточки товара и жизненного цикла номенклатуры для будущих КП — 2026-12-03
+
+### Объём и доказательная база
+
+Read-only проверены актуальные исходники:
+- `shared/types.ts`, `server/db.ts`: Product contract, products/version/is_archived, stock_levels, reservations, transfers, ledger;
+- `server/store.ts`: createProduct, updateProduct, deleteProduct, requireProduct, assembleProducts, queryProductsPaginated, touchProduct;
+- `server.ts`: POST/PATCH/DELETE /api/products and warehouse restore route;
+- `src/api.ts`: product create/update/delete client contracts;
+- `src/components/Modals.tsx`: ProductEditModal fields, create/edit submission;
+- `src/components/CatalogView.tsx`, `src/components/AdminControlView.tsx`, `src/App.tsx`: catalog actions, admin product list/archive action, product editor wiring;
+- `server/store.test.ts`: create/edit/archive scenarios and archived product behavior.
+No runtime user DB/catalog was queried. No files, code or user data were modified during inspection.
+
+### 57.1. Создание и редактирование карточки
+
+Текущий Product contains SKU, name, category/subgroup/subcategory, minStock, five USD price tiers, warehouse buckets, updatedAt. Dedicated description, brand/manufacturer/model, technical attributes, images, datasheets and attachments are absent (also NS-355…NS-357).
+
+Manual creation is admin-only via `canEditProducts`; edit PATCH is guarded by `canEditPrices`. ProductEditModal exposes SKU, name, category, subcategory, minimum stock and five prices. It does not expose subgroup, so manual UI cannot set or change subgroup. The server store supports subgroup, but create/edit modal contracts omit it; CSV remains the only observed path that can populate it.
+
+CreateProduct assigns ID using timestamp plus normalized SKU. This is not a collision-proof immutable identifier under concurrent creates with the same normalized SKU in one millisecond; this was already identified in NS-293, reiterated here because every future quote must reference a stable product ID.
+
+UpdateProduct preserves product ID, checks active duplicate pair SKU+name, writes all current fields, increments version and emits a ledger price_update event. It does not require an expected version / If-Match; concurrent edits can overwrite one another (last write wins). The update path can change SKU/name while historical reservations/transfers preserve their own SKU/name text snapshots.
+
+Structured audit diff omits subgroup even though SQL updates it. This means a subgroup change through API/CSV is not fully represented in field-level audit (NS-299/304/359). ProductEditModal does not currently allow subgroup edit, but store/API do accept it.
+
+### 57.2. Version field is not a version history
+
+Products table has `version INTEGER` and `updated_at`, but no product_versions table, immutable before/after snapshots or version retrieval API. Product version increments on ordinary product update and archive; `touchProduct()` also increments it for stock-related operations such as reserve creation. Therefore version is a mutation counter, not strictly a content revision: a reserve/stock operation may change version without changing SKU/name/prices/attributes.
+
+No optimistic concurrency token is accepted by PATCH. A future quote cannot safely treat `products.version` as a retrievable historical snapshot identifier. Quote creation must capture the selected product fields as immutable quote-line snapshot data at the time of quote preparation/issue, including the selected unit, description/specifications, SKU/name, and any displayed classification labels. This supplements NS-302/303/305/306/358.
+
+### 57.3. Архивирование: current behavior and safety gap
+
+DELETE `/api/products/:id` is a soft archive: store sets `is_archived=1`, increments version and writes `product_archive` ledger event. It does not physically delete product or stock_levels.
+
+Archive currently blocks only:
+- active reservations for this product;
+- transfers with status `in_transit`.
+
+It does not check aggregate/per-warehouse physical stock, reserve buckets or incoming transit buckets. The existing store test explicitly creates a product with 7 physical units on a temporary warehouse, calls deleteProduct successfully, then proceeds to archive that warehouse. This is direct evidence that a product can leave the working catalog while positive stock remains. The archive operation does not zero stock, which avoids direct quantity destruction but hides the item from normal catalog workflows.
+
+Other consequences:
+- `assembleProducts()` selects only `is_archived=0`; normal snapshot/catalog omits archived products.
+- `queryProductsPaginated()` also filters `is_archived=0`.
+- `requireProduct()` only resolves active products. New reserve/transfer/stock operations using this helper reject an archived product as not found.
+- No archived-products listing or product restore method/API/UI was found.
+- Warehouse lifecycle already has an explicit restore route, but product lifecycle does not have a corresponding restore path.
+- Existing reservations/transfers retain product_id plus SKU/name snapshots; ledger retains product_id/SKU. Since these tables do not all have FK constraints to products, historical records may remain visible even if product becomes archived, but there is no product-history screen that joins them into a full product dossier.
+
+Archiving a product with stock can therefore make physical stock inaccessible to normal catalog operations and inventory review. Archiving with orphaned reserve/transit bucket values is also not blocked unless represented by active reservation/open transfer records. This overlaps NS-295 but the explicit test proof and future quote impact are recorded here.
+
+### 57.4. UI, role and operator feedback
+
+The product edit/create modal is wired in `App.tsx`. It refreshes snapshot after successful save/create. The admin product register provides edit and delete/archive controls; delete requires a second inline confirmation. This path is under Admin Control, so it is effectively a manager/director-only catalog administration workflow; the route also enforces server permissions.
+
+The UI labels the action as «Удалить», while the DB behavior is archive. That wording can imply permanent deletion even though the record and stock buckets remain. The confirmation does not show a calculated impact report with stock/reserve/transit quantities, historical references or quote/document count.
+
+The admin list uses paginated active products; archived rows are not shown there, so there is no UI to inspect or restore them. ProductEditModal currently does not expose subgroup and has no tabs/sections for media, documents, technical specs, product history or archive state.
+
+### 57.5. Media and product documents
+
+No product media/document table, upload API, media storage service, image field, datasheet/manual/certificate attachment model or access policy was found in the checked schema/routes/UI. No evidence of product-level media lifecycle, validation, retention, file-size/MIME restrictions or audit events.
+
+If approved for NEXORA, media should be treated as managed assets with stable IDs and metadata (owner product/version, MIME, size, checksum, storage key, uploader/time, visibility, lifecycle), not as arbitrary inline base64 or public filesystem paths. Quote generation should either reference an immutable copied asset/version or snapshot the rendered output; later product asset replacement/deletion must not alter already issued documents. These are design requirements to decide, not existing capabilities.
+
+### 57.6. Commercial document lifecycle and archived products
+
+No quote tables/routes exist in current implementation (NS-322…338). For the future quote module, separate two moments:
+1. Draft creation: select only an active product; capture current identity and selected attribute snapshot. A product archived before being selected must not appear as a new selectable catalog item.
+2. Historical document read/export: do not require the current product row to be active or even join current mutable values as the source of truth. Render from immutable quote header/line snapshots so that archive, rename, repricing, taxonomy changes, or asset replacement cannot rewrite an issued quote.
+
+An archived product with existing quote references must remain historically readable. Product restore should restore availability for new operations, but must not rewrite old quote snapshots. Whether archived product may be reactivated when it has nonzero stock/reserve/transit needs explicit safe reconciliation; do not silently reset or redistribute buckets.
+
+### 57.7. Требования мастер-ТЗ
+
+- **NS-361 — Collision-safe product identity.** Replace timestamp-derived IDs with collision-resistant stable IDs; enforce immutability and concurrent-create safety.
+- **NS-362 — Product edit concurrency.** Add optimistic concurrency/version precondition to update/archive/restore; reject stale edits with a conflict response and show refresh/reconciliation UI.
+- **NS-363 — Product content revision history.** Separate content revision from stock/activity version; persist immutable typed snapshots and expose version history/diff.
+- **NS-364 — Complete product audit diff.** Include subgroup and every approved product attribute/media reference; capture actor, time, before/after, reason and source.
+- **NS-365 — Archive impact guard.** Before archive, inspect physical stock, reserve, incoming transit, active reservations, open transfers and document references; block or require an approved reconciliation path without changing quantities.
+- **NS-366 — Archived product register and restore.** Provide search/detail/history and controlled restore; preserve original ID, stock buckets, references and audit trail.
+- **NS-367 — Archive semantics and UX.** Use accurate «Архивировать» wording and show a pre-confirmation impact report; archive must not mean hard delete.
+- **NS-368 — Product lifecycle role matrix.** Explicitly define who may create/edit/archive/restore and separately govern prices, attributes, media and taxonomy.
+- **NS-369 — Product media and document assets.** If approved, add validated image/datasheet/manual/certificate assets with access, retention, replacement and audit policies.
+- **NS-370 — Quote selection and historical snapshots.** New quotes select active products only; quote lines preserve immutable product and selected-attribute snapshots and remain readable after product archive/rename.
+- **NS-371 — Product reference integrity.** Define FK/retention policy across stock, reservations, transfers, ledger, inbound shipments and quotes; distinguish historical references from operationally active references.
+- **NS-372 — Restore reconciliation.** Define preconditions for restoring archived items with stock/reserve/transit and verify no duplicate active identity conflicts; never reset buckets automatically.
+- **NS-373 — Product lifecycle acceptance matrix.** Cover create, edit, concurrent edit, archive with/without stock/reserve/transit, active reserve/open transfer, restore, archived selection in new quote, old quote rendering, media replacement and historical references.
+
+### 57.8. Открытые решения владельца продукта
+
+1. Разрешаем ли архивировать товар, если на нём остался физический остаток? Рекомендация для MVP: блокировать, пока остаток не перемещён/списан по явной операции; не скрывать активный товар с количеством.
+2. Разрешаем ли архивирование при входящем транзите или остатках резерва? Рекомендация: блокировать при любом ненулевом stock/reserve/transit и при незакрытых документах.
+3. Нужен ли экран архива товаров с поиском, просмотром истории и восстановлением? Рекомендация: да, руководителю.
+4. Может ли менеджер редактировать карточку, атрибуты и цены или только отдельные поля? Текущая реализация: create/archive canEditProducts, PATCH canEditPrices, UI редактирования в Admin Control.
+5. Нужны ли фотографии и файлы в MVP КП? Уточнить, какие конкретно типы материалов реально требуются.
+6. Должны ли файлы, приложенные к КП, копироваться в неизменяемое хранилище документа или допустима ссылка на актуальный product asset?
+7. Требуется ли журнал версий карточки как отдельный экран или достаточно структурированного аудита?
+8. Нужен ли возврат архивного товара в каталог при совпадении SKU+name с уже созданной активной позицией? Нужна явная политика merge/duplicate; автоматическое слияние запрещено.
+9. Как обрабатывать архивные товары с историческими резервациями/перемещениями/КП: рекомендуем сохранить все исторические ссылки и snapshots.
+
+### Итог блока 57
+
+Товарный lifecycle реализован частично: создание/редактирование и soft archive есть, но restore отсутствует. Архив блокируется по активным резервам и открытым внутренним перемещениям, однако не проверяет физический stock и количественные buckets; тест прямо подтверждает успешную архивацию товара с 7 единицами на складе. Архивированный товар исчезает из обычного каталога и недоступен операциям через requireProduct, при этом его stock buckets сохраняются. Это риск скрытого остатка.
+
+`version` не является историей версий и может увеличиваться от складских действий. Нет media/assets модели. ProductEditModal не позволяет менять subgroup. Для будущих КП обязательно разделить выбор активного товара при создании и чтение immutable snapshot уже сохранённого документа после архивации/изменения товара.
+
+Добавлены NS-361…NS-373. Это аудит и требования, не реализация. Код/БД/каталог не менялись; тесты/build не запускались.
+
+Следующий блок 58: аудит полного пути формирования КП на уровне данных и операций — от выбора товара/остатка и цены до резерва из КП, повторной проверки доступности, частичного резервирования и последующего изменения/отмены резерва.
