@@ -306,3 +306,24 @@ Implementation crosswalk уточнён по ранее прочитанным �
 - `NEXORA_AUDIT_CONSOLIDATION.md`
 
 Приложение, схема БД, каталог, остатки и пользовательские данные не изменялись. Тесты не запускались.
+
+
+### 10.6. Каноническая семья CR-CSV — импорт, обновление и экспорт каталога
+
+В существующий канонический реестр добавлена рабочая семья CR-CSV из 10 требований:
+- раздельные режимы initial import / non-destructive update / export и запрет destructive replace_all в MVP;
+- детерминированное сопоставление по устойчивому product identity и обработка неоднозначных SKU;
+- обнаружение дублей и конфликтов до confirm;
+- явная семантика пустых полей и складских колонок;
+- строгий CSV dialect, schema versioning и построчная диагностика;
+- integrity preview-confirm с hash/token/catalog version;
+- атомарность и idempotency import batch;
+- построчный audit diff и расследуемость;
+- полный round-trip/export scope и пагинация;
+- spreadsheet formula injection protection и ресурсные лимиты.
+
+Семантическая консолидация использовала уже собранные источники NS-027, NS-060…066, NS-071…072, NS-081…083, NS-187…200, NS-283…292 и связанные требования по export/catalog identity/taxonomy. Разные гарантии (matching, duplicate detection, preview integrity, idempotency, atomicity, audit, round-trip) оставлены отдельными критериями. Складская семантика не дублирует CR-STK; supplier transit review не дублирует CR-INB.
+
+Implementation status CR-CSV намеренно оставлен NOT VERIFIED: наличие parser/import UI не считается доказательством выполнения всей семьи. Адресный code crosswalk и тестовая проверка ещё не выполнялись. В рамках этого шага код и тесты не менялись/не запускались.
+
+Изменён только документ `NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` и настоящий consolidation report. Исторические аудиты, source inventory, приложение, БД, каталог, остатки и пользовательские данные не изменялись.
