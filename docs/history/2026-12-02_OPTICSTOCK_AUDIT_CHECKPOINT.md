@@ -1533,3 +1533,81 @@ Store unit tests подтверждают бизнес-правила для р�
 ### 34.6 Вывод
 
 Правильное разделение входящего транзита и внутреннего перемещения уже отражено в отдельной таблице и API реестра. При этом реализован только импорт и просмотр. Ни документа входящей поставки, ни переходов статусов, ни приёмки/частичной приёмки, ни обновления физического stock, ни actor audit trail пока нет. Дедупликация работает только для точного повтора исходного CSV, не для повторной бизнес-поставки. До разработки необходимо определить shipment lifecycle, receipt semantics, supplier identity, permissions и reconciliation. Никакие изменения приложения или данных не выполнялись.
+
+## 35. Аудит складских остатков, резервов, транзита и сверки — 2026-12-02
+
+Проверены актуальные `server/store.ts`, `server/db.ts`, `shared/types.ts`, `server/store.test.ts`, `server.ts`, `src/components/AuditView.tsx`. Анализ read-only; код, SQLite и пользовательские данные не изменялись; тесты не запускались.
+
+### 35.1 Модель текущих количеств
+
+- Фактические количества хранятся в `stock_levels` с ключом (product_id, warehouse_id): `stock`, `transit`, `reserve`.
+- `assembleProducts()` формирует buckets по всем складам; отсутствующие buckets возвращаются как нули.
+- В текущем UI/API товар содержит отдельные складские buckets; общего authoritative агрегата с формальной семантикой в модели Product нет.
+- Бизнес-семантика, утверждённая для NEXORA: `stock` — физический остаток; `reserve` — часть stock; `free = stock - reserve`; входящий транзит поставщика не входит в stock/free до приёмки.
+- Внутреннее перемещение сейчас использует `stock_levels.transit` на складе назначения; отправка уменьшает source stock и увеличивает destination transit, приёмка переводит transit в destination stock.
+- В текущей модели `transit` не имеет отдельного источника/типа/документа в stock_levels. По одному bucket невозможно различить supplier incoming и internal transfer. Для будущей реализации входящих поставок необходим отдельный shipment ledger/quantity model, не смешанный с internal transfer transit.
+- Список складов возвращает как активные, так и архивные склады. `assembleProducts()` формирует buckets по всем складам; deficitOnly при этом суммирует только активные склады.
+
+### 35.2 Расчёт свободного и дефицитного остатка
+
+- Проверки резерва и списания используют `bucket.stock - bucket.reserve`.
+- Фильтр deficitOnly считает сумму `MAX(0, sl.stock - sl.reserve)` по активным складам и сравнивает её с `min_stock`.
+- Такое суммирование маскирует некорректное состояние, когда reserve > stock: отрицательный free превращается в 0. Это допустимо как отображение защитного значения только если отдельно показана ошибка целостности; сейчас такого механизма в проверенном пути не найдено.
+- Не обнаружен единый сервис/endpoint reconciliation, который проверяет каждый bucket, сравнивает активные резервы с суммой stock_levels.reserve и внутренний transit с открытыми transfers.
+- Нет formalized policy, является ли min_stock порогом на каждый склад или агрегатом активных складов. Текущая реализация deficitOnly — агрегат активных складов; это нужно явно закрепить в ТЗ.
+
+### 35.3 DB constraints и риск дробных/отрицательных значений
+
+- В базовой схеме `stock_levels.stock/transit/reserve` объявлены INTEGER NOT NULL DEFAULT 0, но нет CHECK constraints на неотрицательность и `reserve <= stock`.
+- SQLite INTEGER affinity сама по себе не гарантирует, что в колонке не окажется REAL при записи дробного значения.
+- Для `stock_levels` нет DB-level CHECK для integer-ness (`typeof(...)='integer'`), неотрицательности и связанного инварианта резерва.
+- В `adjustStock()` используется `Math.round(params.quantity)`; дробный ввод округляется, а не отклоняется. Аналогичный ранее зафиксированный риск есть в createReserve/других операциях количества.
+- `min_stock` и часть импортируемых количеств также нормализуются округлением в некоторых путях.
+- Из-за отсутствия DB constraints ошибочный путь приложения/legacy import/ручное изменение SQLite может записать невалидные количества; application checks не заменяют DB invariants.
+
+### 35.4 Операции, способные скрывать расхождения
+
+- `releaseReserve()`: уменьшает reserve через `MAX(0, reserve - quantity)`. Если bucket.reserve меньше активного reservation.quantity, несоответствие маскируется, запись резерва закрывается, а остаток журнала может не соответствовать документам.
+- `fulfillReserve()`: проверяет только `bucket.stock < reservation.quantity`, затем использует `MAX(0, reserve - quantity)` и `MAX(0, stock - quantity)`. Не проверяет, что bucket.reserve не меньше размера активного резерва; потенциально скрывает нарушение.
+- `receiveTransfer()`: переводит транзит в stock через `MAX(0, transit - quantity)`, не проверяя, что destination transit действительно не меньше количества конкретного transfer.
+- `cancelTransfer()`: также уменьшает transit через `MAX(0, transit - quantity)`, затем возвращает количество в source stock. Если transit уже рассинхронизирован, отмена всё равно может закрыть документ и создать дополнительный физический stock.
+- Эти операции транзакционные, ledger event добавляется в той же транзакции, но атомарность не исправляет ошибочную бизнес-проверку: при недостатке bucket количества операция может успешно завершиться с замаскированным underflow.
+- Нужны строгие preconditions и affected-row checks: количество в bucket должно быть достаточным; иначе 409 и rollback, без `MAX(0,...)` в доменных переходах.
+
+### 35.5 Журнал операций и сверка
+
+- `addLedger()` пишет события в ledger; для операций склада запись создаётся внутри той же SQLite transaction, что и обновление stock/reserve/transit.
+- Ledger хранит quantity_delta, actor, warehouse refs, product/SKU и details; отдельного универсального before/after snapshot по каждому bucket в схеме нет. Часть операций записывает diff, часть — только текст.
+- Ledger не является event-sourced source of truth: текущие stock_levels обновляются непосредственно, а отдельного автоматического replay/rebuild из ledger не найдено.
+- Нет обнаруженного сверочного отчёта, который вычисляет expected balance из opening balance + всех signed ledger events и сравнивает его с stock_levels.
+- Нельзя гарантировать восстановление остатков только по ledger: отсутствует формализованный opening balance snapshot, полная количественная семантика для всех событий и проверенный replay/rebuild механизм.
+- Нет найденной функции инвентаризации с фиксацией counted quantity, variance, причины, подтверждения руководителем и ledger adjustment. Текущая `adjustStock()` — ручной приход/списание, комментарий необязателен; это не полноценная инвентаризация.
+- В тестах есть базовые проверки резерва, перемещения, приёмки и списания, а также большой объём ledger pagination. Не найдено покрытие reconciliation, ledger-vs-stock consistency, намеренно повреждённых bucket значений, fault injection для каждой складской транзакции и восстановления из ledger.
+
+### 35.6 Дополнительные риски
+
+- `replace_all` закрывает активные резервы и transfers, затем удаляет stock_levels и products и загружает новый каталог в транзакции. Это остаётся деструктивной операцией и не должно применяться к рабочей NSCOM базе без отдельного согласования и backup/restore.
+- Архивация товара может оставить физический stock/транзит вне обычного каталога (см. NS-100…NS-109); сверка должна включать archived products и показывать их отдельно, а не исключать из контроля.
+- Деактивация склада не эквивалентна перемещению его остатков. Нельзя исключать архивный склад из общей картины reconciliation, даже если он не участвует в операционном deficitOnly.
+- Исторические warehouse labels в ledger могут зависеть от текущего справочника складов; это уже отмечено в предыдущих разделах аудита.
+- Необходимо отделить ручные корректировки, приёмку поставки, приёмку внутреннего перемещения, отгрузку резерва, списание и инвентаризационную разницу — не объединять разные причины в generic stock in/out без обязательного типа документа.
+
+### 35.7 Требования мастер-ТЗ
+
+- **NS-134 — единая формальная модель количества:** определить для каждой складской позиции stock/reserve/free/internal transit/incoming supplier quantity; incoming supplier quantity не включается в physical stock/free до приёмки.
+- **NS-135 — authoritative aggregate:** общий physical/reserved/free рассчитывается по явно выбранному набору складов; определить, входят ли архивные склады, и закрепить отдельный per-warehouse и all-warehouses view.
+- **NS-136 — DB invariants:** CHECK для целых неотрицательных stock/transit/reserve, reserve <= stock; ограничения должны учитывать миграцию существующих данных и предварительный отчёт о нарушениях, без автоматического исправления количества.
+- **NS-137 — строгие количества:** все складские API отклоняют дробные, отрицательные, NaN/Infinity и нулевые значения там, где они запрещены; никаких Math.round для бизнес-количеств.
+- **NS-138 — no silent underflow:** запрет `MAX(0, quantity - delta)` в операциях reserve/transfer/receipt; предварительная проверка достаточного bucket quantity, atomic update с условием и проверкой changes; несоответствие вызывает rollback.
+- **NS-139 — reserve reconciliation:** сумма quantity всех active reservations по product+warehouse должна равняться stock_levels.reserve; расхождения блокируют опасные операции и попадают в диагностический отчёт.
+- **NS-140 — transfer reconciliation:** сумма remaining quantity всех in_transit internal transfers должна согласовываться с внутренним transit bucket назначения; каждое receive/cancel сверяет количество конкретного документа.
+- **NS-141 — inventory count workflow:** отдельная инвентаризация: snapshot ожидаемого количества, counted quantity, variance, reason, actor/time, статус draft/submitted/approved/applied; применение корректировки атомарно и с ledger event.
+- **NS-142 — reconciliation report:** read-only проверка всех товаров и складов: отрицательные/дробные количества, reserve > stock, orphan references, активные резервы vs reserve bucket, in-transit transfers vs transit bucket, archived stock, missing buckets, неожиданные расхождения.
+- **NS-143 — ledger completeness:** все количественные изменения сопровождаются структурированным событием с before/after по stock/reserve/transit, source document, reason, actor и warehouse; ledger append-only и транзакционно связан с изменением.
+- **NS-144 — controlled recovery:** определить безопасный процесс исправления расхождений; никакого автоматического изменения фактических остатков отчётом; correction document с обязательной причиной, подтверждением и audit trail.
+- **NS-145 — backup and restore validation:** до production — SQLite-consistent backup для WAL, restore drill, сверка после восстановления, документированные RPO/RTO и ответственный.
+- **NS-146 — fault/concurrency tests:** тесты конкурентных reserve/fulfill/transfer/adjust/inventory, rollback при сбое между записями, DB constraints и reconciliation fixtures для специально повреждённых данных.
+
+### 35.8 Вывод
+
+Текущая модель хранит количества по складам и основные операции атомарно обновляют buckets вместе с ledger. Но нет DB-level гарантий целостности, строгая целочисленность не обеспечена, ряд переходов маскирует underflow через `MAX(0,...)`, а ledger не позволяет надёжно восстановить остатки. Сверка и инвентаризация как самостоятельные workflows не обнаружены. До production требуется отдельный read-only reconciliation, затем согласованный workflow исправления; отчёт не должен сам менять остатки. Никакие изменения приложения или данных не выполнялись.
