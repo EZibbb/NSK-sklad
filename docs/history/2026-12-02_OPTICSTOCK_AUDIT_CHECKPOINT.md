@@ -434,3 +434,71 @@ Store unit tests подтверждают бизнес-правила для р�
 - \`GET /api/state\` доступен всем ролям, но \`teamMembers\` заполняется только при \`canManageTeam\`; для остальных ролей выдаётся пустой массив. Публичный bootstrap раскрывает только display name и id.
 - Company profile tests используют тестовый ИНН \`1234567890\`, который подтверждает только форматную проверку. Не считать это доказательством контрольной суммы.
 - Профиль обязателен по согласованному бизнес-требованию, но технически пока не является условием допуска к каталогу/складским экранам.
+
+
+## 15. Дополнительная проверка складских маршрутов, CSV и эксплуатационной конфигурации — 2026-12-02
+
+Проверены актуальные файлы `server.ts`, `server/store.ts`, `server/store.test.ts`, `server/auth.integration.test.ts`, `server/db.ts`, `shared/types.ts`, `package.json` и `.github/workflows/ci.yml` в `main`. Это read-only аудит; код, SQLite и каталог не изменялись.
+
+### 15.1 HTTP permissions и тестовое покрытие
+
+- Статическая проверка маршрутов подтвердила: `POST /api/reserves` и release — `canReserve`; fulfill — `canFulfillReserve`; все три transfer actions — `canTransfer`; stock adjustment — `canAdjustStock`; warehouse mutations — `canManageWarehouses`; product create/delete — `canEditProducts`; product update/bulk prices — `canEditPrices`; CSV preview/import и inbound-transit review endpoints — `canImportCsv`.
+- В `shared/types.ts` эти права назначены менеджеру, кладовщику и руководителю согласно существующей матрице: менеджер — резервирование/снятие; кладовщик — складские операции; руководитель — полный доступ.
+- В текущем `server/auth.integration.test.ts` HTTP-тесты сосредоточены на auth/bootstrap/login, team/profile, CSRF, session lifecycle и rate limiting. Полной route-level матрицы для reserves/transfers/stock/warehouses/products/prices/CSV нет. Store unit tests не доказывают корректность HTTP middleware/guard и отсутствие side effects при 401/403.
+- Вывод: permission guards реализованы статически, но их полный HTTP acceptance coverage остаётся обязательным пунктом мастер-ТЗ и перед production acceptance.
+
+### 15.2 Количества и складские операции
+
+- `createReserve()`, `createTransfer()` и `adjustStock()` по-прежнему применяют `Math.round(params.quantity)`. Значение 1.4 может превратиться в 1, а 1.6 — в 2; это не соответствует ещё не утверждённому строгому правилу integer-only. NS-002 остаётся открытым.
+- `receiveTransfer()` принимает весь объём одной операцией: переводит полный transit в stock и закрывает документ статусом `received`. Частичная приёмка внутренних перемещений не поддерживается.
+- `cancelTransfer()` разрешает отменить только статус `in_transit`, удаляет полный transit и восстанавливает полный stock на исходном складе. Код не подтверждает физический возврат груза; отмену нельзя считать согласованным бизнес-процессом возврата.
+- Резервирование и перемещение проверяют свободный остаток `stock - reserve` в транзакции. Приход/списание выполняются транзакционно; списание ограничено свободным остатком.
+- Ручная корректировка допускает пустой комментарий. Обязательность причины остаётся вопросом владельца.
+
+### 15.3 CSV: preview, update_prices и replace_all
+
+- HTTP preview и import защищены `canImportCsv`; strict HTTP path передаёт `requireWarehouseColumns: true` и валидирует отдельные колонки каждого активного склада.
+- `update_prices`: существующая позиция ищется сначала по паре SKU+name, затем fallback по первому активному SKU. Для найденного товара обновляются цены и описательные поля, но складские остатки не обновляются; новый товар добавляется с нулевыми остатками по складам. Fallback по одному SKU остаётся риском неверного сопоставления при дублирующихся артикулах.
+- `replace_all`: закрывает активные резервы, отменяет перемещения в пути, удаляет все stock_levels и products, затем создаёт каталог из файла. Это разрушительный режим и не является безопасной первоначальной загрузкой в существующую БД.
+- Отдельного защищённого одноразового initial-import endpoint/состояния «импорт уже выполнен» в проверенных маршрутах не найдено. Preview — только предварительный расчёт, не подтверждение одноразовости. Требуется отдельное бизнес-правило и acceptance criteria; не использовать replace_all для штатного импорта NSCOM.
+- В startup `seedFromCsv()` по-прежнему содержит legacy-логику создания внутреннего transfer из ненулевого `bucket.transit`. Текущий встроенный summary-only CSV не проходит строгую проверку складских колонок и поэтому безопасно пропускается; однако если в будущем seed-файл станет проходить проверку и будет содержать supplier transit, этот старый код способен неверно представить его как внутреннее перемещение. Условный latent risk; не считать, что текущая чистая установка уже импортирует этот старый файл.
+- Новый inbound-transit review API имеет preview/import/list и защищён `canImportCsv`. В текущем `shared/types.ts` и схеме есть статусы requires_details / converted_to_inbound_shipment / closed_without_shipment, но проверенные HTTP routes пока не предоставляют действия оформления/закрытия; записи реестра не являются полноценными inbound shipment documents.
+
+### 15.4 Deployment, CI и SQLite operations
+
+- `package.json` содержит dev/start/build/lint/test; `npm test` запускает store tests и HTTP auth integration suite.
+- GitHub Actions workflow `.github/workflows/ci.yml` запускается на pull_request в main и push в main; проверяет TypeScript, tests и build на Node 22. Установка использует `npm install`, а не `npm ci`.
+- В корне проверен ожидаемый `Dockerfile` — файл отсутствует. По поиску в репозитории не обнаружен Docker Compose / reverse-proxy deployment manifest. Ранее зафиксированное отсутствие выбранной hosting-платформы остаётся актуальным.
+- В `server/db.ts` включены WAL, foreign keys, busy_timeout=5000 и последовательные транзакционные миграции. Это полезные DB defaults, но не production backup solution.
+- В HTTP integration test используется `better-sqlite3.backup()` для подготовки временной БД межпроцессного теста rate limiter. Это тестовая fixture, не operational backup schedule или restore drill.
+- Production hosting, persistent volume, trusted proxy topology, TLS/ingress, firewall, process supervision, secrets management, backup retention/off-site copy, RPO/RTO и восстановление остаются production gates. Копирование только основного SQLite-файла при включённом WAL не подтверждено как безопасная процедура.
+
+### 15.5 Обновление evidence matrix и приоритетов
+
+| ID | Уточнённый статус после проверки |
+|---|---|
+| NS-001 | Не реализовано: профиль не является launch gate |
+| NS-002 | Не соответствует строгому integer-only: reserve/transfer/adjust округляют |
+| NS-003 | Базовые транзакционные проверки есть; требуется целостностная проверка всех write/import paths |
+| NS-004 | Не реализовано: полноценный inbound shipment document/workflow отсутствует |
+| NS-005 | Частично: inbound transit review registry есть, lifecycle actions не обнаружены в HTTP API |
+| NS-006 | Частично: registry import сохраняет actorName/actorRole в параметрах импорта? Схема реестра не содержит actor columns и отдельного ledger event не обнаружено |
+| NS-007 | Не реализовано: internal transfer approval workflow отсутствует |
+| NS-008 | Не реализовано: transfer receive принимает полный объём; inbound shipment entity отсутствует |
+| NS-009 | Частично: fallback по SKU остаётся неоднозначным |
+| NS-010 | Не реализовано как отдельный one-time initial import; update_prices не трогает существующие остатки, replace_all разрушителен |
+| NS-011 | Частично/latent risk: текущий legacy seed пропускается, но seedFromCsv сохраняет старое преобразование transit в transfer |
+| NS-012 | Частично: события существующих операций есть, HTTP role coverage и новые workflow events отсутствуют |
+| NS-013 | Требует решения: комментарий ручной корректировки необязателен |
+| NS-014 | Частично: fallback FX есть, явный stale status отсутствует |
+| NS-015 | Не подтверждено: deployment и operational backup/restore не настроены |
+| NS-016 | Частично: каталог и ledger имеют pagination API; общий snapshot/резервы/перемещения требуют отдельной оценки |
+
+**Уточнение NS-006:** импортёр реестра принимает actorName/actorRole, но в проверенной схеме `inbound_transit_review_items` нет полей actor; отдельная запись в общий ledger при импорте реестра не обнаружена. Поэтому actor attribution не следует считать сохранённым без дополнительного доказательства.
+
+### 15.6 Следующие обязательные шаги до мастер-ТЗ
+
+1. Свести все NS-001…NS-016 в единую evidence matrix с точными путями и функциями.
+2. Сформировать компактный список бизнес-решений владельца: integer-only, причины корректировок, inbound document structure, частичные приёмки/недостачи, физический возврат груза, одноразовый initial import, duplicate SKU, FX stale policy, профиль gate, security/hosting/backup.
+3. Зафиксировать отдельный список технических acceptance tests для каждой критической роли и API endpoint.
+4. После закрытия решений подготовить NEXORA MASTER TECHNICAL SPECIFICATION v1.0. Код до утверждения документа не менять.
