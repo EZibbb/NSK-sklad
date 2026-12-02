@@ -63,3 +63,5 @@
 - [NEXORA — аудит серверных API permissions и повторных запросов, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#31-аудит-серверных-api-permissions-повторных-запросов-и-actor-attribution--2026-12-02) — ролевая матрица, HTTP integration coverage, transfer approvals, idempotency, actor attribution, CSV preview-confirm и export scope; NS-092…NS-099.
 
 - [NEXORA — аудит жизненного цикла товара и исторических ссылок, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#32-аудит-жизненного-цикла-товара-архивирования-и-исторических-ссылок--2026-12-02) — создание/изменение карточки, архивация с остатками, restore, product snapshots, история и DB references; NS-100…NS-109.
+
+- [NEXORA — аудит архитектуры коммерческих предложений, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#33-аудит-архитектурной-основы-коммерческих-предложений-кп--2026-12-02) — цены/FX snapshots, продавцы и контрагенты, связь КП с резервом, lifecycle, файлы и permissions; NS-110…NS-119.
