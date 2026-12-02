@@ -1752,3 +1752,74 @@ Ledger хранит полезные записи, actor attribution и част
 ### 37.7 Вывод
 
 Реализация имеет хорошую основу: серверный RBAC, scrypt password hashes, hash-only session tokens, 7-day TTL, session revocation при критичных изменениях, cookie CSRF marker и persistent login throttling. Остались вопросы MFA, session management, account enumeration, количества admin, завершения impersonation и полного покрытия permission matrix. Никакие изменения приложения или данных не выполнялись.
+
+## 38. Аудит производительности, пагинации, SQLite и масштабирования — 2026-12-02
+
+Проверены актуальные `server/store.ts`, `server/db.ts`, `server.ts`, `shared/types.ts`, `src/api.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `src/components/TransfersView.tsx`, `src/components/ReservesView.tsx`, `src/components/AuditView.tsx`, `server/store.test.ts`, `package.json`. Анализ read-only; код и данные не изменялись; тесты/нагрузочные измерения/EXPLAIN QUERY PLAN не запускались.
+
+### 38.1 Главная архитектурная проблема: пагинация каталога не подключена к UI
+
+- Серверный `GET /api/products` реализует `queryProductsPaginated()`, page/limit/search/category/deficitOnly и limit cap 200.
+- Но стартовое приложение вызывает `GET /api/state`; `getSnapshot()` возвращает весь массив активных товаров через `assembleProducts()`, все transfers, все reservations и справочники.
+- `App.tsx` передаёт `snapshot.products` напрямую в CatalogView. CatalogView выполняет поиск, фильтры, подсчёты и построение дерева категорий локально через массив всех товаров.
+- В проверенном UI нет вызова `api.getProductsPage()`/эквивалентного запроса; endpoint пагинации каталога фактически не является основным путём отображения.
+- Таким образом, наличие paginated API само по себе не ограничивает начальную загрузку: весь каталог и все складские buckets сериализуются и передаются клиенту.
+- `assembleProducts()` загружает все active product rows и все stock_levels rows, строит Map в памяти и создаёт buckets для каждого склада для каждого товара. Стоимость растёт с числом товаров × количеством складов и объёмом stock_levels.
+
+### 38.2 Transfers и reservations загружаются целиком
+
+- `getSnapshot()` выбирает все строки transfers и reservations с ORDER BY rowid DESC без LIMIT.
+- `TransfersView` и `ReservesView` фильтруют массивы на клиенте; пагинации и серверного поиска в проверенном UI не обнаружено.
+- По мере накопления завершённых/отменённых transfers и fulfilled/released reservations начальный snapshot будет расти бесконечно, хотя на экране обычно нужны активные/последние документы.
+- Нет политики архивирования/retention этих документов, отдельной загрузки истории по запросу или cursor pagination.
+- Ledger уже отделён от snapshot: передаётся только ledgerCount, сами события загружаются отдельным paginated API. Это удачное архитектурное решение, но для других коллекций оно пока не применено.
+
+### 38.3 SQL pagination и search
+
+- `queryProductsPaginated()` выполняет COUNT(*) и отдельный SELECT страницы, затем отдельный SELECT stock_levels для IDs страницы. Это избегает N+1 запросов, что хорошо.
+- `queryLedgerPaginated()` аналогично выполняет COUNT(*) и SELECT ограниченной страницы.
+- Обе реализации используют OFFSET pagination; глубокие страницы требуют пройти/пропустить предыдущие строки и со временем становятся дороже.
+- Product search использует `LOWER(column) LIKE '%query%'` по SKU/name/category/subcategory. Начальный wildcard и LOWER делают обычный индекс SKU непригодным для эффективного prefix lookup; для больших каталогов возможен scan.
+- Категория фильтруется по точному значению; есть индекс products(is_archived, category). Индекс idx_products_sku существует, но не решает substring search.
+- DeficitOnly содержит correlated subquery по stock_levels + warehouses на каждый кандидат product; есть PK stock_levels(product_id, warehouse_id), но нужно проверить query plan и нагрузку на реальном размере каталога.
+- Ledger имеет индексы ts, action/id, actor_name, actor_id, product_id; warehouse filter использует OR по warehouse_id/target_warehouse_id (ранее зафиксированный synthetic benchmark показывал SCAN для такого OR-запроса). Индексная стратегия не проверялась на production-like data.
+- COUNT(*) для каждой страницы и сложных фильтров — дополнительная нагрузка; можно рассмотреть cursor pagination и approximate/deferred count при больших объёмах.
+
+### 38.4 SQLite schema/index coverage
+
+- Существуют полезные индексы: products SKU и active/category; stock_levels warehouse (и PK по product_id+warehouse_id); transfers status/product; reservations status и warehouse/status; ledger ts/action/product/actor; sessions expiry/revoked; inbound review status/SKU.
+- Не найден отдельный composite index для transfers по warehouse/status/date, reservations по status/created_at, ledger по warehouse+id, а также специализированный полнотекстовый индекс каталога.
+- Отсутствие индекса не объявляется дефектом без EXPLAIN и измерения: решение о новых индексах должно основываться на фактических query plans и write overhead.
+- SQLite WAL и busy_timeout=5000 заданы. WAL повышает параллельность чтения, но SQLite всё равно допускает только одного writer одновременно; длинные транзакции/тяжёлые синхронные запросы могут задерживать другие записи.
+- Express handlers используют синхронный better-sqlite3. Тяжёлые full snapshot/COUNT/search запросы блокируют event loop процесса до завершения.
+- В package scripts нет отдельного load/benchmark suite; тесты пагинации проверяют небольшие fixtures (26 товаров) и ledger >600 событий, это функциональные тесты, не масштабный benchmark.
+
+### 38.5 Клиентская стоимость
+
+- Каталог строит иерархическое дерево категорий/подгрупп/подкатегорий в useMemo на полном массиве и фильтрует все продукты при каждом изменении поиска/фильтра.
+- TransfersView/ReservesView фильтруют полные массивы и считают counts по всем историческим документам.
+- Snapshot хранится в React state целиком; после складских операций App повторно вызывает `loadSnapshot()`, скачивает весь каталог, все transfers и все reservations даже если изменился один товар или один документ.
+- Не найдено виртуализированного списка для большого числа товарных строк/документов; сворачивание категорий уменьшает видимое содержимое, но не объём данных и вычислений.
+- Search debounce в AuditView (180 ms) снижает число запросов; сам ledger имеет серверную пагинацию.
+- Не найдены ETag/If-None-Match, delta sync, version-based conditional fetch или cache invalidation на уровне ресурсов.
+
+### 38.6 Требования мастер-ТЗ
+
+- **NS-173 — connect catalog pagination:** основной UI обязан использовать paginated products API; не загружать весь каталог в /api/state.
+- **NS-174 — lightweight bootstrap snapshot:** /api/state содержит только профильные справочники, FX, warehouse metadata и summary/counts; тяжёлые сущности загружаются отдельными endpoint.
+- **NS-175 — transfer pagination:** серверные filters/status/warehouse/search/date + cursor pagination; по умолчанию активные и последние документы, история по запросу.
+- **NS-176 — reservation pagination:** аналогичный API с фильтрами status/warehouse/client/number/date; история по запросу, без неограниченного snapshot.
+- **NS-177 — incremental refresh:** после mutation обновлять затронутый ресурс/строку и агрегаты, а не скачивать весь snapshot; предусмотреть version/ETag или invalidation protocol.
+- **NS-178 — search strategy:** определить SKU exact/prefix vs full text; для substring/name search использовать подходящий SQLite FTS/trigram/нормализованные search columns после benchmark.
+- **NS-179 — cursor pagination:** для больших журналов/документов применять stable cursor (id/createdAt + unique tie-breaker); OFFSET оставить для небольших справочников/страниц при приемлемом плане.
+- **NS-180 — query-plan acceptance:** EXPLAIN QUERY PLAN для критичных запросов каталога, deficit, ledger filters, transfers/reservations; зафиксировать ожидаемое использование индексов.
+- **NS-181 — measured performance budgets:** benchmark на реалистичных наборах (10k/50k/100k products; 100k/1m ledger; большие transfer/reserve history); установить p50/p95 API latency, memory и payload limits.
+- **NS-182 — client virtualization:** виртуализировать большие списки/деревья; ограничивать DOM nodes и повторные вычисления; не строить всю историю на клиенте.
+- **NS-183 — index governance:** добавлять composite/FTS индексы по измеренным query plans; тестировать write latency и размер DB, миграции индексов обратимы и безопасны.
+- **NS-184 — snapshot payload budgets:** определить максимальный размер JSON snapshot и запретить возврат unbounded collections; мониторить response bytes и время сериализации.
+- **NS-185 — SQLite concurrency budget:** нагрузочные тесты одновременных read/write, busy_timeout/retry policy, длительных транзакций и event-loop latency; зафиксировать ограничение одного writer и критерии перехода на серверную СУБД.
+- **NS-186 — performance regression suite:** воспроизводимые benchmark scripts/datasets и CI smoke thresholds; не использовать маленькие функциональные fixtures как доказательство масштабируемости.
+
+### 38.7 Вывод
+
+В коде уже есть отдельные paginated API каталога и ledger, полезные индексы и batch-загрузка stock_levels для страницы без N+1. Но основное приложение обходит каталог pagination: /api/state передаёт весь каталог, transfers и reservations; UI фильтрует их в памяти и повторно скачивает snapshot после mutations. Search по каталогу — substring LIKE с ведущим wildcard; transfers/reservations не имеют серверной пагинации. Пока нет измерений на реалистичном объёме и EXPLAIN query plans, поэтому конкретные индексы/порог масштабирования нельзя назначать по предположению. Никакие изменения приложения или данных не выполнялись.
