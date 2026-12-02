@@ -42,7 +42,7 @@ Legacy NS ID не является уникальным ключом. При о�
 |---|---|---|---|
 | NS-506 | NEXORA-REQ-0480 / 4455 — print template structure | NEXORA-REQ-0494 / 4563 — canonical PDF artifact | KEEP SEPARATE |
 | NS-507 | NEXORA-REQ-0481 / 4456 — seller-specific branding | NEXORA-REQ-0495 / 4564 — immutable quote snapshot | KEEP SEPARATE |
-| NS-508 | NEXORA-REQ-0482 / 4457 — canonical PDF bytes per revision | NEXORA-REQ-0496 / 4565 — document structure | MERGE CANDIDATE with NS-506/A and NS-519? No: canonical PDF bytes is paired with NS-506/B; document structure is paired with NS-506/A |
+| NS-508 | NEXORA-REQ-0482 / 4457 — canonical PDF bytes per revision | NEXORA-REQ-0496 / 4565 — document structure | KEEP SEPARATE as a same-number pair; each definition participates in a crossed merge with a different legacy ID, as detailed below |
 | NS-509 | NEXORA-REQ-0483 / 4458 — artifact integrity metadata | NEXORA-REQ-0497 / 4566 — renderer/template versioning | KEEP SEPARATE |
 | NS-510 | NEXORA-REQ-0484 / 4459 — immutable template/assets version | NEXORA-REQ-0498 / 4567 — PDF typography/pagination | KEEP SEPARATE |
 | NS-511 | NEXORA-REQ-0485 / 4460 — DOCX derivative | NEXORA-REQ-0499 / 4568 — DOCX derivative per revision | MERGE CANDIDATE |
