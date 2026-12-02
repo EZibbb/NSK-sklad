@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import {
   ROLE_DEFINITIONS,
-  type CsvDistributionStrategy,
   type CsvPreviewResult,
   type CurrencyMode,
   type FxRateHistoryEntry,
@@ -112,10 +111,6 @@ interface AdminControlViewProps {
   onImportCsv: (
     csvText: string,
     mode: 'update_prices' | 'replace_all',
-    options?: {
-      distribution?: CsvDistributionStrategy;
-      targetWarehouseId?: WarehouseId;
-    },
   ) => Promise<{ importedCount: number; updatedCount: number }>;
 }
 
@@ -279,11 +274,6 @@ export function AdminControlView({
   );
 
   const [importMode, setImportMode] = useState<'update_prices' | 'replace_all'>('update_prices');
-  const [csvDistribution, setCsvDistribution] =
-    useState<CsvDistributionStrategy>('single_warehouse');
-  const [csvTargetWarehouseId, setCsvTargetWarehouseId] = useState<string>(
-    () => warehouses.find((w) => w.isActive)?.id ?? '',
-  );
   const [previewingCsv, setPreviewingCsv] = useState(false);
   const [pendingCsv, setPendingCsv] = useState<{
     fileName: string;
@@ -298,15 +288,6 @@ export function AdminControlView({
     setManualOverrideInput(fx.manualOverride !== null ? String(fx.manualOverride) : '');
     setMarkupInput(String(fx.markupPercent));
   }, [fx.manualOverride, fx.markupPercent]);
-
-  useEffect(() => {
-    if (
-      activeWarehouses.length > 0 &&
-      !activeWarehouses.some((w) => w.id === csvTargetWarehouseId)
-    ) {
-      setCsvTargetWarehouseId(activeWarehouses[0].id);
-    }
-  }, [activeWarehouses, csvTargetWarehouseId]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -634,6 +615,18 @@ export function AdminControlView({
     }
   };
 
+  const handleDownloadCsvTemplate = () => {
+    const headers = ['Артикул', 'Номенклатура', 'Категория', 'Подкатегория', 'Стоп $', 'Партнер $', 'Опт $', 'Розница $', 'Сайт $', ...activeWarehouses.map((warehouse) => warehouse.city + ' (Склад)')];
+    const sample = ['NSK-EXAMPLE-001', 'Пример товара — замените эту строку', 'Трансиверы', '', '100', '95', '90', '120', '125', ...activeWarehouses.map(() => '0')];
+    const escape = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const csv = '\uFEFF' + [headers, sample].map((row) => row.map(escape).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'opticstock-import-template.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   const handleCsvFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -642,11 +635,7 @@ export function AdminControlView({
     setImportError(null);
     try {
       const text = await file.text();
-      const preview = await api.previewCsv({
-        csvText: text,
-        distribution: csvDistribution,
-        targetWarehouseId: csvTargetWarehouseId || undefined,
-      });
+      const preview = await api.previewCsv({ csvText: text });
       setPendingCsv({ fileName: file.name, csvText: text, preview });
     } catch (err) {
       setPendingCsv(null);
@@ -663,10 +652,7 @@ export function AdminControlView({
     setImportStatus(null);
     setImportError(null);
     try {
-      const result = await onImportCsv(pendingCsv.csvText, importMode, {
-        distribution: csvDistribution,
-        targetWarehouseId: csvTargetWarehouseId || undefined,
-      });
+      const result = await onImportCsv(pendingCsv.csvText, importMode);
       setImportStatus(
         `Файл «${pendingCsv.fileName}» загружен: обновлено позиций — ${result.updatedCount}, добавлено — ${result.importedCount}.`,
       );
@@ -2093,19 +2079,18 @@ export function AdminControlView({
                     Импорт и выгрузка CSV прайс-листа
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Поддерживается формат таблицы (Артикул, Номенклатура, Стоп $, Партнер $, Опт $,
-                    Розница $, Сайт, Склад, Транзит, Резерв).
+                    Для каждой позиции обязательны отдельные колонки остатков всех активных складов. Общий остаток без разбивки не принимается.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void onExportCsv()}
-                  disabled={exportingCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{exportingCsv ? 'Выгрузка...' : 'Выгрузить CSV'}</span>
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={handleDownloadCsvTemplate} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap">
+                    <Download className="w-3.5 h-3.5" />Скачать шаблон
+                  </button>
+                  <button type="button" onClick={() => void onExportCsv()} disabled={exportingCsv} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0">
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{exportingCsv ? 'Выгрузка...' : 'Выгрузить CSV'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-4 pt-2 border-t border-slate-100">
@@ -2144,7 +2129,7 @@ export function AdminControlView({
                         Перезагрузить каталог целиком
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
-                        Заменит каталог с учётом складов в CSV или выбранного правила
+                        Заменит каталог и точные остатки по всем складам из файла
                       </div>
                     </button>
                   </div>
@@ -2174,9 +2159,7 @@ export function AdminControlView({
                           Предпросмотр: {pendingCsv.fileName}
                         </div>
                         <div className="text-[11px] text-slate-600 mt-0.5">
-                          {pendingCsv.preview.hasWarehouseColumns
-                            ? `Обнаружены колонки складов (${pendingCsv.preview.detectedWarehouses.join(', ')}) — остатки будут загружены точно по каждому складу.`
-                            : 'Сводный файл без разбивки по складам.'}
+                          Остатки будут загружены отдельно по каждому складу.
                         </div>
                       </div>
                       <button
@@ -2221,58 +2204,6 @@ export function AdminControlView({
                         <span className="font-mono text-slate-700">
                           {pendingCsv.preview.sampleSkus.join(', ')}
                         </span>
-                      </div>
-                    )}
-
-                    {importMode === 'replace_all' && !pendingCsv.preview.hasWarehouseColumns && (
-                      <div className="space-y-2 pt-2 border-t border-slate-200">
-                        <div className="text-xs font-medium text-slate-800">
-                          Куда зачислить суммарный остаток при перезагрузке?
-                        </div>
-                        <div className="space-y-1.5 text-xs">
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="radio"
-                              name="csv-distribution"
-                              checked={csvDistribution === 'single_warehouse'}
-                              onChange={() => setCsvDistribution('single_warehouse')}
-                            />
-                            <span>На один выбранный склад (без деления)</span>
-                          </label>
-                          {csvDistribution === 'single_warehouse' && activeWarehouses.length > 0 && (
-                            <div className="pl-5">
-                              <select
-                                value={csvTargetWarehouseId}
-                                onChange={(e) => setCsvTargetWarehouseId(e.target.value)}
-                                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-800"
-                              >
-                                {activeWarehouses.map((w) => (
-                                  <option key={w.id} value={w.id}>
-                                    {w.city} ({w.shortName})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="radio"
-                              name="csv-distribution"
-                              checked={csvDistribution === 'equal'}
-                              onChange={() => setCsvDistribution('equal')}
-                            />
-                            <span>Равномерно по всем активным складам</span>
-                          </label>
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="radio"
-                              name="csv-distribution"
-                              checked={csvDistribution === 'ratio_50_30_20'}
-                              onChange={() => setCsvDistribution('ratio_50_30_20')}
-                            />
-                            <span>По пропорции 50 / 30 / 20 (первые 3 склада)</span>
-                          </label>
-                        </div>
                       </div>
                     )}
 

@@ -493,6 +493,55 @@ export function inspectAndParseCatalogCsv(
   };
 }
 
+export function validateWarehouseStockColumns(
+  csvText: string,
+  warehouses: WarehouseInfo[],
+): string[] {
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) return ['Файл должен содержать строку заголовков и хотя бы одну товарную позицию.'];
+  const layout = detectColumnLayout(rows[0], warehouses);
+  const errors: string[] = [];
+  const mappedIds = new Set(layout.warehouseCols.map((column) => column.warehouseId));
+  if (mappedIds.size !== layout.warehouseCols.length) {
+    errors.push('В файле обнаружены повторяющиеся колонки одного и того же склада.');
+  }
+
+  for (const warehouse of warehouses) {
+    if (!mappedIds.has(warehouse.id)) {
+      errors.push(`В файле отсутствует обязательная колонка остатков для склада «${warehouse.city}» (${warehouse.shortName}).`);
+    }
+  }
+  if (errors.length > 0) return errors;
+
+  let productRows = 0;
+  for (let rowIndex = 1; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex];
+    const sku = (row[layout.skuCol] ?? '').trim();
+    const name = (row[layout.nameCol] ?? '').trim();
+    if (!sku && !name) continue;
+    const isSectionRow = !sku && name && row.every((cell, columnIndex) => columnIndex === layout.nameCol || !cell.trim());
+    if (isSectionRow) continue;
+    if (!sku) {
+      errors.push(`Строка ${rowIndex + 1}: не указан артикул.`);
+      continue;
+    }
+    if (!name) {
+      errors.push(`Строка ${rowIndex + 1}: не указано наименование товара.`);
+      continue;
+    }
+    productRows += 1;
+    for (const column of layout.warehouseCols) {
+      const raw = (row[column.colIdx] ?? '').trim();
+      const quantity = parseRuNumber(raw);
+      if (!raw || quantity === null || !Number.isInteger(quantity) || quantity < 0) {
+        errors.push(`Строка ${rowIndex + 1}: укажите целое неотрицательное количество для склада «${column.label}» (0, если товара нет).`);
+      }
+    }
+  }
+  if (productRows === 0) errors.push('В файле не найдено ни одной товарной позиции.');
+  return errors.slice(0, 20);
+}
+
 export function parseCatalogCsv(
   csvText: string,
   warehousesOrIds: WarehouseInfo[] | string[],

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { inspectAndParseCatalogCsv, serializeCatalogCsv } from './csvParser.ts';
+import { inspectAndParseCatalogCsv, serializeCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
 import { WarehouseStore, HttpError } from './store.ts';
 
 const ACTOR = { actorName: 'Тест', actorRole: 'admin' as const };
@@ -58,7 +58,10 @@ console.log('Тесты склада (SQLite):');
     assert.deepEqual(snap.warehouses.map((w) => w.id), ['msk', 'spb', 'rov']);
   });
   test('команда по умолчанию создана', () => {
-    assert.ok(snap.teamMembers.length >= 4);
+    assert.deepEqual(snap.teamMembers.map((member) => member.login).sort(), ['director', 'manager1', 'storekeeper']);
+  });
+  test('первичная инициализация не импортирует сводный seed без складской разбивки', () => {
+    assert.equal(snap.products.length, 0);
   });
   cleanup();
 }
@@ -574,7 +577,7 @@ console.log('Тесты склада (SQLite):');
       () => store.authenticateWithPassword({ login: 'director', password: 'wrong' }),
       (e) => e instanceof HttpError && e.status === 401,
     );
-    // Сотрудник без пароля (manager2) не может войти
+    // Неинициализированная учётная запись отсутствует и не может войти
     assert.throws(
       () => store.authenticateWithPassword({ login: 'manager2', password: 'any-password' }),
       (e) => e instanceof HttpError && e.status === 401,
@@ -871,6 +874,11 @@ console.log('Тесты склада (SQLite):');
 
   const activeWh = store.listWarehouses().filter((w) => w.isActive);
   const exportedCsv = serializeCatalogCsv(store.getProducts(), activeWh);
+  const summaryCsv = [
+    'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
+    'SUM-1,"Сводная позиция",10,12,15,20,22,10,0,0',
+  ].join('\r\n');
+
   const preview = store.previewCsvImport({ csvText: exportedCsv });
 
   test('предпросмотр экспортированного CSV распознаёт колонки всех активных складов', () => {
@@ -881,6 +889,47 @@ console.log('Тесты склада (SQLite):');
     assert.equal(preview.newProducts, 0);
     assert.equal(preview.totalStockUnits, 17 + 3 + 9 + 12 + 1);
   });
+  test('строгая проверка принимает файл с отдельными колонками всех складов', () => {
+    assert.deepEqual(validateWarehouseStockColumns(exportedCsv, activeWh), []);
+    assert.doesNotThrow(() => store.previewCsvImport({ csvText: exportedCsv, requireWarehouseColumns: true }));
+  });
+
+  test('строгая проверка отклоняет сводный остаток без складской разбивки', () => {
+    assert.ok(validateWarehouseStockColumns(summaryCsv, activeWh).some((message) => message.includes('отсутствует обязательная колонка')));
+    assert.throws(
+      () => store.previewCsvImport({ csvText: summaryCsv, requireWarehouseColumns: true }),
+      (error) => error instanceof HttpError && error.status === 400,
+    );
+  });
+  test('строгий импорт отклоняет общий остаток до изменения каталога', () => {
+    const beforeSkus = store.getProducts().map((product) => product.sku);
+    assert.throws(
+      () => store.importCsv({
+        csvText: summaryCsv,
+        mode: 'replace_all',
+        requireWarehouseColumns: true,
+        ...ACTOR,
+      }),
+      (error) => error instanceof HttpError && error.status === 400,
+    );
+    assert.deepEqual(store.getProducts().map((product) => product.sku), beforeSkus);
+  });
+
+  test('строгая проверка допускает строки-разделы каталога без SKU', () => {
+    const sectionCsv = [
+      'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Москва (Склад),Санкт-Петербург (Склад),Ростов-на-Дону (Склад)',
+      ',"Трансиверы",,,,,,,,',
+      'SECTION-1,"Тестовая позиция",1,2,3,4,5,2,3,4',
+    ].join('\r\n');
+    assert.deepEqual(validateWarehouseStockColumns(sectionCsv, activeWh), []);
+  });
+
+
+  test('строгая проверка требует числовое значение в каждой складской ячейке', () => {
+    const incompleteCsv = exportedCsv.replace('17,3,9', '17,,9');
+    assert.ok(validateWarehouseStockColumns(incompleteCsv, activeWh).some((message) => message.includes('укажите целое неотрицательное количество')));
+  });
+
 
   store.importCsv({
     csvText: exportedCsv,
@@ -899,11 +948,6 @@ console.log('Тесты склада (SQLite):');
     assert.equal(rt2.warehouses.spb.stock, 12);
     assert.equal(rt2.warehouses.rov.stock, 1);
   });
-
-  const summaryCsv = [
-    'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
-    'SUM-1,"Сводная позиция",10,12,15,20,22,10,0,0',
-  ].join('\r\n');
 
   const summaryPreview = store.previewCsvImport({ csvText: summaryCsv });
   test('сводный CSV без колонок складов помечается hasWarehouseColumns = false', () => {
@@ -1185,6 +1229,13 @@ console.log('Тесты склада (SQLite):');
   });
 
   test('getLedgerActors объединяет активных сотрудников и исторических акторов без дублей', () => {
+    // Создаём историческую системную запись явно: импорт выше выполнялся от имени тестового пользователя.
+    store.importCsv({
+      csvText: 'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв\r\nBASE-P,"База",1,2,3,4,5,0,0,0',
+      mode: 'update_prices',
+      actorName: 'Система',
+      actorRole: 'admin',
+    });
     const actors = store.getLedgerActors();
     assert.ok(actors.some((a) => a.id === 'usr-director' && a.isActive));
     assert.ok(actors.some((a) => a.id === 'usr-manager-1' && a.isActive));
@@ -1398,7 +1449,7 @@ console.log('Тесты склада (SQLite):');
         directorPassword: 'Director-Password-2026',
         memberPasswords: {
           'usr-manager-1': 'Manager-Password-2026',
-          'usr-manager-2': 'short',
+          'usr-storekeeper': 'short',
         },
       }),
       (err) => err instanceof HttpError && err.status === 400,
@@ -1410,8 +1461,8 @@ console.log('Тесты склада (SQLite):');
       'director password must be rolled back');
     assert.equal(members.find((member) => member.id === 'usr-manager-1')?.hasPassword, false,
       'first employee password must be rolled back');
-    assert.equal(members.find((member) => member.id === 'usr-manager-2')?.hasPassword, false,
-      'invalid employee password must not be stored');
+    assert.equal(members.find((member) => member.id === 'usr-storekeeper')?.hasPassword, false,
+      'invalid storekeeper password must not be stored');
   });
 
   test('после отката первичную настройку можно повторить успешно', () => {
