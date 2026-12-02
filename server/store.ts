@@ -1266,6 +1266,168 @@ export class WarehouseStore {
     return tx.immediate();
   }
 
+  reserveLoginRateLimit(ipKey: string, accountKeys: string[]): string {
+    const now = Date.now();
+    const reservationId = crypto.randomUUID();
+    const expiresAt = now + 5 * 60 * 1000;
+    const keys = [...new Set([ipKey, ...accountKeys])];
+    const limits = keys.map((key) => ({
+      key,
+      limit: key.startsWith('ip:') ? 50 : 10,
+    }));
+
+    const tx = this.db.transaction(() => {
+      this.db.prepare(
+        'DELETE FROM login_rate_limits WHERE expires_at <= ?',
+      ).run(now);
+      this.db.prepare(
+        'DELETE FROM login_rate_limit_reservations WHERE expires_at <= ?',
+      ).run(now);
+
+      const findFailures = this.db.prepare(
+        'SELECT attempts FROM login_rate_limits WHERE rate_key = ? AND expires_at > ?',
+      );
+      const countReservations = this.db.prepare(
+        'SELECT COUNT(*) AS count FROM login_rate_limit_reservations WHERE rate_key = ? AND expires_at > ?',
+      );
+
+      for (const item of limits) {
+        const failure = findFailures.get(item.key, now) as
+          | { attempts: number }
+          | undefined;
+        const active = countReservations.get(item.key, now) as { count: number };
+
+        if ((failure?.attempts ?? 0) + active.count >= item.limit) {
+          throw new HttpError(
+            429,
+            'Слишком много неудачных попыток входа. Попробуйте через 5 минут',
+          );
+        }
+      }
+
+      const failureCount = (
+        this.db.prepare('SELECT COUNT(*) AS count FROM login_rate_limits').get() as {
+          count: number;
+        }
+      ).count;
+      const reservationCount = (
+        this.db.prepare(
+          'SELECT COUNT(*) AS count FROM login_rate_limit_reservations',
+        ).get() as { count: number }
+      ).count;
+
+      if (reservationCount + keys.length > 20_000 || failureCount > 20_000) {
+        throw new HttpError(
+          503,
+          'Защита входа временно перегружена. Попробуйте позже',
+        );
+      }
+
+      const insert = this.db.prepare(`
+        INSERT INTO login_rate_limit_reservations
+          (reservation_id, rate_key, expires_at)
+        VALUES (?, ?, ?)
+      `);
+      for (const key of keys) {
+        insert.run(reservationId, key, expiresAt);
+      }
+    });
+
+    tx.immediate();
+    return reservationId;
+  }
+
+  completeLoginRateLimit(
+    reservationId: string,
+    ipKey: string,
+    accountKeys: string[],
+    outcome: 'success' | 'failure' | 'release',
+  ): void {
+    const now = Date.now();
+    const keys = [...new Set([ipKey, ...accountKeys])];
+
+    const tx = this.db.transaction(() => {
+      const reservationRows = this.db.prepare(`
+        SELECT rate_key, expires_at
+        FROM login_rate_limit_reservations
+        WHERE reservation_id = ?
+      `).all(reservationId) as Array<{ rate_key: string; expires_at: number }>;
+
+      const reservedKeys = new Set(reservationRows.map((row) => row.rate_key));
+      const reservationIsValid = (
+        reservationRows.length === keys.length &&
+        reservedKeys.size === keys.length &&
+        keys.every((key) => reservedKeys.has(key)) &&
+        reservationRows.every((row) => row.expires_at > now)
+      );
+
+      if (!reservationIsValid) {
+        this.db.prepare(
+          'DELETE FROM login_rate_limit_reservations WHERE reservation_id = ?',
+        ).run(reservationId);
+        return;
+      }
+
+      this.db.prepare(
+        'DELETE FROM login_rate_limit_reservations WHERE reservation_id = ?',
+      ).run(reservationId);
+
+      if (outcome === 'success') {
+        const remove = this.db.prepare(
+          'DELETE FROM login_rate_limits WHERE rate_key = ?',
+        );
+        for (const key of new Set(accountKeys)) {
+          remove.run(key);
+        }
+        return;
+      }
+
+      if (outcome === 'release') return;
+
+      this.db.prepare(
+        'DELETE FROM login_rate_limits WHERE expires_at <= ?',
+      ).run(now);
+
+      const missing = keys.filter((key) => !this.db.prepare(
+        'SELECT 1 FROM login_rate_limits WHERE rate_key = ?',
+      ).get(key));
+
+      const count = (
+        this.db.prepare('SELECT COUNT(*) AS count FROM login_rate_limits').get() as {
+          count: number;
+        }
+      ).count;
+
+      if (count + missing.length > 20_000) {
+        throw new HttpError(
+          503,
+          'Защита входа временно перегружена. Попробуйте позже',
+        );
+      }
+
+      const insert = this.db.prepare(`
+        INSERT INTO login_rate_limits (rate_key, attempts, expires_at)
+        VALUES (?, 1, ?)
+        ON CONFLICT(rate_key) DO UPDATE SET
+          attempts = CASE
+            WHEN login_rate_limits.expires_at <= ? THEN 1
+            ELSE login_rate_limits.attempts + 1
+          END,
+          expires_at = CASE
+            WHEN login_rate_limits.expires_at <= ? THEN excluded.expires_at
+            ELSE login_rate_limits.expires_at
+          END
+      `);
+
+      const expiresAt = now + 5 * 60 * 1000;
+      for (const key of keys) {
+        insert.run(key, expiresAt, now, now);
+      }
+    });
+
+    tx.immediate();
+  }
+
   getLoginAccountId(params: {
     memberId?: string;
     login?: string;
