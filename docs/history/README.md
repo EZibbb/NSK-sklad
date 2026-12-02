@@ -7,6 +7,8 @@
 - [Контрольная точка аудита NEXORA, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md) — актуальная сводка read-only аудита, scope NSCOM MVP, складские правила, матрица NS-001…NS-016, auth/permissions, FX, SQLite schema/migrations, write paths, транзакции, тесты целостности, CSV/import risks, UI и ролевые сценарии, жизненный цикл товаров/сотрудников и сессий, матрица API permissions, аудит коммерческих предложений и резервов, складов и реестра входящего транзита, журнал аудита и CSV export (лимит 10 000 строк), backup/restore production gates, жизненный цикл товаров и риски архивации, категории/склады/массовые цены/CSV round-trip, UI/доступность/пользовательские сценарии, профиль/сотрудники/FX/CSV/входящий транзит, складские операции/целостность остатков, согласованный scope коммерческих предложений; мастер-ТЗ v1.0 ещё не утверждено.
 
 
+- [Блок 68 — печатная форма КП и PDF-артефакты](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#68-аудит-печатной-формы-кп-состав-документа-pdfdocxxlsx-assets-и-воспроизводимость--2026-12-03) — canonical immutable PDF, optional DOCX/XLSX, seller-specific assets, secure artifact ACL, deterministic print; NS-506…NS-519.
+
 - [Блок 67 — карточка КП и редактор строк](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#67-аудит-карточки-кп-и-редактора-товарных-строк--2026-12-03) — quote header/line model, product and party snapshots, UOM, decimal-safe pricing, draft persistence; NS-490…NS-505.
 
 - [Блок 66 — реестр КП, поиск и пагинация](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#66-аудит-реестра-кп-список-поиск-фильтры-пагинация-и-рабочие-показатели--2026-12-03) — quote registry contract, ACL-scoped filters/totals, stable pagination, manager/director dashboards, currency-safe metrics; NS-478…NS-489.
