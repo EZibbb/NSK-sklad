@@ -125,3 +125,35 @@ Observed search results:
 The singleton company profile is present and already used by the application; it must not be misclassified as seller directory functionality. CSV parser quote escaping must not be misclassified as commercial quote functionality.
 
 Tests were not run. No application code, database, catalog, stock or user data was changed.
+
+
+## 8. CR-INB — адресный implementation crosswalk
+
+Проверка опирается на ранее зафиксированные ссылки текущей default branch (2026-12-03); это адресное сопоставление уже исследованного кода с консолидированной семьёй, не новый тематический аудит.
+
+| Каноническое требование | Наблюдаемое состояние в проверенных поверхностях | Статус |
+|---|---|---|
+| CR-INB-001 Разделение review/order/shipment | Review registry существует; отдельная supplier shipment/line модель в проверенных типах, миграциях и store не обнаружена | MISSING — предварительно |
+| CR-INB-002 Lifecycle review item | Миграция хранит статусы requires_details/converted_to_inbound_shipment/closed_without_shipment; просмотренные API/UI дают import/list, но не transition commands | PARTIAL |
+| CR-INB-003 Supplier/warehouse/product identity | Registry хранит исходную строку и обязательные поля review item; полноценное productId resolution при оформлении shipment не подтверждено | NOT VERIFIED / MISSING shipment path |
+| CR-INB-004 Dispatch confirmation | Отдельная команда/событие подтверждения фактической отправки не обнаружена в просмотренных основных поверхностях | NOT VERIFIED |
+| CR-INB-005 Partial receipt | Supplier shipment receipt model и несколько приёмок по строке не обнаружены в проверенных основных поверхностях | MISSING — предварительно |
+| CR-INB-006 Atomic receipt posting | CSV review import не меняет stock; атомарная supplier receipt операция не обнаружена | MISSING — предварительно |
+| CR-INB-007 Receipt idempotency/concurrency | Дедуп импорта файла не является idempotency receipt; receipt operation/unique key не подтверждены | NOT VERIFIED |
+| CR-INB-008 Discrepancy/reconciliation | Специализированная shipment reconciliation не подтверждена | NOT VERIFIED |
+| CR-INB-009 Actor/audit trace | В импортируемом review registry actorName/actorRole передаются, но в проверенном INSERT не сохраняются; actor member ID/time для lifecycle transitions отсутствуют вместе с самими transitions | GAP CONFIRMED для рассмотренного insert path |
+| CR-INB-010 Semantic dedup | Подтверждена точная дедупликация по SHA-256 содержимого; бизнес-дедуп поставок с изменённым файлом не подтверждена | PARTIAL |
+| CR-INB-011 Workflow ACL | Импорт/list routes защищены canImportCsv; отдельная матрица прав на оформление, dispatch, receipt и close не подтверждена | NOT VERIFIED |
+| CR-INB-012 Supplier return/cancel | Отдельный supplier return workflow не обнаружен в просмотренных основных поверхностях | NOT VERIFIED |
+
+### Доказательства, ранее прочитанные
+
+- `server/db.ts:313-339`: migration `0008_inbound_transit_review_registry`; таблица `inbound_transit_review_items`, quantity CHECK(quantity > 0), status enum; sender/destination/shipment_date/expected_arrival_date/converted_shipment_id/closure_reason nullable; converted_shipment_id без FK.
+- `server/store.ts:3087-3135`: CSV transit preview, строгая неотрицательная целочисленная валидация, zero rows skipped, для ненулевого количества требуются SKU/name, SHA-256 exact content.
+- `server/store.ts:3137-3161`: INSERT OR IGNORE persistent review records; actorName/actorRole передаются, но не сохраняются.
+- `server/store.ts:3164-3188`: list review records.
+- `server.ts:1041-1084`: GET/preview/import routes под canImportCsv.
+- `src/components/AdminControlView.tsx:361-410`: UI загружает/предпросматривает/импортирует registry; transition actions в просмотренном диапазоне отсутствуют.
+- `server/store.test.ts:1533-1604`: тесты проверяют отсутствие product/stock mutation, duplicate suppression, fractional rejection и persistence после reopen. Тесты прочитаны, НЕ запускались.
+
+Эти ссылки не доказывают отсутствие любого альтернативного пути во всём репозитории; вывод ограничен ранее проверенными основными поверхностями. Код, БД, каталог, остатки и пользовательские данные не изменялись.
