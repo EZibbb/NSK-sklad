@@ -472,6 +472,33 @@ console.log('Тесты склада (SQLite):');
     assert.equal(store2.verifySessionToken(shortToken), null);
   });
 
+  const cleanupToken = store2.issueSession({
+    memberId: 'usr-manager-1',
+    role: 'manager',
+    userName: 'Менеджер 1',
+  });
+  const inspectionDb = new Database(dbPath);
+  test('выдача новой сессии очищает отозванные и просроченные записи', () => {
+    const staleRows = inspectionDb
+      .prepare('SELECT COUNT(*) AS count FROM sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?')
+      .get(new Date().toISOString()) as { count: number };
+    const totalRows = inspectionDb
+      .prepare('SELECT COUNT(*) AS count FROM sessions')
+      .get() as { count: number };
+    assert.equal(staleRows.count, 0);
+    assert.equal(totalRows.count, 1);
+    assert.ok(store2.verifySessionToken(cleanupToken));
+  });
+
+  test('индексы очистки сессий установлены миграцией', () => {
+    const indexes = inspectionDb
+      .prepare('PRAGMA index_list(sessions)')
+      .all() as Array<{ name: string }>;
+    assert.ok(indexes.some((index) => index.name === 'idx_sessions_expires_at'));
+    assert.ok(indexes.some((index) => index.name === 'idx_sessions_revoked_at'));
+  });
+  inspectionDb.close();
+
   store2.close();
   fs.rmSync(dir, { recursive: true, force: true });
 }
