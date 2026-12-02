@@ -543,3 +543,18 @@ PR #14 [fix: serialize initial setup across processes](https://github.com/EZibbb
 Отчёт: `docs/history/2026-12-01_INITIAL_SETUP_MULTIPROCESS_RACE_PR14.md`.
 
 **Текущая точка:** PR #14 завершён, исправление находится в main. Следующее действие — безопасно проверить локальное состояние Codespaces и обновить его на origin/main; не сбрасывать и не push-ить ранее замеченные пять локальных commits без анализа. После обновления повторить tests/lint/build на merge commit. Действия с production не выполнять: deployment/production DB отсутствуют.
+
+
+## 31. NSCOM MVP и merge профиля компании — 2026-12-02
+
+Согласован объём MVP к 2026-12-05: одна компания NSCOM и одна установка; профиль с наименованием и ИНН обязателен; полноценная SaaS-мультитенантность, self-service регистрация и биллинг не входят в ближайший релиз. Владелец подтвердил, что существующий CSV seed с артикулами NSK — штатный каталог NSCOM; заменять его не нужно.
+
+PR #18 [feat: add NSCOM company profile for MVP](https://github.com/EZibbb/NSK-sklad/pull/18) прошёл GitHub Actions CI run #149 (success), а владелец выполнил в Codespaces `npm test` (80 tests), multi-process initial setup race, multi-process login rate-limit, HTTP auth integration tests, `npm run lint` и `npm run build` — всё успешно. Известное предупреждение Vite о `__dirname` остаётся неблокирующим. После явного разрешения владельца PR #18 слит Squash merge commit `7f6b26c454d9aa5d61e145ccc0a541b22c1222dd`.
+
+Профиль компании использует существующую SQLite settings table; API защищён разрешением `canManageTeam`; интерфейс находится в AdminControlView. Реальный ИНН не запрашивать в чате и не помещать в документацию — владелец вводит его в приложении.
+
+Следующий этап: подготовить NSCOM к первому deployment — подтвердить seed-склады и команду/роли, проверить чистую установку и начальные остатки без риска для существующей БД, выбрать hosting и persistent storage для SQLite, реализовать и проверить backup/restore, выполнить deployment smoke test. Не менять `trust proxy` до подтверждения proxy topology. Текущая single-company реализация не является мультитенантностью.
+
+Подробная запись: `2026-12-02_NSCom_MVP_STATUS.md`; краткий источник истины: `CURRENT_STATE.md`.
+
+**Действия владельца сейчас:** документы обновлены; следующая техническая задача — аудит seed-складов и bootstrap сценария. Не выполнять production deployment и не затрагивать существующую БД без отдельной проверки и согласования.
