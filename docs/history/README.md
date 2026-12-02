@@ -93,3 +93,5 @@
 - [NEXORA — аудит входящих поставок и реестра входящего транзита, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#49-аудит-входящих-поставок-от-заводапоставщика-и-реестра-входящего-транзита--2026-12-02) — CSV review registry, source hash/idempotency, недостающая inbound shipment lifecycle, partial receiving и actor attribution; NS-274…NS-282.
 
 - [NEXORA — аудит CSV-каталога, round-trip и безопасного импорта, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#50-аудит-csv-каталога-round-trip-сопоставления-sku-и-destructive-replace_all--2026-12-02) — warehouse bucket round-trip, duplicate SKU, SKU/name conflicts, destructive replace_all, reserve > stock и preview integrity; NS-283…NS-292.
+
+- [NEXORA — аудит идентичности товаров, архивации и ссылочной целостности, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#51-аудит-идентичности-товара-архивации-и-ссылочной-целостности--2026-12-02) — stable product ID, SKU ambiguity, archive with stock, restore workflow, document snapshots, FK policy; NS-293…NS-301.
