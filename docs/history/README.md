@@ -89,3 +89,5 @@
 - [NEXORA — сквозной аудит ролей и серверных разрешений, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#47-сквозной-аудит-ролей-разрешений-и-серверных-границ--2026-12-02) — role matrix, route-level permissions, team snapshot minimization, ledger visibility/export, impersonation attribution и HTTP regression coverage; NS-264…NS-268.
 
 - [NEXORA — сквозной аудит складских операций и согласованности количеств, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#48-сквозной-аудит-складских-операций-согласованности-количеств-и-транзакционных-границ--2026-12-02) — release/fulfill reserves, receive/cancel transfers, маскирующие MAX(0) updates, SQLite CHECK constraints и fault-injection; NS-269…NS-273.
+
+- [NEXORA — аудит входящих поставок и реестра входящего транзита, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#49-аудит-входящих-поставок-от-заводапоставщика-и-реестра-входящего-транзита--2026-12-02) — CSV review registry, source hash/idempotency, недостающая inbound shipment lifecycle, partial receiving и actor attribution; NS-274…NS-282.
