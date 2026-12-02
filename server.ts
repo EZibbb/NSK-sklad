@@ -1037,6 +1037,52 @@ async function startServer(): Promise<void> {
     },
   );
 
+  // Incoming supplier transit: separate from inter-warehouse transfers.
+  app.get(
+    '/api/inbound-transit/review',
+    requireAuth,
+    requirePermission('canImportCsv'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json(warehouseStore.listInboundTransitReviewItems());
+    },
+  );
+
+  app.post(
+    '/api/inbound-transit/review/preview',
+    requireAuth,
+    requirePermission('canImportCsv'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as { csvText?: string; sourceFileName?: string };
+      if (typeof body.csvText !== 'string' || !body.csvText) {
+        res.status(400).json({ error: 'Передайте содержимое исходного CSV файла' });
+        return;
+      }
+      res.json(warehouseStore.previewInboundTransitSource({
+        csvText: body.csvText,
+        sourceFileName: String(body.sourceFileName ?? 'source.csv'),
+      }));
+    },
+  );
+
+  app.post(
+    '/api/inbound-transit/review/import',
+    requireAuth,
+    requirePermission('canImportCsv'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as { csvText?: string; sourceFileName?: string };
+      if (typeof body.csvText !== 'string' || !body.csvText) {
+        res.status(400).json({ error: 'Передайте содержимое исходного CSV файла' });
+        return;
+      }
+      res.status(201).json(warehouseStore.importInboundTransitSource({
+        csvText: body.csvText,
+        sourceFileName: String(body.sourceFileName ?? 'source.csv'),
+        actorName: req.auth!.userName,
+        actorRole: req.auth!.role,
+      }));
+    },
+  );
+
   // CSV Export & Import
   app.get('/api/csv/export', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
     const activeWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
