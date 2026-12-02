@@ -111,8 +111,6 @@ interface AdminControlViewProps {
   onImportCsv: (
     csvText: string,
     mode: 'update_prices' | 'replace_all',
-    options?: {
-    },
   ) => Promise<{ importedCount: number; updatedCount: number }>;
 }
 
