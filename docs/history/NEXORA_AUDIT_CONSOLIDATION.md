@@ -327,3 +327,23 @@ Implementation crosswalk уточнён по ранее прочитанным �
 Implementation status CR-CSV намеренно оставлен NOT VERIFIED: наличие parser/import UI не считается доказательством выполнения всей семьи. Адресный code crosswalk и тестовая проверка ещё не выполнялись. В рамках этого шага код и тесты не менялись/не запускались.
 
 Изменён только документ `NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` и настоящий consolidation report. Исторические аудиты, source inventory, приложение, БД, каталог, остатки и пользовательские данные не изменялись.
+
+
+### 10.7. Каноническая семья CR-PRD — идентичность и история карточки товара
+
+В существующий канонический реестр добавлена рабочая семья CR-PRD из 9 требований:
+- неизменяемый внутренний product ID;
+- контролируемые archive/restore transitions;
+- FK/RESTRICT/soft-delete и сохранение исторических ссылок;
+- immutable product snapshots в документах;
+- атомарная version history с полным typed before/after;
+- просмотр истории и достоверная historical reconstruction;
+- защита audit/version storage от переписывания;
+- batch audit для массовых изменений и continuity при импорте;
+- регрессионные проверки identity/archive/versioning.
+
+Семья консолидирует уже собранные источники NS-295…NS-313. Финансовая политика цен/FX и quote snapshots отделена от общей product identity; CSV import semantics остаётся в CR-CSV; количественные складские инварианты — в CR-STK. Source inventory и исторические аудиты не изменялись.
+
+Implementation status CR-PRD оставлен NOT VERIFIED: адресный code/test crosswalk не выполнялся. Тесты не запускались. Код, БД, каталог, остатки и пользовательские данные не менялись.
+
+Изменён только `NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` и настоящий consolidation report. CR-PRD является рабочим реестром требований, не утверждённым Master Specification.
