@@ -30,6 +30,8 @@ import {
   type CurrencyMode,
   type FxRateHistoryEntry,
   type FxRateInfo,
+  type InboundTransitReviewItem,
+  type InboundTransitSourcePreview,
   type PaginatedResult,
   type PriceTierKey,
   type Product,
@@ -283,6 +285,12 @@ export function AdminControlView({
   const [importingCsv, setImportingCsv] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [transitReviewItems, setTransitReviewItems] = useState<InboundTransitReviewItem[]>([]);
+  const [transitSourceDraft, setTransitSourceDraft] = useState<{ fileName: string; csvText: string; preview: InboundTransitSourcePreview } | null>(null);
+  const [transitPreviewing, setTransitPreviewing] = useState(false);
+  const [transitSaving, setTransitSaving] = useState(false);
+  const [transitError, setTransitError] = useState<string | null>(null);
+  const [transitMessage, setTransitMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setManualOverrideInput(fx.manualOverride !== null ? String(fx.manualOverride) : '');
@@ -349,6 +357,57 @@ export function AdminControlView({
       cancelled = true;
     };
   }, [subTab, fx.updatedAt]);
+
+  useEffect(() => {
+    if (subTab !== 'fx_csv') return;
+    let cancelled = false;
+    api.getInboundTransitReview().then((items) => {
+      if (!cancelled) setTransitReviewItems(items);
+    }).catch((err) => {
+      if (!cancelled) setTransitError(err instanceof Error ? err.message : 'Не удалось загрузить реестр транзита');
+    });
+    return () => { cancelled = true; };
+  }, [subTab]);
+
+  const handleTransitSourceFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setTransitPreviewing(true);
+    setTransitError(null);
+    setTransitMessage(null);
+    try {
+      const csvText = await file.text();
+      const preview = await api.previewInboundTransitSource({ csvText, sourceFileName: file.name });
+      setTransitSourceDraft({ fileName: file.name, csvText, preview });
+    } catch (err) {
+      setTransitSourceDraft(null);
+      setTransitError(err instanceof Error ? err.message : 'Не удалось проверить исходный CSV');
+    } finally {
+      setTransitPreviewing(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleSaveTransitSource = async () => {
+    if (!transitSourceDraft) return;
+    setTransitSaving(true);
+    setTransitError(null);
+    setTransitMessage(null);
+    try {
+      const result = await api.importInboundTransitSource({
+        csvText: transitSourceDraft.csvText,
+        sourceFileName: transitSourceDraft.fileName,
+      });
+      const items = await api.getInboundTransitReview();
+      setTransitReviewItems(items);
+      setTransitMessage(`В реестр добавлено: ${result.createdCount}; уже существовало: ${result.existingCount}. Остатки складов не изменялись.`);
+      setTransitSourceDraft(null);
+    } catch (err) {
+      setTransitError(err instanceof Error ? err.message : 'Не удалось сохранить транзит в реестр');
+    } finally {
+      setTransitSaving(false);
+    }
+  };
 
   // Analytics & valuation across warehouses
   const analytics = useMemo(() => {
@@ -2235,6 +2294,82 @@ export function AdminControlView({
               </div>
             </section>
           </div>
+
+          {/* Persistent supplier inbound transit review registry */}
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200">
+              <h2 className="text-base font-semibold text-slate-900">Транзит требует оформления</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Отдельный реестр входящих поставок от завода/поставщика. Эти количества не входят в физический остаток и не используют транзит внутренних перемещений.
+              </p>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-600">
+                  Загрузите исходный CSV с колонками «Артикул», «Номенклатура» и «Транзит». Сохранение в реестр выполняется только после предпросмотра и подтверждения.
+                </div>
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+                  <Upload className="w-3.5 h-3.5" />
+                  {transitPreviewing ? 'Проверка файла...' : 'Проверить исходный CSV'}
+                  <input type="file" accept=".csv,text/csv" disabled={transitPreviewing || transitSaving} onChange={handleTransitSourceFile} className="hidden" />
+                </label>
+              </div>
+
+              {transitSourceDraft && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 space-y-3">
+                  <div className="text-xs font-semibold text-slate-900">Предпросмотр: {transitSourceDraft.fileName}</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div><div className="text-slate-500">Позиции</div><div className="font-semibold tabular-nums">{transitSourceDraft.preview.totalTransitItems}</div></div>
+                    <div><div className="text-slate-500">Единиц транзита</div><div className="font-semibold tabular-nums">{transitSourceDraft.preview.totalTransitUnits}</div></div>
+                    <div><div className="text-slate-500">Новых записей</div><div className="font-semibold tabular-nums">{transitSourceDraft.preview.newItems}</div></div>
+                    <div><div className="text-slate-500">Уже в реестре</div><div className="font-semibold tabular-nums">{transitSourceDraft.preview.existingItems}</div></div>
+                  </div>
+                  {transitSourceDraft.preview.items.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead><tr className="border-b border-amber-200 text-slate-600"><th className="py-2 pr-3">Строка</th><th className="py-2 pr-3">Артикул</th><th className="py-2 pr-3">Номенклатура</th><th className="py-2 text-right">Транзит</th></tr></thead>
+                        <tbody>{transitSourceDraft.preview.items.map((item) => (
+                          <tr key={item.sourceRow} className="border-b border-amber-100"><td className="py-2 pr-3">{item.sourceRow}</td><td className="py-2 pr-3 font-mono">{item.sku}</td><td className="py-2 pr-3">{item.productName}</td><td className="py-2 text-right font-mono">{item.quantity}</td></tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  ) : <p className="text-xs text-slate-600">Ненулевые значения транзита не найдены.</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={transitSaving || transitSourceDraft.preview.newItems === 0} onClick={() => void handleSaveTransitSource()} className="px-4 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-medium disabled:opacity-50">
+                      {transitSaving ? 'Сохранение...' : 'Сохранить в реестр'}
+                    </button>
+                    <button type="button" disabled={transitSaving} onClick={() => setTransitSourceDraft(null)} className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs">Отмена</button>
+                  </div>
+                </div>
+              )}
+
+              {transitMessage && <p className="text-xs font-medium text-emerald-700">{transitMessage}</p>}
+              {transitError && <p className="text-xs font-medium text-red-700">{transitError}</p>}
+
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-slate-900">Сохранённые записи</h3>
+                <span className="text-xs text-slate-500">Всего: {transitReviewItems.length}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead><tr className="border-b border-slate-200 bg-slate-50 text-slate-600"><th className="py-2.5 px-3">Статус</th><th className="py-2.5 px-3">Артикул / Номенклатура</th><th className="py-2.5 px-3 text-right">Количество</th><th className="py-2.5 px-3">Источник</th><th className="py-2.5 px-3">Строка CSV</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {transitReviewItems.length === 0 ? (
+                      <tr><td colSpan={5} className="py-5 px-3 text-center text-slate-500">Записей пока нет.</td></tr>
+                    ) : transitReviewItems.map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-2.5 px-3"><span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-medium text-amber-800">Требует оформления</span></td>
+                        <td className="py-2.5 px-3"><div className="font-mono font-medium">{item.sku}</div><div className="text-slate-500 mt-0.5">{item.productName}</div></td>
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold">{item.quantity}</td>
+                        <td className="py-2.5 px-3">{item.sourceFileName}</td>
+                        <td className="py-2.5 px-3 font-mono">{item.sourceRow}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
 
           {/* FX Rate History Table */}
           <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
