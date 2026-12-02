@@ -874,6 +874,11 @@ console.log('Тесты склада (SQLite):');
 
   const activeWh = store.listWarehouses().filter((w) => w.isActive);
   const exportedCsv = serializeCatalogCsv(store.getProducts(), activeWh);
+  const summaryCsv = [
+    'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
+    'SUM-1,"Сводная позиция",10,12,15,20,22,10,0,0',
+  ].join('\r\n');
+
   const preview = store.previewCsvImport({ csvText: exportedCsv });
 
   test('предпросмотр экспортированного CSV распознаёт колонки всех активных складов', () => {
@@ -943,11 +948,6 @@ console.log('Тесты склада (SQLite):');
     assert.equal(rt2.warehouses.spb.stock, 12);
     assert.equal(rt2.warehouses.rov.stock, 1);
   });
-
-  const summaryCsv = [
-    'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
-    'SUM-1,"Сводная позиция",10,12,15,20,22,10,0,0',
-  ].join('\r\n');
 
   const summaryPreview = store.previewCsvImport({ csvText: summaryCsv });
   test('сводный CSV без колонок складов помечается hasWarehouseColumns = false', () => {
