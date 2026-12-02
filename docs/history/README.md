@@ -73,3 +73,5 @@
 - [NEXORA — аудит истории операций и восстановления, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#36-аудит-истории-операций-неизменности-журнала-и-восстановления--2026-12-02) — immutable audit, historical snapshots, CSV export limits, SQLite backup/restore; NS-147…NS-158.
 
 - [NEXORA — аудит пользователей, ролей и сессий, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#37-аудит-пользователей-ролей-сессий-и-impersonation--2026-12-02) — RBAC, team lifecycle, sessions, CSRF, impersonation; NS-159…NS-172.
+
+- [NEXORA — аудит производительности и масштабирования, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#38-аудит-производительности-пагинации-sqlite-и-масштабирования--2026-12-02) — full snapshot bottleneck, pagination, SQL search/indexes, SQLite concurrency; NS-173…NS-186.
