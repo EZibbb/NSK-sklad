@@ -302,6 +302,14 @@ const MIGRATIONS: Migration[] = [
     `,
   },
   {
+    id: '0007_session_cleanup_indexes',
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_sessions_revoked_at ON sessions(revoked_at);
+    `,
+  },
+
+  {
     id: '0008_inbound_transit_review_registry',
     sql: `
       CREATE TABLE inbound_transit_review_items (
@@ -329,15 +337,7 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_inbound_transit_review_sku
         ON inbound_transit_review_items(sku);
     `,
-  },
-  {
-    id: '0007_session_cleanup_indexes',
-    sql: `
-      CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
-      CREATE INDEX IF NOT EXISTS idx_sessions_revoked_at ON sessions(revoked_at);
-    `,
-  },
-];
+  },];
 
 export function openDatabase(dbPath?: string): SqliteDb {
   const resolved = resolveDbPath(dbPath);
