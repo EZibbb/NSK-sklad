@@ -95,3 +95,5 @@
 - [NEXORA — аудит CSV-каталога, round-trip и безопасного импорта, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#50-аудит-csv-каталога-round-trip-сопоставления-sku-и-destructive-replace_all--2026-12-02) — warehouse bucket round-trip, duplicate SKU, SKU/name conflicts, destructive replace_all, reserve > stock и preview integrity; NS-283…NS-292.
 
 - [NEXORA — аудит идентичности товаров, архивации и ссылочной целостности, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#51-аудит-идентичности-товара-архивации-и-ссылочной-целостности--2026-12-02) — stable product ID, SKU ambiguity, archive with stock, restore workflow, document snapshots, FK policy; NS-293…NS-301.
+
+- [NEXORA — аудит истории изменений и версионирования товарных карточек, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#52-аудит-истории-изменений-и-версионирования-товарных-карточек--2026-12-02) — product version vs history, partial diffs, bulk repricing, CSV row-level audit, historical reconstruction and immutable snapshots; NS-302…NS-312.
