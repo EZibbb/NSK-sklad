@@ -2,6 +2,7 @@ import {
   type AuthBootstrapResponse,
   type AuthSessionResponse,
   type CsvDistributionStrategy,
+  type CompanyProfile,
   type CsvPreviewResult,
   type CurrencyMode,
   type FxRateHistoryEntry,
@@ -215,6 +216,17 @@ export const api = {
     return apiRequest<FxRateInfo>('/api/fx-rate', {
       method: 'PATCH',
       body: JSON.stringify({ manualOverride, markupPercent }),
+    });
+  },
+
+  getCompanyProfile(): Promise<CompanyProfile> {
+    return apiRequest<CompanyProfile>('/api/company-profile');
+  },
+
+  updateCompanyProfile(payload: { name: string; inn: string }): Promise<CompanyProfile> {
+    return apiRequest<CompanyProfile>('/api/company-profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     });
   },
 
