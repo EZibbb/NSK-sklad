@@ -8,6 +8,8 @@ import {
   type AuthBootstrapResponse,
   type CsvDistributionStrategy,
   type CsvPreviewResult,
+  type InboundTransitReviewItem,
+  type InboundTransitSourcePreview,
   type CompanyProfile,
   type FxRateHistoryEntry,
   type FxRateInfo,
@@ -41,7 +43,7 @@ const DEFAULT_WAREHOUSES: Array<{
   { id: 'rov', code: 'ROV', city: 'Ростов-на-Дону', shortName: 'Ростов', address: 'ул. Доватора, 148' },
 ];
 import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
-import { inspectAndParseCatalogCsv, parseCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
+import { inspectAndParseCatalogCsv, parseCatalogCsv, parseCsvRows, parseRuNumber, validateWarehouseStockColumns } from './csvParser.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -3079,6 +3081,111 @@ export class WarehouseStore {
     });
 
     return tx();
+  }
+
+  // --- Inbound supplier transit review registry ---
+  previewInboundTransitSource(params: { csvText: string; sourceFileName: string }): InboundTransitSourcePreview {
+    if (typeof params.csvText !== 'string' || params.csvText.length === 0 || params.csvText.length > 5_000_000) {
+      throw new HttpError(400, 'CSV-файл пуст или превышает допустимый размер 5 МБ');
+    }
+    const rows = parseCsvRows(params.csvText);
+    if (rows.length < 2) throw new HttpError(400, 'Файл должен содержать заголовки и строки данных');
+    const headers = rows[0].map((value) => value.trim().replace(/^\uFEFF/, '').toLocaleLowerCase('ru-RU'));
+    const skuCol = headers.findIndex((value) => value === 'артикул' || value === 'sku');
+    const nameCol = headers.findIndex((value) => value === 'номенклатура' || value === 'наименование' || value === 'название');
+    const transitCol = headers.findIndex((value) => value === 'транзит' || value === 'в транзите');
+    if (skuCol < 0 || nameCol < 0 || transitCol < 0) {
+      throw new HttpError(400, 'Для реестра входящего транзита нужны колонки «Артикул», «Номенклатура» и «Транзит»');
+    }
+
+    const items: InboundTransitSourcePreview['items'] = [];
+    for (let index = 1; index < rows.length; index += 1) {
+      const row = rows[index];
+      const rawQuantity = (row[transitCol] ?? '').trim();
+      if (!rawQuantity) continue;
+      const quantity = parseRuNumber(rawQuantity);
+      if (quantity === null || !Number.isInteger(quantity) || quantity < 0) {
+        throw new HttpError(400, `Строка ${index + 1}: значение «Транзит» должно быть целым неотрицательным числом`);
+      }
+      if (quantity === 0) continue;
+      const sku = (row[skuCol] ?? '').trim();
+      const productName = (row[nameCol] ?? '').trim();
+      if (!sku || !productName) {
+        throw new HttpError(400, `Строка ${index + 1}: для ненулевого транзита обязательны артикул и наименование`);
+      }
+      items.push({ sourceRow: index + 1, sku, productName, quantity });
+    }
+    const sourceHash = crypto.createHash('sha256').update(params.csvText, 'utf8').digest('hex');
+    const existingItems = (this.db.prepare(
+      'SELECT COUNT(*) AS count FROM inbound_transit_review_items WHERE source_hash = ?',
+    ).get(sourceHash) as { count: number }).count;
+    const existingRows = new Set(
+      (this.db.prepare('SELECT source_row FROM inbound_transit_review_items WHERE source_hash = ?')
+        .all(sourceHash) as Array<{ source_row: number }>).map((row) => row.source_row),
+    );
+    return {
+      sourceHash,
+      sourceFileName: (params.sourceFileName || 'source.csv').slice(0, 255),
+      totalTransitItems: items.length,
+      totalTransitUnits: items.reduce((sum, item) => sum + item.quantity, 0),
+      existingItems,
+      newItems: items.filter((item) => !existingRows.has(item.sourceRow)).length,
+      items,
+    };
+  }
+
+  importInboundTransitSource(params: {
+    csvText: string;
+    sourceFileName: string;
+    actorName: string;
+    actorRole: RoleId;
+  }): { createdCount: number; existingCount: number; sourceHash: string } {
+    const preview = this.previewInboundTransitSource(params);
+    const now = new Date().toISOString();
+    const insert = this.db.prepare(`
+      INSERT OR IGNORE INTO inbound_transit_review_items
+        (id, source_hash, source_file_name, source_row, sku, product_name, quantity, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'requires_details', ?, ?)
+    `);
+    const tx = this.db.transaction(() => {
+      let createdCount = 0;
+      for (const item of preview.items) {
+        const result = insert.run(
+          uid('inbound-review'), preview.sourceHash, preview.sourceFileName,
+          item.sourceRow, item.sku, item.productName, item.quantity, now, now,
+        );
+        createdCount += result.changes;
+      }
+      return { createdCount, existingCount: preview.items.length - createdCount, sourceHash: preview.sourceHash };
+    });
+    return tx();
+  }
+
+  listInboundTransitReviewItems(): InboundTransitReviewItem[] {
+    const rows = this.db.prepare(`
+      SELECT id, source_file_name, source_row, sku, product_name, quantity, status,
+        sender, destination_warehouse_id, shipment_date, expected_arrival_date,
+        converted_shipment_id, closure_reason, created_at, updated_at
+      FROM inbound_transit_review_items
+      ORDER BY CASE status WHEN 'requires_details' THEN 0 ELSE 1 END, created_at DESC, source_row
+    `).all() as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      id: String(row.id),
+      sourceFileName: String(row.source_file_name),
+      sourceRow: Number(row.source_row),
+      sku: String(row.sku),
+      productName: String(row.product_name),
+      quantity: Number(row.quantity),
+      status: row.status as InboundTransitReviewItem['status'],
+      sender: row.sender === null ? null : String(row.sender),
+      destinationWarehouseId: row.destination_warehouse_id === null ? null : String(row.destination_warehouse_id),
+      shipmentDate: row.shipment_date === null ? null : String(row.shipment_date),
+      expectedArrivalDate: row.expected_arrival_date === null ? null : String(row.expected_arrival_date),
+      convertedShipmentId: row.converted_shipment_id === null ? null : String(row.converted_shipment_id),
+      closureReason: row.closure_reason === null ? null : String(row.closure_reason),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    }));
   }
 
   // --- CSV предпросмотр и импорт ---

@@ -1530,6 +1530,80 @@ console.log('Тесты склада (SQLite):');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// Persistent inbound supplier transit registry: idempotent source import, separate from stock.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-inbound-transit-review-'));
+  const dbPath = path.join(dir, 'inbound-transit.sqlite');
+  let store = new WarehouseStore(dbPath);
+  const sourceCsv = [
+    'Артикул,Номенклатура,Стоп $,Склад,Транзит,Резерв',
+    'SKU-TRANSIT-1,"Оптический модуль",10,Текстовое значение,7,2',
+    'SKU-TRANSIT-2,"Кабель оптический",20,,3,0',
+    'SKU-NO-TRANSIT,"Патч-корд",5,,0,0',
+  ].join('\r\n');
+
+  const preview = store.previewInboundTransitSource({
+    csvText: sourceCsv,
+    sourceFileName: 'nscom-source.csv',
+  });
+  test('предпросмотр входящего транзита выделяет только ненулевые строки без изменения склада', () => {
+    assert.equal(preview.totalTransitItems, 2);
+    assert.equal(preview.totalTransitUnits, 10);
+    assert.deepEqual(preview.items.map((item) => item.quantity), [7, 3]);
+    assert.equal(preview.items[0].sku, 'SKU-TRANSIT-1');
+    assert.equal(preview.items[0].sourceRow, 2);
+    assert.equal(preview.newItems, 2);
+    assert.equal(store.getProducts().length, 0);
+  });
+
+  const firstImport = store.importInboundTransitSource({
+    csvText: sourceCsv,
+    sourceFileName: 'nscom-source.csv',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+  test('сохранение создаёт постоянные записи и не создаёт товары или складские остатки', () => {
+    assert.equal(firstImport.createdCount, 2);
+    assert.equal(firstImport.existingCount, 0);
+    assert.equal(store.listInboundTransitReviewItems().length, 2);
+    assert.equal(store.getProducts().length, 0);
+  });
+
+  const secondImport = store.importInboundTransitSource({
+    csvText: sourceCsv,
+    sourceFileName: 'renamed-copy.csv',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+  test('повторная загрузка того же содержимого не создаёт дубликаты', () => {
+    assert.equal(secondImport.createdCount, 0);
+    assert.equal(secondImport.existingCount, 2);
+    assert.equal(store.listInboundTransitReviewItems().length, 2);
+  });
+
+  assert.throws(
+    () => store.previewInboundTransitSource({
+      csvText: 'Артикул,Номенклатура,Транзит\nSKU-BAD,"Ошибка",1.5',
+      sourceFileName: 'invalid.csv',
+    }),
+    (err) => err instanceof HttpError && err.status === 400,
+  );
+  test('дробное количество входящего транзита отклоняется без округления', () => {
+    assert.equal(store.listInboundTransitReviewItems().length, 2);
+  });
+
+  store.close();
+  store = new WarehouseStore(dbPath);
+  test('реестр входящего транзита сохраняется после повторного открытия SQLite', () => {
+    const items = store.listInboundTransitReviewItems();
+    assert.equal(items.length, 2);
+    assert.ok(items.every((item) => item.status === 'requires_details'));
+    assert.ok(items.every((item) => item.sender === null && item.destinationWarehouseId === null));
+  });
+  store.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
 
