@@ -376,3 +376,20 @@ PR #14 [fix: serialize initial setup across processes](https://github.com/EZibbb
 - Руководитель: полный доступ, включая цены, каталог, FX, импорт CSV, склады, команду, профиль и экспорт аудита.
 
 Unit tests покрывают значительную часть store business logic, но HTTP integration tests пока не доказывают все разрешённые/запрещённые комбинации для reserve, fulfill, transfer, stock adjustment, warehouse и pricing endpoints. Это отдельный пункт acceptance coverage перед production и для новых workflow.
+
+
+## 2026-12-02 — дополнительная проверка складских API, CSV и CI
+
+Read-only проверка актуального `main` уточнила:
+- API guards для reserve/transfer/stock adjustment/warehouse/product/price/CSV присутствуют, но полная HTTP role × endpoint integration matrix отсутствует.
+- `createReserve()`, `createTransfer()`, `adjustStock()` округляют дробные количества через `Math.round()`; строгий integer-only режим не реализован.
+- Внутренний transfer receive — только полная приёмка; cancel возвращает весь объём на исходный склад без подтверждения физического возврата.
+- `update_prices` обновляет карточку/цены существующего товара, не меняя его остатки; при неоднозначном SKU fallback выбирает первую активную позицию с таким SKU.
+- `replace_all` разрушителен: закрывает резервы, отменяет transfers, удаляет stock и products. Одноразовый initial-import gate не обнаружен.
+- Legacy startup seed по-прежнему содержит преобразование transit в internal transfer, хотя текущий summary-only seed безопасно пропускается strict warehouse-column validation.
+- Inbound transit review registry существует, но полноценный inbound shipment workflow и действия lifecycle в HTTP API не найдены.
+- CI проверяет lint/tests/build на Node 22; operational deployment/backup workflow не обнаружен. SQLite WAL config и test-only DB backup не являются production backup procedure.
+
+Подробности и статусы NS-001…NS-016: [NEXORA Audit Checkpoint, раздел 15](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md).
+
+**Следующий этап:** завершить evidence matrix и подготовить короткий перечень решений владельца для мастер-ТЗ. Код и рабочая SQLite в рамках аудита не изменялись.
