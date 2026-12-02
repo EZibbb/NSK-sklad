@@ -49,7 +49,7 @@ import {
   formatUsd,
 } from '../api.ts';
 
-type AdminSubTab = 'warehouses' | 'products' | 'team' | 'fx_csv';
+type AdminSubTab = 'company' | 'warehouses' | 'products' | 'team' | 'fx_csv';
 
 interface AdminControlViewProps {
   products: Product[];
@@ -163,7 +163,44 @@ export function AdminControlView({
   exportingCsv,
   onImportCsv,
 }: AdminControlViewProps) {
-  const [subTab, setSubTab] = useState<AdminSubTab>('warehouses');
+  const [subTab, setSubTab] = useState<AdminSubTab>('company');
+
+  // Company profile state
+  const [companyName, setCompanyName] = useState('');
+  const [companyInn, setCompanyInn] = useState('');
+  const [companyBusy, setCompanyBusy] = useState(false);
+  const [companyMessage, setCompanyMessage] = useState<string | null>(null);
+  const [companyError, setCompanyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (subTab !== 'company') return;
+    let cancelled = false;
+    api.getCompanyProfile().then((profile) => {
+      if (cancelled) return;
+      setCompanyName(profile.name);
+      setCompanyInn(profile.inn);
+    }).catch((err) => {
+      if (!cancelled) setCompanyError(err instanceof Error ? err.message : 'Не удалось загрузить профиль компании');
+    });
+    return () => { cancelled = true; };
+  }, [subTab]);
+
+  const handleSaveCompanyProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCompanyBusy(true);
+    setCompanyMessage(null);
+    setCompanyError(null);
+    try {
+      const profile = await api.updateCompanyProfile({ name: companyName, inn: companyInn });
+      setCompanyName(profile.name);
+      setCompanyInn(profile.inn);
+      setCompanyMessage('Профиль компании сохранён');
+    } catch (err) {
+      setCompanyError(err instanceof Error ? err.message : 'Не удалось сохранить профиль компании');
+    } finally {
+      setCompanyBusy(false);
+    }
+  };
 
   // Warehouse form & edit state
   const [whCode, setWhCode] = useState('');
@@ -698,6 +735,11 @@ export function AdminControlView({
         {(
           [
             {
+              id: 'company',
+              label: 'Профиль компании',
+              icon: Building2,
+            },
+            {
               id: 'warehouses',
               label: `Склады сети (${warehouses.length})`,
               icon: Building2,
@@ -738,6 +780,62 @@ export function AdminControlView({
           );
         })}
       </div>
+
+      {subTab === 'company' && (
+        <div className="space-y-6">
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200">
+              <h2 className="text-base font-semibold text-slate-900">Профиль компании</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Реквизиты организации, от имени которой ведётся складской учёт.
+              </p>
+            </div>
+            <form onSubmit={handleSaveCompanyProfile} className="p-6 space-y-4 max-w-2xl">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5" htmlFor="company-name">
+                  Полное наименование компании
+                </label>
+                <input
+                  id="company-name"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="Например, ООО «НСКом»"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5" htmlFor="company-inn">
+                  ИНН
+                </label>
+                <input
+                  id="company-inn"
+                  required
+                  inputMode="numeric"
+                  pattern="[0-9]{10}|[0-9]{12}"
+                  maxLength={12}
+                  value={companyInn}
+                  onChange={(e) => setCompanyInn(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                  placeholder="10 или 12 цифр"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-mono"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">Укажите ИНН без пробелов и разделителей.</p>
+              </div>
+              {companyError && <div className="text-xs text-red-700 font-medium">{companyError}</div>}
+              {companyMessage && <div className="text-xs text-emerald-700 font-medium">{companyMessage}</div>}
+              <button
+                type="submit"
+                disabled={companyBusy}
+                className="px-4 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-medium hover:bg-[#0c3f6b] disabled:opacity-50"
+              >
+                {companyBusy ? 'Сохранение...' : 'Сохранить профиль компании'}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
 
       {/* TAB 1: WAREHOUSES CRUD & VALUATION */}
       {subTab === 'warehouses' && (
