@@ -301,6 +301,13 @@ const MIGRATIONS: Migration[] = [
         ON login_rate_limit_reservations(expires_at);
     `,
   },
+  {
+    id: '0007_session_cleanup_indexes',
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_sessions_revoked_at ON sessions(revoked_at);
+    `,
+  },
 ];
 
 export function openDatabase(dbPath?: string): SqliteDb {

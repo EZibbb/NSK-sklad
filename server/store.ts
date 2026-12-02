@@ -1790,6 +1790,7 @@ export class WarehouseStore {
     const expiresIso = new Date(now.getTime() + ttl).toISOString();
 
     const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM sessions WHERE revoked_at IS NOT NULL').run();
       this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso);
       this.db
         .prepare(
