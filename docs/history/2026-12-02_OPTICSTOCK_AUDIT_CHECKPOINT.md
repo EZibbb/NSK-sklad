@@ -897,3 +897,46 @@ Store unit tests подтверждают бизнес-правила для р�
 - NS-028…NS-038 — отдельная коммерческая модель, seller organisations, counterparties, quote snapshots, line pricing/discount/currency/terms/validity, exports, history/statuses, quote-linked reserve actions. Все эти пункты — согласованные требования к будущему scope, не реализованные функции.
 
 **Статус фиксации:** этот блок добавлен в контрольный документ; код, SQLite и пользовательские данные не изменялись.
+
+
+## 25. Журнал аудита, экспорт и историческая целостность — 2026-12-02
+
+Проверены актуальные `server/store.ts`, `server/db.ts`, `server.ts`, `server/store.test.ts`, `server/auth.integration.test.ts`; статическая read-only проверка по GitHub. Тесты не запускались, БД и код приложения не менялись.
+
+### 25.1 Структура и запись журнала
+
+- `ledger` хранит уникальный `entry_uid`, timestamp, action, actor_id/name/role, impersonated_by, warehouse_id/target_warehouse_id, product_id, SKU, quantity_delta, details и JSON diff в `details_json`.
+- Первичная схема имела индексы по timestamp/product; migration 0004 добавила actor_id, impersonated_by, details_json и индексы по actor_name/actor_id.
+- Найден один низкоуровневый writer `addLedger()`, который выполняет INSERT и не предоставляет публичный update/delete API. Поиск по текущему `server/store.ts` не выявил UPDATE/DELETE FROM ledger. Это положительный признак append-only поведения обычных application paths, но не криптографическая неизменяемость: SQLite-файл и SQL-доступ администратору приложения не защищены от прямого изменения; DB triggers/permissions/hash chain/signatures не обнаружены.
+- Многие складские и административные write paths оборачивают изменения в SQLite transactions и добавляют ledger event в той же транзакции. Однако исчерпывающий callsite-by-callsite proof для всех 24 writer callsites и fault-injection rollback tests для каждого пути не проведены. Нельзя считать атомарность всего журнала окончательно доказанной только наличием общего writer.
+- `quantity_delta` имеет тип REAL; это audit field, а не гарантия целочисленности stock. Сверка ledger с текущими stock buckets и независимый reconciliation report не обнаружены.
+- События содержат SKU и текстовые детали, а часть изменений содержит before/after JSON diff. Универсального immutable snapshot полного товара/склада/контрагента/документа на момент события нет.
+
+### 25.2 Просмотр и фильтрация
+
+- `GET /api/ledger` доступен аутентифицированным ролям, использует SQL pagination, фильтры по action/group/warehouse/actor/date/search и ограничивает limit максимумом 200. Тесты проверяют страницы, фильтры, группы, даты и отсутствие полного ledger в `/api/state`.
+- Расширенные фильтры по группе, автору и датам ограничены для не-admin ролей; сведения impersonatedBy скрываются. `GET /api/ledger/actors` и `GET /api/ledger/export` требуют `canManageTeam`.
+- Экспорт CSV формирует UTF-8 BOM, CRLF, заголовки, labels, before/after diff и экранирование spreadsheet formula prefixes (=, +, -, @, tab, CR). Store test проверяет фильтрацию, BOM, diff и нейтрализацию значения actorName, начинающегося с '='.
+- Существенное ограничение: `exportLedgerCsv()` имеет фиксированный `maxRows = 10000` и SQL `LIMIT`, но API не возвращает признак усечения/общее количество совпадений. Если отфильтрованных событий больше 10 000, экспорт молча содержит только последние 10 000. Требуется либо пагинированный экспорт, либо явная ошибка/предупреждение с count и подтверждением диапазона.
+- Экспорт отображает склад через текущий `getWarehouses()` map (`shortName`). Поэтому переименование склада меняет подпись склада в экспортируемой истории старых событий. Warehouse snapshot в ledger не сохраняется; это подтверждает ранее найденный риск исторической неоднозначности.
+- Имя файла CSV по-прежнему использует бренд `opticstock-audit-`; переименование в NEXORA должно быть синхронным с остальными branding references.
+
+### 25.3 Backup, restore и production readiness
+
+- В коде `server/db.ts` включены WAL, foreign_keys и busy_timeout. Проверенный кодовый путь открытия БД не демонстрирует production backup scheduler, SQLite online backup API, проверку/контроль целостности backup, restore command/runbook или регулярный restore drill.
+- В истории проекта deployment checklist прямо оставляет backup/restore, persistent storage, hosting, proxy topology, deployment smoke test и operational ownership как незакрытые production gates.
+- CSV audit export не является резервной копией: он содержит только выбранные поля журнала и не сохраняет полное состояние каталога, складских buckets, резервов, перемещений, сессий, настроек и миграций.
+- При WAL нельзя считать копирование только основного `.sqlite` файла во время работающего процесса безопасной резервной копией; требуется SQLite-safe online backup/checkpoint procedure и тест восстановления в отдельный файл/среду.
+- Не подтверждены RPO/RTO, частота и retention backup, off-site копия, шифрование, доступы к backup, мониторинг успешности, восстановление на чистом окружении и проверка бизнес-сверки после restore.
+
+### 25.4 Требования для мастер-ТЗ / evidence matrix
+
+- NS-023 — доказать транзакционную связанность каждого критичного stock/document write и соответствующего ledger event, включая fault-injection rollback.
+- NS-024 — реализовать отчёт сверки stock buckets, активных резервов, внутренних транзитов, входящих поставок и ledger; определять расхождения, не исправлять их автоматически.
+- NS-025 — определить threat model журнала: append-only application API уже просматривается, но для tamper evidence нужны hash chain/signature или внешний защищённый sink/архив; отдельно определить retention.
+- NS-026 — определить минимальные historical snapshots для товара, склада, клиента, цены и документа; исторические события не должны переименовываться вслед за текущими справочниками.
+- NS-027 — экспорт должен явно сигнализировать о truncation, обеспечивать полный paginated export и сохранять фильтры/диапазон; проверить большие объёмы и CSV formula injection.
+- NS-052 — backup/restore как обязательный production gate: SQLite-safe backup, шифрование и ограничение доступа, retention/off-site, monitoring, documented RPO/RTO, регулярные restore drills и целостность после восстановления.
+- NS-053 — production deployment checklist: persistent storage, TLS/proxy/firewall, секреты, initial setup gate, smoke tests, upgrade/rollback, назначенный операционный ответственный.
+
+**Вывод:** журнал имеет полезную структуру, пагинацию, фильтрацию, actor history и защищённый CSV export. Но он не является доказанно неизменяемым источником истины и пока не обеспечивает полную сверку с остатками. Экспорт ограничен 10 000 строк без сигнала усечения. Production backup/restore не подтверждён и должен оставаться блокирующим gate до первого реального развёртывания NSCOM.
