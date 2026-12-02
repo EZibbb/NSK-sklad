@@ -54,3 +54,6 @@
 - При начале новой рабочей сессии сначала читать этот README и `CURRENT_STATE.md`, затем при необходимости открывать соответствующие исторические документы.
 
 **Последнее обновление:** 2026-12-02 (переименование продукта в NEXORA; read-only аудит бизнес-правил, auth, API permissions и production readiness NSCOM).
+
+
+- [NEXORA — дополнительная проверка складских API, CSV и CI, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#15-дополнительная-проверка-складских-маршрутов-csv-и-эксплуатационной-конфигурации--2026-12-02) — актуализация покрытия HTTP permissions, округления количеств, CSV import modes, inbound transit и production readiness.
