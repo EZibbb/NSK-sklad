@@ -151,3 +151,5 @@
 - [NEXORA — семантические кластеры требований Phase 2](NEXORA_SEMANTIC_CLUSTERS_PHASE2.md) — предварительная нормализация складских инвариантов, supplier inbound, КП, денежных правил и границ между похожими, но разными процессами.
 
 - [NEXORA — Phase 2: разбор коллизий legacy NS-084…094 и NS-506…519](NEXORA_COLLISION_RESOLUTION_PHASE2.md) — source-level mapping, working canonical keys and provisional merge/keep-separate decisions.
+
+- [NEXORA — Canonical Requirements Register (Phase 2)](NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md) — first 16 canonical stock/inventory/transfer requirements with source-row traceability, open decisions and implementation evidence status.
