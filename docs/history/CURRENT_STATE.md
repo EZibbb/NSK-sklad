@@ -1,9 +1,21 @@
 # OpticStock — текущее состояние проекта
 
-**Обновлено:** 2026-12-01  
+## Актуальное состояние NSCOM MVP — 2026-12-02
+
+- Цель: MVP для одной компании NSCOM к 2026-12-05; полноценная мультитенантность/SaaS и биллинг не входят в текущий объём.
+- Владелец подтвердил, что существующий CSV seed с артикулами NSK — каталог NSCOM. Не заменять и не импортировать повторно без отдельной необходимости.
+- PR #18 [профиль компании NSCOM](https://github.com/EZibbb/NSK-sklad/pull/18) слит после явного разрешения владельца. Merge commit: `7f6b26c454d9aa5d61e145ccc0a541b22c1222dd`.
+- Профиль хранится в SQLite `settings.company_profile`; защищённые GET/PATCH доступны руководителю (`canManageTeam`); обязательные поля — название и ИНН. Реальные реквизиты владелец вводит в приложении, не в чат/документы.
+- Локальная проверка владельца в Codespaces на PR branch: 80 тестов, multi-process initial setup race, multi-process login rate-limit, HTTP auth integration, lint и build — успешно. GitHub Actions PR CI run #149 — success. Известное предупреждение Vite про `__dirname` не блокирует сборку.
+- Подробная запись: [NSCOM MVP status, 2026-12-02](2026-12-02_NSCom_MVP_STATUS.md).
+- Открытые задачи до production: подтвердить seed-склады и команду/роли; проверить чистую установку и начальные остатки; определить hosting и persistent SQLite storage; сделать backup/restore; выполнить deployment smoke test; подтвердить proxy topology до настройки `trust proxy`.
+- Приложение не объявляется production-развёрнутым. Профиль компании не означает мультитенантность: изоляции данных по company/tenant ID пока нет.
+
+
+**Обновлено:** 2026-12-02  
 **Репозиторий:** `EZibbb/NSK-sklad` (private)  
 **Основная ветка:** `main`  
-**Последний merge commit с изменениями кода:** `8cc817385e259ddbc0835ad3d3b150141606f8cf` (PR #14; исправление межпроцессной гонки initial setup).
+**Последний merge commit с изменениями кода:** `7f6b26c454d9aa5d61e145ccc0a541b22c1222dd` (PR #18; профиль компании NSCOM).
 
 ## Краткий статус
 
