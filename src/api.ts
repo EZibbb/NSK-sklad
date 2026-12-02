@@ -4,6 +4,8 @@ import {
   type CsvDistributionStrategy,
   type CompanyProfile,
   type CsvPreviewResult,
+  type InboundTransitReviewItem,
+  type InboundTransitSourcePreview,
   type CurrencyMode,
   type FxRateHistoryEntry,
   type FxRateInfo,
@@ -475,6 +477,24 @@ export const api = {
         targetWarehouseId: options?.targetWarehouseId,
       }),
     });
+  },
+
+  previewInboundTransitSource(payload: { csvText: string; sourceFileName: string }): Promise<InboundTransitSourcePreview> {
+    return apiRequest<InboundTransitSourcePreview>('/api/inbound-transit/review/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  importInboundTransitSource(payload: { csvText: string; sourceFileName: string }): Promise<{ createdCount: number; existingCount: number; sourceHash: string }> {
+    return apiRequest<{ createdCount: number; existingCount: number; sourceHash: string }>('/api/inbound-transit/review/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getInboundTransitReview(): Promise<InboundTransitReviewItem[]> {
+    return apiRequest<InboundTransitReviewItem[]>('/api/inbound-transit/review');
   },
 
   async downloadExportCsv(): Promise<void> {
