@@ -253,3 +253,17 @@
 Владелец подтвердил локально в Codespaces 64 store tests, HTTP auth integration suite, lint и build — success. PR CI run 46668144073 — success. Post-merge CI для merge commit на момент записи ещё не подтверждён.
 
 **Статус:** устранение избыточной выдачи метаданных объединено; post-merge CI и повторная проверка main в Codespaces остаются следующими проверками. Другие auth hardening вопросы (rate limiter, password policy, pre-deployment setup) остаются открытыми.
+
+
+## Важное уточнение статуса на 2026-12-02
+
+Разделы выше отражают состояние на дату исходного аудита. Их утверждения о минимуме пароля 4 символа, in-memory Map limiter и отсутствии HTTP тестов больше не описывают актуальный main и считаются superseded.
+
+Актуальное состояние:
+- Новые пароли принимаются только в диапазоне 8–128 символов; legacy короткие пароли остаются совместимыми для входа.
+- Rate limiter перенесён в SQLite, имеет account limit 10 и IP limit 50 на 5-минутном окне, cleanup expired rows, cap 20 000 и многопроцессные тесты.
+- HTTP suite теперь покрывает concurrent setup, unknown-user/wrong-password response parity, role change, deactivation/deletion, cookie CSRF marker + foreign Origin, account/IP thresholds и reset after success.
+- Открытые вопросы: истечение 5-минутного окна под реальным временем, нагрузочное поведение SQLite limiter, отдельный Bearer-vs-cookie CSRF test, корректность \`trust proxy=1\` после выбора deployment topology.
+- Текущая контрольная точка с точными выводами: \`2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md\`, раздел 13.
+
+Код не менялся в рамках этого уточнения.
