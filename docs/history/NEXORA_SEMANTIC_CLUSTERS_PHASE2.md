@@ -25,7 +25,7 @@
 | Shipment reconciliation | NS-130, NS-281, NS-549…NS-562 | Сверка заявлено/отправлено/принято/остаток в пути/расхождение; не изменять остатки автоматически |
 | Status and transition integrity | NS-131, NS-275, NS-281 | Серверные команды, обязательные поля для статуса, запрет невалидных переходов |
 | Supplier directory and external refs | NS-132, NS-423…NS-435 | Справочник поставщика и исторический snapshot реквизитов; отдельная сущность от seller/counterparty в КП, пока не принято решение об общей модели |
-| Role matrix and tests | NS-133, NS-280, NS-584? | Разделять право импорта CSV, оформления поставки и физической приёмки |
+| Role matrix and tests | NS-133, NS-280, NS-580 | Разделять право импорта CSV, оформления поставки и физической приёмки |
 
 **Уточнение:** диапазон NS-563…NS-580 из блока 72 повторяет/расширяет registry и supplier shipment concerns, но не каждое его требование является дубликатом NS-120…NS-133 или NS-274…NS-282. В частности, actor attribution, endpoint permissions, отсутствие conversion/close endpoints и разница между review registry и реальным receipt workflow требуют самостоятельных критериев.
 
