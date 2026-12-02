@@ -75,3 +75,5 @@
 - [NEXORA — аудит пользователей, ролей и сессий, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#37-аудит-пользователей-ролей-сессий-и-impersonation--2026-12-02) — RBAC, team lifecycle, sessions, CSRF, impersonation; NS-159…NS-172.
 
 - [NEXORA — аудит производительности и масштабирования, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#38-аудит-производительности-пагинации-sqlite-и-масштабирования--2026-12-02) — full snapshot bottleneck, pagination, SQL search/indexes, SQLite concurrency; NS-173…NS-186.
+
+- [NEXORA — аудит CSV, Excel и обмена данными, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#39-аудит-csv-excel-и-обмена-данными--2026-12-02) — SKU matching, duplicate detection, strict numeric validation, formula injection, preview integrity, idempotency, non-destructive import and large-file limits; NS-187…NS-200.
