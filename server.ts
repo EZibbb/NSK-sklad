@@ -64,68 +64,6 @@ function parseAuditDateParam(raw: unknown, label: string): string | undefined {
   return trimmed;
 }
 
-const LOGIN_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
-const LOGIN_ACCOUNT_FAILURE_LIMIT = 10;
-const LOGIN_IP_FAILURE_LIMIT = 50;
-const LOGIN_RATE_LIMIT_MAX_ENTRIES = 20_000;
-const LOGIN_RATE_LIMIT_CLEANUP_INTERVAL = 256;
-
-type LoginFailureEntry = { count: number; resetAt: number };
-const loginFailures = new Map<string, LoginFailureEntry>();
-let loginFailureOperations = 0;
-
-function pruneExpiredLoginFailures(now: number): void {
-  for (const [key, entry] of loginFailures) {
-    if (entry.resetAt <= now) loginFailures.delete(key);
-  }
-}
-
-function checkLoginRateLimit(ipKey: string, accountKeys: string[]): void {
-  const now = Date.now();
-  const ipEntry = loginFailures.get(ipKey);
-  const accountLimitReached = accountKeys.some((key) => {
-    const entry = loginFailures.get(key);
-    return entry && entry.resetAt > now && entry.count >= LOGIN_ACCOUNT_FAILURE_LIMIT;
-  });
-  if (
-    (ipEntry && ipEntry.resetAt > now && ipEntry.count >= LOGIN_IP_FAILURE_LIMIT) ||
-    accountLimitReached
-  ) {
-    throw new HttpError(429, 'Слишком много неудачных попыток входа. Попробуйте через 5 минут');
-  }
-}
-
-function recordLoginFailure(ipKey: string, accountKeys: string[]): void {
-  const now = Date.now();
-  loginFailureOperations += 1;
-  const keys = [ipKey, ...accountKeys];
-  let missingKeys = keys.filter((key) => !loginFailures.has(key));
-
-  if (
-    loginFailureOperations % LOGIN_RATE_LIMIT_CLEANUP_INTERVAL === 0 ||
-    loginFailures.size + missingKeys.length > LOGIN_RATE_LIMIT_MAX_ENTRIES
-  ) {
-    pruneExpiredLoginFailures(now);
-    missingKeys = keys.filter((key) => !loginFailures.has(key));
-  }
-
-  if (loginFailures.size + missingKeys.length > LOGIN_RATE_LIMIT_MAX_ENTRIES) {
-    throw new HttpError(503, 'Защита входа временно перегружена. Попробуйте позже');
-  }
-
-  for (const key of keys) {
-    const entry = loginFailures.get(key);
-    if (!entry || entry.resetAt <= now) {
-      loginFailures.set(key, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
-    } else {
-      entry.count += 1;
-    }
-  }
-}
-
-function clearLoginFailures(accountKeys: string[]): void {
-  for (const key of accountKeys) loginFailures.delete(key);
-}
 
 function parseCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
   if (!cookieHeader) return undefined;
@@ -348,16 +286,36 @@ async function startServer(): Promise<void> {
       login: body.login,
     });
     if (loginAccountId) accountRateKeys.push(`member:${loginAccountId}`);
-    checkLoginRateLimit(ipRateKey, accountRateKeys);
+    const reservationId = warehouseStore.reserveLoginRateLimit(
+      ipRateKey,
+      accountRateKeys,
+    );
 
+    let authResult;
     try {
-      const authResult = warehouseStore.authenticateWithPassword({
+      authResult = warehouseStore.authenticateWithPassword({
         memberId: body.memberId,
         login: body.login,
         password: body.password,
       });
-      clearLoginFailures(accountRateKeys);
+    } catch (err) {
+      warehouseStore.completeLoginRateLimit(
+        reservationId,
+        ipRateKey,
+        accountRateKeys,
+        err instanceof HttpError && err.status === 401 ? 'failure' : 'release',
+      );
+      throw err;
+    }
 
+    warehouseStore.completeLoginRateLimit(
+      reservationId,
+      ipRateKey,
+      accountRateKeys,
+      'success',
+    );
+
+    try {
       const previous = extractTokenAndSource(req);
       if (previous.token) {
         warehouseStore.revokeSessionByToken(previous.token);
@@ -381,9 +339,6 @@ async function startServer(): Promise<void> {
         }),
       );
     } catch (err) {
-      if (err instanceof HttpError && err.status === 401) {
-        recordLoginFailure(ipRateKey, accountRateKeys);
-      }
       throw err;
     }
   });

@@ -270,6 +270,37 @@ const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    id: '0005_persistent_login_rate_limits',
+    sql: `
+      CREATE TABLE login_rate_limits (
+        rate_key TEXT PRIMARY KEY,
+        attempts INTEGER NOT NULL CHECK (attempts > 0),
+        expires_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX idx_login_rate_limits_expires_at
+        ON login_rate_limits(expires_at);
+
+    `,
+  },
+  {
+    id: '0006_login_rate_limit_reservations',
+    sql: `
+      CREATE TABLE login_rate_limit_reservations (
+        reservation_id TEXT NOT NULL,
+        rate_key TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (reservation_id, rate_key)
+      );
+
+      CREATE INDEX idx_login_rate_limit_reservations_key_expiry
+        ON login_rate_limit_reservations(rate_key, expires_at);
+
+      CREATE INDEX idx_login_rate_limit_reservations_expires_at
+        ON login_rate_limit_reservations(expires_at);
+    `,
+  },
 ];
 
 export function openDatabase(dbPath?: string): SqliteDb {

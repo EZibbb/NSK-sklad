@@ -1244,7 +1244,122 @@ console.log('Тесты склада (SQLite):');
 }
 
 
-// 12. Первичная настройка: rollback при ошибке и сохранение после повторного открытия SQLite
+// 12. Атомарное резервирование попыток входа между экземплярами SQLite
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-login-rate-limit-'));
+  const dbPath = path.join(dir, 'login-rate-limit.sqlite');
+  const store1 = new WarehouseStore(dbPath);
+  const store2 = new WarehouseStore(dbPath);
+  const ipKey = 'ip:192.0.2.10';
+  const accountKeys = ['account:192.0.2.10:director', 'member:usr-director'];
+  const reservations: string[] = [];
+
+  test('резервирования двух экземпляров совместно ограничивают параллельные попытки', () => {
+    for (let i = 0; i < 5; i += 1) {
+      reservations.push(store1.reserveLoginRateLimit(ipKey, accountKeys));
+    }
+    for (let i = 0; i < 5; i += 1) {
+      reservations.push(store2.reserveLoginRateLimit(ipKey, accountKeys));
+    }
+    assert.throws(
+      () => store1.reserveLoginRateLimit(ipKey, accountKeys),
+      (err) => err instanceof HttpError && err.status === 429,
+    );
+  });
+
+  test('неудачные результаты превращают резервирования в постоянные счётчики', () => {
+    for (const reservationId of reservations) {
+      store2.completeLoginRateLimit(
+        reservationId, ipKey, accountKeys, 'failure',
+      );
+    }
+    assert.throws(
+      () => store1.reserveLoginRateLimit(ipKey, accountKeys),
+      (err) => err instanceof HttpError && err.status === 429,
+    );
+  });
+
+  store1.close();
+  store2.close();
+
+  const store3 = new WarehouseStore(dbPath);
+  test('счётчики сохраняются после повторного открытия SQLite', () => {
+    assert.throws(
+      () => store3.reserveLoginRateLimit(ipKey, accountKeys),
+      (err) => err instanceof HttpError && err.status === 429,
+    );
+  });
+
+  test('повторное завершение одного резервирования не увеличивает счётчик повторно', () => {
+    const duplicateIpKey = 'ip:192.0.2.12';
+    const duplicateAccountKeys = ['account:192.0.2.12:director'];
+
+    const reservation = store3.reserveLoginRateLimit(
+      duplicateIpKey,
+      duplicateAccountKeys,
+    );
+    store3.completeLoginRateLimit(
+      reservation, duplicateIpKey, duplicateAccountKeys, 'failure',
+    );
+    store3.completeLoginRateLimit(
+      reservation, duplicateIpKey, duplicateAccountKeys, 'failure',
+    );
+
+    const activeReservations: string[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      activeReservations.push(
+        store3.reserveLoginRateLimit(duplicateIpKey, duplicateAccountKeys),
+      );
+    }
+
+    assert.throws(
+      () => store3.reserveLoginRateLimit(duplicateIpKey, duplicateAccountKeys),
+      (err) => err instanceof HttpError && err.status === 429,
+    );
+
+    for (const activeReservation of activeReservations) {
+      store3.completeLoginRateLimit(
+        activeReservation, duplicateIpKey, duplicateAccountKeys, 'release',
+      );
+    }
+  });
+
+  test('успешный вход сбрасывает аккаунт, но сохраняет общий счётчик IP', () => {
+    const freshIpKey = 'ip:192.0.2.11';
+    const freshAccount = ['account:192.0.2.11:director', 'member:usr-rate-limit-test'];
+
+    for (let i = 0; i < 9; i += 1) {
+      const reservation = store3.reserveLoginRateLimit(freshIpKey, freshAccount);
+      store3.completeLoginRateLimit(reservation, freshIpKey, freshAccount, 'failure');
+    }
+
+    const successfulReservation = store3.reserveLoginRateLimit(freshIpKey, freshAccount);
+    store3.completeLoginRateLimit(
+      successfulReservation, freshIpKey, freshAccount, 'success',
+    );
+
+    const afterSuccess = store3.reserveLoginRateLimit(freshIpKey, freshAccount);
+    store3.completeLoginRateLimit(afterSuccess, freshIpKey, freshAccount, 'release');
+
+    for (let i = 0; i < 41; i += 1) {
+      const keys = [`account:192.0.2.11:other-${i}`];
+      const reservation = store3.reserveLoginRateLimit(freshIpKey, keys);
+      store3.completeLoginRateLimit(reservation, freshIpKey, keys, 'failure');
+    }
+
+    assert.throws(
+      () => store3.reserveLoginRateLimit(
+        freshIpKey, ['account:192.0.2.11:final'],
+      ),
+      (err) => err instanceof HttpError && err.status === 429,
+    );
+  });
+
+  store3.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// 13. Первичная настройка: rollback при ошибке и сохранение после повторного открытия SQLite
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-initial-setup-'));
   const dbPath = path.join(dir, 'initial-setup.sqlite');

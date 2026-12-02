@@ -86,6 +86,83 @@ async function request(
   return requestAt(baseUrl, route, options);
 }
 
+async function runMultiprocessLoginRateLimitTest(): Promise<void> {
+  const workerPort = port + 3;
+  const workerBaseUrl = `http://127.0.0.1:${workerPort}`;
+  const worker = spawn(
+    process.execPath,
+    ['./node_modules/tsx/dist/cli.mjs', 'server.ts'],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        DB_PATH: dbPath,
+        PORT: String(workerPort),
+        OPTICSTOCK_API_ONLY: '1',
+        NODE_ENV: 'test',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+
+  let output = '';
+  worker.stdout.on('data', (chunk) => { output += chunk.toString(); });
+  worker.stderr.on('data', (chunk) => { output += chunk.toString(); });
+  raceChildren.push(worker);
+
+  const deadline = Date.now() + 20_000;
+  let ready = false;
+
+  while (Date.now() < deadline) {
+    if (worker.exitCode !== null) {
+      throw new Error(`Login rate-limit worker exited early:\n${output}`);
+    }
+    try {
+      const response = await fetch(`${workerBaseUrl}/api/auth/bootstrap`);
+      if (response.ok) {
+        ready = true;
+        break;
+      }
+    } catch {
+      // Второй процесс ещё запускается.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  assert.ok(ready, `Login rate-limit worker did not become ready:\n${output}`);
+
+  const forwardedFor = '198.51.100.77';
+  const attempts = Array.from({ length: 20 }, (_, index) => {
+    const target = index % 2 === 0 ? baseUrl : workerBaseUrl;
+    return requestAt(target, '/api/auth/login', {
+      method: 'POST',
+      forwardedFor,
+      body: {
+        memberId: 'multi-process-rate-limit-test',
+        password: 'Wrong-Password-2026!',
+      },
+    });
+  });
+
+  const responses = await Promise.all(attempts);
+  const statuses = responses.map((response) => response.status);
+  const unauthorized = statuses.filter((status) => status === 401).length;
+  const limited = statuses.filter((status) => status === 429).length;
+
+  assert.equal(
+    unauthorized,
+    10,
+    `Expected exactly 10 permitted failures across two processes; got ${unauthorized}; statuses=${statuses.join(',')}; worker=${output}`,
+  );
+  assert.equal(
+    limited,
+    10,
+    `Expected exactly 10 rate-limited requests across two processes; got ${limited}; statuses=${statuses.join(',')}; worker=${output}`,
+  );
+
+  console.log('Multi-process login rate-limit test passed (10 HTTP 401, 10 HTTP 429).');
+}
+
 async function runMultiprocessInitialSetupRace(): Promise<void> {
   const sourceDb = new Database(dbPath);
   try {
@@ -559,6 +636,8 @@ async function run(): Promise<void> {
     body: { memberId: 'rate-limit-ip-wide-final', password: 'Wrong-Password-2026!' },
   });
   assert.equal(ipWideBlockedAttempt.status, 429, 'the 51st failed attempt from one IP is rate-limited across account identifiers');
+
+  await runMultiprocessLoginRateLimitTest();
 
   console.log('HTTP auth integration tests passed.');
 }
