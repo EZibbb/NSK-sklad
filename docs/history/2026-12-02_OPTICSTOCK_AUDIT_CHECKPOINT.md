@@ -389,3 +389,48 @@ Mapping исходного CSV:
 ### 13.8 Следующая проверка
 
 Завершить точную матрицу HTTP permissions для stock/reserve/warehouse/pricing endpoints и профильные tests; проверить тесты/route-level behavior для профиля компании и текущие docs на устаревшие утверждения. Затем собрать итоговую матрицу NS-001…NS-016 и единый список вопросов владельцу.
+
+
+## 14. Матрица текущих API permissions — 2026-12-02
+
+Основание: \`shared/types.ts\` ROLE_DEFINITIONS (blob \`67e517ecda43b548b92925e7b2078eecf9bc6f86\`) и guards в \`server.ts\` (blob \`86818ec2f210874361c64f55048c19b3d833da6e\`). Это статическая матрица маршрутов; она не означает, что каждая комбинация уже покрыта HTTP integration test.
+
+| Операция / endpoint | Менеджер | Кладовщик | Руководитель | Guard |
+|---|---:|---:|---:|---|
+| Просмотр каталога / \`GET /api/products\` | Да | Да | Да | requireAuth |
+| Просмотр состояния / \`GET /api/state\` | Да | Да | Да | requireAuth |
+| Создание/снятие резерва / \`POST /api/reserves\`, \`/:id/release\` | Да | Да | Да | canReserve |
+| Отгрузка резерва / \`/:id/fulfill\` | Нет | Да | Да | canFulfillReserve |
+| Создание/приём/отмена внутреннего перемещения / \`/api/transfers\` | Нет | Да | Да | canTransfer |
+| Ручной приход/списание / \`/api/stock/adjust\` | Нет | Да | Да | canAdjustStock |
+| Создание/редактирование товара и цен | Нет | Нет | Да | canEditProducts / canEditPrices |
+| FX settings | Нет | Нет | Да | canManageFx |
+| CSV import | Нет | Нет | Да | canImportCsv |
+| Создание/изменение/архивация/восстановление склада | Нет | Нет | Да | canManageWarehouses |
+| Профиль компании и управление командой | Нет | Нет | Да | canManageTeam |
+| Audit export | Нет | Нет | Да | canManageTeam |
+
+### 14.1 Границы фактического HTTP test coverage
+
+Подтверждено в \`server/auth.integration.test.ts\`:
+- менеджер получает 403 на полный каталог команды и company profile;
+- менеджер получает 403 на privileged ledger actors/audit export и FX update (согласно раннему suite report);
+- руководитель может читать/сохранять профиль; неверная длина ИНН отклоняется, сохранённый профиль не затирается ошибочным обновлением;
+- CSRF cookie marker/foreign Origin;
+- setup/login/session lifecycle и rate limiting — согласно разделу 13.
+
+Не подтверждено отдельными HTTP assertions в текущем integration suite:
+- менеджер 201 на создание резерва и 200 на снятие;
+- менеджер 403 на fulfill reserve;
+- кладовщик 201 на резерв, fulfill, transfer, stock adjust;
+- менеджер 403 на stock adjust, transfer, warehouse mutations, product/price mutations и CSV import;
+- кладовщик 403 на warehouse/product/price/team/profile administration;
+- руководитель success paths для полного набора warehouse, reserve, transfer, product/price и stock routes.
+
+Store unit tests подтверждают бизнес-правила для резервов, корректировок, складов и цен, но не заменяют HTTP permission integration tests. Поэтому для новых workflow и критических складских маршрутов в мастер-ТЗ нужны acceptance tests «роль × endpoint × ожидаемый HTTP status × отсутствие побочного изменения данных при 401/403».
+
+### 14.2 Дополнительные выводы
+
+- \`GET /api/state\` доступен всем ролям, но \`teamMembers\` заполняется только при \`canManageTeam\`; для остальных ролей выдаётся пустой массив. Публичный bootstrap раскрывает только display name и id.
+- Company profile tests используют тестовый ИНН \`1234567890\`, который подтверждает только форматную проверку. Не считать это доказательством контрольной суммы.
+- Профиль обязателен по согласованному бизнес-требованию, но технически пока не является условием допуска к каталогу/складским экранам.
