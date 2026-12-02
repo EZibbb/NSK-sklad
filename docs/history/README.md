@@ -142,3 +142,6 @@
 - [NEXORA — аудит КП и складских резервов, 2026-12-03](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#блок-70-сквозной-аудит-связи-кп-со-складскими-резервами-исполнения-отмены-и-возврата--2026-12-03) — quote-linked reservations, fulfillment, release and returns; NS-535…NS-548.
 - [NEXORA — аудит ручных корректировок, возвратов и инвентаризации, 2026-12-03](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#блок-71-сквозной-аудит-ручных-корректировок-возвратов-инвентаризации-и-сверки-складского-журнала--2026-12-03) — stock adjustments, returns, inventory, ledger and reconciliation; NS-549…NS-562.
 - [NEXORA — консолидация технических аудитов и требований, Phase 1](NEXORA_AUDIT_CONSOLIDATION.md) — structural inventory, duplicated audit sections, NS identifier collisions, thematic overlap clusters and canonicalization rules.
+
+- [NEXORA — полный исходный реестр требований NS-001…NS-580](NEXORA_REQUIREMENTS_SOURCE_INVENTORY.csv) — 568 извлечённых определений, исходные разделы/строки, 543 уникальных legacy номера, 25 конфликтующих номеров; без преждевременной семантической дедупликации.
+- [NEXORA — Phase 2: первичная сверка требований с кодом](NEXORA_REQUIREMENTS_VERIFICATION_PHASE2.md) — evidence crosswalk по входящему транзиту, резервам, внутренним перемещениям и КП; статусы предварительные, тесты не запускались.
