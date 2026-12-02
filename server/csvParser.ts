@@ -508,9 +508,6 @@ export function validateWarehouseStockColumns(
       errors.push(`В файле отсутствует обязательная колонка остатков для склада «${warehouse.city}» (${warehouse.shortName}).`);
     }
   }
-  if (layout.stockCol !== null) {
-    errors.push('Общий столбец «Склад» не заменяет отдельные остатки по каждому складу.');
-  }
   if (errors.length > 0) return errors;
 
   let productRows = 0;
