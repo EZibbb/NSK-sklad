@@ -1925,3 +1925,55 @@ Ledger хранит полезные записи, actor attribution и част
 ### 40.4 Вывод
 
 Главный риск этого блока — не отсутствие TypeScript типов, а то, что HTTP-слой преобразует недоверенные JSON-значения до бизнес-валидации и иногда молча меняет их смысл. Наиболее опасный конкретный пример — строка "false" для instantReceive, которая превращается в true и меняет складской маршрут. Второй класс рисков — неверная семантика ошибок (400/413 становятся 500) и отсутствие route-level tests для бизнес-операций. До реализации NSCOM MVP нужно утвердить строгие runtime-схемы, семантику PATCH и HTTP acceptance suite. Код, SQLite, каталог, остатки и пользовательские данные не менялись; тесты в рамках этого read-only блока не запускались.
+
+## 41. Аудит production startup, сборки, CI и эксплуатационного контура — 2026-12-02
+
+### 41.1 Область проверки
+
+Проверены server.ts, server/db.ts, package.json, package-lock.json, tsconfig.json, vite.config.ts, .github/workflows/ci.yml, .gitignore и .env.example. Поиск deployment-конфигурации охватывал типовые Docker/Compose, Render, Railway, Fly.io и Procfile варианты. Это статический аудит репозитория; фактический deployment не выполнялся.
+
+### 41.2 Подтверждённое состояние
+
+- Production HTTP server раздаёт dist через express.static и SPA fallback, если одновременно NODE_ENV=production и папка dist существует.
+- Если NODE_ENV=production, но dist отсутствует, isProd становится false и сервер запускает Vite middleware server как в dev-режиме. Production startup не завершается ошибкой при отсутствии обязательной сборки.
+- package.json содержит start: node server.ts; отдельной production-сборки backend нет. Node.js runtime requirement в package.json engines не зафиксирован. CI выбирает Node 22, но не проверяет фактический запуск production start command.
+- CI выполняет npm install --no-audit --no-fund, TypeScript check, npm test и vite build. В workflow нет production start smoke test, проверки health/readiness и запуска сервера с NODE_ENV=production против dist.
+- package-lock.json присутствует, но CI не использует npm ci.
+- tsconfig.json не включает strict: true и отдельные strictNullChecks/noImplicitAny; npm run lint фактически запускает tsc --noEmit с менее строгими настройками TypeScript по умолчанию.
+- В server.ts не обнаружен health/readiness endpoint. Список API routes включает auth/bootstrap и бизнес-эндпойнты, но нет отдельного endpoint для проверки готовности HTTP + SQLite/migrations.
+- server.ts вызывает app.listen(), но не сохраняет Server handle и не регистрирует SIGTERM/SIGINT shutdown sequence. WarehouseStore имеет close(), однако штатный graceful shutdown не вызывает его и не дожидается завершения активных HTTP-запросов.
+- В репозитории не обнаружены Dockerfile, docker-compose.yml, render.yaml, railway.json, fly.toml или Procfile. Конкретный hosting target, persistent volume для DB_PATH, proxy topology и deployment pipeline не утверждены. Это не означает, что приложение невозможно разместить; означает, что production topology ещё не специфицирована.
+- .gitignore исключает data/ и .env*, с явным исключением .env.example — локальная SQLite DB и локальные env-файлы не должны попадать в Git. В .env.example остались AI Studio/Gemini переменные, хотя прямое чтение этих значений в текущем runtime ранее не подтверждено; не удалять без отдельной проверки целевого AI Studio workflow.
+
+### 41.3 Риски и требования
+
+1. **Fail-open production startup.** При отсутствующем dist production-процесс переходит к Vite middleware вместо завершения с понятной ошибкой. Это может запустить не тот runtime-режим и скрыть ошибку release packaging. Production должен fail closed: требовать готовый dist и никогда не включать Vite dev middleware при NODE_ENV=production.
+
+2. **Неопределённый Node runtime contract.** Команда start напрямую запускает TypeScript-файл через node, а минимальная поддерживаемая версия Node не закреплена в engines и deployment config. CI проверяет Node 22, но не production startup. Требуется явно закрепить минимальную/целевую версию Node и проверять тот же запуск, что будет использоваться на hosting.
+
+3. **Недостаточно воспроизводимая установка в CI.** Lockfile есть, но workflow использует npm install. Для CI/release следует использовать npm ci и проверять отсутствие расхождения lockfile с package.json.
+
+4. **Typecheck не включает строгий режим.** npm run lint называется lint, но фактически только tsc --noEmit; strict не включён. Нужно утвердить строгую TS policy и вводить её поэтапно, не скрывая текущую глубину проверки под названием lint.
+
+5. **Нет readiness/health contract.** До подключения hosting необходим отдельный безопасный health endpoint и readiness check, который подтверждает, что процесс запущен, миграции завершились, SQLite доступна и приложение может принимать запросы. Не включать в health payload секреты, содержимое DB или сведения об аккаунтах.
+
+6. **Нет graceful shutdown.** При SIGTERM приложение не прекращает приём новых запросов, не дожидается in-flight операций и не закрывает SQLite через WarehouseStore.close(). Требуется управляемый shutdown, согласованный с выбранной платформой и временем её termination grace period.
+
+7. **Production topology остаётся открытой.** Нужны утверждённые hosting, persistent disk/volume, DB_PATH, reverse proxy и trusted proxy count, TLS termination, backup/restore, monitoring и deployment rollback. SQLite-файл нельзя размещать на эфемерной файловой системе. Это уже отмечалось в production readiness блоках; здесь зафиксировано, что соответствующая конфигурация по-прежнему отсутствует в репозитории.
+
+### 41.4 Требования к мастер-ТЗ
+
+- **NS-211 — fail-closed production mode:** при NODE_ENV=production отсутствие dist или обязательных runtime assets должно останавливать startup с диагностируемой ошибкой; Vite middleware запрещён в production.
+- **NS-212 — runtime version contract:** закрепить поддерживаемую Node.js LTS/minor range, engines и один документированный production start command; CI должен выполнять именно этот command.
+- **NS-213 — reproducible CI install:** использовать npm ci по committed lockfile; при изменении package manifest/lockfile проверять согласованность.
+- **NS-214 — strict TypeScript policy:** включить strict checks поэтапно (strictNullChecks/noImplicitAny и связанные флаги), зафиксировать исключения и не обозначать tsc-only как полный lint.
+- **NS-215 — health and readiness:** предоставить безопасные liveness/readiness endpoints; readiness подтверждает завершение migrations и доступность SQLite, но не раскрывает account/business data.
+- **NS-216 — graceful shutdown:** корректно обрабатывать SIGTERM/SIGINT, прекращать приём новых соединений, дренировать in-flight requests, закрывать DB и завершать процесс в пределах платформенного grace period.
+- **NS-217 — production smoke test:** CI/release pipeline собирает dist, запускает сервер в NODE_ENV=production, проверяет статический SPA route, API health/readiness, DB initialization и ожидаемый отказ при отсутствующем dist.
+- **NS-218 — deployment topology specification:** до production утвердить hosting, persistent volume, DB_PATH, proxy/TLS/trust proxy, backup/restore, monitoring, rollback и migration procedure.
+- **NS-219 — environment contract:** описать обязательные и необязательные env variables, defaults, типы и startup validation; неверный PORT/DB_PATH/trust proxy config должен завершать startup с понятной ошибкой.
+- **NS-220 — release identity cleanup:** синхронизировать package name/version, startup log и operational metadata с NEXORA после согласования release identity; не менять только косметические legacy references без отдельного прохода по branding.
+
+### 41.5 Вывод
+
+Критический production blocker этого блока — условие isProd: отсутствие dist не останавливает production startup, а переключает приложение на Vite middleware. Дополнительно CI не проверяет production start, readiness и graceful shutdown. Пока hosting не выбран, persistent volume и proxy нельзя считать подтверждёнными. Требования NS-211…NS-220 должны войти в production readiness/master specification. Код, конфигурация, SQLite и пользовательские данные не менялись; CI и production startup в этом read-only блоке не запускались.
