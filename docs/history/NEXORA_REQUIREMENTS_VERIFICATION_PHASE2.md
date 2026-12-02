@@ -101,3 +101,27 @@ Not done:
 7. Only then produce the owner-decision register and draft MASTER TECHNICAL SPECIFICATION v1.0.
 
 No test execution or application changes were performed in this phase.
+
+
+## 7. Expanded commercial-document repository scan (2026-12-03)
+
+A broader default-branch search was performed after the initial pass. It covered alternative feature names and implementation markers, including: `proposal`, `commercial offer`, `counterparty`, `seller`, `quoteId`, `quoteNumber`, `quoteStatus`, `commercialProposal`, `sellerId`, `counterpartyId`, `offerNumber`, `pdfmake`, `jspdf`, `docx`, `exceljs`, `xlsx`, and generic `quote`.
+
+Observed search results:
+- No application-code matches for proposal/commercial offer, quote identifiers/status, seller/counterparty identifiers, or the searched PDF/DOCX/XLSX generator packages.
+- Generic `quote` only matched CSV parser quote-escaping state in `server/csvParser.ts`; this is CSV syntax, not a commercial quote feature.
+- Seller/counterparty/document matches surfaced historical audit documentation in `docs/history/README.md`, not implementation modules.
+- `package.json` (blob SHA `d10d8b411493c2d4ecaf53b09686388f9f938f08`) contains the runtime dependencies React, Express, better-sqlite3, Vite and related tooling; no dedicated PDF, DOCX or XLSX generation dependency is declared.
+- Freshly re-read `shared/types.ts` (blob SHA `67e517ecda43b548b92925e7b2078eecf9bc6f86`): no quote, seller or counterparty model declarations.
+- Freshly re-read `server/db.ts` (blob SHA `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`): no quote/seller/counterparty schema or migration markers.
+- Freshly re-read `server.ts` (blob SHA `86818ec2f210874361c64f55048c19b3d833da6e`): the only matching commercial-profile route text is `/api/company-profile` at lines 402 and 411; no quote/seller/counterparty routes.
+- Freshly re-read `server/store.ts` (blob SHA `600328ee5460f9e4b2f28efbacb556a3bb6accb8`): `getCompanyProfile()` at line 915 reads `settings.value` for the singleton key `company_profile`; save at line 934 upserts that same key. This is one company profile, not a multi-seller registry.
+- Existing `src/components/AdminControlView.tsx` contains the company profile and operational admin UI, but the targeted code search did not identify quote editor, quote registry, seller directory, counterparty directory or document artifact UI.
+
+### Updated conclusion
+
+**Commercial quotes remain MISSING in the current default-branch MVP implementation (high-confidence preliminary finding).** The absence is supported across the primary type, migration, API, store, dependency and targeted UI/search surfaces. This is stronger than the initial three-file observation, but it is not a formal proof about every historical branch, unindexed generated file, or external deployment artifact. The conclusion applies to the current default branch examined on 2026-12-03. No implementation or dependency was added.
+
+The singleton company profile is present and already used by the application; it must not be misclassified as seller directory functionality. CSV parser quote escaping must not be misclassified as commercial quote functionality.
+
+Tests were not run. No application code, database, catalog, stock or user data was changed.
