@@ -302,6 +302,35 @@ const MIGRATIONS: Migration[] = [
     `,
   },
   {
+    id: '0008_inbound_transit_review_registry',
+    sql: `
+      CREATE TABLE inbound_transit_review_items (
+        id TEXT PRIMARY KEY,
+        source_hash TEXT NOT NULL,
+        source_file_name TEXT NOT NULL,
+        source_row INTEGER NOT NULL,
+        sku TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        status TEXT NOT NULL DEFAULT 'requires_details'
+          CHECK (status IN ('requires_details', 'converted_to_inbound_shipment', 'closed_without_shipment')),
+        sender TEXT,
+        destination_warehouse_id TEXT REFERENCES warehouses(id),
+        shipment_date TEXT,
+        expected_arrival_date TEXT,
+        converted_shipment_id TEXT,
+        closure_reason TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(source_hash, source_row)
+      );
+      CREATE INDEX idx_inbound_transit_review_status
+        ON inbound_transit_review_items(status, created_at);
+      CREATE INDEX idx_inbound_transit_review_sku
+        ON inbound_transit_review_items(sku);
+    `,
+  },
+  {
     id: '0007_session_cleanup_indexes',
     sql: `
       CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
