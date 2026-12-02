@@ -1611,3 +1611,71 @@ Store unit tests подтверждают бизнес-правила для р�
 ### 35.8 Вывод
 
 Текущая модель хранит количества по складам и основные операции атомарно обновляют buckets вместе с ledger. Но нет DB-level гарантий целостности, строгая целочисленность не обеспечена, ряд переходов маскирует underflow через `MAX(0,...)`, а ledger не позволяет надёжно восстановить остатки. Сверка и инвентаризация как самостоятельные workflows не обнаружены. До production требуется отдельный read-only reconciliation, затем согласованный workflow исправления; отчёт не должен сам менять остатки. Никакие изменения приложения или данных не выполнялись.
+
+## 36. Аудит истории операций, неизменности журнала и восстановления — 2026-12-02
+
+Проверены актуальные `server/store.ts`, `server/db.ts`, `shared/types.ts`, `server/store.test.ts`, `server.ts`, `src/components/AuditView.tsx`, `package.json`. Анализ read-only; код, SQLite и пользовательские данные не изменялись; тесты и restore drill не запускались.
+
+### 36.1 Что сохраняет текущий журнал
+
+- Таблица `ledger` имеет autoincrement id, уникальный `entry_uid`, timestamp, action, actor_id/name/role, impersonated_by, warehouse refs, product_id, SKU, quantity_delta, details и details_json (последние поля добавлены миграциями).
+- `addLedger()` централизует INSERT. Складские методы, использующие транзакции, обычно добавляют ledger event в той же транзакции, что и изменение количеств.
+- Есть пагинация, фильтры, actor lookup, CSV export; UI загружает журнал страницами по 50 записей.
+- Тесты проверяют миграционную совместимость старых ledger записей и сохранение исторического actor label; это полезно для обратной совместимости, но не подтверждает полноту всей истории.
+- События используют product_id и SKU text, но не содержат универсального immutable product snapshot: название товара, категория, единица, полный набор цен и иные свойства могут отсутствовать.
+- Для warehouse в ledger хранятся IDs, а экспорт строит человекочитаемое название из текущего справочника складов. Переименование склада способно изменить историческую подпись в CSV; исходное название на момент события не snapshot.
+- `details_json` хранит diff только если конкретный вызывающий метод передал changes. Универсального before/after состояния stock/reserve/transit для каждого количественного события нет.
+- История товара как единый timeline с архивными карточками, предыдущими SKU/названиями, связанными резервами, перемещениями, поставками и изменениями не найдена.
+
+### 36.2 Защита от изменения/удаления журнала
+
+- В проверенных API не обнаружены endpoints для редактирования или удаления ledger events; обычные операции приложения добавляют новые записи.
+- Но append-only свойство не обеспечено самой SQLite схемой: не обнаружены триггеры, запрещающие UPDATE/DELETE ledger. Пользователь/процесс с прямым доступом к DB-файлу может изменить или удалить записи.
+- Нет hash chain, подписи, периодического digest, внешнего immutable storage или механизма обнаружения переписывания истории.
+- `entry_uid UNIQUE` предотвращает повторение одного UID, но не защищает целостность/неизменность остальных полей и последовательности.
+- Поэтому корректная формулировка: приложение предоставляет журнал без штатного API редактирования/удаления, но tamper-evident / tamper-proof audit log отсутствует.
+
+### 36.3 Неполнота истории при изменениях каталога и замене данных
+
+- При изменении SKU/названия существующие ledger snapshots могут сохранять прежний SKU в событии, но нет универсального снимка полной карточки товара; product_id может указывать на текущую изменённую запись.
+- При архивации товара добавляется `product_archive`, но отдельного restoreProduct workflow и исторической карточки товара не найдено (см. NS-100…NS-109).
+- Режим CSV `replace_all` в одной транзакции переводит active reservations в released, in_transit transfers в cancelled, удаляет stock_levels и products, затем создаёт новый каталог. Исторические reservation/transfer rows остаются, но FK на products у этих документов отсутствуют; связи могут стать orphaned.
+- Внутри `replace_all` закрытие активных резервов и перемещений не сопровождается отдельным ledger event на каждую закрытую запись; создаётся общий импортный event. Поэтому журнал не даёт полного списка причин и индивидуального actor attribution для каждой такой смены статуса.
+- Прямое удаление продуктов не имеет FK защиты для reservations/transfers; поведение и история зависят от бизнес-метода, а не от DB referential integrity.
+- Следовательно, `replace_all` способен сохранить часть текстовой истории, но уничтожить текущую карточку товара и количественные buckets. Для рабочей NSCOM базы это неприемлемо без отдельного согласованного сценария миграции и подтверждённого backup/restore.
+
+### 36.4 Экспорт журнала
+
+- `exportLedgerCsv()` имеет фиксированный default maxRows=10000 и выполняет `ORDER BY id DESC LIMIT ?`.
+- В ответе нет total matching count, exported count, hasMore или truncation marker. При совпадении более 10 000 событий экспорт молча содержит только последние 10 000.
+- UI показывает пагинацию, но CSV export не имеет cursor/streaming/partitioned export для полного архива.
+- Warehouse names разрешаются из текущего справочника, а не snapshot события.
+- Filename по-прежнему содержит старый бренд opticstock; косметическое/брендовое расхождение, не целостность данных.
+- CSV escaping защищает формульные значения и кавычки, но CSV не является форматом резервного копирования и не содержит всей структуры БД/связей.
+
+### 36.5 Backup и restore
+
+- В package.json нет backup/restore scripts или SQLite backup utility; в проверенных файлах нет документированного автоматического расписания, retention policy, off-site copy, encryption, backup verification или restore drill.
+- Ранее установлен WAL mode. Копирование только основного `.sqlite` файла во время активной работы не подтверждено как безопасная стратегия; backup должен быть согласован с SQLite WAL (online backup API или корректный checkpoint/quiesce workflow).
+- Нет подтверждённого теста восстановления базы на отдельном экземпляре с последующей проверкой `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, количественной сверки и smoke tests.
+- Не определены RPO/RTO, срок хранения, число поколений, шифрование, доступ к копиям, мониторинг ошибок и ответственный за восстановление.
+- Нельзя заявлять, что приложение умеет восстановить остатки из ledger: журнал не является event-sourced source of truth и не имеет проверенного replay механизма (см. NS-143…NS-145).
+
+### 36.6 Требования мастер-ТЗ
+
+- **NS-147 — immutable product history:** отдельный исторический timeline товара с неизменяемыми snapshot полями SKU/name/category/unit/price metadata, version, actor/time и ссылками на документы; архивные товары доступны для чтения.
+- **NS-148 — immutable warehouse snapshot:** сохранять warehouse code/name snapshot в каждом историческом документе/ledger event; переименование не меняет старые записи и экспорт.
+- **NS-149 — structured ledger before/after:** для каждого количественного события фиксировать before/after stock, reserve, free, internal transit и incoming quantity, product/warehouse IDs и snapshots, source document, reason, actor/time.
+- **NS-150 — append-only enforcement:** запрет UPDATE/DELETE ledger на уровне DB для штатного приложения, отдельная административная политика доступа к файлу базы, обнаружение внешней модификации через hash chain/signature/periodic digest и проверка целостности.
+- **NS-151 — complete lifecycle audit:** каждое изменение статуса reservation/transfer/inbound shipment/inventory/product/archive/restore/import сопровождается отдельным событием с before/after, причиной и actor attribution; массовые операции должны иметь batch parent и дочерние события.
+- **NS-152 — safe catalog replacement:** запрет destructive replace_all на рабочей базе; migration/import workflow с preview, explicit confirmation, immutable product mapping, preservation of historical refs, backup checkpoint and rollback.
+- **NS-153 — full audit export:** экспортировать все подходящие события с явным exported count/total/hasMore; pagination/cursor или streaming; не ограничивать результат молча 10 000 строками; включать стабильные IDs и warehouse/product snapshots.
+- **NS-154 — SQLite backup strategy:** SQLite-consistent backup при WAL, автоматическое расписание, retention, off-site copy, encryption at rest/in transit, access controls и мониторинг.
+- **NS-155 — tested restore:** автоматизированный restore drill на отдельной среде; проверка integrity_check, foreign_key_check, ledger consistency, reconciliation и smoke tests; зафиксировать RPO/RTO и runbook.
+- **NS-156 — recovery without ledger fiction:** не восстанавливать остатки простым суммированием неполного ledger; authoritative recovery point — проверенная DB backup плюс reconciliation; расхождения исправлять отдельными корректирующими документами с approval.
+- **NS-157 — historical references:** сохранить ссылки/снимки товара и склада во всех документах при archive/rename/CSV import; запретить orphan references и проверять существующие orphan rows до миграции.
+- **NS-158 — export regression tests:** тесты для >10k строк, одинаковых timestamp, filters, escaping, warehouse rename, archived product, deleted/legacy refs и полного совпадения экспортированных ID с выборкой.
+
+### 36.7 Вывод
+
+Ledger хранит полезные записи, actor attribution и часть изменений; штатные API не предоставляют редактирование/удаление событий. Однако append-only защита на уровне БД и tamper evidence отсутствуют, история не содержит полного универсального before/after snapshot, экспорт молча ограничен 10 000 строками, а backup/restore workflow и проверка восстановления не подтверждены. Режим replace_all особенно опасен для рабочей базы: он удаляет товары и buckets, закрывает активные документы без индивидуальных ledger events и способен оставить исторические ссылки без product row. До production обязательны защищённый audit trail, полный экспорт, безопасный SQLite backup и реально проведённый restore drill. Никакие изменения приложения или данных не выполнялись.
