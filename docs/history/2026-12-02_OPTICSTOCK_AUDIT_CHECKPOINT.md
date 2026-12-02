@@ -4206,3 +4206,160 @@ QuoteListItem содержит минимальные поля списка: quo
 Аудит read-only: код, схема SQLite, каталог, остатки и пользовательские данные не менялись; тесты/build не запускались.
 
 Следующий блок 67: аудит карточки КП и редактора строк — состав полей, выбор контрагента/продавца/товара, единицы измерения, скидки, комментарии, сроки и сохранение draft; сверить с существующими типами Product/PriceTier/CompanyProfile и выявить недостающие доменные правила.
+
+## 67. Аудит карточки КП и редактора товарных строк — 2026-12-03
+
+### 67.1. Проверенная текущая модель каталога
+
+Проверены shared/types.ts, src/components/Modals.tsx, CatalogView.tsx, App.tsx, src/api.ts, server.ts, server/store.ts, server/db.ts и store.test.ts.
+
+Текущий Product содержит id, sku, name, category, subgroup, subcategory, minStock, пять nullable USD price tiers (stop, partner, wholesale, retail, site), warehouses с stock/transit/reserve и updatedAt.
+
+В Product нет unit/UOM, manufacturer, brand, model, technical attributes, media, description, tax category или product-level currency. ProductPricesUsd — справочник пяти ценовых уровней, не цена конкретной строки КП.
+
+В текущей схеме SQLite products хранит category/subgroup/subcategory, пять USD REAL цен, min_stock, archive flag, version и updated_at. Таблиц quote, quote_line, quote_revision, counterparty, seller_organization и UOM не обнаружено в проверенном контуре.
+
+### 67.2. Текущий редактор номенклатуры — не редактор КП
+
+ProductEditModal содержит поля SKU, наименование, category, subcategory, minStock, пять ценовых уровней USD и при создании — начальные количества по каждому активному складу.
+
+Важное несоответствие: Product type и БД содержат subgroup, но ProductEditModal payload/state не включает subgroup. В текущем UI редактирование subgroup невозможно через этот модал, хотя модель и CSV-контур знают это поле. Это существующий каталоговый дефект, не исправляемый в рамках аудита.
+
+Редактор каталога не содержит выбора продавца/клиента, документа КП/номера/срока действия, строк с qty/UOM/unit price/discount/tax, условий оплаты/поставки, комментария к КП, итогов документа, draft save/revision/preview.
+
+### 67.3. Текущая серверная логика карточки товара
+
+- POST /api/products защищён requireAuth + canEditPrices. Сервер преобразует body в типизированные поля и передаёт их в store.createProduct.
+- PATCH /api/products/:id также защищён canEditPrices и вызывает store.updateProduct.
+- DELETE /api/products/:id использует canEditProducts.
+- createProduct требует непустые sku/name, проверяет дубль активной пары sku+name, создаёт Product и stock_levels для всех активных складов в одной транзакции.
+- Начальные количества по складам округляются до целого и ограничиваются снизу нулём. Неизвестные warehouse keys игнорируются: store использует только активный список складов.
+- Создание пишет одну запись product_create с общим totalStock, а не отдельный ledger entry на каждый склад. Это каталоговое событие, не документальная история движения товара.
+- updateProduct изменяет каталоговые поля и пять цен в одной транзакции, увеличивает version и записывает audit field diffs в ledger.
+- SKU uniqueness не глобальная: idx_products_sku не уникален; приложение запрещает только точную пару sku+name среди активных товаров. Это соответствует историческим повторяющимся SKU в прайс-листах, поэтому КП должны ссылаться на productId, а не только на SKU.
+- sanitizePrice переводит null/undefined/non-finite/отрицательные значения в null, а валидные неотрицательные числа округляет до 2 знаков. Некорректное значение может превратиться в «цена не задана», а не вызвать явную ошибку 400.
+- UI parseOrNull принимает запятую как десятичный разделитель, пустое поле превращает в null, некорректное/отрицательное тоже возвращает null. Отдельной ошибки о некорректной цене UI не показывает.
+- minStock и initialStock в UI округляются через Math.round(Number(value) || 0), сервер повторно округляет и clamp к нулю. Некорректные/отрицательные/дробные вводы не всегда отклоняются явно.
+- В edit modal initialStock не показывается, что правильно: изменение карточки не должно изменять складские остатки.
+
+### 67.4. Текущая модель резерва — не строка КП
+
+ReserveModal показывает один Product, warehouse, integer quantity, priceTier, clientName и comment. Unit price берётся из текущего каталога по выбранному tier; total вычисляется в JS как unitPriceUsd × qty. Клиент хранится свободным текстом в reservations.client_name, а не ссылкой на контрагента. Резерв хранит SKU/name snapshot и tier, но не unit price snapshot/quote revision. Резерв не заменяет КП и не может быть финансовой строкой КП.
+
+### 67.5. Целевой состав карточки коммерческого предложения
+
+Предлагается разделить заголовок документа и строки, не смешивая их с Product master data.
+
+Заголовок КП:
+- внутренний immutable ID;
+- официальный номер и revision;
+- status draft/prepared/sent/cancelled;
+- sellerOrganizationId + snapshot реквизитов продавца на момент выпуска;
+- counterpartyId + snapshot реквизитов клиента;
+- assignedManagerMemberId и creatorMemberId;
+- createdAt, preparedAt, sentAt, validUntil;
+- currency документа;
+- paymentTerms, deliveryTerms, deliveryAddress/notes;
+- documentComment;
+- discount/tax policy reference и итоговые totals;
+- version/optimistic concurrency token.
+
+Строка КП:
+- stable lineId и position;
+- productId nullable (для custom line) плюс immutable product snapshot;
+- SKU, name, brand/manufacturer/model/specifications — snapshot на момент подготовки;
+- UOM ID/code/name snapshot;
+- quantity;
+- unitPrice в валюте документа;
+- discount type/value и calculated discount amount;
+- tax category/rate/amount только после решения налоговой модели;
+- line net/tax/gross totals;
+- optional line comment;
+- источник цены (выбранный tier/manual/override) и actor, если цена менялась вручную.
+
+Изменения каталога не должны менять prepared/sent quote snapshots. Draft может показывать актуальные данные каталога, но обновление должно происходить явно и заметно; нельзя молча переписывать введённые пользователем цену/количество/описание в открытом редакторе.
+
+### 67.6. Выбор продавца, клиента и товара
+
+- Продавец выбирается из отдельного seller organization registry. Не подменять его installation CompanyProfile: последний сейчас содержит только name/INN и не представляет несколько юридических лиц/ИП.
+- Контрагент выбирается из directory или создаётся отдельной командой. В quote snapshot копируются наименование, ИНН/КПП при применимости, адрес, контакты и иные утверждённые реквизиты; изменение карточки клиента не меняет старые документы.
+- Товар выбирается из каталога по стабильному productId. SKU не уникален глобально, поэтому выбор только по SKU неоднозначен. В selector показывать SKU + name + category/subcategory + manufacturer/model при появлении этих полей.
+- Поиск товара должен учитывать доступные записи каталога, SKU, name, brand/model и category; exact SKU match показывать выше, но не выбирать автоматически при неоднозначном SKU.
+- В quote line можно предусмотреть custom/free-text line для услуг/позиций вне каталога, если пользователь подтвердит необходимость. Она не влияет на склад и не создаёт Product автоматически.
+- Выбор товара не должен автоматически создавать резерв, менять остатки или записывать движения.
+
+### 67.7. Единицы измерения и количество
+
+В текущем Product и CSV-контуре не подтверждён стабильный UOM справочник. Для КП нужно принять:
+- справочник единиц (шт., комплект, м, км, кг, упаковка и т. п.) с code, displayName, precision/scale, active flag;
+- UOM snapshot в каждой строке, чтобы rename/deactivation справочника не меняли старый документ;
+- quantity decimal policy на уровне UOM: штуки/комплекты — integer; метры/вес/объём могут требовать дробное значение с согласованной точностью;
+- запрет quantity <= 0, NaN, Infinity и чрезмерной точности;
+- единую нормализацию decimal input с поддержкой запятой в UI, но строгой серверной проверкой;
+- не считать все товары «шт.» автоматически, пока единицы не подтверждены для каталога.
+
+Рекомендуемая последовательность: UOM master data → UOM на товаре (если у товара одна базовая единица) → UOM snapshot на quote line. Конвертация единиц — отдельная функция и не должна подразумеваться.
+
+### 67.8. Цена, скидка, валюта и расчёт
+
+- Не брать пять tier prices как окончательную цену КП автоматически без явного выбора tier и подтверждения менеджера.
+- При добавлении позиции можно предложить default tier (например wholesale) как подсказку, но цена в документе должна быть отдельным snapshot значением и может редактироваться по permission policy.
+- Currency документа выбирается на уровне КП; все строки по умолчанию используют валюту документа. Multi-currency lines не включать в MVP без отдельного решения.
+- Discount: требуется выбрать процент, фиксированную сумму на строку или скидку на документ; определить порядок применения и запрет скидки больше базы строки/документа.
+- Tax/VAT: пока не определено, поэтому не показывать «НДС 0%» или «без НДС» как юридически значимое утверждение по умолчанию. Требуется явная tax mode per seller/document и правила включения налога в цену.
+- Денежная арифметика — decimal-safe (minor units/exact decimal), не JS floating point и SQLite REAL как единственный источник истины; хранить scale/currency/rounding method.
+- Зафиксировать правила rounding per currency и line/document totals; проверять инвариант сумма строк = subtotal, subtotal − discounts + tax = grand total с учётом согласованного порядка.
+- FX snapshot нужен только при конвертации базовой цены каталога в валюту КП; сохранить source/rate/date/markup и фактическую валютную цену строки. Текущий FX не должен пересчитывать prepared/sent КП.
+- Price override требует actor attribution и audit trail; не хранить только итоговую сумму без исходной цены/скидки.
+
+### 67.9. Черновик и сохранение
+
+- Draft создаётся отдельно от выпуска/отправки; draft не имеет статуса sent и не вызывает резервирование.
+- Автосохранение не должно быть единственным механизмом: явная кнопка «Сохранить черновик», индикатор unsaved changes, lastSavedAt и восстановление после сетевой ошибки.
+- Использовать optimistic concurrency/version: конфликт при параллельном редактировании должен вернуть 409 и предложить загрузить актуальную версию, а не перезаписать изменения.
+- Draft lines сохраняются транзакционно вместе с quote header и totals; частичное сохранение заголовка без строк или строк без документа недопустимо.
+- При удалении строки из draft — audit event/soft-delete или revision diff, если требуется история изменений; после prepared/sent исходную ревизию не менять.
+- Повторный submit с тем же idempotency key не должен создавать второй draft/issue operation.
+- Preview строится из сохранённой версии документа и показывает предупреждения о незаполненных обязательных полях.
+- Подготовка КП валидирует продавца, клиента, строки, цены, UOM, валюту, сроки, налоговую модель и реквизиты; подготовленная версия становится immutable.
+- Отправка остаётся ручной и требует подтверждения actor/time/channel/recipient, как определено в блоке 60.
+
+### 67.10. Требования мастер-ТЗ
+
+- **NS-490 — Quote header model.** Отдельная сущность КП с продавцом, клиентом, менеджером, status, dates, currency, terms, comments и version.
+- **NS-491 — Quote line model.** Отдельные строки с product reference, immutable product snapshot, UOM snapshot, quantity, unit price, discount, tax и totals.
+- **NS-492 — Stable product reference.** Quote line связывается по productId, а не только по SKU; поддержать неоднозначные SKU и возможные custom lines.
+- **NS-493 — Seller organization registry.** Выбор продавца из отдельного справочника организаций, не из installation profile.
+- **NS-494 — Counterparty directory.** Повторно используемые контрагенты с immutable party snapshot в issued quote.
+- **NS-495 — UOM catalog and precision.** Справочник UOM, точность количества и snapshot code/name в строке.
+- **NS-496 — Quote price snapshot.** Фиксировать выбранный tier/source, override, валюту, цену и FX metadata на момент выпуска.
+- **NS-497 — Decimal-safe calculation.** Денежные значения и количества рассчитывать с заданной точностью и rounding policy; не полагаться на JS float/SQLite REAL.
+- **NS-498 — Discount policy.** Утвердить виды скидок, последовательность применения, лимиты и права на override.
+- **NS-499 — Tax policy.** Не предполагать налоговый режим; конфигурировать tax mode/rates per seller/document после отдельного бизнес-решения.
+- **NS-500 — Draft persistence.** Транзакционно сохранять quote header + lines, поддержать unsaved state, version conflict и idempotency.
+- **NS-501 — Immutable issued revision.** Prepared/sent revision неизменяема; исправления оформляются новой ревизией.
+- **NS-502 — Quote editor validation.** Строгая серверная проверка product references, UOM, quantity, price, currency, discount, tax, validity и required fields.
+- **NS-503 — Catalog editor parity.** Отдельно устранить потерю subgroup в ProductEditModal; не смешивать это с quote editor.
+- **NS-504 — Product and quote audit.** Фиксировать actor, время, before/after для изменений draft/price overrides/issue/cancel; не путать документные события с ledger движения склада.
+- **NS-505 — Quote editor regression tests.** Проверить decimal parsing, quantity precision, null/invalid price, скидки/налоги, округление, параллельное редактирование, snapshots после изменения каталога/FX/контрагента, транзакционный rollback и idempotency.
+
+### 67.11. Открытые решения владельца продукта
+
+1. Какие единицы нужны в первой версии: только шт./комплект или также метр/кг/упаковка?
+2. У каждого товара одна базовая единица или менеджер сможет менять UOM в конкретном КП?
+3. Разрешать ли custom lines для услуг и позиций вне каталога?
+4. Какие price tiers доступны менеджеру и может ли он вручную менять цену?
+5. Нужна ли скидка на строку, на весь документ или обе?
+6. Какая налоговая модель требуется для организаций-продавцов и разных типов клиентов?
+7. Какие валюты разрешены в КП в MVP: только USD, только RUB или обе?
+8. Должен ли менеджер сохранять черновик без выбранного продавца/контрагента?
+9. Нужна ли история каждого изменения черновика или достаточно текущей версии до подготовки?
+10. Кто может делать price override и в каких пределах?
+
+### Итог блока 67
+
+Код подтверждает, что текущая карточка товара и ReserveModal не являются основой готового редактора КП. Product содержит каталоговую идентичность и пять USD tiers, но не UOM, brand/model, seller/client, discounts, tax или quote line snapshots. ProductEditModal имеет локальную потерю subgroup, а числовая валидация цен/количеств допускает молчаливое превращение некорректного ввода в null/0 или округление. Будущий quote editor спроектирован как отдельная сущность с party/product/UOM snapshots, decimal-safe calculations, draft persistence, immutable issued revisions и независимостью от складских операций. Добавлены NS-490…NS-505.
+
+Аудит read-only: код, схема SQLite, каталог, остатки и пользовательские данные не менялись; тесты/build не запускались.
+
+Следующий блок 68: аудит печатной формы КП — структура документа, реквизиты продавца/покупателя, строки, итоги, подписи/печать, PDF как канонический артефакт, DOCX/XLSX и контроль воспроизводимости.
