@@ -1679,3 +1679,76 @@ Store unit tests подтверждают бизнес-правила для р�
 ### 36.7 Вывод
 
 Ledger хранит полезные записи, actor attribution и часть изменений; штатные API не предоставляют редактирование/удаление событий. Однако append-only защита на уровне БД и tamper evidence отсутствуют, история не содержит полного универсального before/after snapshot, экспорт молча ограничен 10 000 строками, а backup/restore workflow и проверка восстановления не подтверждены. Режим replace_all особенно опасен для рабочей базы: он удаляет товары и buckets, закрывает активные документы без индивидуальных ledger events и способен оставить исторические ссылки без product row. До production обязательны защищённый audit trail, полный экспорт, безопасный SQLite backup и реально проведённый restore drill. Никакие изменения приложения или данных не выполнялись.
+
+## 37. Аудит пользователей, ролей, сессий и impersonation — 2026-12-02
+
+Проверены актуальные `server.ts`, `server/store.ts`, `shared/types.ts`, `server/auth.integration.test.ts`, `server/store.test.ts`, `src/api.ts`, `src/App.tsx`, `src/components/Modals.tsx`. Анализ read-only; код, SQLite и учётные записи не изменялись; тесты не запускались в этом блоке.
+
+### 37.1 Роли и API permissions
+
+- Роли: manager, storekeeper, admin (в UI — Руководитель).
+- Manager: просмотр каталога, создание/снятие резервов. Нет прав на fulfil reserve, transfers, stock adjustment, prices/products, FX, warehouses, team и CSV import.
+- Storekeeper: права manager плюс fulfil reserve, transfers и stock adjustment.
+- Admin: полный доступ, включая цены/товары, FX, CSV, склады и команду.
+- Серверное middleware `requirePermission` проверяет права; скрытие кнопок в UI не является единственной защитой.
+- `GET /api/state` передаёт teamMembers только пользователям с canManageTeam; `GET /api/team` защищён canManageTeam. Интеграционный тест ожидает 403 для manager. **Уточнение:** прежняя запись аудита о том, что GET /api/team доступен всем авторизованным, устарела и не является текущей уязвимостью.
+- `GET /api/warehouses`, `GET /api/fx-rate`, `GET /api/fx-rate/history`, `GET /api/csv/export` доступны всем авторизованным. `GET /api/ledger` доступен всем ролям, но расширенные фильтры, actors и export требуют admin.
+- Неавторизованный `GET /api/auth/bootstrap` возвращает account hints (ID и имена активных сотрудников). Snapshot также содержит accountOptions. Хеши паролей не раскрываются, но доступно перечисление пользователей.
+
+### 37.2 Жизненный цикл учётной записи
+
+- Seed-команда: руководитель, менеджер 1, кладовщик. Первичная настройка пароля руководителя обязательна; повторный setup возвращает 409, конкурентный setup покрыт integration test.
+- Создание сотрудника требует имя, login, role, password; login нормализуется, проверяется формат 2–32 символа и уникальность.
+- Создать сотрудника с role=admin разрешено; отдельного ограничения на количество активных admin в create path нет. Изменение/деактивация/удаление последнего активного admin блокируется.
+- Изменение имени/роли/должности/активности/пароля транзакционно; смена роли, деактивация и смена пароля отзывают все сессии сотрудника.
+- Удаление отзывает сессии и физически удаляет строку team_members; ledger сохраняет текст с именем/login, но исторические ссылки на member ID могут остаться без строки пользователя.
+- Самого себя нельзя отключить/удалить. Удалённый login потенциально можно использовать повторно, поскольку уникальность проверяется по текущим строкам. Историческая идентичность должна опираться на immutable member ID.
+- Пароли хешируются scrypt с индивидуальной солью; новые пароли 8–128 символов. Legacy короткие пароли совместимы до смены. MFA, forced password change, expiry и recovery flow не обнаружены.
+
+### 37.3 Сессии
+
+- Токен генерируется crypto.randomBytes(32); клиент получает bearer token и HttpOnly cookie, в SQLite хранится SHA-256 hash токена.
+- Default TTL — 7 дней. Проверяются hash, revoked_at, expires_at, наличие пользователя и is_active; актуальные имя и роль берутся из team_members.
+- Logout отзывает текущую сессию и очищает cookie. Смена роли/пароля, деактивация и удаление отзывают все сессии пользователя.
+- Новый login отзывает предыдущую сессию, если токен передан в cookie/Bearer.
+- Истёкшие/отозванные строки очищаются при выпуске новой сессии; отдельного фонового cleanup не найдено.
+- Нет UI списка сессий, revoke-all для самого пользователя, отзыва отдельного устройства, inactivity timeout, уведомлений о входах или явной политики числа одновременных сессий.
+
+### 37.4 Вход руководителя в профиль сотрудника
+
+- `POST /api/auth/impersonate` защищён авторизацией и canManageTeam; store дополнительно требует admin.
+- Разрешён вход только в профиль другого активного manager/storekeeper; нельзя выбрать себя, отключённого сотрудника или другого admin.
+- Текущая сессия руководителя отзывается, создаётся новая сессия сотрудника с `impersonated_by` = ID руководителя. Создаётся ledger event auth_impersonate.
+- Actor context в последующих операциях предусматривает impersonatedBy, однако полное endpoint-by-endpoint покрытие передачи этого поля требует автоматической проверки.
+- Отдельного endpoint завершения impersonation нет. Возврат выполняется через password-verified account switcher с повторным вводом пароля руководителя.
+- Событие начала есть, отдельного события завершения/причины impersonation не найдено.
+
+### 37.5 CSRF и brute-force
+
+- Cookie HttpOnly; HTTPS cookie получает SameSite=None; Secure; Partitioned, иначе SameSite=Lax; max-age 7 дней.
+- Для cookie-authenticated mutating requests требуется `X-Requested-With: OpticStock` и same-origin check. GET/HEAD/OPTIONS исключены. Bearer token обрабатывается отдельно.
+- Origin check сравнивает host Origin и Host; отсутствие Origin разрешается. Целевая proxy/HTTPS конфигурация требует acceptance tests.
+- Login throttling хранится в SQLite: account 10 и IP 50 попыток за 5 минут, с reservation slots для параллельных запросов; мультипроцессные тесты есть.
+- Ошибки неизвестного аккаунта и неверного пароля одинаковы; dummy scrypt hash снижает timing-based enumeration.
+- Integration tests покрывают setup race, повторный setup, login/logout, role change, deactivation, deletion, запрет manager на team/company profile и часть CSRF сценариев.
+
+### 37.6 Требования мастер-ТЗ
+
+- **NS-159 — RBAC matrix:** endpoint×role×action matrix; server enforcement и автоматический тест каждой пары.
+- **NS-160 — read least privilege:** утвердить доступ к FX history, ledger, warehouse directory, CSV export и account hints; минимизировать персональные данные.
+- **NS-161 — account enumeration:** решить, раскрывать ли неавторизованному bootstrap имена/ID сотрудников; предпочтительно login по username без полного списка.
+- **NS-162 — admin cardinality:** утвердить один или несколько активных admin; при одном — запретить создание второго.
+- **NS-163 — immutable employee identity:** сохранять member ID и actor snapshot; политика удаления/деактивации должна сохранять audit references; не полагаться на повторно используемый login.
+- **NS-164 — password lifecycle:** strength, forced change, temporary passwords, recovery, reuse policy и план отключения legacy коротких паролей.
+- **NS-165 — MFA:** принять решение о TOTP/WebAuthn, особенно для admin и удалённого доступа.
+- **NS-166 — session management:** список и отзыв сессий, revoke-all, concurrent device policy, inactivity timeout и login/logout/revocation audit.
+- **NS-167 — impersonation lifecycle:** start/end events, причина, заметный UI banner, original actor + effective actor в каждом событии.
+- **NS-168 — CSRF/proxy acceptance:** cookie/Bearer, отсутствующий/подменённый Origin, HTTPS termination, trust proxy и SameSite на целевом хостинге.
+- **NS-169 — account lifecycle audit:** отдельные create/update/role-change/password-reset/deactivate/reactivate/delete events с before/after и actor; секреты паролей никогда не логировать.
+- **NS-170 — atomic session revocation:** concurrency tests для role/status/password change и параллельных API mutations.
+- **NS-171 — expiry/cleanup:** тест границы TTL, cleanup истёкших сессий, clock skew; выбрать absolute TTL и idle timeout policy.
+- **NS-172 — security regression suite:** endpoint matrix, object-level access, impersonation propagation, CSRF/proxy, enumeration и brute-force concurrency в CI.
+
+### 37.7 Вывод
+
+Реализация имеет хорошую основу: серверный RBAC, scrypt password hashes, hash-only session tokens, 7-day TTL, session revocation при критичных изменениях, cookie CSRF marker и persistent login throttling. Остались вопросы MFA, session management, account enumeration, количества admin, завершения impersonation и полного покрытия permission matrix. Никакие изменения приложения или данных не выполнялись.
