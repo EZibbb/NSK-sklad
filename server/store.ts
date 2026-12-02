@@ -1266,6 +1266,23 @@ export class WarehouseStore {
     return tx.immediate();
   }
 
+  getLoginAccountId(params: {
+    memberId?: string;
+    login?: string;
+  }): string | null {
+    let memberId: string | undefined;
+    if (params.memberId && typeof params.memberId === 'string') {
+      memberId = this.getTeamRow(params.memberId.trim())?.id;
+    } else if (params.login && typeof params.login === 'string') {
+      const cleanLogin = normalizeLogin(params.login);
+      const member = this.db
+        .prepare('SELECT id FROM team_members WHERE LOWER(login) = ?')
+        .get(cleanLogin) as { id: string } | undefined;
+      memberId = member?.id;
+    }
+    return memberId ?? null;
+  }
+
   authenticateWithPassword(params: {
     memberId?: string;
     login?: string;

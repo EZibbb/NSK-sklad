@@ -63,7 +63,7 @@ async function waitForServer(): Promise<void> {
 async function requestAt(
   targetBaseUrl: string,
   route: string,
-  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string } = {},
+  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string; forwardedFor?: string } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -71,6 +71,7 @@ async function requestAt(
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.requestedWith) headers['X-Requested-With'] = 'OpticStock';
   if (options.origin) headers.Origin = options.origin;
+  if (options.forwardedFor) headers['X-Forwarded-For'] = options.forwardedFor;
   return fetch(`${targetBaseUrl}${route}`, {
     method: options.method ?? 'GET',
     headers,
@@ -80,7 +81,7 @@ async function requestAt(
 
 async function request(
   route: string,
-  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string } = {},
+  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string; forwardedFor?: string } = {},
 ): Promise<Response> {
   return requestAt(baseUrl, route, options);
 }
@@ -480,6 +481,28 @@ async function run(): Promise<void> {
   assert.equal(knownAccountWrongPassword.status, 401);
   assert.deepEqual(await unknownAccountLogin.json(), await knownAccountWrongPassword.json(),
     'unknown account and wrong password return the same public error');
+
+  // One real account shares its failure counter across IPs and login identifier forms.
+  for (let i = 0; i < 10; i += 1) {
+    const body = i < 5
+      ? { memberId: passwordTestMember.id, password: 'Wrong-Password-2026!' }
+      : { login: 'password_test', password: 'Wrong-Password-2026!' };
+
+    const failed = await request('/api/auth/login', {
+      method: 'POST',
+      forwardedFor: `198.51.100.${i + 1}`,
+      body,
+    });
+    assert.equal(failed.status, 401, `account-wide failure ${i + 1} is allowed`);
+  }
+
+  const accountWideBlocked = await request('/api/auth/login', {
+    method: 'POST',
+    forwardedFor: '198.51.100.50',
+    body: { memberId: passwordTestMember.id, password: 'Wrong-Password-2026!' },
+  });
+  assert.equal(accountWideBlocked.status, 429,
+    'the 11th failure for the same real account is blocked across IPs and identifier forms');
 
   // Ten failures for one key are allowed; the next attempt is rate-limited.
   for (let i = 0; i < 10; i += 1) {
