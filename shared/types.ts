@@ -313,6 +313,12 @@ export interface PaginatedResult<T> {
   totalPages: number;
 }
 
+export interface CompanyProfile {
+  name: string;
+  inn: string;
+  updatedAt: string | null;
+}
+
 export interface WarehouseStateSnapshot {
   products: Product[];
   transfers: TransferOrder[];

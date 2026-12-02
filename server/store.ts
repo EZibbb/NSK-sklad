@@ -8,6 +8,7 @@ import {
   type AuthBootstrapResponse,
   type CsvDistributionStrategy,
   type CsvPreviewResult,
+  type CompanyProfile,
   type FxRateHistoryEntry,
   type FxRateInfo,
   type LedgerActionGroup,
@@ -913,6 +914,32 @@ export class WarehouseStore {
       throw new HttpError(409, `Склад «${row.city}» находится в архиве`);
     }
     return row;
+  }
+
+  // --- Company profile ---
+
+  getCompanyProfile(): CompanyProfile {
+    const row = this.db
+      .prepare("SELECT value FROM settings WHERE key = 'company_profile'")
+      .get() as { value: string } | undefined;
+    if (!row) return { name: '', inn: '', updatedAt: null };
+    return JSON.parse(row.value) as CompanyProfile;
+  }
+
+  updateCompanyProfile(params: { name: string; inn: string }): CompanyProfile {
+    const name = params.name.trim();
+    const inn = params.inn.replace(/\s/g, '');
+    if (name.length < 2 || name.length > 160) {
+      throw new HttpError(400, 'Название компании должно содержать от 2 до 160 символов');
+    }
+    if (!/^(?:\d{10}|\d{12})$/.test(inn)) {
+      throw new HttpError(400, 'ИНН должен содержать 10 или 12 цифр');
+    }
+    const profile: CompanyProfile = { name, inn, updatedAt: new Date().toISOString() };
+    this.db
+      .prepare("INSERT INTO settings (key, value) VALUES ('company_profile', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify(profile));
+    return profile;
   }
 
   // --- FX ---

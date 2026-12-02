@@ -397,6 +397,30 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
+  // Company profile is managed by the director only.
+  app.get(
+    '/api/company-profile',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json(warehouseStore.getCompanyProfile());
+    },
+  );
+
+  app.patch(
+    '/api/company-profile',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as { name?: unknown; inn?: unknown };
+      const profile = warehouseStore.updateCompanyProfile({
+        name: typeof body?.name === 'string' ? body.name : '',
+        inn: typeof body?.inn === 'string' ? body.inn : '',
+      });
+      res.json(profile);
+    },
+  );
+
   // Full team directory and management (requires canManageTeam)
   app.get(
     '/api/team',

@@ -1446,6 +1446,39 @@ console.log('Тесты склада (SQLite):');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+
+ // Company profile: validation and durable SQLite persistence.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-company-profile-'));
+  const dbPath = path.join(dir, 'company.sqlite');
+  let store = new WarehouseStore(dbPath);
+  test('профиль компании изначально пустой и не подменяется демоданными', () => {
+    assert.deepEqual(store.getCompanyProfile(), { name: '', inn: '', updatedAt: null });
+  });
+  test('профиль компании сохраняет наименование и ИНН', () => {
+    const saved = store.updateCompanyProfile({ name: 'ООО «НСКом»', inn: '1234567890' });
+    assert.equal(saved.name, 'ООО «НСКом»');
+    assert.equal(saved.inn, '1234567890');
+    assert.ok(saved.updatedAt);
+  });
+  test('ИНН проверяется при сохранении профиля компании', () => {
+    assert.throws(
+      () => store.updateCompanyProfile({ name: 'ООО «НСКом»', inn: '12345' }),
+      (err) => err instanceof HttpError && err.status === 400,
+    );
+  });
+  store.close();
+  store = new WarehouseStore(dbPath);
+  test('профиль компании сохраняется после повторного открытия SQLite', () => {
+    assert.deepEqual(
+      { name: store.getCompanyProfile().name, inn: store.getCompanyProfile().inn },
+      { name: 'ООО «НСКом»', inn: '1234567890' },
+    );
+  });
+  store.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
 
