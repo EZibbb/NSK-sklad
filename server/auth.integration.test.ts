@@ -350,6 +350,35 @@ async function run(): Promise<void> {
   const managerTeamRead = await request('/api/team', { token: managerSession.token });
   assert.equal(managerTeamRead.status, 403, 'manager cannot read the full team directory');
 
+  const managerCompanyProfile = await request('/api/company-profile', { token: managerSession.token });
+  assert.equal(managerCompanyProfile.status, 403, 'manager cannot read or edit company legal details');
+
+  const initialCompanyProfile = await request('/api/company-profile', { token: directorSession.token });
+  assert.equal(initialCompanyProfile.status, 200);
+  assert.deepEqual(await initialCompanyProfile.json(), { name: '', inn: '', updatedAt: null });
+
+  const savedCompanyProfile = await request('/api/company-profile', {
+    method: 'PATCH',
+    token: directorSession.token,
+    body: { name: 'ООО «НСКом»', inn: '1234567890' },
+  });
+  assert.equal(savedCompanyProfile.status, 200, 'director can save the company profile');
+  const savedCompany = await savedCompanyProfile.json() as { name: string; inn: string };
+  assert.equal(savedCompany.name, 'ООО «НСКом»');
+  assert.equal(savedCompany.inn, '1234567890');
+
+  const invalidCompanyProfile = await request('/api/company-profile', {
+    method: 'PATCH',
+    token: directorSession.token,
+    body: { name: 'ООО «НСКом»', inn: '12345' },
+  });
+  assert.equal(invalidCompanyProfile.status, 400, 'invalid INN is rejected by the API');
+
+  const persistedCompanyProfile = await request('/api/company-profile', { token: directorSession.token });
+  assert.equal(persistedCompanyProfile.status, 200);
+  const persistedCompany = await persistedCompanyProfile.json() as { name: string; inn: string };
+  assert.equal(persistedCompany.inn, '1234567890', 'invalid update does not overwrite the saved INN');
+
   const managerStateResponse = await request('/api/state', { token: managerSession.token });
   assert.equal(managerStateResponse.status, 200);
   const managerState = await managerStateResponse.json() as {
