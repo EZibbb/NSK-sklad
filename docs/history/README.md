@@ -69,3 +69,5 @@
 - [NEXORA — аудит входящих поставок и транзита, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#34-аудит-входящих-поставок-от-заводапоставщика-и-реестра-транзита--2026-12-02) — реестр CSV, оформление поставок, частичная приёмка, idempotency, actor audit и reconciliation; NS-120…NS-133.
 
 - [NEXORA — аудит складских остатков и сверки, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#35-аудит-складских-остатков-резервов-транзита-и-сверки--2026-12-02) — DB invariants, underflow, ledger reconciliation, inventory workflow; NS-134…NS-146.
+
+- [NEXORA — аудит истории операций и восстановления, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#36-аудит-истории-операций-неизменности-журнала-и-восстановления--2026-12-02) — immutable audit, historical snapshots, CSV export limits, SQLite backup/restore; NS-147…NS-158.
