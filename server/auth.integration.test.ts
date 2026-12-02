@@ -323,6 +323,20 @@ async function run(): Promise<void> {
   assert.deepEqual(completedBootstrap.setupAccounts, [],
     'initial setup account hints must disappear after setup completes');
 
+  // Create a temporary legacy account explicitly; manager2 is no longer part of the MVP default team.
+  const legacyEmployeeResponse = await request('/api/team', {
+    method: 'POST',
+    token: directorSession.token,
+    body: {
+      name: 'Legacy Manager',
+      login: 'legacy_manager',
+      role: 'manager',
+      password: 'Legacy-Temp-2026!',
+    },
+  });
+  assert.equal(legacyEmployeeResponse.status, 201, 'admin can create a temporary legacy test account');
+  const legacyEmployee = await legacyEmployeeResponse.json() as { id: string };
+
   // Simulate a pre-existing legacy account with a short password. Login must remain compatible.
   const legacyPassword = 'oldpw';
   const legacySalt = crypto.randomBytes(16).toString('hex');
@@ -330,7 +344,7 @@ async function run(): Promise<void> {
   const legacyDb = new Database(dbPath);
   legacyDb.prepare(
     'UPDATE team_members SET password_hash = ?, has_password = 1 WHERE id = ?',
-  ).run(`${legacySalt}:${legacyHash}`, 'usr-manager-2');
+  ).run(`${legacySalt}:${legacyHash}`, legacyEmployee.id);
   legacyDb.close();
 
   const repeatedSetup = await request('/api/auth/setup', {
@@ -536,11 +550,11 @@ async function run(): Promise<void> {
   // Deactivation revokes existing sessions and blocks subsequent password login.
   const manager2Login = await request('/api/auth/login', {
     method: 'POST',
-    body: { memberId: 'usr-manager-2', password: legacyPassword },
+    body: { memberId: legacyEmployee.id, password: legacyPassword },
   });
   assert.equal(manager2Login.status, 200, 'second manager can log in before deactivation');
   const manager2Session = await manager2Login.json() as { token: string };
-  const deactivateManager = await request('/api/team/usr-manager-2', {
+  const deactivateManager = await request(`/api/team/${legacyEmployee.id}`, {
     method: 'PATCH',
     token: directorSession.token,
     body: { isActive: false },
@@ -550,7 +564,7 @@ async function run(): Promise<void> {
   assert.equal(manager2AfterDeactivation.status, 401, 'deactivation revokes the existing session');
   const disabledLogin = await request('/api/auth/login', {
     method: 'POST',
-    body: { memberId: 'usr-manager-2', password: legacyPassword },
+    body: { memberId: legacyEmployee.id, password: legacyPassword },
   });
   assert.equal(disabledLogin.status, 401, 'disabled member cannot log in again');
 
