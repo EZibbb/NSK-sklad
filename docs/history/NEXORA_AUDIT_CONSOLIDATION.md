@@ -276,3 +276,33 @@
 - Любая повторная проверка кода допускается только как адресное подтверждение конкретного требования, если без неё нельзя обоснованно присвоить статус реализации; она не оформляется как новый тематический аудит.
 
 Цель решения — прекратить повторение одних и тех же исследовательских циклов и довести уже собранную базу до утверждаемой спецификации.
+
+
+### 10.5. Каноническая семья CR-INB — входящие поставки и review registry
+
+В существующий канонический реестр добавлена рабочая семья CR-INB из 12 требований:
+- разделение CSV review registry, supplier order и фактической shipment;
+- lifecycle оформления/закрытия review item;
+- идентичность поставщика, склада и товара;
+- явное подтверждение dispatch;
+- частичная приёмка и remaining quantity;
+- атомарное проведение receipt;
+- idempotency и concurrency;
+- учёт расхождений и reconciliation;
+- actor/source traceability;
+- exact-file и semantic deduplication;
+- отдельные права supplier workflow;
+- supplier return и отмена после dispatch.
+
+Проведена семантическая консолидация источников NS-120…NS-133, NS-274…NS-282 и NS-563…NS-580. Повторяющиеся формулировки объединены только там, где защищают один инвариант; самостоятельные процессы и гарантии оставлены раздельными. Source keys сохранены, исторический inventory и checkpoint не переписывались.
+
+Implementation crosswalk уточнён по ранее прочитанным доказательствам: CSV review registry — PARTIALLY IMPLEMENTED; transition commands и полноценная supplier shipment/receipt модель в проверенных основных поверхностях отсутствуют; exact-file dedup есть, semantic shipment dedup не подтверждён. Actor name/role передаются в import path, но не сохраняются в рассмотренном INSERT. Тесты прочитаны, но не запускались. Вывод ограничен проверенными основными файлами и не объявляется полной сертификацией репозитория.
+
+Открытые решения владельца вынесены в канонический реестр: standalone PO, dispatch authority, допустимые receipt discrepancies, группировка review rows/PO shipments, role matrix, supplier return MVP scope и semantic business key.
+
+Изменены только документы:
+- `NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md`
+- `NEXORA_REQUIREMENTS_VERIFICATION_PHASE2.md`
+- `NEXORA_AUDIT_CONSOLIDATION.md`
+
+Приложение, схема БД, каталог, остатки и пользовательские данные не изменялись. Тесты не запускались.
