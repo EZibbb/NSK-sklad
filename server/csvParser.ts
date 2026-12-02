@@ -502,6 +502,9 @@ export function validateWarehouseStockColumns(
   const layout = detectColumnLayout(rows[0], warehouses);
   const errors: string[] = [];
   const mappedIds = new Set(layout.warehouseCols.map((column) => column.warehouseId));
+  if (mappedIds.size !== layout.warehouseCols.length) {
+    errors.push('В файле обнаружены повторяющиеся колонки одного и того же склада.');
+  }
 
   for (const warehouse of warehouses) {
     if (!mappedIds.has(warehouse.id)) {
@@ -516,6 +519,8 @@ export function validateWarehouseStockColumns(
     const sku = (row[layout.skuCol] ?? '').trim();
     const name = (row[layout.nameCol] ?? '').trim();
     if (!sku && !name) continue;
+    const isSectionRow = !sku && name && row.every((cell, columnIndex) => columnIndex === layout.nameCol || !cell.trim());
+    if (isSectionRow) continue;
     if (!sku) {
       errors.push(`Строка ${rowIndex + 1}: не указан артикул.`);
       continue;
