@@ -295,6 +295,39 @@ export interface FxRateHistoryEntry {
 
 export type CsvDistributionStrategy = 'single_warehouse' | 'equal' | 'ratio_50_30_20';
 
+export type InboundTransitReviewStatus =
+  | 'requires_details'
+  | 'converted_to_inbound_shipment'
+  | 'closed_without_shipment';
+
+export interface InboundTransitReviewItem {
+  id: string;
+  sourceFileName: string;
+  sourceRow: number;
+  sku: string;
+  productName: string;
+  quantity: number;
+  status: InboundTransitReviewStatus;
+  sender: string | null;
+  destinationWarehouseId: WarehouseId | null;
+  shipmentDate: string | null;
+  expectedArrivalDate: string | null;
+  convertedShipmentId: string | null;
+  closureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InboundTransitSourcePreview {
+  sourceHash: string;
+  sourceFileName: string;
+  totalTransitItems: number;
+  totalTransitUnits: number;
+  existingItems: number;
+  newItems: number;
+  items: Array<{ sourceRow: number; sku: string; productName: string; quantity: number }>;
+}
+
 export interface CsvPreviewResult {
   totalRows: number;
   matchedExisting: number;
