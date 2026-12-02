@@ -372,3 +372,27 @@ Implementation status CR-FIN оставлен NOT VERIFIED: отдельный �
 - настоящий consolidation report.
 
 Приложение, БД, каталог, остатки и пользовательские данные не менялись.
+
+
+### 10.9. Каноническая семья CR-QTE — доменная модель КП, редактор и жизненный цикл
+
+В существующий канонический реестр добавлена рабочая семья CR-QTE из 9 требований:
+- самостоятельная сущность КП с header, lines, versions/events и API;
+- отдельный справочник организаций-продавцов;
+- повторно используемый справочник контрагентов и snapshots сторон;
+- структурированные строки, stable productId и UOM snapshot;
+- атомарная уникальная нумерация;
+- серверная state machine draft/prepared/sent/cancelled и immutable revisions;
+- транзакционное сохранение draft, optimistic version conflict и idempotency;
+- отдельное явное действие создания quote-linked reserve без побочного изменения stock;
+- документный audit trail и регрессионная приёмка.
+
+Семья консолидирует источники NS-110…119, NS-322…334 и NS-490…505, а также связанные определения NS-028 и повторные требования к quote identity/snapshot. Финансовая модель отнесена к CR-FIN; общая product identity — к CR-PRD; количественная семантика резерва — к CR-STK; print/PDF/DOCX/XLSX artifacts и их storage/ACL остаются отдельной документной семьёй. Source keys сохранены, исторический inventory и checkpoint не изменялись.
+
+Implementation status CR-QTE оставлен NOT VERIFIED: адресный code/test crosswalk не выполнялся. Нумерация, lifecycle, права менеджеров, custom lines, UOM и формат документа требуют явных решений владельца. Тесты не запускались.
+
+Изменены только:
+- `NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md`
+- настоящий consolidation report.
+
+Приложение, БД, каталог, остатки и пользовательские данные не менялись.
