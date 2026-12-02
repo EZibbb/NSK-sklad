@@ -198,3 +198,21 @@
 | Финальная матрица ролей и бизнес-решений | PENDING |
 | MASTER TECHNICAL SPECIFICATION v1.0 | NOT STARTED |
 
+
+
+## 11. Phase 2 — разрешение legacy NS collisions
+
+Создан документ \`NEXORA_LEGACY_ID_COLLISION_RESOLUTION.md\`.
+
+Результат ручного сравнения 50 определений, входящих в 25 конфликтующих legacy ID:
+- NS-084…NS-094: 22 определения → 22 отдельных канонических требования. Одинаковые номера относятся к разным бизнес-инвариантам; объединение запрещено.
+- NS-506…NS-519: 28 определений → 23 канонических требования. Выявлено 5 семантических групп, которые можно объединить:
+  1. структура документа КП;
+  2. сохранённый оригинальный PDF для ревизии;
+  3. DOCX derivative;
+  4. XLSX derivative;
+  5. record-level artifact authorization.
+- Другие похожие темы оставлены отдельными требованиями: asset management и artifact storage, immutable template version и renderer version, font/layout, failure atomicity и integrity metadata, download-vs-sent и atomic preparation.
+
+Это решение устраняет коллизии идентификаторов, но не присваивает статус реализации. Исторические NS и их исходные тексты сохранены.
+
