@@ -1034,3 +1034,64 @@ Store unit tests подтверждают бизнес-правила для р�
 - NS-066 — CSV import/update ledger должен содержать per-product diff или ссылку на import batch с построчным результатом, включая ошибки и ambiguity.
 
 **Вывод:** главная опасность этого блока — неоднозначный SKU fallback в CSV update и доступный через API destructive `replace_all`. Дополнительно архивные товары выпадают из blocker архивации склада, а массовая переоценка оставляет только агрегированное событие без списка затронутых карточек. До MVP необходимо серверно закрыть destructive replace_all и ambiguity fallback; bulk price preview/audit detail также включить в критерии приёмки.
+
+
+## 28. Клиентский UI: пользовательские сценарии, обратная связь и доступность — 2026-12-02
+
+Проверены актуальные `src/App.tsx`, `src/api.ts`, `src/components/Sidebar.tsx`, `CatalogView.tsx`, `ReservesView.tsx`, `TransfersView.tsx`, `Modals.tsx`, `AuditView.tsx`, `AdminControlView.tsx`, `AuthGate.tsx`, `index.html`, `src/index.css`. Статический read-only анализ исходников; браузерные сценарии и автоматические UI/e2e тесты в этой сессии не запускались.
+
+### 28.1 Брендинг и текст интерфейса
+
+- Sidebar по-прежнему показывает `OpticStock`; App session loading показывает «Проверка сессии OpticStock…».
+- `index.html` title, description и Open Graph title содержат OpticStock и старое описание с четырьмя категориями цен, хотя согласовано пять уровней: stop/partner/wholesale/retail/site.
+- API client и серверный CSRF marker используют `X-Requested-With: OpticStock`; это внутренний протоколный маркер, переименование требует синхронной серверно-клиентской смены и тестов, не простой замены текста.
+- CSV filenames в UI/API остаются opticstock-import-template.csv / opticstock-export.csv; брендинг и имена файлов следует централизованно обновить в отдельном изменении после аудита.
+
+### 28.2 Уведомления и clipboard
+
+- `App.tsx showToast` ставит setTimeout на 3200 ms без сохранения/очистки timer при unmount. Проверка совпадения текста защищает от разных сообщений, но повтор одного и того же текста в пределах 3.2 секунд не различается: первый timeout может скрыть более новое уведомление с тем же текстом.
+- `CatalogView handleCopySku` вызывает `navigator.clipboard?.writeText(...).catch(() => undefined)`, затем без ожидания результата показывает copied state. При отсутствии Clipboard API или отказе разрешения UI всё равно может показать, что SKU скопирован, хотя фактическое копирование не произошло.
+- Таймер снятия copied state через 1.5 секунды не очищается при unmount/повторном копировании. Требуется единый timer/ref или очистка эффекта, а статус copied выставлять только после успешного clipboard write; при отказе — понятный fallback/error.
+
+### 28.3 Модальные окна и доступность
+
+- Общий `ModalShell` слушает Escape и корректно удаляет keydown listener при unmount.
+- В проверенном общем shell присутствует `role=dialog` и `aria-modal=true`, кнопка закрытия имеет aria-label.
+- Не обнаружены focus trap, initial focus внутри диалога, возврат фокуса на вызвавший элемент после закрытия, блокировка tab-перехода за пределы диалога, `aria-labelledby`/связь заголовка с диалогом. Это accessibility finding; требует проверки screen reader/keyboard и тестов, не считать подтверждённым WCAG compliance.
+- Modal shell закрывается по Escape независимо от submitting состояния дочерней формы; нужно проверить, не приводит ли закрытие во время незавершённого запроса к потере контекста/повторной отправке. Это сценарий для e2e, не доказанная ошибка API.
+
+### 28.4 Каталог и производительность UI
+
+- Фильтрация каталога по категории, тексту и статусу остатков реализована в useMemo; поиск включает SKU/name/category/subgroup/subcategory.
+- Построение дерева иерархии ищет существующую подгруппу через `catNode.subgroups.find(...)` на каждую позицию, а подкатегорию аналогично. На больших группах это может давать квадратичное число сравнений. Требуется Map по ключам уровня, сохраняя исходный порядок CSV.
+- В обработчике копирования SKU нет проверки успешности clipboard write и нет очистки timeout.
+- Автоматические UI/e2e проверки дерева, фильтров, пустого результата, больших списков и mobile viewport в проверенных файлах не обнаружены; отсутствие тестов следует подтвердить общим тестовым inventory на отдельном этапе.
+
+### 28.5 Административные сценарии
+
+- UI явно предлагает два режима CSV: «Обновить цены и добавить новые» и «Перезагрузить каталог целиком». Второй путь вызывает `replace_all`, хотя для NSCOM MVP согласован безопасный однократный initial import, без destructive replacement существующей БД/остатков. Это не только legacy API risk (NS-064): разрушительный режим доступен руководителю непосредственно в UI.
+- Preview показывает число строк, matchedExisting, newProducts и сумму единиц остатков, но не показывает ambiguity count/строки-кандидаты и не связывает preview с точным неизменяемым списком product IDs. При update_prices stock сохраняется, поэтому подпись «Единиц остатка» требует пояснения, что это значение из файла и не будет применено в режиме обновления цен.
+- Bulk price form отправляет операцию сразу после нажатия: нет preview количества и списка карточек, нет подтверждения итогового scope. При пустом наборе tiers UI позволяет отправить запрос и получает server error; кнопку лучше блокировать/показывать inline validation.
+- Раздел incoming transit review отображает записи со статусом «Требует оформления», но переходы оформления/закрытия не доступны; это соответствует уже зафиксированному backend gap NS-005 и не является новым отклонением.
+- Company profile, FX, product list, FX history и inbound review используют отдельные loading/error states; в нескольких загрузках присутствует cancelled guard на unmount/subtab change. UI требует интеграционного тестирования последовательных переключений вкладок и медленных ответов.
+
+### 28.6 Сетевые запросы и состояния
+
+- Общий `apiRequest` централизует JSON headers, credentials include, bearer token и 401 handler; ошибки HTTP извлекаются из JSON error, если доступно.
+- `bootstrap` и `loadSnapshot` не используют AbortController/request generation. При одновременных bootstrap/refresh/login/switch/logout и медленных ответах есть сценарии устаревшего ответа, который может позже перезаписать snapshot/session state. Нужны race-condition тесты; статический код не доказывает воспроизводимость.
+- В AuditView и AdminControlView видны cancelled flags для части запросов, что является хорошей практикой, но это не единая политика всех API reads.
+- UI показывает уведомления/сообщения, но не все операции имеют единый стандарт: часть использует глобальный toast, часть локальный error/message. Нужно определить правила: inline validation, inline server errors, success toast, disabled submit и retry.
+
+### 28.7 Новые требования для мастер-ТЗ
+
+- NS-067 — единый NEXORA branding inventory: title/meta/sidebar/loading/csv filenames; протокольные маркеры и cookie names менять только синхронно с сервером и интеграционными тестами.
+- NS-068 — toast/copy feedback lifecycle: уникальный notification identity, timeout cleanup, clipboard success-only state и fallback при отказе.
+- NS-069 — доступные модальные окна: initial focus, focus trap, Escape policy, return focus, aria-labelledby и keyboard/screen-reader tests.
+- NS-070 — оптимизировать построение дерева каталога через keyed Maps; сохранить исходный порядок иерархии; performance tests на реалистичном объёме каталога.
+- NS-071 — полностью убрать destructive replace_all из NSCOM MVP UI и API; оставить только согласованный one-time initial import guard.
+- NS-072 — CSV preview должен показывать ambiguous SKU rows и точное значение каждого счётчика; stock quantity clearly labelled as imported file value vs applied value by selected mode.
+- NS-073 — bulk pricing preview: точный scope товаров/цен, количество, старые/новые цены, explicit confirmation, empty tiers validation и подробный ledger.
+- NS-074 — async request race protection для bootstrap/session/snapshot/refresh/switch/logout; stale responses не должны менять состояние новой сессии.
+- NS-075 — единый контракт UI states: loading/empty/error/success, disabled submit, retry и защита от повторного submit; покрыть ключевые сценарии e2e.
+
+**Вывод:** наиболее серьёзное UI расхождение — руководитель может выбрать «Перезагрузить каталог целиком», что конфликтует с утверждённым безопасным NSCOM MVP. Дополнительно copy-to-clipboard может показывать ложный успех, модальные окна имеют неполную клавиатурную доступность, а массовая переоценка не показывает точный scope до выполнения. Исправления не вносились.
