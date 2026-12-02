@@ -194,7 +194,7 @@ Branch protection для приватного репозитория не уда
 - Локально подтверждено: 64 store tests + 13 HTTP assertions passed; `npm run lint` без ошибок.
 - GitHub Actions CI для PR #6: success (run 46658014234), включая TypeScript, tests и build.
 - Подробности и ограничения покрытия: `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`.
-- Остались непокрытыми concurrent setup, invalid login parity, role-change/disabled-member lifecycle, mismatched Origin, Bearer-vs-cookie CSRF, rate-limit boundary/reset/high-cardinality. Статические hardening concerns по password minimum 4 и unbounded in-memory login limiter остаются открытыми.
+- Остались непокрытыми concurrent setup, invalid login parity, role-change/disabled-member lifecycle, mismatched Origin, Bearer-vs-cookie CSRF, rate-limit boundary/reset/high-cardinality. Статические hardening concerns по password minimum 4 и unbounded SQLite login limiter остаются открытыми.
 - Следующий шаг: расширить HTTP tests на перечисленные сценарии; затем отдельно предложить минимальный hardening plan. Любые изменения поведения — отдельная ветка/PR/CI/согласие владельца.
 - Текущее действие владельца: после merge обновить локальный Codespace на main.
 
@@ -354,3 +354,15 @@ PR #14 [fix: serialize initial setup across processes](https://github.com/EZibbb
 - Аудит подтвердил: fallback валютного курса возвращает сохранённое значение без явного stale/error статуса; создание резерва и ручная корректировка округляют количество через Math.round; отрицательная/некорректная цена в единичном редактировании очищается в null; массовая переоценка ограничена −80…+300% и минимумом $0.01; общий /api/state snapshot по-прежнему загружает все товары, резервы и перемещения.
 - Остатки старого бренда в коде пока есть: имя CSV-экспорта opticstock-audit и X-Requested-With: OpticStock. Это будет отдельная задача брендинга после утверждения мастер-ТЗ.
 - Код и рабочая SQLite в рамках актуализации документации не менялись. Мастер-ТЗ ещё не подготовлено/не утверждено; разработка новых функций не начинается.
+
+
+## Уточнение аудита авторизации и профиля — 2026-12-02
+
+Более ранние замечания auth-аудита от 2026-12-01 частично устарели. В актуальном main:
+- Новые пароли: 8–128 символов; старые короткие пароли поддерживаются только для legacy-входа.
+- Login rate limiter хранится в SQLite, ограничивает account key (10/5 мин) и IP key (50/5 мин), очищает истёкшие записи при новой попытке и имеет защитный предел 20 000 записей/резерваций. HTTP tests включают account/IP thresholds, reset after success и multi-process rate-limit.
+- HTTP tests также покрывают конкурентный initial setup (200/409), одинаковый публичный ответ на unknown user/wrong password, смену роли, деактивацию/удаление, foreign Origin и cookie CSRF marker.
+- Профиль компании проверяет длину названия и формат ИНН (10/12 цифр), но не контрольные цифры. Пустой профиль не блокирует приложение: глобальный launch gate не обнаружен.
+- \`trust proxy = 1\` остаётся неподтверждённым до выбора и документирования reverse proxy topology.
+- SQLite: \`DB_PATH\`, WAL, foreign keys, busy_timeout 5s и транзакционные миграции. Production backup/restore и реальное тестовое восстановление ещё не организованы.
+- Подробная актуальная контрольная точка: [NEXORA audit checkpoint](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md), раздел 13.
