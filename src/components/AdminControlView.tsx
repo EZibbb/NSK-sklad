@@ -9505,7 +9505,7 @@ export function AdminControlView({
   );
 }
 ,
-      ...activeWarehouses.map((warehouse) => `${warehouse.shortName} (Склад)`),
+      ...activeWarehouses.map((warehouse) => `${warehouse.city} (Склад)`),
     ];
     const sample = [
       'NSK-EXAMPLE-001',
