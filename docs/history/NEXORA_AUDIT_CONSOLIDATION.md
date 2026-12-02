@@ -216,3 +216,16 @@
 
 Это решение устраняет коллизии идентификаторов, но не присваивает статус реализации. Исторические NS и их исходные тексты сохранены.
 
+
+
+## 12. Phase 2 — предварительная тематическая нормализация
+
+Создан \`NEXORA_SEMANTIC_CLUSTERS_PHASE2.md\`. В документе разложены смысловые группы:
+- входящий supplier transit registry, supplier shipment, receipt, reconciliation, source dedup и permissions;
+- stock/reserve/free, internal transfer transit, supplier incoming transit, adjustment/returns/inventory, ledger;
+- quote lifecycle, quote editor, ACL/registry, seller/counterparty, quote-reserve linkage;
+- FX snapshots, decimal-safe money, tax/discount decisions, templates and artifacts.
+
+Ключевое правило: похожие действия не объединяются, если у них разные предметные сущности или гарантии. Частичная приёмка supplier shipment не равна частичной приёмке internal transfer; idempotency не заменяет concurrency; reconciliation не исправляет остатки автоматически.
+
+Открытые решения владельца сохранены отдельно. Неопределённые правила налогообложения, прав менеджеров, приёмки расхождений и физического возврата внутреннего груза не выведены из технических предположений.
