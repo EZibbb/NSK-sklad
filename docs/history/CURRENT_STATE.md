@@ -149,7 +149,7 @@ CI/CD: настроен CI; автоматический deployment/CD пока 
 
 1. Подтвердить CI на merge commit PR #9 и обновить Codespaces на актуальный `main`; локально повторить `npm test`, `npm run lint`, `npm run build`.
 2. До первого deployment обеспечить контролируемое завершение `/api/auth/setup` до внешнего открытия приложения; решить, нужна ли дополнительная защита provisioning endpoint.
-3. Продолжить auth hardening: bounded/shared login rate limiter с IP-level и account-level controls, проверка trusted proxy topology и более строгая password policy (сейчас минимум 4 символа).
+3. Auth hardening: актуальный SQLite IP/account rate limiter и новые пароли 8–128 символов уже реализованы; остаются проверка реального истечения 5-минутного окна, нагрузочный тест SQLite, Bearer-vs-cookie CSRF coverage и подтверждение trusted proxy topology после выбора хостинга.
 4. Завершить оценку pre-deployment безопасности, backup strategy, persistent storage и deployment flow после выбора платформы.
 5. Code splitting и декомпозицию крупных компонентов оставить на более поздние этапы.
 
@@ -191,10 +191,10 @@ Branch protection для приватного репозитория не уда
 
 - PR #6 объединён в main: `dbe44fc0e37f0e3d64bb77f9d241b5859eb1d1a0`.
 - Добавлен изолированный API-only startup mode для тестов и `server/auth.integration.test.ts`; тестовый процесс использует отдельную временную SQLite DB.
-- Локально подтверждено: 64 store tests + 13 HTTP assertions passed; `npm run lint` без ошибок.
+- Исторический результат первоначального PR #6: 64 store tests + 13 HTTP assertions. Текущий suite существенно расширен; см. актуальный раздел в `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md` и контрольную точку NEXORA.
 - GitHub Actions CI для PR #6: success (run 46658014234), включая TypeScript, tests и build.
 - Подробности и ограничения покрытия: `2026-12-01_HTTP_AUTH_INTEGRATION_TESTS.md`.
-- Остались непокрытыми concurrent setup, invalid login parity, role-change/disabled-member lifecycle, mismatched Origin, Bearer-vs-cookie CSRF, rate-limit boundary/reset/high-cardinality. Статические hardening concerns по password minimum 4 и unbounded SQLite login limiter остаются открытыми.
+- На момент первоначального PR #6 оставались непокрытыми concurrent setup, invalid login parity, role-change/disabled-member lifecycle, mismatched Origin и rate-limit boundary. Большинство этих сценариев позже добавлены; актуальные gaps: реальное истечение окна, нагрузочное поведение, отдельный Bearer-vs-cookie CSRF suite. Старые замечания о пароле минимум 4 и in-memory limiter superseded.
 - Следующий шаг: расширить HTTP tests на перечисленные сценарии; затем отдельно предложить минимальный hardening plan. Любые изменения поведения — отдельная ветка/PR/CI/согласие владельца.
 - Текущее действие владельца: после merge обновить локальный Codespace на main.
 
