@@ -1274,3 +1274,65 @@ Store unit tests подтверждают бизнес-правила для р�
 - **NS-091 — физическая отмена перемещения:** отдельно согласовать, когда допустим возврат количества на исходный склад, какие подтверждения физического возврата обязательны и как отражаются потеря/повреждение/частичная потеря груза. До решения не считать автоматический cancel доказательством физического возврата.
 
 **Вывод:** обычные складские операции уже сгруппированы в транзакции, а базовые сценарии покрыты тестами. Однако строгая целочисленность, проверка aggregate reserve/transit, DB-level constraints и конкурентные/fault-injection гарантии пока не доказаны. Это блокирующие требования к безопасному NSCOM MVP. Никакие исправления кода или данных в рамках аудита не выполнялись.
+
+## 31. Аудит серверных API permissions, повторных запросов и actor attribution — 2026-12-02
+
+Проверены актуальные `server.ts`, `shared/types.ts`, `server/auth.integration.test.ts`, `server/store.ts`. Статический read-only аудит; HTTP-тесты в этом блоке не запускались, запросы к рабочей БД не выполнялись.
+
+### 31.1 Матрица ролей и серверные guards
+
+- `requireAuth` проверяет сессию на сервере, а `requirePermission()` проверяет разрешение, вычисленное из текущей роли сессии. Это не только UI-ограничение.
+- `manager`: `canReserve=true`; `canFulfillReserve=false`; `canTransfer=false`; `canAdjustStock=false`; остальные права редактирования/импорта/администрирования выключены.
+- `storekeeper`: может создавать/снимать резервы, отгружать резервы, перемещать товар и корректировать остатки; не может менять каталог/цены, FX, импортировать CSV или управлять складами/командой.
+- `admin`: все объявленные разрешения включены.
+- `POST /api/reserves` и `/:id/release` защищены `canReserve`; `/:id/fulfill` — `canFulfillReserve`.
+- `POST /api/transfers`, `/:id/receive`, `/:id/cancel` защищены `canTransfer`; `POST /api/stock/adjust` — `canAdjustStock`.
+- Создание/удаление товара защищено `canEditProducts`; PATCH товара и bulk pricing — `canEditPrices`; CSV preview/import и inbound transit review/import — `canImportCsv`; управление складами — `canManageWarehouses`.
+- По текущей матрице прямой запрос менеджера к transfer/stock-adjust/fulfill endpoints должен получить 403; кладовщик не может напрямую вызвать admin-only CSV import/warehouse/team endpoints. Это следует из статической цепочки middleware, но в текущем найденном `auth.integration.test.ts` нет HTTP assertions по каждому из перечисленных складских маршрутов.
+
+### 31.2 Пробелы HTTP integration coverage
+
+- Текущий `server/auth.integration.test.ts` проверяет auth bootstrap/setup, team/profile, session revocation, CSRF, login throttling, часть privileged ledger и FX permissions.
+- В этом файле отсутствуют вызовы и assertions для `/api/reserves`, `/api/transfers`, `/api/stock/adjust`, `/api/csv/import`, `/api/inbound-transit/review/import`, а также ключевых product/warehouse mutation routes.
+- Следовательно, матрица складских прав реализована в коде, но не закреплена полным HTTP regression suite по ролям, методам, владельцу документа и попыткам подмены полей actor/role.
+- Требуются тесты как минимум для manager/storekeeper/admin: ожидаемые 401/403/2xx, включая direct HTTP requests без UI, и подтверждение отсутствия изменений bucket/document/ledger при 401/403.
+
+### 31.3 Workflow transfers: чрезмерно широкое разрешение
+
+- `canTransfer` разрешает кладовщику не только создавать отправку, но и принимать и отменять перемещение через три endpoints.
+- Это соответствует старому storekeeper+ workflow, но расходится с утверждённым целевым процессом: кладовщик создаёт заявку; только руководитель одобряет/отклоняет; после одобрения руководитель или кладовщик отправляет и принимает.
+- В API/store ещё нет статусов request/approved/rejected, маршрутов approval/rejection и обязательной причины отказа; текущий `instantReceive` также остаётся доступен на transfer create route.
+- До реализации нового workflow текущие разрешения не следует считать соответствующими согласованной модели. Нужна отдельная permission matrix для request/create, approve/reject, dispatch, receive, cancel/return.
+
+### 31.4 Idempotency и повторные запросы
+
+- Для `POST /api/reserves`, `POST /api/transfers` и `POST /api/stock/adjust` не обнаружен idempotency key / request deduplication contract. Повторный сетевой запрос может создать второй резерв/transfer или повторно применить приход/списание, если первая операция успела завершиться, а ответ потерялся.
+- Release/fulfill/receive/cancel имеют проверку статуса документа, поэтому обычный повтор после успешного перехода должен получить конфликт, но это не заменяет защиту от конкурентного повторного запроса и атомарную проверку перехода.
+- Для безопасного retry нужен клиентский уникальный operation key, серверная таблица/уникальный индекс результата и повторное возвращение исходного результата без повторного side effect. Ключ должен быть связан с actor/session, endpoint и нормализованным payload; повтор с тем же ключом и другим payload — конфликт.
+
+### 31.5 Actor attribution и журналирование
+
+- Общий `actorCtx(req)` передаёт `memberId`, имя, роль и `impersonatedBy`; основные stock/reserve/transfer/CSV operations используют этот контекст для ledger.
+- Inbound source import route передаёт в `importInboundTransitSource()` только `actorName` и `actorRole`. Сам store method вставляет строки через `INSERT OR IGNORE` и не создаёт ledger event; actor ID, impersonation origin, timestamp actor action и per-row import event не сохраняются.
+- Это отдельный пробел аудита для реестра входящего транзита: сейчас запись не отвечает на вопрос, кто именно загрузил источник, действовал ли он через impersonation и кто повторно импортировал файл (даже если дубликаты корректно игнорируются).
+- Transfer/reservation business rows сохраняют display name/role, но не все структурированные actor identifiers; для расследований ledger должен оставаться каноническим источником с устойчивым actor ID и impersonation attribution.
+
+### 31.6 CSV export/import и административные права
+
+- CSV preview/import защищены `canImportCsv`; по текущим ROLE_DEFINITIONS это только admin. `replace_all` поэтому не доступен менеджеру/кладовщику через данный endpoint, несмотря на то что режим остаётся реализован в store и API для администратора.
+- CSV export защищён только `requireAuth`, то есть доступен всем ролям. Это согласуется с доступом к каталогу, но требуется явно определить, разрешён ли каждой роли экспорт всех пяти ценовых уровней и всех активных товаров/складов.
+- Import route принимает режим и параметры заново при confirm; связанный с preview контракт (preview token/hash, actor, mode, distribution, target warehouse, expiry) не подтверждается. Ранее выявленный риск подтверждён: preview не является серверным одноразовым разрешением на импорт конкретного payload.
+- Inbound transit source import защищён admin-only `canImportCsv`, но отсутствие actor attribution/ledger остаётся.
+
+### 31.7 Новые требования мастер-ТЗ
+
+- **NS-092 — HTTP permission regression matrix:** интеграционные тесты по всем read/write endpoints и ролям manager/storekeeper/admin; запрещённый запрос не меняет ни один bucket, документ, sequence или ledger.
+- **NS-093 — transfer workflow permissions:** реализовать разделённые разрешения request, approve/reject, dispatch, receive и cancel/return; approve/reject только руководитель; кладовщик не может одобрить собственную заявку.
+- **NS-094 — idempotency для количественных write operations:** reserve create, stock adjustment, transfer create/dispatch/receive, reserve fulfill/release, inbound shipment receive и CSV confirm защищены ключом идемпотентности и проверкой payload fingerprint.
+- **NS-095 — полный actor attribution inbound registry:** сохранять actor ID, display name, role, impersonatedBy, время действия и source hash; писать ledger/audit event на успешный импорт и фиксировать повторный импорт без дублирования бизнес-записей.
+- **NS-096 — preview-confirm binding:** CSV confirm должен ссылаться на сохранённый preview/digest и подтверждать неизменность файла, режима, distribution, target warehouse и состава diff; одноразовый/с ограниченным сроком token, повторное подтверждение безопасно идемпотентно.
+- **NS-097 — экспортные права и scope:** явно утвердить, какие роли могут экспортировать каталог и какие ценовые поля доступны в CSV; сервер формирует роль-специфичный export либо запрещает неподходящий запрос.
+- **NS-098 — actor identity in documents:** определить обязательные структурированные createdByMemberId/completedByMemberId и impersonatedBy для резервов, перемещений и будущих incoming shipments; display name не использовать как единственный идентификатор.
+- **NS-099 — direct API security acceptance:** тестировать подмену actorId/actorRole в body, доступ к чужим/закрытым документам, недоступные/архивные warehouse IDs, replay, concurrent transition и отсутствие утечки внутренних полей.
+
+**Вывод:** базовые серверные role guards расставлены последовательно и соответствуют значительной части матрицы ролей. Однако складские endpoints не закреплены полноценными HTTP permission tests; целевой approval workflow перемещений отсутствует; количественные create/adjust endpoints не имеют idempotency; inbound transit import не сохраняет полноценную атрибуцию автора и ledger event. Это требования к MVP, а не утверждение о доказанной эксплуатации уязвимости. Код и данные не изменялись.
