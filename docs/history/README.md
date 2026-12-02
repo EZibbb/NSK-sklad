@@ -55,6 +55,8 @@
 
 - [NEXORA — аудит безопасности клиентского приложения, browser storage и XSS, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#43-аудит-безопасности-клиентского-приложения-браузерного-хранения-и-xss--2026-12-02) — DOM sinks, React escaping, browser storage, cookie/Bearer session, CSRF, logout/session reset, CSP/security headers, Google Fonts, downloads и dependency advisory policy; NS-231…NS-240.
 
+- [NEXORA — аудит файлового хранения, CSV upload/export и резервного восстановления, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#44-аудит-файлового-хранения-csv-uploadexport-и-резервного-восстановления--2026-12-02) — SQLite WAL backup, restore drills, RPO/RTO, DB_PATH и filesystem permissions, legacy JSON migration, CSV size/memory limits, exports и Formula Injection; NS-241…NS-252.
+
 **Последнее обновление:** 2026-12-02 (переименование продукта в NEXORA; read-only аудит бизнес-правил, auth, API permissions и production readiness NSCOM).
 
 
