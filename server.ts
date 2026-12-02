@@ -1068,6 +1068,7 @@ async function startServer(): Promise<void> {
         csvText: body.csvText,
         distribution,
         targetWarehouseId: typeof body.targetWarehouseId === 'string' ? body.targetWarehouseId : undefined,
+        requireWarehouseColumns: true,
       });
       res.json(preview);
     },
@@ -1099,6 +1100,7 @@ async function startServer(): Promise<void> {
         mode,
         distribution,
         targetWarehouseId: typeof body.targetWarehouseId === 'string' ? body.targetWarehouseId : undefined,
+        requireWarehouseColumns: true,
         ...actorCtx(req),
       });
       res.json(result);
