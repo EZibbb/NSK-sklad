@@ -366,3 +366,13 @@ PR #14 [fix: serialize initial setup across processes](https://github.com/EZibbb
 - \`trust proxy = 1\` остаётся неподтверждённым до выбора и документирования reverse proxy topology.
 - SQLite: \`DB_PATH\`, WAL, foreign keys, busy_timeout 5s и транзакционные миграции. Production backup/restore и реальное тестовое восстановление ещё не организованы.
 - Подробная актуальная контрольная точка: [NEXORA audit checkpoint](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md), раздел 13.
+
+
+## API permissions — уточнение аудита 2026-12-02
+
+Статическая матрица ролей и gaps HTTP test coverage добавлены в контрольную точку, раздел 14. По текущим ROLE_DEFINITIONS:
+- Менеджер: просмотр, создание/снятие резервов.
+- Кладовщик: права менеджера + отгрузка резервов, внутренние перемещения, ручной приход/списание.
+- Руководитель: полный доступ, включая цены, каталог, FX, импорт CSV, склады, команду, профиль и экспорт аудита.
+
+Unit tests покрывают значительную часть store business logic, но HTTP integration tests пока не доказывают все разрешённые/запрещённые комбинации для reserve, fulfill, transfer, stock adjustment, warehouse и pricing endpoints. Это отдельный пункт acceptance coverage перед production и для новых workflow.
