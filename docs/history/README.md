@@ -11,6 +11,8 @@
 
 - [Блок 70 — связь КП со складскими резервами, исполнение, отмена и возврат](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#блок-70-сквозной-аудит-связи-кп-со-складскими-резервами-исполнения-отмены-и-возврата--2026-12-03) — quote/revision/line linkage, multi-warehouse allocation, partial fulfillment, release reasons, customer returns, idempotency and stock invariants; NS-535…NS-548.
 
+- [Блок 71 — ручные корректировки, возвраты, инвентаризация и сверка журнала](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#блок-71-сквозной-аудит-ручных-корректировок-возвратов-инвентаризации-и-сверки-складского-журнала--2026-12-03) — stock adjustment, customer/supplier returns, write-off, inventory count, reversal, ledger integrity and reconciliation; NS-549…NS-562.
+
 - [Блок 68 — печатная форма КП, PDF/DOCX/XLSX и защищённое хранение](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#68-аудит-печатной-формы-коммерческого-предложения-pdf-docxxlsx-графические-активы-и-воспроизводимость--2026-12-03) — документная структура, immutable PDF artifact, renderer/template versions, brand asset upload, private storage, ACL и проверка воспроизводимости; NS-506…NS-520.
 
 - [Блок 67 — карточка КП и редактор строк](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md#67-аудит-карточки-кп-и-редактора-товарных-строк--2026-12-03) — quote header/line model, product and party snapshots, UOM, decimal-safe pricing, draft persistence; NS-490…NS-505.
