@@ -2939,3 +2939,128 @@ CSV parser/serializer работает с артикулом, номенклат
 Код и пользовательские данные не менялись. Тесты/build не запускались. Блок 55 добавлен в историю как read-only аудит и требования NS-339…NS-348; открытые вопросы не считаются утверждёнными.
 
 Следующий блок 56: аудит каталожных классификаторов и товарных атрибутов (категории, подкатегории, характеристики, модели/бренды, поиск и фильтрация) — определить, что можно безопасно выводить в КП и какие поля должны стать стабильными атрибутами товара, а не свободным текстом.
+
+## 56. Аудит каталожных классификаторов и товарных атрибутов: иерархия, CSV, поиск и данные для КП — 2026-12-03
+
+### Объём и доказательная база
+
+Read-only проверены актуальные `main`:
+- `shared/types.ts`: Product, WarehouseInfo, RolePermissions;
+- `server/db.ts`: products schema/indexes;
+- `server/store.ts`: createProduct, updateProduct, queryProductsPaginated, assembleProducts;
+- `server/csvParser.ts`: header detection, hierarchy inference, parseCatalogCsv, serializeCatalogCsv;
+- `server.ts`: GET/POST/PATCH /api/products;
+- `src/components/CatalogView.tsx`: category filter, text search, grouping tree;
+- `src/components/AdminControlView.tsx`: product list/price display;
+- `server/store.test.ts`: paginated search/category tests.
+Также выполнен поиск по brand/manufacturer/model/attribute/specification/taxonomy/category and CSV round-trip terms. Runtime database and user catalog were not opened.
+
+Blob SHA:
+- `shared/types.ts`: `67e517ecda43b548b92925e7b2078eecf9bc6f86`.
+- `server/db.ts`: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`.
+- `server/store.ts`: `600328ee5460f9e4b2f28efbacb556a3bb6accb8`.
+- `server/csvParser.ts`: `de93c66c301b896d88a616ab00063ecdfbc7cc82`.
+
+### 56.1. Текущая модель классификации
+
+В `Product` и SQLite products есть три текстовых поля: `category`, `subgroup`, `subcategory`. Все три сохраняются в БД и передаются через product type. Отдельных таблиц категорий/подгрупп/подкатегорий, стабильных taxonomy IDs, parent-child FK, sort metadata, active/archive state, uniqueness/canonicalization rules или audit lifecycle справочников не найдено.
+
+Ручное создание и PATCH товара принимают строковые значения классификации. Сервер не проверяет, что значение существует в утверждённом справочнике, и не ограничивает допустимые комбинации parent-child. Следовательно, одинаковая по смыслу категория может появиться с разным регистром, пробелами, опечаткой или альтернативным названием. Это свободные текстовые атрибуты, а не контролируемая taxonomy.
+
+Каталог UI строит дерево из product values в порядке входного списка: category → subgroup → subcategory. Список категорий для фильтра также вычисляется как Set из текущих товаров. Это удобная визуализация и не отдельный мастер-справочник; пустую категорию без товара хранить/показывать негде. Отдельное управление классификаторами не обнаружено.
+
+### 56.2. CSV hierarchy и потеря subgroup при round-trip
+
+Парсер поддерживает два варианта:
+- flat CSV with explicit `Категория` and `Подкатегория`;
+- legacy hierarchical CSV where rows without SKU and numeric values are interpreted as section headers. It uses `ROOT_CATEGORIES`, `consecutiveHeaderRows` and currentCategory/currentSubgroup/currentSubcategory state to infer nesting from row order.
+
+Для hierarchical input parser populates subgroup from the inferred header hierarchy. Но при наличии явной category column парсер принудительно записывает `subgroup: ''`; отдельная колонка subgroup в `ColumnLayout` не распознаётся.
+
+`serializeCatalogCsv()` экспортирует колонки `Артикул`, `Номенклатура`, `Категория`, `Подкатегория`, price tiers, warehouse stocks, aggregate transit/reserve. Колонка `Подгруппа` отсутствует.
+
+Таким образом, экспорт Product с заполненным subgroup → повторный импорт экспортированного CSV не восстанавливает subgroup: явная category column включает flat parsing branch, где subgroup сбрасывается в пустую строку. Это конкретная потеря классификационных данных при round-trip, даже если SKU/товары/остатки сохраняются. Связано с общим CSV round-trip требованием NS-283, но выделяется отдельно как taxonomy fidelity.
+
+Также legacy hierarchy inference зависит от последовательности строк и эвристик заголовков; ошибка/неоднозначность в структуре строк может изменить принадлежность товара к subgroup/subcategory. Нужны однозначный шаблон и row-level preview diagnostics, а не silent inference для новых импортов.
+
+### 56.3. Категории, фильтрация и поиск
+
+В `CatalogView` client-side search включает `sku`, `name`, `category`, `subgroup`, `subcategory`; фильтр категории сравнивает точное текстовое значение category. Иерархия tree также строится из этих текстов.
+
+В `queryProductsPaginated()` SQL search включает `sku`, `name`, `category`, `subcategory`, но не `subgroup`. Поэтому один и тот же поисковый запрос по названию подгруппы может находить товар в клиентском каталоге и не находить его через paginated API. Это расхождение нужно устранить и покрыть едиными acceptance tests.
+
+API фильтрует по точному `category = ?`; свободный текст может приводить к фрагментации фильтров. В БД есть индекс active products/category, но отдельного controlled taxonomy model и нормализованных поисковых атрибутов не найдено. Full-text search/FTS по каталогу не обнаружен; wildcard LIKE остаётся текущей простой моделью. Не утверждать, что индекс ускоряет все поля текста.
+
+### 56.4. Бренды, производители, модели и характеристики
+
+В проверенных Product type, products table, create/update API и UI не найдены отдельные поля/справочники:
+- brand / manufacturer;
+- manufacturer part number / model;
+- product family / series;
+- technical specifications as typed key/value or schema-bound attributes;
+- product description, short description, marketing text;
+- images, datasheets, manuals, certificates or other product attachments;
+- attribute groups, allowed values, units and validation.
+
+Сейчас часть характеристик может быть включена в свободное `name` или `subcategory`, но их нельзя надёжно фильтровать, проверять, сравнивать или формировать в строках КП. Не извлекать такие атрибуты автоматически из SKU/name без подтверждённого mapping.
+
+### 56.5. SKU и идентичность товара
+
+SKU не является уникальным бизнес ключом в одиночку: комментарий в schema прямо объясняет, что прайс-лист может содержать повторный SKU в разных подкатегориях; индекс SKU не уникальный. Create/update duplicate check использует пару SKU+name среди активных товаров. Поэтому КП и резервы должны ссылаться на стабильный product ID, а не только SKU. Это согласуется с NS-293/294 и NS-298.
+
+Снимок строки КП должен сохранять SKU, наименование, выбранные для документа классификационные подписи и те атрибуты/характеристики, которые реально выводятся в документ. Позднее изменение taxonomy или товара не должно переписывать старый документ. Технические характеристики следует включать в КП по явно выбранному template/profile, а не автоматически печатать весь внутренний набор.
+
+### 56.6. Права и audit
+
+Создание товара защищено `canEditProducts`, но PATCH товара защищён `canEditPrices` (текущая permission matrix уже отмечалась в блоке 47). Это означает, что permission для изменения taxonomy полей смешан с permission на изменение цены: в текущей модели отдельного `canManageCatalogTaxonomy` нет. Изменение product category/subgroup/subcategory записывается через product update, но subgroup diff отсутствовал в структурированном changes массиве в findings блока 52. Это важно для аудита классификационных изменений.
+
+Для будущего отдельного taxonomy directory нужны права на create/rename/archive/reorder values, защита от удаления используемого значения и политика переноса товаров. Массовое переименование категории должно быть транзакционным, иметь preview impact, audit before/after и не изменять исторические snapshots документов.
+
+### 56.7. Предварительная модель для NEXORA
+
+Предлагаемая декомпозиция для мастер-ТЗ, не финальная схема:
+1. Controlled taxonomy: стабильные IDs и parent IDs для category/subgroup/subcategory; названия, code/slug, active state, sort order, optional aliases.
+2. Product references: ссылки на taxonomy IDs; display labels resolved for current catalog, snapshots captured in documents.
+3. Attribute definitions: typed schema by category/family (text, number, boolean, enum, dimension, unit), validation and visibility.
+4. Brand/manufacturer/model: отдельные сущности только если это реально нужно в каталоге NSCOM; manufacturer part number не путать с internal SKU.
+5. Product media/documents: image, datasheet, manual, certificate with MIME/size validation, safe storage and access policy, only if approved in scope.
+6. Search/filter contract: одинаковые поля/семантика в client UI and paginated API, explicit searchable/filterable attributes, pagination and indexes.
+7. CSV import/export: explicit columns for every persisted taxonomy field and selected attributes; deterministic mapping, duplicate validation and preview diff.
+
+Do not convert existing free-text values into normalized IDs until a read-only distinct-value inventory, collision report, parent-child mapping and user approval are complete. Preserve all existing catalog values and IDs; do not execute taxonomy migration in audit phase.
+
+### 56.8. Новые требования
+
+- **NS-349 — Controlled catalog taxonomy.** Определить и поддерживать управляемые категории/подгруппы/подкатегории со стабильными ID, parent-child integrity, сортировкой и lifecycle.
+- **NS-350 — Taxonomy normalization and aliases.** Утвердить правила регистра/пробелов/синонимов и отображения; не сливать похожие значения без подтверждённого mapping.
+- **NS-351 — Product classification integrity.** Привязать товар к допустимой иерархии и валидировать parent-child комбинации на сервере.
+- **NS-352 — CSV taxonomy round-trip.** Экспортировать и импортировать все уровни классификации без потери subgroup; добавить строгую схему колонок и regression tests.
+- **NS-353 — Deterministic legacy hierarchy import.** Описать поддержку legacy section rows, ambiguity diagnostics and preview; не полагаться на неограниченные heuristics для нового шаблона.
+- **NS-354 — Search parity.** Унифицировать client/server search fields, включая subgroup, and test search across SKU/name/category/subgroup/subcategory.
+- **NS-355 — Brand/manufacturer/model.** Утвердить необходимость и семантику brand, manufacturer, model/series and manufacturer part number; добавить справочники только для подтверждённых полей.
+- **NS-356 — Typed product attributes.** Поддержать категории-зависимые характеристики с типами, единицами, валидацией и правилами видимости в каталоге/КП.
+- **NS-357 — Product description and media.** Утвердить short/long description, images, datasheets/manuals/certificates, storage limits and access rules.
+- **NS-358 — Quote product snapshot.** Сохранять в КП выбранные атрибуты, классификационные labels, SKU/name and unit snapshot независимо от дальнейших правок товара.
+- **NS-359 — Taxonomy permissions and audit.** Разделить права редактирования цены/товара/справочников; фиксировать before/after, actor, time and bulk changes.
+- **NS-360 — Taxonomy migration safety.** Перед нормализацией провести distinct-value inventory, duplicate/alias report, mapping approval, FK impact and rollback plan.
+
+### 56.9. Открытые вопросы владельца продукта
+
+1. Какие реальные уровни каталога нужны: категория → подгруппа → подкатегория, или требуется четвёртый уровень?
+2. Какие категории и названия считаются эталонными; кто утверждает переименование и объединение дублей?
+3. Сохраняем ли исходную NSCOM классификацию максимально близко к CSV или планируем отдельную чистую taxonomy?
+4. Нужны ли отдельные brand/manufacturer/model fields для текущего ассортимента; какие конкретные примеры в каталоге?
+5. Какие характеристики обязательно показывать менеджеру и клиенту в КП (например, тип/скорость/длина волны/разъём/дальность — только после подтверждения ассортимента)?
+6. Нужны ли описания, фотографии, datasheets, сертификаты; какие форматы и кто загружает?
+7. Должны ли менеджеры видеть внутренние классификационные/технические поля или только коммерчески полезные атрибуты?
+8. Кто управляет справочниками: только руководитель или назначенный catalog manager?
+9. Должен ли CSV оставаться главным каналом каталога или в будущем нужен отдельный редактор справочников?
+10. Нужен ли полнотекстовый поиск по характеристикам и синонимам либо достаточно точного фильтра/поиска по ограниченному набору полей?
+
+### Итог блока 56
+
+Текущая классификация существует как три свободных текстовых поля и UI-дерево, а не как управляемая taxonomy. Legacy CSV parser умеет восстанавливать subgroup из section rows, но flat export не включает subgroup, а повторный import при явной category column сбрасывает его. Client search и paginated SQL search расходятся по subgroup. Отдельные brand/manufacturer/model/specification/media fields не найдены. Для КП понадобится стабильная товарная идентичность и immutable snapshot выбранных характеристик; нельзя опираться только на SKU/name или текущую категорию.
+
+Новые требования NS-349…NS-360 включены в аудит. Текущие catalog data не инвентаризировались и не менялись; никакой taxonomy migration не выполнялась. Код и пользовательские данные не менялись. Тесты/build не запускались.
+
+Следующий блок 57: аудит карточки товара и полного жизненного цикла номенклатуры с точки зрения будущего КП — создание вручную, редактирование, архивирование/восстановление, медиа и история версий; проверить, как избежать использования архивного/изменённого товара в новых документах и сохранить старые snapshots.
