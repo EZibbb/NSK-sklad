@@ -896,6 +896,29 @@ console.log('Тесты склада (SQLite):');
       (error) => error instanceof HttpError && error.status === 400,
     );
   });
+  test('строгий импорт отклоняет общий остаток до изменения каталога', () => {
+    const beforeSkus = store.getProducts().map((product) => product.sku);
+    assert.throws(
+      () => store.importCsv({
+        csvText: summaryCsv,
+        mode: 'replace_all',
+        requireWarehouseColumns: true,
+        ...ACTOR,
+      }),
+      (error) => error instanceof HttpError && error.status === 400,
+    );
+    assert.deepEqual(store.getProducts().map((product) => product.sku), beforeSkus);
+  });
+
+  test('строгая проверка допускает строки-разделы каталога без SKU', () => {
+    const sectionCsv = [
+      'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Москва (Склад),Санкт-Петербург (Склад),Ростов-на-Дону (Склад)',
+      ',"Трансиверы",,,,,,,,',
+      'SECTION-1,"Тестовая позиция",1,2,3,4,5,2,3,4',
+    ].join('\\r\\n');
+    assert.deepEqual(validateWarehouseStockColumns(sectionCsv, activeWh), []);
+  });
+
 
   test('строгая проверка требует числовое значение в каждой складской ячейке', () => {
     const incompleteCsv = exportedCsv.replace('17,3,9', '17,,9');
