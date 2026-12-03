@@ -429,3 +429,38 @@ Batch 024: review_no 231–240 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 Batch 025: review_no 241–250 (10 SEMANTIC_REVIEWED). Полностью разобрано 250 строк: 207 SEMANTIC_REVIEWED и 43 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного semantic review; 290 строк NOT_STARTED. NS-267 фиксирует минимальный account-switch response для non-admin (только id/name), но историческое исправление полного team-directory disclosure не считается текущей runtime-проверкой. NS-268 требует сохранять effective actor и acting administrator при impersonation на всех mutation/session boundaries. NS-269 и NS-270 — отдельные bucket preconditions для reserve и internal transit; mismatch должен завершаться атомарным отказом без изменения stock/status/ledger. NS-271 объединён с существующим CR-STK-004: запрет clamp arithmetic в обычных бизнес-переходах; reconciliation остаётся отдельным контролируемым процессом CR-STK-015. NS-272 дополняет DB-level constraints и безопасную миграцию по CR-STK-016/CR-OPS-008; никаких schema/data changes не выполнялось. NS-273 — fault-injection/concurrency/idempotency evidence suite. NS-274/275/276 уточняют supplier shipment entity, lifecycle review item и partial receipt; internal transfer остаётся отдельной сущностью. Новых canonical requirements не создавалось. Все 10 строк имеют implementation status NOT_VERIFIED; REVIEW_COMPLETE не присваивался.
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI, fault-injection, multi-connection, migration и supplier-receipt runtime tests не запускались.
+
+
+## Batch 026 — review_no 251–260 (NS-277–NS-286)
+
+Дата: 2026-12-03. Источники сверены с checkpoint lines 2334–2339 и 2377–2380; tracker обновлён построчно.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 251 | NS-277 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-INB-006/007; CR-STK-007/008 |
+| 252 | NS-278 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-INB-009; CR-ACL-008; CR-AUDIT-001/002 |
+| 253 | NS-279 | NEEDS OWNER DECISION | CR-CSV-006/007; CR-INB-002 |
+| 254 | NS-280 | NEEDS OWNER DECISION | CR-ACL-002/012; CR-INB-002/005/006 |
+| 255 | NS-281 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-INB-006/008; CR-STK-003/004 |
+| 256 | NS-282 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-INB-003/009; CR-CSV-006/007; CR-AUDIT-002 |
+| 257 | NS-283 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-009/010; CR-STK-003; CR-INB-006 |
+| 258 | NS-284 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-004/006 |
+| 259 | NS-285 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-PRD-001/003; CR-CSV-004/006 |
+| 260 | NS-286 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-003/004/006 |
+
+Итог пакета: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-279 требует решения о нормализации содержимого CSV и business-key дубликатах между разными файлами; NS-280 — утверждённой role/action matrix для просмотра, оформления, закрытия и приёмки входящих поставок. Implementation status для всех десяти строк — NOT_VERIFIED либо NEEDS_OWNER_DECISION; code/test verification не выполнялась. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 026
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 215 |
+| OWNER_DECISION_REQUIRED | 45 |
+| NOT_STARTED | 280 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
