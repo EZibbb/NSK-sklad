@@ -896,3 +896,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 039 — review_no 381–390 (NS-407–NS-416)
+
+Дата: 2026-12-03. Проверены NS-407…411 из аудита 60 (checkpoint lines 3411–3415) и NS-412…416 из аудита 61 (checkpoint lines 3502–3506), включая контекст lifecycle, currency/FX, налоговой модели и скидок, а также существующие CR-QTE/CR-DOC/CR-ACL/CR-OPS/CR-FIN. Все десять строк рассмотрены отдельно.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 381 | NS-407 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-DOC-011 |
+| 382 | NS-408 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-DOC-002/003 |
+| 383 | NS-409 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-DOC-002/003 |
+| 384 | NS-410 | MERGE — SEMANTIC_REVIEWED | CR-DOC-003/007/009/010/013/014; CR-ACL-002; CR-OPS |
+| 385 | NS-411 | MERGE — SEMANTIC_REVIEWED | CR-QTE-009; CR-DOC-014; CR-FIN-010; CR-ACL-012 |
+| 386 | NS-412 | NEEDS OWNER DECISION | CR-FIN-001/009 |
+| 387 | NS-413 | MERGE — SEMANTIC_REVIEWED | CR-FIN-004/009; CR-QTE-006 |
+| 388 | NS-414 | NEEDS OWNER DECISION | CR-FIN-005/006 |
+| 389 | NS-415 | NEEDS OWNER DECISION | CR-FIN-007/009 |
+| 390 | NS-416 | NEEDS OWNER DECISION | CR-FIN-008/009 |
+
+Итог: 6 SEMANTIC_REVIEWED, 4 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-407 подтверждает, что sent — отдельное явное событие сотрудника, а не следствие скачивания/экспорта; actor/time/channel/recipient/revision фиксируются отдельно от access/download events. NS-408 требует причины и отдельного события отмены prepared/sent при сохранении исходной ревизии, PDF и истории отправки. NS-409 требует явных типизированных связей corrected/replaces/supersedes между ревизиями/КП, не переписывающих старый документ. NS-410 сводит private storage вне web root, непредсказуемые серверные ключи, MIME/size validation, checksum, per-object ACL и согласованный backup/restore к существующим CR-DOC/ACL/OPS. NS-411 — сквозная acceptance матрица разрешённых/запрещённых переходов, повторов команд, конкурентной нумерации, отмены/повторной отправки и immutable snapshots; это обязанность тестирования, не утверждение о существующих тестах. NS-412 разделяет catalog currency, line currency и document currency, но допустимые комбинации и конвертация требуют решения владельца. NS-413 требует immutable FX provenance на каждую выпущенную ревизию; точная политика источника/override уже консолидирована с NS-315/330. NS-414 оставляет открытыми полномочия на FX approval, срок актуальности и stale/unavailable fallback. NS-415 требует утвердить tax regime/rates/inclusion/exemptions per seller; универсальную ставку НДС предполагать нельзя. NS-416 требует утвердить типы/область/порядок скидок, распределение документной скидки и полномочия override.
+
+Четыре owner-decision строки консолидированы с существующими решениями CR-FIN §16 и NS-315/316/330; новых независимых owner questions не добавлено. Implementation status для шести semantic rows — NOT_VERIFIED; для четырёх owner-decision rows — NEEDS_OWNER_DECISION. Ранее checkpoint фиксирует отсутствие полноценной quote financial/tax/discount model; данный пакет выполняет семантическую трассировку, а не свежую проверку кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 039
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 307 |
+| OWNER_DECISION_REQUIRED | 83 |
+| NOT_STARTED | 150 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
