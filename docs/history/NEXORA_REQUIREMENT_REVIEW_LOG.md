@@ -1112,3 +1112,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 045 — review_no 441–450 (NS-467–NS-476)
+
+Дата: 2026-12-03. Проверены десять требований блока 65, строки checkpoint 4026–4035, включая ownership, seller allowlist, counterparty ACL, actor attribution, impersonation, artifact ACL, least privilege и offboarding.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 441 | NS-467 | NEEDS OWNER DECISION | CR-ACL-003 |
+| 442 | NS-468 | MERGE — SEMANTIC_REVIEWED | CR-ACL-004 |
+| 443 | NS-469 | NEEDS OWNER DECISION | CR-ACL-005 |
+| 444 | NS-470 | NEEDS OWNER DECISION | CR-ACL-006 |
+| 445 | NS-471 | MERGE — SEMANTIC_REVIEWED | CR-ACL-008; CR-AUDIT-001/002 |
+| 446 | NS-472 | MERGE — SEMANTIC_REVIEWED | CR-ACL-008/009; CR-SEC-003; CR-AUDIT-001/002 |
+| 447 | NS-473 | NEEDS OWNER DECISION | CR-ACL-009; CR-SEC-003 |
+| 448 | NS-474 | MERGE — SEMANTIC_REVIEWED | CR-ACL-010; CR-DOC-009/012 |
+| 449 | NS-475 | NEEDS OWNER DECISION | CR-ACL-007 |
+| 450 | NS-476 | MERGE — SEMANTIC_REVIEWED | CR-ACL-011; CR-AUDIT-001/002 |
+
+Итог: 5 SEMANTIC_REVIEWED, 5 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-467 фиксирует manager isolation по умолчанию, но выбор creator/assignee/either и metadata-only visibility остаётся открытым; консолидирован с NS-118/NS-388/NS-391 и CR-ACL #1–2. NS-468 подтверждает уже принятое полномочие руководителя видеть все КП и управлять назначениями/seller registry в утверждённых пределах. NS-469 требует server-side seller allowlist, но owner должен определить назначающую роль и допустимое число seller entities на менеджера; объединено с NS-392/NS-426 и CR-ACL #3. NS-470 запрещает раскрывать чужую историю контрагентов, но точная политика общей карточки/истории/метаданных остаётся открытой; объединено с NS-391/NS-427 и CR-ACL #1–2. NS-471 закрепляет stable effective actor ID, role snapshot, action/time и acting admin ID при impersonation. NS-472 требует сохранить пару acting admin/effective employee, выполнять операции только в effective employee permissions и сохранять атрибуцию HTTP/ledger; это продолжение существующего impersonation contract. NS-473 требует безопасного выхода из impersonation через повторную аутентификацию или короткоживущий scoped return grant; механизм/срок утверждается по CR-ACL #6. NS-474 объединяет artifact-level ACL: каждый preview/download/export проверяет конкретную revision и artifact, storage key разрешает сервер, публичные пути запрещены. NS-475 требует минимального DTO для кладовщика без цен и лишних реквизитов, но состав видимых полей (только складская карточка или также номер/клиент/строка КП) утверждается по CR-ACL #5 и NS-280. NS-476 закрепляет сохранение документов и исторического автора при offboarding и атомарную аудируемую передачу текущего портфеля; полномочия/обработка активных документов уже открыты в CR-ACL #7/NS-465.
+
+Пять owner-decision rows не создают новых независимых вопросов: они ссылаются на уже зарегистрированные решения CR-ACL #1–3, #5–6 и ранее открытые NS-118/388/391/392/426/427/280. NS-476 имеет реализуемый семантический контракт, а детали процесса остаются отдельным owner decision. Implementation status для пяти semantic rows — NOT_VERIFIED; для пяти owner-decision rows — NEEDS_OWNER_DECISION. Исторический checkpoint блока 65 указывает на отсутствие quote ownership, assigned manager, seller allowlist, counterparty ACL и artifact-level authorization; общая роль и существующая session/ledger attribution не доказывают сквозную реализацию. Это исторический crosswalk, не свежая проверка кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 045
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 345 |
+| OWNER_DECISION_REQUIRED | 105 |
+| NOT_STARTED | 90 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
