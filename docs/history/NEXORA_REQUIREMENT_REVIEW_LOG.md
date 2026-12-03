@@ -499,3 +499,38 @@ Batch 025: review_no 241–250 (10 SEMANTIC_REVIEWED). Полностью раз
 | **Всего** | **568** |
 
 Implementation status не повышался выше NOT_VERIFIED, кроме owner-decision строк. REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и пользовательские данные не изменялись; тесты/build/CI не запускались.
+
+
+## Batch 028 — review_no 271–280 (NS-297–NS-306)
+
+Дата: 2026-12-03. Проверены полные формулировки checkpoint lines 2429–2433 и 2504–2508, а также соответствующие CR-PRD-001…009, CR-STK, CR-AUDIT и связанные финансовые/quote dependencies. Все десять source rows семантически разобраны и сопоставлены с существующими canonical requirements; новых CR не создавалось.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 271 | NS-297 | MERGE — SEMANTIC_REVIEWED | CR-PRD-003; CR-STK-014/016; CR-AUDIT-001 |
+| 272 | NS-298 | MERGE — SEMANTIC_REVIEWED | CR-PRD-004; CR-FIN; CR-QTE; CR-STK-014 |
+| 273 | NS-299 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/007; CR-AUDIT-001; CR-ACL-008 |
+| 274 | NS-300 | MERGE — SEMANTIC_REVIEWED | CR-PRD-003/006; CR-REG; CR-AUDIT-001 |
+| 275 | NS-301 | MERGE — SEMANTIC_REVIEWED | CR-PRD-009; CR-CSV-010; CR-STK-016; CR-AUDIT-001 |
+| 276 | NS-302 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/007; CR-AUDIT-001; CR-ACL-008 |
+| 277 | NS-303 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/007; CR-FIN |
+| 278 | NS-304 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/007 |
+| 279 | NS-305 | MERGE — SEMANTIC_REVIEWED | CR-PRD-006/003; CR-REG; CR-AUDIT-001 |
+| 280 | NS-306 | MERGE — SEMANTIC_REVIEWED | CR-PRD-006/005 |
+
+Все десять строк являются уточнениями уже существующих канонических правил; NS-301 — набор проверок, а не отдельная бизнес-функция. Отдельно сохранено различие между product identity snapshots и коммерческими price/FX snapshots (CR-FIN/CR-QTE). Implementation status всех строк оставлен NOT_VERIFIED: текущие исторические аудиты содержат наблюдения, но в этом пакете код/тесты повторно не проверялись. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 028
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 233 |
+| OWNER_DECISION_REQUIRED | 47 |
+| NOT_STARTED | 260 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
