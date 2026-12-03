@@ -1040,3 +1040,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 043 — review_no 421–430 (NS-447–NS-456)
+
+Дата: 2026-12-03. Проверены NS-447–NS-448 из блока 63 и NS-449–NS-456 из блока 64 по checkpoint lines 3775–3776 и 3882–3889, включая исходный контекст lifecycle, нумерации, ревизий, подготовки, отправки, отмены и коммерческих событий.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 421 | NS-447 | MERGE — SEMANTIC_REVIEWED | CR-DOC-009/012; CR-ACL-002/010; CR-AUDIT-002 |
+| 422 | NS-448 | MERGE — SEMANTIC_REVIEWED | CR-DOC-014 |
+| 423 | NS-449 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006 |
+| 424 | NS-450 | NEEDS OWNER DECISION | CR-QTE-005 |
+| 425 | NS-451 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006 |
+| 426 | NS-452 | MERGE — SEMANTIC_REVIEWED | CR-QTE-005/007; CR-DOC-010 |
+| 427 | NS-453 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003/004/006; CR-FIN-009; CR-DOC-002/004/005/006/010 |
+| 428 | NS-454 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-DOC-011; CR-AUDIT-002 |
+| 429 | NS-455 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-DOC-002/003 |
+| 430 | NS-456 | MERGE — SEMANTIC_REVIEWED | CR-QTE-009; CR-AUDIT-001/002 |
+
+Итог: 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-447 требует серверной проверки прав для preview/export/download/print и изменения шаблонов/assets, а события доступа к чувствительным файлам должны попадать в аудит. Это композиция CR-DOC/CR-ACL/CR-AUDIT, а не отдельная матрица доступа. NS-448 объединён с CR-DOC-014: synthetic fixtures и regression tests должны проверять кириллицу, длинные таблицы, page breaks, totals, checksum и повторное скачивание. NS-449 закрепляет серверную state machine draft/prepared/sent/cancelled с явными разрешёнными переходами. NS-450 требует атомарной уникальной нумерации и запрета повторного использования, но человекочитаемый формат (общий или per-seller, префикс/год/серия) остаётся открытым; это консолидировано с NS-326/NS-401, без нового owner question. NS-451 разделяет quote identity и immutable revisions: подготовленные/отправленные ревизии не редактируются на месте, исправление создаёт связанную новую ревизию. NS-452 требует идемпотентной подготовки без дублей номера/revision/PDF и объединяет quote version checks с атомарной подготовкой артефакта. NS-453 фиксирует согласованный prepared snapshot сторон, товарных строк, финансовых значений, условий и точных версий шаблонов/assets/locale вместе с успешным canonical PDF; финансовые инварианты остаются CR-FIN-009, файловая атомарность — CR-DOC-010. NS-454 — только явное подтверждение ручной отправки конкретной ревизии с actor/time/channel/recipient; скачивание/preview не являются отправкой. NS-455 требует причины аннулирования, сохранения номера, ревизии, PDF и истории; поведение активного резерва при отмене остаётся отдельным вопросом NS-460. NS-456 требует отдельный коммерческий event stream с before/after, actor/time и revision links, не смешанный со складским ledger.
+
+Единственный owner-decision row — формат официального номера КП, уже консолидированный с NS-326/NS-401. Implementation status для девяти semantic rows — NOT_VERIFIED; для NS-450 — NEEDS_OWNER_DECISION. Исторический checkpoint подтверждает отсутствие quote entities/endpoints, quote sequence и quote lifecycle в проверенной тогда реализации; наличие атомарной sequence для резервов не доказывает готовность нумерации КП. Это историческая crosswalk-информация, не свежая проверка кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 043
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 333 |
+| OWNER_DECISION_REQUIRED | 97 |
+| NOT_STARTED | 110 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
