@@ -1372,3 +1372,41 @@ Implementation status девяти semantic rows — NOT_VERIFIED; для NS-522
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 052 — review_no 511–520 (NS-523–NS-532)
+
+Дата: 2026-12-04. Проверены исходные определения §69.7, checkpoint lines 4667–4676. Сверены canonical CR-QTE-002, CR-ACL-005, CR-DOC-004/006/007/009/012, CR-OPS-001 и CR-AUDIT-001.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 511 | NS-523 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-ACL-005 |
+| 512 | NS-524 | MERGE — SEMANTIC_REVIEWED | CR-ACL-005; CR-DOC-009; CR-QTE-002 |
+| 513 | NS-525 | MERGE — SEMANTIC_REVIEWED | CR-DOC-004 |
+| 514 | NS-526 | MERGE — SEMANTIC_REVIEWED | CR-DOC-004; CR-ACL-005 |
+| 515 | NS-527 | MERGE — SEMANTIC_REVIEWED | CR-DOC-004; CR-QTE-002 |
+| 516 | NS-528 | MERGE — SEMANTIC_REVIEWED | CR-DOC-006; CR-DOC-007 |
+| 517 | NS-529 | MERGE — SEMANTIC_REVIEWED | CR-DOC-006; CR-OPS-001 |
+| 518 | NS-530 | MERGE — SEMANTIC_REVIEWED | CR-DOC-009; CR-ACL-005 |
+| 519 | NS-531 | MERGE — SEMANTIC_REVIEWED | CR-DOC-012; CR-QTE-002; CR-AUDIT-001 |
+| 520 | NS-532 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-DOC-004/006/012 |
+
+Итог: 10 SEMANTIC_REVIEWED, новых canonical requirements нет, owner-decision count не изменился. Все строки получили MERGE, поскольку их инварианты уже представлены в канонических требованиях; повторяющиеся формулировки о seller ACL/private storage/immutable versions не создают новые сущности или контракты.
+
+Границы сохранены: seller registry administration (511) — CR-QTE-002 плюс полномочия CR-ACL-005; server-side seller authorization на quote/template/asset endpoints (512) — ACL enforcement, а не только UI; template lifecycle/publication/default per seller (513–515) — CR-DOC-004; immutable asset versioning (516) — CR-DOC-006, ingestion/checksum (CR-DOC-007); archive/historical retention (517) — CR-DOC-006 с backup/recovery dependency CR-OPS-001; private access (518) уже покрыт CR-DOC-009; audit attribution/safe diff (519) — CR-DOC-012/CR-AUDIT-001; frozen seller/template/renderer/asset references (520) — cross-family acceptance через CR-QTE-002 и CR-DOC-004/006/012.
+
+Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_COMPLETE не присваивался. Тесты/build/CI не запускались.
+
+### Счётчики после Batch 052
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| SEMANTIC_REVIEWED | 406 |
+| OWNER_DECISION_REQUIRED | 114 |
+| NOT_STARTED | 48 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Изменены только tracker и review log.
