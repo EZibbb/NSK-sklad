@@ -125,4 +125,21 @@ Batch 001: review_no 001–010 (8 semantic, 2 owner decisions). Batch 002: 011�
 - сохранить commit SHA;
 - повторно fetch-нуть оба документа и проверить фактическое содержимое.
 
+
+| Batch 007 | 061–070 | REVIEWED / OWNER DECISION OPEN | 10 строк разобраны; 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; NS-090 merged с CR-STK-009; NS-094 и NS-096 связаны с существующими cross-family idempotency/CSV contracts; implementation NOT_VERIFIED |
+
+## 6.2. Текущий счётчик после Batch 007
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 59 |
+| OWNER_DECISION_REQUIRED | 11 |
+| NOT_STARTED | 470 |
+| **Всего** | **568** |
+
+Batch 007: review_no 061–070 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED). Полностью разобрано 70 строк: 59 SEMANTIC_REVIEWED и 11 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 470 строк NOT_STARTED. NS-091 повторно подтверждает уже открытое owner decision по физическому возврату перемещения (не создаёт второй вопрос). NS-090 и NS-094/096 не породили дублирующих canonical requirements: трассированы к CR-STK-009, CR-STK-007, CR-CSV-006/007 и CR-INB-007.
+
+Разделения: concurrency ≠ idempotent replay ≠ fault-injection; DB-level constraints/reconciliation ≠ API validation; generic HTTP permission regression ≠ transfer-specific transition permissions; inbound actor provenance ≠ generic actor attribution; preview-confirm binding включает exact payload/diff and catalog preconditions и зависит от CSV batch idempotency. Все десять implementation statuses остаются NOT_VERIFIED. REVIEW_COMPLETE не присваивался.
+
 Код, схема/данные БД, каталог и складские остатки не изменяются в рамках этого документального этапа.
