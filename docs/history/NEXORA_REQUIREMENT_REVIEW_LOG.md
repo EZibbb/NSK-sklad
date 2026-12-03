@@ -79,6 +79,23 @@ Implementation status ведётся независимо: `IMPLEMENTED`, `PARTI
 | Batch 005 | 041–050 | REVIEWED | 10 строк разобраны; 10 SEMANTIC_REVIEWED; NS-084 collision merge полностью проверен; NS-085/086/087 сохранены как отдельные инварианты; NS-078…083 привязаны к FX/CSV/ACL/inbound canonical controls; implementation status NOT_VERIFIED; tracker commit `1efd90ee13053e8e14582d87d0baf3effef5b5a6` |
 
 Следующие пакеты добавляются в эту таблицу после обновления CSV и повторной проверки из GitHub. Нельзя объявлять пакет завершённым, если его изменения не записаны и не перечитаны.
+| Batch 006 | 051–060 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-084 merge подтверждён с NEXORA-REQ-0047; NS-085/086 оставлены отдельными bucket invariants; NS-088…094 получили полную проверку; implementation status NOT_VERIFIED; tracker commit будет указан после записи |
+
+## 6.1. Текущий счётчик после Batch 006
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 36 |
+| SEMANTIC_REVIEWED | 50 |
+| OWNER_DECISION_REQUIRED | 10 |
+| NOT_STARTED | 472 |
+| **Всего** | **568** |
+
+Batch 006: review_no 051–060 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 60 строк: 50 SEMANTIC_REVIEWED и 10 OWNER_DECISION_REQUIRED; 36 collision rows ожидают полного review; 472 строки NOT_STARTED. Два owner decisions добавлены из NS-089 (физическая отмена/возврат перемещения) и NS-093 (справочник причин ручной корректировки). Все десять строк имеют implementation status NOT_VERIFIED; REVIEW_COMPLETE пока не присвоен ни одной строке.
+
+Семантические разграничения: idempotency ≠ transaction/fault rollback ≠ multi-process concurrency; application quantity validation ≠ DB constraints; reserve aggregate consistency ≠ transit bucket consistency; transfer workflow ≠ physical return policy. NS-084 подтверждён как merge NEXORA-REQ-0047 + NEXORA-REQ-0058 в CR-STK-002. Новые canonical families/requirements не создавались: используются существующие working keys и CR-STK/CR-ACL/CR-AUDIT/CR-OPS/CR-INB mappings.
+
+
 
 ## 6.1. Текущий счётчик после Batch 005
 
