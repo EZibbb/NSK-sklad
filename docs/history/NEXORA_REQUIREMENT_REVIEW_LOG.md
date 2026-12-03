@@ -363,3 +363,20 @@ Batch 020: review_no 191–200 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED
 | **Всего** | **568** |
 
 Batch 021: review_no 201–210 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED). NS-227 — refresh snapshot after stock/reservation/transfer conflict, show current quantities and reason, require explicit user reconfirmation → CR-SYNC-007 plus stock transaction/conflict controls CR-STK-003/008; automatic mutation retry prohibited. NS-228 — local loading/error/retry feedback for auxiliary lists → MERGE into CR-SYNC-008 with NS-229. NS-229 — unified network/offline/timeout/abort/HTTP/parser error contract, correlation ID, sanitized client errors and distinction between abort and unknown write outcome → same CR-SYNC-008, operational correlation/redaction cross-reference CR-OPS-010; no duplicate requirement. NS-230 — deterministic frontend concurrency acceptance tests for out-of-order responses, mutation/refresh split, session switch, modal double-submit, stale stock conflict and timeout/retry → CR-SYNC-009. NS-231 — safe React text/attribute rendering and raw HTML threat-review exception policy → CR-SEC-001. NS-232 — browser storage allowlist and prohibition on persistent tokens/passwords/sensitive business data absent approval → CR-SEC-002. NS-233 — target cookie/Bearer session architecture and cookie/CSRF/token lifecycle policy → OWNER_DECISION_REQUIRED, CR-SEC-003 with CR-ACL-011 and CR-OPS-011 dependencies; existing dual cookie + in-memory Bearer behavior does not settle the target architecture. NS-234 — complete reset of session-scoped UI state on logout/expiry/login/impersonation → CR-SEC-004, generation guard CR-SYNC-004 and server identity CR-ACL; expands and consolidates NS-224, no duplicate key. NS-235 — security response header baseline → CR-SEC-005 with production response verification CR-OPS-009. NS-236 — CSP origin allowlist and external Google Fonts vs self-hosted choice → CR-SEC-006, distinct from header baseline. Existing canonical requirements reused; no new CR key was created. Implementation statuses remain NOT_VERIFIED except NS-233 NEEDS_OWNER_DECISION; REVIEW_COMPLETE was not assigned. Code, configuration, SQLite, catalog, stock, user data and historical audit source were not modified; tests/build/CI/security scans were not run.
+
+
+| Batch 022 | 211–220 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-237→CR-SEC-007; NS-238 объединён с CR-SEC-008 и CR-CSV; NS-239→CR-SEC-009; NS-240→CR-SEC-010 + CR-OPS acceptance; NS-241…246 сведены с CR-OPS-001…005; implementation NOT_VERIFIED, кроме owner-decision rows |
+
+## 6.23. Текущий счётчик после Batch 022
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 181 |
+| OWNER_DECISION_REQUIRED | 39 |
+| NOT_STARTED | 320 |
+| **Всего** | **568** |
+
+Batch 022: review_no 211–220 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 220 строк: 181 SEMANTIC_REVIEWED и 39 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 320 строки NOT_STARTED. NS-242 (backup schedule/retention/off-site/encryption/access/owner) и NS-245 (RPO/RTO/recovery authority/responders) оставлены открытыми решениями владельца; они уточняют существующий CR-OPS-002 и CR-OPS-004, а не создают новые canonical requirements. NS-238 не дублирует CSV Formula Injection: файловые границы относятся к CR-SEC-008, CSV serializer/import semantics остаются в CR-CSV. NS-240 — cross-family production security acceptance, без отдельного дублирующего CR. Все восемь semantic-reviewed строк имеют implementation status NOT_VERIFIED; две owner-decision строки — NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI/security scans/backup/restore drills не запускались.
