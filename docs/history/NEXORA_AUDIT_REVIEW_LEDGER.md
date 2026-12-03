@@ -29,9 +29,9 @@
 
 | № записи | Исторический раздел | Строка источника | Статус | Результат / связь с CR | GitHub-проверка / дата |
 |---:|---|---:|---|---|---|
-| 01 | 12. Дополнение к аудиту: курс, резервы, склады, роли и snapshot — 2026-12-02 | 238 | NOT STARTED | — | — |
-| 02 | 13. Уточнение auth/profile/deployment по актуальному main — 2026-12-02 | 320 | NOT STARTED | — | — |
-| 03 | 14. Матрица текущих API permissions — 2026-12-02 | 394 | NOT STARTED | — | — |
+| 01 | 12. Дополнение к аудиту: курс, резервы, склады, роли и snapshot — 2026-12-02 | 238–319 | CONSOLIDATED | CR-FIN (FX/price policy); CR-STK (reserve, quantity validation, warehouse lifecycle, snapshot/pagination boundaries); CR-OPS (readiness context); CR-ACL (role boundaries). Уникальные замечания и owner questions сохранены в историческом checkpoint; частичное округление quantity, clamp semantics и snapshot без полной pagination не объявлены исправленными. | GitHub ledger updated and reread 2026-12-03 |
+| 02 | 13. Уточнение auth/profile/deployment по актуальному main — 2026-12-02 | 320–393 | CONSOLIDATED | CR-ACL (auth/session/role lifecycle and permissions); CR-OPS (production topology, backup/restore, deployment); CR-SEC (CSRF/browser boundary); CR-FIN (FX only by cross-reference where applicable). Superseded legacy in-memory rate-limit finding retained as resolved historical note; company-profile launch gate, INN checksum, setup gate, session TTL, rate thresholds and production controls remain owner decisions/open gaps. | GitHub ledger updated and reread 2026-12-03 |
+| 03 | 14. Матрица текущих API permissions — 2026-12-02 | 394–438 | CONSOLIDATED | CR-ACL (server-side role/endpoint authorization and regression matrix); CR-STK (reserve/stock/warehouse operations); CR-CSV (catalog import permissions); CR-FIN (price/FX permissions); CR-OPS (operational boundary cross-reference). Static role matrix is distinguished from proven HTTP integration coverage; missing role×endpoint assertions remain verification gaps, not assumed implemented. | GitHub ledger updated and reread 2026-12-03 |
 | 04 | 15. Дополнительная проверка складских маршрутов, CSV и эксплуатационной конфигурации — 2026-12-02 | 439 | NOT STARTED | — | — |
 | 05 | 16. Продолжение read-only аудита: FX, резервы, SQLite и коммерческие предложения — 2026-12-02 | 507 | NOT STARTED | — | — |
 | 06 | 17. Продолжение аудита: write paths, транзакции и тесты целостности SQLite — 2026-12-02 | 598 | NOT STARTED | — | — |
@@ -98,6 +98,7 @@
 | Дата | Запись(и) | Что сделано | Что обновлено в канонических документах | Проверка GitHub |
 |---|---|---|---|---|
 | 2026-12-03 | Инициализация журнала | Сформирован полный перечень из 63 аудиторских разделов checkpoint; повторяющиеся номера не объединены | Создан этот журнал; исторические аудиты не изменялись | Проверить SHA после создания |
+| 2026-12-03 | Записи 01–03 (исторические разделы 12–14) | Прочитаны полностью по диапазонам checkpoint 238–319, 320–393 и 394–438. Выводы, доказательные ограничения, пересечения и открытые решения сопоставлены с существующими CR-семействами. Новые семейства не потребовались; implementation status не повышался. | Обновлён только `NEXORA_AUDIT_REVIEW_LEDGER.md`; канонические требования уже содержат соответствующие направления, исходный checkpoint не менялся. | После commit выполнен повторный fetch и проверка строк 01–03 и истории. |
 
 ## Протокол записи после каждого прохода
 
