@@ -74,20 +74,23 @@ Implementation status ведётся независимо: `IMPLEMENTED`, `PARTI
 | Initialization | 001–568 | TRACKER CREATED | 568 строк пронумерованы; 50 collision dispositions импортированы из final mapping; commit `93bb9d058387d042414c4e375cb5eb6e4b11ad25` |
 | Batch 001 | 001–010 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; implementation status для всех оставлен NOT_VERIFIED; commit `671549155ec452517456bf6eee3242c5c09584e7` |
 | Batch 002 | 011–020 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 5 SEMANTIC_REVIEWED, 5 OWNER_DECISION_REQUIRED; implementation status для всех оставлен NOT_VERIFIED; commit `e2e787e3f5b3182865a5ab4e963e8af56df59e0b` |
+| Batch 003 | 021–030 | REVIEWED / OWNER DECISION OPEN | 10 строк разобраны; 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; добавлено новое каноническое CR-STK-017; implementation status для всех оставлен NOT_VERIFIED; tracker commit `e4c15bfc5eb5de49a914fe8d3b9d4be05c43b25d` |
 
 Следующие пакеты добавляются в эту таблицу после обновления CSV и повторной проверки из GitHub. Нельзя объявлять пакет завершённым, если его изменения не записаны и не перечитаны.
 
-## 6.1. Текущий счётчик после Batch 002
+## 6.1. Текущий счётчик после Batch 003
 
 | Tracker status | Количество |
 |---|---:|
 | SEMANTIC_REVIEWED_COLLISION | 50 |
-| SEMANTIC_REVIEWED | 13 |
-| OWNER_DECISION_REQUIRED | 7 |
-| NOT_STARTED | 498 |
+| SEMANTIC_REVIEWED | 22 |
+| OWNER_DECISION_REQUIRED | 8 |
+| NOT_STARTED | 488 |
 | **Всего** | **568** |
 
-Batch 001 обработал review_no 001–010; Batch 002 — 011–020. В сумме разобрано 20 строк основного inventory. Семь owner decisions открыты: NS-047 reactivation credential policy; NS-048 employee/audit retention and anonymization; NS-025 audit threat model/tamper evidence and retention; NS-052 backup RPO/RTO and operational policy; NS-053 production hosting/topology and accountable owner; NS-054 archive blockers vs controlled exception; NS-056 retention/hard-delete policy. NS-028 (review_no 009) остаётся одним агрегированным scope reference для NS-028…NS-038.
+Batch 001: review_no 001–010 (8 semantic, 2 owner decisions). Batch 002: 011–020 (5 semantic, 5 owner decisions). Batch 003: 021–030 (9 semantic, 1 owner decision). Итого первично разобрано 30 строк. Восемь открытых owner decisions: NS-047 reactivation credential policy; NS-048 employee/audit retention and anonymization; NS-025 audit threat model/tamper evidence; NS-052 backup RPO/RTO and operational policy; NS-053 production hosting/topology and accountable owner; NS-054 product archive blockers vs controlled exception; NS-056 product retention/hard-delete policy; NS-060 category/subgroup taxonomy (free text vs managed reference data).
+
+NS-061 warehouse archive/restore safety выделено в отдельное каноническое требование CR-STK-017. NS-028 (review_no 009) остаётся одним агрегированным scope reference для NS-028…NS-038. Все reviewed rows имеют implementation status NOT_VERIFIED; REVIEW_COMPLETE пока не присвоен ни одной строке.
 
 ## 7. Отдельный backlog ранних legacy definitions
 
