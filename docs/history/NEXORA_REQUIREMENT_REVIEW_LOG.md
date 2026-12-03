@@ -397,3 +397,19 @@ Batch 022: review_no 211–220 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 Batch 023: review_no 221–230 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 230 строк: 189 SEMANTIC_REVIEWED и 41 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного semantic review; 310 строк NOT_STARTED. NS-248 оставлен owner decision по конкретным числовым upload/parser budgets и status contract; NS-252 — по export role/field/archive/audit matrix. Остальные требования объединены с существующими CR-OPS/CR-CSV/CR-SEC без создания дубликатов. Implementation statuses: 8 NOT_VERIFIED, 2 NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался.
 
 Код, конфигурация, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI/security scans не запускались.
+
+| Batch 024 | 231–240 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-257→CR-OPS-011/CR-SEC-003/010; NS-258→CR-OPS-010/012 (owner decision по thresholds/retention/response owner); NS-259→CR-FIN-005/006 + CR-OPS-012; NS-260→CR-FIN-005/006 + CR-OPS-011; NS-261→CR-OPS-008/012; NS-262→CR-OPS-005/007/009/012; NS-263→CR-OPS-006/009/010 + CR-SEC-010; NS-264→CR-ACL-002/012; NS-265→CR-ACL-012/CR-OPS-012; NS-266→CR-ACL-002/008/012 + CR-AUDIT-003 (owner decision по базовой видимости журнала) |
+
+## 6.25. Текущий счётчик после Batch 024
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 197 |
+| OWNER_DECISION_REQUIRED | 43 |
+| NOT_STARTED | 300 |
+| **Всего** | **568** |
+
+Batch 024: review_no 231–240 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 240 строк: 197 SEMANTIC_REVIEWED и 43 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного semantic review; 300 строк NOT_STARTED. NS-257 фиксирует same-origin как базовую модель и точный CORS/credential/CSRF contract для отдельного origin. NS-258 требует owner-approved thresholds, retention и operational response ownership для security/availability monitoring. NS-259 отделяет пассивную FX outage resilience (last-known-good, freshness, bounded retry/negative cache/coalescing) от NS-260, который регулирует принудительный refresh, permission, cooldown и concurrency. NS-261 связан с конкурентным startup/migration safety; NS-262 — с согласованной SQLite WAL topology, ingress/origin boundary и readiness, без предположения о фактическом hosting. NS-263 — единый middleware error propagation contract, не дубликат client-side error UX. NS-264 задаёт авторитетную role × resource × action матрицу; NS-265 — исполняемую HTTP regression suite с проверкой отсутствия side effects; NS-266 оставлен owner decision, поскольку audit block 47 не утверждает scope и поля базового журнала для менеджера/кладовщика. Новых canonical requirements не создавалось. Implementation statuses: 8 NOT_VERIFIED, 2 NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался.
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI/security scans, migration concurrency tests, provider outage tests и production deployment checks не запускались.
