@@ -1410,3 +1410,44 @@ Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_
 | **Всего** | **568** |
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Изменены только tracker и review log.
+
+
+## Batch 053 — review_no 521–530 (NS-533–NS-542)
+
+Дата: 2026-12-04. Проверены исходные определения §69.7 (checkpoint lines 4677–4678) и §70.6 (lines 4771–4778). Сверены существующие canonical requirements CR-DOC-006/007/012, CR-OPS-001, CR-QTE-006/008, CR-STK-001/002/005/006/007/008/011/014.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 521 | NS-533 | MERGE — SEMANTIC_REVIEWED | CR-DOC-012 |
+| 522 | NS-534 | MERGE — SEMANTIC_REVIEWED | CR-DOC-006/007; CR-OPS-001 |
+| 523 | NS-535 | MERGE — SEMANTIC_REVIEWED | CR-QTE-008; CR-STK-006 |
+| 524 | NS-536 | MERGE — SEMANTIC_REVIEWED | CR-QTE-008; CR-STK-006; CR-STK-001 |
+| 525 | NS-537 | MERGE — SEMANTIC_REVIEWED | CR-STK-006; CR-STK-002; CR-STK-005 |
+| 526 | NS-538 | MERGE — SEMANTIC_REVIEWED | CR-STK-006/007/008 |
+| 527 | NS-539 | MERGE — SEMANTIC_REVIEWED | CR-STK-006; CR-STK-014 |
+| 528 | NS-540 | MERGE — SEMANTIC_REVIEWED | CR-STK-011; CR-STK-014 |
+| 529 | NS-541 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/008; CR-STK-006 |
+| 530 | NS-542 | MERGE — SEMANTIC_REVIEWED | CR-STK-007/008 |
+
+Итог: 10 SEMANTIC_REVIEWED, новых canonical requirements нет; owner-decision count не изменился. Все строки выражают уже описанные канонические инварианты и были MERGE, без потери отдельных acceptance checks.
+
+Сохранены важные границы: version conflict (521) — CR-DOC-012; согласованный backup бинарных активов и метаданных (522) — asset/version integrity CR-DOC и инфраструктурный backup CR-OPS; связь резерва с точной ревизией/строкой КП (523) — CR-QTE-008 и lifecycle CR-STK-006; несколько складских аллокаций одной строки (524) — cardinality внутри quote-linked reserve, не новый bucket; reserved/fulfilled/remaining (525) — CR-STK-006 с integer validation и bucket reconciliation; partial fulfillment (526), release after partial (527), customer return (528), cancellation decision (529) и idempotency (530) остаются отдельными проверяемыми сценариями внутри существующих lifecycle/ledger contracts.
+
+NS-534 не считается доказательством, что существующий SQLite backup уже включает binary asset store: implementation status остаётся NOT_VERIFIED. Retention/off-site/RPO/RTO и другие инфраструктурные параметры остаются отдельными owner decisions. Аналогично customer return — требование, а не утверждение о реализации.
+
+Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_COMPLETE не присваивался. Тесты/build/CI не запускались.
+
+### Счётчики после Batch 053
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| SEMANTIC_REVIEWED | 416 |
+| OWNER_DECISION_REQUIRED | 114 |
+| NOT_STARTED | 38 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Изменены только tracker и review log.
