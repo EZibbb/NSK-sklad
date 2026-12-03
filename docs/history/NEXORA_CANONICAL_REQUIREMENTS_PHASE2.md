@@ -956,3 +956,99 @@ CR-OPS не поглощает:
 ## 32. Implementation status CR-OPS
 
 Адресный code/test crosswalk CR-OPS не выполнялся. Все требования имеют статус **NOT VERIFIED**. Наличие отдельных CI scripts, health routes или локальной SQLite backup функции само по себе не доказывает production topology, корректность WAL backup, off-site retention, успешное восстановление, RPO/RTO или безопасное обновление. Тесты не запускались. CR-OPS — рабочая каноническая семья, не утверждённая часть Master Technical Specification.
+
+
+## 33. Семья CR-SYNC — клиентская синхронизация и конкурентное состояние интерфейса
+
+CR-SYNC фиксирует корректность клиентского состояния при асинхронных запросах и мутациях. Она не заменяет серверную атомарность/идемпотентность CR-STK, права CR-ACL или предметные правила CR-REG.
+
+### CR-SYNC-001 — Разделение результата мутации и refresh
+Успех серверной мутации и последующее обновление snapshot — два независимых результата. Ошибка GET/refresh после успешной мутации не должна отображаться как отказ самой операции; UI показывает отдельное состояние несинхронизированного экрана и предлагает безопасное обновление.
+**Источники:** NEXORA-REQ-0195.
+
+### CR-SYNC-002 — Явное состояние свежести snapshot
+Клиент централизованно представляет состояния fresh/loading/stale/error и время последнего успешного обновления; повторная синхронизация не должна стирать последний достоверный snapshot без явной политики.
+**Источники:** NEXORA-REQ-0196.
+
+### CR-SYNC-003 — Защита от устаревших ответов
+Каждый read request имеет generation/version или эквивалентный механизм. Ответ более старого запроса не может перезаписать более новый snapshot, список, фильтрованный результат или состояние экрана.
+**Источники:** NEXORA-REQ-0197; связанное требование списка КП — CR-REG.
+
+### CR-SYNC-004 — Изоляция запросов по поколению клиентской сессии
+Ответы запросов, отправленных в предыдущем session/user context, игнорируются после logout/login, истечения сессии или impersonation switch. Клиент не применяет старый ответ к новому actor context.
+**Источники:** NEXORA-REQ-0198; связанные серверные правила идентичности/impersonation — CR-ACL; политика полного сброса чувствительного session state — CR-SEC-004.
+
+### CR-SYNC-005 — Единая политика submitting для форм и модальных окон
+Во время отправки блокируется повторное открытие идентичной операции и задаётся единая политика Escape/close/cancel. Если закрытие допускается, интерфейс явно сообщает о незавершённом запросе и не теряет его состояние молча.
+**Источники:** NEXORA-REQ-0199.
+
+### CR-SYNC-006 — Безопасное поведение при неизвестном результате мутации
+При timeout/обрыве после отправки write-запроса UI обозначает результат как неизвестный, поскольку сервер мог выполнить операцию. До повторной отправки предлагается проверить актуальное состояние; повторный POST не должен поощряться без idempotency key. Серверная гарантия повторной команды остаётся в CR-STK и соответствующих доменных семьях.
+**Источники:** NEXORA-REQ-0200.
+
+### CR-SYNC-007 — Обновление snapshot при конфликте бизнес-состояния
+При конфликте остатка/резерва/перемещения клиент получает актуальное состояние и объяснение отказа. Повторное подтверждение изменяющей операции остаётся явным действием пользователя; автоматический повтор мутации запрещён.
+**Источники:** NEXORA-REQ-0201.
+
+### CR-SYNC-008 — Локальные состояния ошибок вспомогательных данных и единый API error contract
+Загрузка справочников, actors и фильтров имеет локальные loading/error/retry состояния. API client различает offline/network/timeout/abort/HTTP/parser errors, передаёт correlation ID и не раскрывает внутренние детали; abort отделяется от неизвестного результата уже отправленной мутации.
+**Источники:** NEXORA-REQ-0202, NEXORA-REQ-0203.
+
+### CR-SYNC-009 — Приёмочные тесты клиентской конкурентности
+Тесты покрывают обратный порядок GET responses, refresh failure после успешной мутации, смену сессии во время запроса, double submit/close, stale stock conflict, timeout/retry. Проверяется отсутствие ложного success/failure и повторных side effects.
+**Источники:** NEXORA-REQ-0204.
+
+**Implementation status CR-SYNC:** NOT VERIFIED. Адресный code/test crosswalk не выполнялся; тесты не запускались.
+
+## 34. Семья CR-SEC — безопасность браузера и клиентского приложения
+
+CR-SEC охватывает browser/app security controls. Серверная авторизация ресурсов, ролей и impersonation остаётся в CR-ACL; production ingress, CORS boundary, abuse controls, redacted operational logging и security monitoring остаются в CR-OPS. Состояние freshness и конкурентность запросов относятся к CR-SYNC.
+
+### CR-SEC-001 — Безопасный вывод пользовательского и импортированного содержимого
+Пользовательские/импортированные значения выводятся через безопасные React text/attribute APIs. Raw HTML запрещён по умолчанию; исключение требует отдельного threat review, sanitizer policy и DOM-XSS tests.
+**Источники:** NEXORA-REQ-0205.
+
+### CR-SEC-002 — Allowlist браузерного хранения
+Определяется allowlist данных для localStorage/sessionStorage/IndexedDB. Session tokens, passwords и чувствительные складские/коммерческие данные не помещаются в persistent browser storage без отдельного согласования и threat model.
+**Источники:** NEXORA-REQ-0206.
+
+### CR-SEC-003 — Архитектура session token и CSRF
+Утверждается единая cookie/Bearer модель. Для cookie фиксируются HttpOnly, Secure, SameSite, Path, lifetime, rotation/revocation и CSRF contract. In-memory bearer не считается защитой от XSS.
+**Источники:** NEXORA-REQ-0207.
+
+### CR-SEC-004 — Полный сброс session-scoped client state
+Logout, expiry, login и impersonation switch атомарно сбрасывают/переинициализируют snapshot, actor/role/permissions, открытые формы, фильтры и вложенные экраны. Запросы старой session generation игнорируются; generation guard реализуется по CR-SYNC-004.
+**Источники:** NEXORA-REQ-0208.
+
+### CR-SEC-005 — Базовые security response headers
+Определяются и проверяются CSP, frame-ancestors (либо X-Frame-Options), X-Content-Type-Options, Referrer-Policy и при необходимости Permissions-Policy. Источник заголовков — приложение или документированный trusted proxy; production verification относится к release checks CR-OPS.
+**Источники:** NEXORA-REQ-0209.
+
+### CR-SEC-006 — CSP и inventory внешних origins
+Фиксируется allowlist script/style/font/image/connect origins. Внешние шрифты и иные зависимости осознанно разрешаются CSP либо self-hosted; широкие unsafe-inline/unsafe-eval исключения без обоснования запрещены.
+**Источники:** NEXORA-REQ-0210.
+
+### CR-SEC-007 — Безопасная политика URL и новых окон
+Внешние/user-controlled URL валидируются по разрешённым схемам и назначениям; javascript: и неизвестные схемы запрещены. Для target=_blank обязательны noopener/noreferrer и тесты небезопасных URL.
+**Источники:** NEXORA-REQ-0211.
+
+### CR-SEC-008 — Безопасная обработка файлов и экспортируемого содержимого
+Для upload/download задаются ограничения размера, MIME/type sniffing и content validation, access control, безопасные имена, retention/deletion, защита от path traversal и active content. CSV formula injection покрывается отдельно. Пересечения по хранению и ACL артефактов уточняются в CR-DOC; CSV contract — CR-CSV.
+**Источники:** NEXORA-REQ-0212.
+
+### CR-SEC-009 — Управление уязвимостями зависимостей
+Задаётся регулярный review production/development dependencies по npm audit/OSV/GitHub Advisory, severity/SLA policy, обновление lockfile и CI gate. Integrity hash не заменяет vulnerability scanning.
+**Источники:** NEXORA-REQ-0213.
+
+### CR-SEC-010 — Production-like security acceptance
+Проверяются фактические headers, cookie attributes, TLS/proxy behavior, logout/revocation, XSS rendering, URL schemes, upload/download boundaries и session switch/reset в production-like среде. Сетевые ingress/CORS/abuse controls остаются CR-OPS.
+**Источники:** NEXORA-REQ-0214.
+
+**Implementation status CR-SEC:** NOT VERIFIED. Адресный code/test crosswalk не выполнялся; тесты не запускались.
+
+## 35. Дополнительная классификация и границы
+
+- NEXORA-REQ-0237 (NS-263, middleware error handling) остаётся в CR-OPS: это общий HTTP/runtime error boundary, включая API, static serving и dev middleware, а не отдельная клиентская security-семья. Уточнение: финальный error handler должен получать ошибки от всех middleware/routes; stack/SQL не раскрываются клиенту. Проверки относятся к production/runtime acceptance CR-OPS.
+- NEXORA-REQ-0238…0242 (NS-264…268) остаются в CR-ACL: role/resource/action matrix, HTTP regression, минимизация account-switch metadata и actor attribution при impersonation.
+- NEXORA-REQ-0015 (NS-052) уже покрыт CR-OPS backup/restore; отдельную CR-AUDIT не создаём на основании одной backup-строки.
+- NS-025/tamper-evident audit ledger не добавляется в CR-SEC или CR-OPS автоматически. Это самостоятельное требование доказательной целостности журнала, требующее отдельного сопоставления с CR-STK-014, CR-ACL actor attribution и retention/export прежде, чем решать, нужна ли отдельная семья.
