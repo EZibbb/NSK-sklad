@@ -465,3 +465,27 @@ Implementation status CR-ACL — NOT VERIFIED: адресный code/test crossw
 Implementation status CR-REG — NOT VERIFIED: адресный code/test crosswalk не выполнялся, тесты не запускались. Открытые решения по колонкам, поисковым полям, фильтрам MVP, пагинации, сортировкам и dashboard-метрикам вынесены в канонический реестр.
 
 Изменён только канонический реестр и настоящий consolidation report. Код, приложение, БД, каталог, остатки и пользовательские данные не менялись.
+
+
+### 10.13. Каноническая семья CR-OPS — production deployment, эксплуатация и восстановление
+
+В существующий канонический реестр добавлена CR-OPS из 12 требований. Консолидированы уже имеющиеся источники, прежде всего NS-052/053, NS-145, NS-154/155, NS-211…220, NS-241…247 и NS-253…258, NS-261…263; provenance сохранён по NEXORA-REQ keys в канонических требованиях.
+
+Семья охватывает:
+- SQLite-consistent backup с учётом WAL;
+- retention, off-site, encryption, access controls и мониторинг backup;
+- регулярные restore drills, integrity/foreign-key/ledger checks, RPO/RTO и runbook;
+- поддерживаемую production topology и persistent storage;
+- runtime/build/environment/release contract;
+- health/readiness и graceful shutdown;
+- безопасное применение миграций и upgrade/rollback;
+- production smoke/release gates;
+- структурированные логи, redaction и operational monitoring;
+- ingress/proxy, bootstrap gate, CORS boundary и bounded abuse controls;
+- эксплуатационную приёмку и повторяемые recovery drills.
+
+Не включены в CR-OPS: складские корректировки и reconciliation (CR-STK), catalog replacement (CR-CSV), общие права (CR-ACL), FX provider lifecycle (CR-FIN), document asset retention (CR-DOC), клиентская синхронизация и отдельные browser/session security требования. Эти темы остаются в своих семьях либо требуют отдельной классификации, без искусственного расширения CR-OPS.
+
+Implementation status CR-OPS — NOT VERIFIED: адресный code/test crosswalk не выполнялся, тесты не запускались. Конкретная hosting topology, backup schedule/retention, RPO/RTO, ключи шифрования, proxy/TLS и операционная ответственность остаются решениями владельца продукта.
+
+Изменён только канонический реестр и настоящий consolidation report. Код, приложение, БД, каталог, остатки и пользовательские данные не менялись.
