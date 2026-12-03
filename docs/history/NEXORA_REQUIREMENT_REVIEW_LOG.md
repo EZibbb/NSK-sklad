@@ -604,3 +604,38 @@ Implementation status не повышался выше NOT_VERIFIED, кроме 
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 031 — review_no 301–310 (NS-327–NS-336)
+
+Дата: 2026-12-03. Проверены исходные определения NS-327…NS-336 из аудита 54 (checkpoint lines 2756–2765) и контекст разделов 54.10–54.11: quote lifecycle, структурированные строки, immutable revisions, финансовая модель, preview/edit, артефакты, branding, резервы и права. Все десять строк получили индивидуальное решение.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 301 | NS-327 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-AUDIT-001/002; CR-ACL-008 |
+| 302 | NS-328 | MERGE — SEMANTIC_REVIEWED | CR-QTE-001/004/007; CR-FIN-002/003/007/008/009 |
+| 303 | NS-329 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006; CR-PRD-004; CR-FIN-009; CR-DOC-002/003; CR-AUDIT-001/002 |
+| 304 | NS-330 | NEEDS OWNER DECISION | CR-FIN-001/002/003/004/006/007/008/009; CR-QTE-006 |
+| 305 | NS-331 | MERGE — SEMANTIC_REVIEWED | CR-QTE-007/006; CR-FIN-002/003/009; CR-ACL-002/008 |
+| 306 | NS-332 | MERGE — SEMANTIC_REVIEWED | CR-DOC-001/002/008/010/014; CR-QTE-006; CR-FIN-010 |
+| 307 | NS-333 | MERGE — SEMANTIC_REVIEWED | CR-DOC-006/007/012; CR-ACL-002/010; CR-OPS |
+| 308 | NS-334 | MERGE — SEMANTIC_REVIEWED | CR-DOC-003/009/010/013/014; CR-ACL-010; CR-OPS; CR-AUDIT-002/003 |
+| 309 | NS-335 | MERGE — SEMANTIC_REVIEWED | CR-QTE-008; CR-STK-003/005/006/007/008; CR-FIN-009; CR-AUDIT-001; CR-ACL-008 |
+| 310 | NS-336 | NEEDS OWNER DECISION | CR-ACL-001/002/003/004/005/010/012; CR-QTE-006; CR-REG-001/004 |
+
+Итог: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-330 консолидирован с ранее открытыми решениями NS-315/316 по валютам, FX, налогам и округлению. NS-336 требует конкретной матрицы владения и видимости КП: self-only/shared, редактирование чужих черновиков, полномочия директора и seller allowlist; исключение кладовщика из quote-действий уже закреплено. NS-335 требует отдельной атомарной команды создания резерва; частичное/мультискладское резервирование и поведение при истечении/отмене КП остаются вопросами владельца. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 031
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 255 |
+| OWNER_DECISION_REQUIRED | 55 |
+| NOT_STARTED | 230 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
