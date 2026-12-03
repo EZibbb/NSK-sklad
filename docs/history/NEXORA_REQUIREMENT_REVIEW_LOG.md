@@ -143,3 +143,22 @@ Batch 007: review_no 061–070 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED
 Разделения: concurrency ≠ idempotent replay ≠ fault-injection; DB-level constraints/reconciliation ≠ API validation; generic HTTP permission regression ≠ transfer-specific transition permissions; inbound actor provenance ≠ generic actor attribution; preview-confirm binding включает exact payload/diff and catalog preconditions и зависит от CSV batch idempotency. Все десять implementation statuses остаются NOT_VERIFIED. REVIEW_COMPLETE не присваивался.
 
 Код, схема/данные БД, каталог и складские остатки не изменяются в рамках этого документального этапа.
+
+
+| Batch 008 | 071–080 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-097 оставлен открытым в рамках существующего export-role/price-field policy; NS-100 связан с существующим NS-054 archive exception decision; implementation NOT_VERIFIED |
+
+## 6.3. Текущий счётчик после Batch 008
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 67 |
+| OWNER_DECISION_REQUIRED | 13 |
+| NOT_STARTED | 460 |
+| **Всего** | **568** |
+
+Batch 008: review_no 071–080 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 80 строк: 67 SEMANTIC_REVIEWED и 13 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 460 строк NOT_STARTED. NS-097 требует отдельного решения владельца по ролям, которым разрешён экспорт каталога, и перечню ценовых полей в CSV. NS-100 не создаёт второй owner question: он уточняет существующий NS-054 о блокировках архивации товара и допустимых контролируемых исключениях. NS-098 трассирован к CR-STK-014/CR-ACL-008; NS-099 — отдельная сквозная direct-HTTP regression suite; NS-101…106 распределены по CR-PRD lifecycle, snapshot, history, diff, validation и identity contracts.
+
+Разделения: export authorization ≠ обычное catalog read; actor attribution ≠ record authorization; adversarial HTTP acceptance suite ≠ единичный ACL/idempotency invariant; product archive ≠ warehouse archive; restore ≠ SKU reuse policy; immutable product snapshot ≠ generated document artifact; product timeline ≠ immutable version record; initial stock validation ≠ subsequent stock movement validation. Все десять implementation statuses остаются NOT_VERIFIED. REVIEW_COMPLETE не присваивался.
+
+Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
