@@ -1,5 +1,24 @@
 # NEXORA — текущее состояние проекта
 
+## Контрольная точка NEXORA — 2026-12-04
+
+- **Исторические аудиты:** 63/63 завершены.
+- **Source-to-Canonical Traceability:** 568/568 (100%) строк рассмотрены и внесены в master tracker.
+- **Семантическая классификация:** 454 `SEMANTIC_REVIEWED`; 114 `OWNER_DECISION_REQUIRED`; 0 `NOT_STARTED`.
+- **Последний пакет:** Batch 057, review_no 561–568 (NS-573…NS-580).
+- **Tracker:** 568 data rows, 568 unique review_no; после записи повторно загружен и проверен.
+- **Review log:** содержит Batch 057 и итоговые счётчики 454 / 114 / 0.
+- **Контрольные коммиты:** tracker `f3430a8950356714b23cee00b28cb42ffd6ed852`; review log `e1a4babbd21c6ec671d0c3b3d1ce8fea5e1962a2`; финальная контрольная точка `728c7521f4ff7d8bc1ce80a22e281e1a4957206c`.
+- **Важно:** 100% означает рассмотрение всех source rows, а не реализацию требований. 114 строк ждут owner decisions; `NOT_VERIFIED` не означает `MISSING`.
+- **Implementation verification:** полный code/test crosswalk по всем 13 CR-семействам ещё впереди. Имеющийся Phase 2 crosswalk — ограниченный первоначальный срез.
+- **Не восстановленные ранние источники:** 22 индивидуальных определения NS-017…022, NS-029…044 остаются отдельным source-recovery вопросом; не входят в 568 строк и не должны реконструироваться догадками.
+- **Мастер-ТЗ:** `NEXORA MASTER TECHNICAL SPECIFICATION v1.0` ещё не создано и не утверждено.
+
+**Следующий этап:** создать дедуплицированный Owner Decision Register из 114 source rows; затем провести полный implementation/evidence crosswalk по 13 семействам, закрыть source recovery, утвердить MVP/Future/Deferred и только после этого подготовить Master Technical Specification v1.0.
+
+Подробная фиксация: [NEXORA_FINAL_SOURCE_TRACEABILITY_CHECKPOINT_2026-12-04.md](NEXORA_FINAL_SOURCE_TRACEABILITY_CHECKPOINT_2026-12-04.md).
+
+
 ## Новое продуктовое решение NSCOM — остатки, резерв и входящий транзит (2026-12-02)
 
 - Сейчас физический товар находится только в Ростове; Москва и Санкт-Петербург пока пустые.
