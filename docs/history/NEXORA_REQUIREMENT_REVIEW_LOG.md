@@ -787,3 +787,40 @@ Implementation status для семантически разобранных с�
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+## Batch 036 — review_no 351–360 (NS-377–NS-386)
+
+Дата: 2026-12-03. Проверены NS-377–NS-385 из аудита 58 (checkpoint lines 3247–3255) и NS-386 из аудита 59 (checkpoint line 3324), с учетом требований и owner decisions разделов 58.7–58.8 и 59.6–59.7. Все десять исходных определений рассмотрены отдельно.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 351 | NS-377 | MERGE — SEMANTIC_REVIEWED | CR-STK-002 |
+| 352 | NS-378 | MERGE — SEMANTIC_REVIEWED | CR-STK-003/007/008 |
+| 353 | NS-379 | MERGE — SEMANTIC_REVIEWED | CR-STK-006; CR-QTE-008 |
+| 354 | NS-380 | MERGE — SEMANTIC_REVIEWED | CR-STK-004/006/008 |
+| 355 | NS-381 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004/008; CR-FIN-009; CR-STK-006 |
+| 356 | NS-382 | MERGE — SEMANTIC_REVIEWED | CR-STK-014; CR-ACL-008; CR-AUDIT-001/002/003 |
+| 357 | NS-383 | MERGE — SEMANTIC_REVIEWED | CR-STK-001/004/005/015/016 |
+| 358 | NS-384 | NEEDS OWNER DECISION | CR-ACL-002/003/004/007/008; CR-STK-006 |
+| 359 | NS-385 | NEEDS OWNER DECISION | CR-STK-006/007/014; CR-QTE-006/009 |
+| 360 | NS-386 | MERGE — SEMANTIC_REVIEWED | CR-ACL-002/003/004/006/007; CR-QTE-001/006/009; CR-REG; CR-DOC |
+
+Итог: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-377 полностью покрывается строгим quantity invariant CR-STK-002; не смешивать точность денежных значений с целочисленными складскими количествами. NS-378 связывает operation key, payload fingerprint, уникальность и replay результата; idempotency остается отдельной гарантией от транзакционной атомарности и multi-process concurrency. NS-379/380 уточняют существующий reservation lifecycle: requested/reserved/fulfilled/released/remaining, частичное исполнение, изменение только дельты и optimistic concurrency. NS-381 сохраняет денежный snapshot исключительно в quote line/CR-FIN, а reservation остается складским обязательством. NS-382 требует stable actor ID/time и append-only evidence, не подменяя authorization. NS-383 объединяет bucket invariants, aggregate consistency и read-only reconciliation без clamp/автоматического исправления. NS-384 консолидирован с существующими owner questions по правам менеджеров на собственные/чужие резервы и минимальным складским доступом. NS-385 требует решения владельца по сроку, моменту начала, продлению, истечению и влиянию статуса КП. NS-386 покрывается существующей server-side record ACL; list/detail/read/update/status/export/download и связанные строки/артефакты должны проверяться сервером, а UI-фильтрация не является защитой.
+
+Implementation status для восьми семантически разобранных строк оставлен NOT_VERIFIED; для двух owner-decision rows — NEEDS_OWNER_DECISION. Предыдущие bounded code findings не трактуются как свежая проверка реализации в этом пакете. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 036
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 286 |
+| OWNER_DECISION_REQUIRED | 74 |
+| NOT_STARTED | 180 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
