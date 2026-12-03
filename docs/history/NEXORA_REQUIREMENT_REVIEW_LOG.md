@@ -1004,3 +1004,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 042 — review_no 411–420 (NS-437–NS-446)
+
+Дата: 2026-12-03. Проверены NS-437…NS-446 из аудита 63 (checkpoint lines 3765–3774), с учётом требований 63.4–63.6 к PDF/DOCX/XLSX, брендингу, файловой безопасности, locale/timezone и неизменяемости артефактов.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 411 | NS-437 | MERGE — SEMANTIC_REVIEWED | CR-DOC-005 |
+| 412 | NS-438 | MERGE — SEMANTIC_REVIEWED | CR-DOC-002/003 |
+| 413 | NS-439 | NEEDS OWNER DECISION | CR-DOC-008 |
+| 414 | NS-440 | NEEDS OWNER DECISION | CR-DOC-008 |
+| 415 | NS-441 | MERGE — SEMANTIC_REVIEWED | CR-DOC-006 |
+| 416 | NS-442 | MERGE — SEMANTIC_REVIEWED | CR-DOC-007/009; CR-ACL-002 |
+| 417 | NS-443 | MERGE — SEMANTIC_REVIEWED | CR-DOC-001/006 |
+| 418 | NS-444 | MERGE — SEMANTIC_REVIEWED | CR-DOC-005 |
+| 419 | NS-445 | MERGE — SEMANTIC_REVIEWED | CR-DOC-005 |
+| 420 | NS-446 | MERGE — SEMANTIC_REVIEWED | CR-DOC-002/003/004/006 |
+
+Итог: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-437 закрепляет единый renderer и один immutable quote snapshot/revision для preview и экспортируемого файла; preview не должен иметь отдельную расходящуюся логику. NS-438 объединён с каноническим PDF и integrity metadata: сохраняются оригинальные bytes, MIME/size/checksum, actor/time, templateVersion и quoteRevisionId. NS-439 оставляет владельцу решение, нужен ли редактируемый DOCX в MVP, для кого и в каком workflow; если нужен — только derivative конкретной ревизии, не меняющий выпущенное КП. NS-440 аналогично требует решения о необходимости XLSX, аудитории и редактируемости; утверждённые суммы остаются значениями snapshot, пользовательские строки защищаются от formula injection. NS-441 объединён с seller-scoped immutable branding assets: логотип/изображение подписи/печати привязаны к продавцу и версии asset. NS-442 объединяет безопасную загрузку и приватную выдачу: файлы вне public static, content-based MIME/signature checks, size/decode limits и серверный ACL. NS-443 закрепляет, что графическая подпись/печать — только визуальное оформление, не электронная/квалифицированная подпись, не криптографическое доказательство и не подтверждение полномочий. NS-444 фиксирует language/locale/IANA timezone и форматирование на ревизии; date-only значения не должны проходить через timezone conversion. NS-445 — acceptance часть детерминированного PDF renderer: встроенные шрифты, кириллица/символы валют, переносы, таблицы и пагинация. NS-446 объединяет immutable версии шаблонов/assets и сохранение исходного PDF: старые документы скачиваются без скрытой регенерации; rebuild допускается только отдельным derivative с причиной.
+
+Две owner-decision строки относятся к уже существующим вопросам необходимости DOCX/XLSX (NS-439/440); новых независимых owner questions не добавлено. Implementation status для восьми semantic rows — NOT_VERIFIED; для двух owner-decision rows — NEEDS_OWNER_DECISION. Исторический checkpoint сообщает, что quote module, preview, PDF/DOCX/XLSX и seller branding assets в репозитории не обнаружены; это историческая crosswalk-информация, не свежая проверка кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 042
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 324 |
+| OWNER_DECISION_REQUIRED | 96 |
+| NOT_STARTED | 120 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
