@@ -1296,3 +1296,40 @@ Implementation status не повышался: code/test verification не вы�
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 050 — review_no 491–500 (NS-517–NS-512)
+
+Дата: 2026-12-04. Проверены checkpoint lines 4466–4468 (NS-517–519), затем collision-merged source definitions REQ-0494…REQ-0500 по checkpoint lines 4563–4569. Сверены canonical CR-DOC и CR-QTE.
+
+| review_no | Source | Решение | Canonical mapping |
+|---:|---|---|---|
+| 491 | NS-517 / REQ-0491 | MERGE — SEMANTIC_REVIEWED | CR-DOC-011; CR-QTE-006 |
+| 492 | NS-518 / REQ-0492 | MERGE — SEMANTIC_REVIEWED | CR-DOC-010; CR-QTE-006 |
+| 493 | NS-519 / REQ-0493 | MERGE — SEMANTIC_REVIEWED | CR-DOC-014 |
+| 494 | NS-506 / REQ-0494 | MERGE — SEMANTIC_REVIEWED | CR-DOC-002 |
+| 495 | NS-507 / REQ-0495 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-QTE-006; CR-DOC-002 |
+| 496 | NS-508 / REQ-0496 | MERGE — SEMANTIC_REVIEWED | CR-DOC-001 |
+| 497 | NS-509 / REQ-0497 | MERGE — SEMANTIC_REVIEWED | CR-DOC-004/005/012 |
+| 498 | NS-510 / REQ-0498 | MERGE — SEMANTIC_REVIEWED | CR-DOC-005 |
+| 499 | NS-511 / REQ-0499 | MERGE — SEMANTIC_REVIEWED | CR-DOC-008 |
+| 500 | NS-512 / REQ-0500 | MERGE — SEMANTIC_REVIEWED | CR-DOC-008 |
+
+Итог: 10 SEMANTIC_REVIEWED; 0 OWNER_DECISION_REQUIRED; новых canonical requirements нет. Семантические границы: download/preview/print ≠ send event (491); document/artifact atomicity ≠ quote state transition policy (492); regression suite — acceptance coverage, не отдельная runtime feature (493); immutable quote revision snapshot (495) отделён от сохранённых PDF bytes (494); template lifecycle (497) связан с renderer/build/locale/calculation versioning, но не смешан с общей audit/concurrency обязанностью; typography/layout (498) остаётся acceptance частью renderer contract; DOCX и XLSX (499/500) подтверждены как collision merges в CR-DOC-008.
+
+Collision provenance сохранён: REQ-0482 + REQ-0494 → CR-DOC-002; REQ-0480 + REQ-0496 → CR-DOC-001; REQ-0485 + REQ-0499 → CR-DOC-008; REQ-0486 + REQ-0500 → CR-DOC-008. Для NS-517/518/519 используются уже существующие CR-DOC-011/010/014 и CR-QTE-006; не создаются дубли. Открытые решения о форматах MVP, юридически значимом составе формы, template governance, ориентации/макете и воспроизводимости остаются в существующем CR-DOC owner-decision backlog. Implementation status всех десяти строк — NOT_VERIFIED; code/test verification не выполнялась. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 050
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 7 |
+| SEMANTIC_REVIEWED | 387 |
+| OWNER_DECISION_REQUIRED | 113 |
+| NOT_STARTED | 61 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
