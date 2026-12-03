@@ -202,3 +202,23 @@ NS-117 разложен на quote lifecycle, immutable revision/document artifa
 
 Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+| Batch 011 | 101–110 | REVIEWED / OWNER DECISION OPEN | 10 строк разобраны; 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; NS-135 оставлен на решение владельца о default all-warehouses aggregate и архивных складах; implementation NOT_VERIFIED |
+
+## 6.6. Текущий счётчик после Batch 011
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 92 |
+| OWNER_DECISION_REQUIRED | 18 |
+| NOT_STARTED | 430 |
+| **Всего** | **568** |
+
+Batch 011: review_no 101–110 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED). Полностью разобрано 110 строк: 92 SEMANTIC_REVIEWED и 18 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 430 строк NOT_STARTED. NS-135 — единственное новое owner decision этого пакета: определить default scope/presentation all-warehouses aggregate для physical/reserved/free. Архивные склады обязательно остаются видимыми в per-warehouse и полном reconciliation; вопрос касается только headline operational aggregate (active-only, all warehouses или обе явно обозначенные проекции).
+
+NS-127 трассирован к CR-INB-007 и CR-STK-003: idempotency key, payload conflict, unique persistence constraint, concurrency и rollback — отдельные гарантии; точная CSV deduplication их не заменяет. NS-128 разделён на inbound lineage/audit, actor attribution, ledger evidence и tamper-evidence. NS-129 — semantic/business-source dedup отдельно от exact file hash; автоматическое объединение только по SKU/quantity запрещено. NS-130 — shipment-level reconciliation отдельно от global stock reconciliation, оба отчёта read-only. NS-131 — state machine/status constraints отдельно от authorization and transaction boundaries. NS-132 — supplier directory/external references и historical sender snapshot; supplier не объединяется автоматически с seller/buyer directory КП. NS-133 — сквозная acceptance matrix разложена по role permissions, partial receipt, idempotency, concurrency, fault injection и migration compatibility; существующее направление ролей (директор — полный доступ, кладовщик — операционные действия, менеджер — просмотр) не смешивается с отдельным решением о том, кто подтверждает dispatch и нужен ли самостоятельный PO в MVP.
+
+NS-134 подтверждён как формальная модель buckets: physical stock, reserve, free, internal transit и incoming supplier quantity; supplier incoming не входит в stock/free до фактической приёмки. NS-136 связан с CR-STK-016/002: DB constraints дополняют серверную валидацию; до миграции нужен read-only violation report и безопасный план, без автоматического исправления количеств. Новых canonical requirements/families не создавалось; использованы существующие CR-INB, CR-STK, CR-PRD, CR-ACL и CR-OPS controls.
+
+Все десять implementation statuses остаются NOT_VERIFIED. Это семантическая трассировка; повторная проверка реализации, запуск тестов и migration/restore checks в этом пакете не проводились. REVIEW_COMPLETE не присваивался. Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
