@@ -569,3 +569,38 @@ Implementation status не повышался выше NOT_VERIFIED, кроме 
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 030 — review_no 291–300 (NS-317–NS-326)
+
+Дата: 2026-12-03. Проверены полные исходные формулировки NS-317…NS-321 из аудита 53 (checkpoint lines 2585–2589) и NS-322…NS-326 из аудита 54 (checkpoint lines 2751–2755), включая контекст модели КП, продавцов/контрагентов, документов и валютной политики. Все десять строк получили индивидуальное семантическое решение.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 291 | NS-317 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004/006; CR-FIN-009; CR-PRD-004 |
+| 292 | NS-318 | MERGE — SEMANTIC_REVIEWED | CR-FIN-005; CR-FIN-004/006; CR-OPS; CR-AUDIT-002/003 |
+| 293 | NS-319 | NEEDS OWNER DECISION | CR-FIN-001/009; CR-STK; CR-OPS |
+| 294 | NS-320 | NEEDS OWNER DECISION | CR-STK; CR-FIN-001/009 |
+| 295 | NS-321 | MERGE — SEMANTIC_REVIEWED | CR-FIN-010; CR-PRD-009; CR-QTE-009; CR-STK; CR-AUDIT-001 |
+| 296 | NS-322 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-ACL-005/004 |
+| 297 | NS-323 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-PRD-004; CR-DOC-006/012 |
+| 298 | NS-324 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003; CR-ACL-006 |
+| 299 | NS-325 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003/006; CR-PRD-004; CR-AUDIT-001/002; CR-ACL-006/010 |
+| 300 | NS-326 | NEEDS OWNER DECISION | CR-QTE-005; CR-ACL-004/005; CR-OPS |
+
+Итог: 7 SEMANTIC_REVIEWED, 3 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-319 оставлен на решение, входит ли отдельная модель purchase/landed/accounting cost в MVP или Future. NS-320 требует решения о необходимости оценки стоимости внутренних перемещений. NS-326: атомарная уникальность и concurrency semantics уже канонизированы, но схема нумерации (общая/по продавцу, префикс/год и момент выделения номера) требует владельца. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 030
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 247 |
+| OWNER_DECISION_REQUIRED | 53 |
+| NOT_STARTED | 240 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
