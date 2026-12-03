@@ -264,3 +264,16 @@ Batch 013: review_no 121–130 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 
 Batch 014: review_no 131–140 (4 SEMANTIC_REVIEWED и 6 OWNER_DECISION_REQUIRED). Всего обработано 140 строк: 112 SEMANTIC_REVIEWED, 28 OWNER_DECISION_REQUIRED и 28 collision-only rows; 400 строк NOT_STARTED. NS-157 отнесён к сохранению исторических ссылок и запрету orphan references; NS-158 — к regression suite полного audit export; NS-159 — к endpoint×role×action server-side RBAC matrix; NS-163 — к immutable employee/member identity и actor attribution. NS-160 требует утвердить read least privilege по FX history, ledger, warehouses, CSV export и account hints; NS-161 — решить account enumeration в bootstrap; NS-162 — определить допустимую cardinality активных admin; NS-164 — утвердить password lifecycle/legacy sunset; NS-165 — принять решение о MFA scope/method; NS-166 — утвердить session inventory/revocation/device/idle policy. Owner decisions не трактуются как уже утверждённые решения. Все десять implementation statuses оставлены NOT_VERIFIED либо NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и учётные записи не изменялись; тесты/build/CI не запускались.
 
+| Batch 015 | 141–150 | REVIEWED / ONE OWNER DECISION OPEN | 10 строк разобраны: 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; NS-171 оставляет открытыми absolute TTL, idle timeout, cleanup cadence и clock-skew policy. Добавлены CR-PRD-011, CR-SYNC-013, CR-STK-018 и CR-STK-019 в canonical register. |
+
+## 6.8. Текущий счётчик после Batch 015
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 121 |
+| OWNER_DECISION_REQUIRED | 29 |
+| NOT_STARTED | 390 |
+| **Всего** | **568** |
+
+Batch 015: review_no 141–150 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED). Всего обработано 150 строк: 121 SEMANTIC_REVIEWED, 29 OWNER_DECISION_REQUIRED и 28 collision-only rows; 390 строк NOT_STARTED. NS-167 консолидирован с impersonation/actor attribution (CR-ACL-008/009), NS-169 — с account lifecycle audit attribution/evidence (CR-ACL-008/011, CR-AUDIT-002), NS-170 — с session revocation race acceptance (CR-ACL-012/CR-SEC-003/CR-SYNC-004), NS-172 — с интегрированной security regression suite (CR-ACL-012/CR-SEC-010/CR-OPS-012). NS-168 выделен как deployment-specific CSRF/proxy acceptance. NS-171 остаётся owner decision по absolute TTL, idle timeout, cleanup и clock skew; связан с NS-166, а не считается решённым. NS-173…NS-176 потребовали четырёх недостающих листовых канонических требований: CR-PRD-011 (подключение каталога к paginated API), CR-SYNC-013 (bounded bootstrap/resource split), CR-STK-018 (transfer pagination) и CR-STK-019 (reservation pagination). Они добавлены в рабочий canonical register. Все implementation statuses оставлены NOT_VERIFIED либо NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и учётные записи не изменялись; тесты/build/CI/benchmark не запускались.
