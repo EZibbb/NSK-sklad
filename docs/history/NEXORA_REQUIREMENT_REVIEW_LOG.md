@@ -553,15 +553,15 @@ Implementation status не повышался выше NOT_VERIFIED, кроме 
 | 289 | NS-315 | NEEDS OWNER DECISION | CR-FIN-004/005/006; CR-QTE-006 |
 | 290 | NS-316 | NEEDS OWNER DECISION | CR-FIN-002/003/007/008/009/010; CR-QTE-004/006 |
 
-Итог: 7 SEMANTIC_REVIEWED, 3 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-313 оставлен на решение о том, является ли резерв ценовым обязательством и когда фиксируется цена. NS-315 требует выбора FX policy/authority/freeze point. NS-316 требует точных денежных и налоговых правил. NS-314 сохранён отдельным действием переоценки резерва, условным по решению NS-313. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+Итог: 7 SEMANTIC_REVIEWED, 3 OWNER_DECISION_REQUIRED; новых canonical requirements нет. При первичной записи пакета была обнаружена ошибка индексации полей tracker; она исправлена отдельным commit до завершения пакета. Итоговые статусы и счётчики проверены повторным чтением tracker. NS-313 оставлен на решение о том, является ли резерв ценовым обязательством и когда фиксируется цена. NS-315 требует выбора FX policy/authority/freeze point. NS-316 требует точных денежных и налоговых правил. NS-314 сохранён отдельным действием переоценки резерва, условным по решению NS-313. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
 
 ### Счётчики после Batch 029
 
 | Tracker status | Количество |
 |---|---:|
 | SEMANTIC_REVIEWED_COLLISION | 28 |
-| SEMANTIC_REVIEWED | 233 |
-| OWNER_DECISION_REQUIRED | 47 |
+| SEMANTIC_REVIEWED | 240 |
+| OWNER_DECISION_REQUIRED | 50 |
 | NOT_STARTED | 250 |
 | SOURCE_RECOVERY_REQUIRED | 0 |
 | IN_PROGRESS | 0 |
