@@ -222,3 +222,17 @@ NS-134 подтверждён как формальная модель buckets: 
 
 Все десять implementation statuses остаются NOT_VERIFIED. Это семантическая трассировка; повторная проверка реализации, запуск тестов и migration/restore checks в этом пакете не проводились. REVIEW_COMPLETE не присваивался. Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+| Batch 012 | 111–120 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-141 оставлен на решение о включении inventory count в MVP и полномочиях утверждения; NS-145 связан с существующим backup/RPO/RTO decision; implementation NOT_VERIFIED |
+
+## 6.5. Текущий счётчик после Batch 012
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 100 |
+| OWNER_DECISION_REQUIRED | 20 |
+| NOT_STARTED | 420 |
+| **Всего** | **568** |
+
+Batch 012: review_no 111–120 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Всего обработано 120 строк: 100 SEMANTIC_REVIEWED, 20 OWNER_DECISION_REQUIRED и 28 collision-only rows; 420 строк NOT_STARTED. NS-137 отнесён к строгой валидации количеств; NS-138 — к underflow/conditional update; NS-139 и NS-140 сохраняют отдельные reservation/transfer reconciliation invariants; NS-142 — read-only reconciliation; NS-143 — полнота предметного ledger; NS-144 — контролируемое correction workflow; NS-146 — fault/concurrency acceptance tests. NS-141 требует решения о MVP и approval authority для инвентаризации. NS-145 не создаёт новый вопрос: связан с ранее открытыми RPO/RTO, backup policy и ответственным за restore. Все десять implementation statuses оставлены NOT_VERIFIED; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог и остатки не изменялись; тесты/build/CI/restore drill не запускались.
+
