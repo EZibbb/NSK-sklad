@@ -639,3 +639,40 @@ Implementation status не повышался выше NOT_VERIFIED, кроме 
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 032 — review_no 311–320 (NS-337–NS-346)
+
+Дата: 2026-12-03. Проверены определения NS-337–NS-338 из аудита 54 (checkpoint lines 2766–2767) и NS-339–NS-346 из аудита 55 (checkpoint lines 2907–2914), включая открытые вопросы и итог блока 55. Все десять строк получили индивидуальное семантическое решение.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 311 | NS-337 | MERGE — SEMANTIC_REVIEWED | CR-REG-001/003/004/005/006/011/012; CR-ACL-002/003/004/005; CR-QTE-009 |
+| 312 | NS-338 | MERGE — SEMANTIC_REVIEWED | CR-QTE-005/006/007/008/009; CR-DOC-007/008/009/014; CR-FIN-010; CR-STK-007/008; CR-ACL-012; CR-AUDIT-001/002 |
+| 313 | NS-339 | NEEDS OWNER DECISION | CR-PRD-001/003/005; CR-QTE-004; CR-CSV |
+| 314 | NS-340 | NEEDS OWNER DECISION | CR-STK-002/003/004/008/016; CR-QTE-004; CR-FIN-002/003; CR-PRD-003 |
+| 315 | NS-341 | NEEDS OWNER DECISION | CR-QTE-001/006; CR-DOC-001/004/012; CR-ACL-002 |
+| 316 | NS-342 | NEEDS OWNER DECISION | CR-QTE-001/006; CR-DOC-001/004/012; CR-STK-009 |
+| 317 | NS-343 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-ACL-002/005; CR-DOC-001/006/007/012; CR-FIN-009 |
+| 318 | NS-344 | NEEDS OWNER DECISION | CR-QTE-003; CR-ACL-002/006; CR-DOC-001/012 |
+| 319 | NS-345 | MERGE — SEMANTIC_REVIEWED | CR-DOC-001/004/005/010/012; CR-QTE-006; CR-ACL-002/004 |
+| 320 | NS-346 | NEEDS OWNER DECISION | CR-DOC-005/012; CR-OPS-005/006/010; CR-QTE-005/009; CR-AUDIT-002 |
+
+Итог: 4 SEMANTIC_REVIEWED, 6 OWNER_DECISION_REQUIRED; новых canonical requirements нет. Важные границы: NS-340 не разрешает менять существующие складские количества без утверждённой миграции; NS-342 — коммерческие условия доставки, не внутреннее перемещение; NS-343 расширяет уже существующий seller directory, а не создаёт новый; NS-345 требует version pinning шаблона в snapshot; NS-346 оставляет locale/timezone политику на решение владельца. NS-339/340 требуют единой политики единиц и точности для каталога, КП и склада. NS-341/342/344 требуют реальных справочных значений и схем обязательных реквизитов от владельца.
+
+Implementation status для семантически разобранных строк — NOT_VERIFIED; для owner-decision rows — NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 032
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 259 |
+| OWNER_DECISION_REQUIRED | 61 |
+| NOT_STARTED | 220 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
