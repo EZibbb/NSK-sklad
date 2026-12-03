@@ -277,3 +277,18 @@ Batch 014: review_no 131–140 (4 SEMANTIC_REVIEWED и 6 OWNER_DECISION_REQUIRED
 | **Всего** | **568** |
 
 Batch 015: review_no 141–150 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED). Всего обработано 150 строк: 121 SEMANTIC_REVIEWED, 29 OWNER_DECISION_REQUIRED и 28 collision-only rows; 390 строк NOT_STARTED. NS-167 консолидирован с impersonation/actor attribution (CR-ACL-008/009), NS-169 — с account lifecycle audit attribution/evidence (CR-ACL-008/011, CR-AUDIT-002), NS-170 — с session revocation race acceptance (CR-ACL-012/CR-SEC-003/CR-SYNC-004), NS-172 — с интегрированной security regression suite (CR-ACL-012/CR-SEC-010/CR-OPS-012). NS-168 выделен как deployment-specific CSRF/proxy acceptance. NS-171 остаётся owner decision по absolute TTL, idle timeout, cleanup и clock skew; связан с NS-166, а не считается решённым. NS-173…NS-176 потребовали четырёх недостающих листовых канонических требований: CR-PRD-011 (подключение каталога к paginated API), CR-SYNC-013 (bounded bootstrap/resource split), CR-STK-018 (transfer pagination) и CR-STK-019 (reservation pagination). Они добавлены в рабочий canonical register. Все implementation statuses оставлены NOT_VERIFIED либо NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и учётные записи не изменялись; тесты/build/CI/benchmark не запускались.
+
+| Batch 016 | 151–160 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-181 требует утвердить workload profiles и p50/p95 latency/memory/payload budgets; NS-184 — численные bootstrap/resource payload и serialization budgets. Новых canonical requirements не создавалось. |
+
+## 6.9. Текущий счётчик после Batch 016
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 129 |
+| OWNER_DECISION_REQUIRED | 31 |
+| NOT_STARTED | 380 |
+| **Всего** | **568** |
+
+Batch 016: review_no 151–160 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью семантически разобрано 160 строк (129 SEMANTIC_REVIEWED и 31 OWNER_DECISION_REQUIRED); отдельно остаются 28 collision-only rows, ожидающих полной проверки, и 380 NOT_STARTED. NS-177 — инкрементальное обновление затронутого ресурса после mutation (CR-SYNC-001/002/006/013); NS-178 — измеряемая стратегия SKU/name search (CR-PRD-010/011, CR-SYNC-013); NS-179 — стабильный cursor/keyset pagination с unique tie-breaker для больших журналов и документов (CR-STK-018/019, CR-AUDIT-003, CR-REG-004, CR-SYNC-003); NS-180 — EXPLAIN QUERY PLAN acceptance для критичных запросов (CR-OPS-010/012 и затронутые resource families); NS-182 — клиентская virtualization и ограничение DOM/computation (CR-PRD-010/011, CR-STK-018/019, CR-SYNC-013); NS-183 — evidence-driven index governance и безопасные обратимые миграции (CR-OPS-008/010/012); NS-185 — измерение SQLite read/write contention, busy timeout/retry, long transactions и event-loop latency (CR-OPS-005/008/010/012); NS-186 — воспроизводимая performance regression suite и CI smoke profiles (CR-OPS-009/010/012). NS-181 оставлен OWNER_DECISION_REQUIRED до утверждения ожидаемого профиля нагрузки и p50/p95 latency, memory и payload budgets; NS-184 — до утверждения численных лимитов bootstrap/resource payload и времени сериализации. Все implementation statuses оставлены NOT_VERIFIED либо NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался. Новые canonical requirements не создавались: использованы существующие CR families/keys. Код, SQLite, каталог, остатки и пользовательские данные не изменялись; тесты/build/CI/benchmark не запускались.
+
