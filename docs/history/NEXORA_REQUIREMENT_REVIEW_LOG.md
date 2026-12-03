@@ -1222,3 +1222,40 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 048 — review_no 471–480 (NS-497–NS-506)
+
+Дата: 2026-12-04. Проверены исходные формулировки блока 67 (checkpoint lines 4336–4344) и блока 68 (line 4455; print-template definition), с сопоставлением существующих CR-FIN/CR-QTE/CR-PRD/CR-DOC/CR-AUDIT и ранее открытых owner decisions.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 471 | NS-497 | MERGE — SEMANTIC_REVIEWED | CR-FIN-002/003 |
+| 472 | NS-498 | NEEDS OWNER DECISION | CR-FIN-003/008; CR-QTE-009 |
+| 473 | NS-499 | NEEDS OWNER DECISION | CR-FIN-007/009 |
+| 474 | NS-500 | MERGE — SEMANTIC_REVIEWED | CR-QTE-007 |
+| 475 | NS-501 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006; CR-FIN-009; CR-DOC-002/004 |
+| 476 | NS-502 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004/007; CR-FIN-002/003/007/008; CR-PRD-001 |
+| 477 | NS-503 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-PRD-012 (new) |
+| 478 | NS-504 | MERGE — SEMANTIC_REVIEWED | CR-QTE-009; CR-PRD-005/007; CR-AUDIT-001 |
+| 479 | NS-505 | MERGE — SEMANTIC_REVIEWED | CR-FIN-002/003; CR-QTE-007/009; CR-DOC-005; CR-PRD-004; CR-SYNC |
+| 480 | NS-506 | MERGE — SEMANTIC_REVIEWED | CR-DOC-001 |
+
+Итог: 8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED; добавлено одно новое canonical requirement CR-PRD-012. NS-497 не создаёт отдельную арифметическую модель: точное decimal representation и rounding contract уже покрыты CR-FIN-002/003. NS-498 и NS-499 консолидированы с ранее открытыми решениями о скидках (NS-316/330/416/418/419) и налоговой модели продавца (NS-415); новых независимых owner questions не добавлено. NS-500 объединён с атомарным сохранением draft/version conflict/idempotency в CR-QTE-007. NS-501 связывает неизменяемую issued revision с quote state machine, финансовым snapshot и версиями PDF/template/assets; разные уровни не сливаются в один invariant. NS-502 — серверная validation boundary по стабильным ссылкам, UOM и утверждённым финансовым правилам. NS-503 оставлен отдельным от quote editor: потеря subgroup при редактировании каталога — самостоятельный round-trip/data-preservation defect, не покрытый CR-PRD-010/011; добавлен CR-PRD-012. NS-504 требует отдельный документный audit trail, не складской ledger. NS-505 — интеграционная acceptance suite, а не отдельная runtime feature. NS-506 после полного review сохраняет collision merge provenance и трассируется к CR-DOC-001.
+
+Owner decisions: NS-498 уточняет уже открытый discount policy backlog; NS-499 уточняет seller-specific tax profile decision NS-415. Implementation status восьми semantic rows — NOT_VERIFIED; двух owner rows — NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 048
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 27 |
+| SEMANTIC_REVIEWED | 367 |
+| OWNER_DECISION_REQUIRED | 113 |
+| NOT_STARTED | 61 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Implementation status не повышался: code/test verification не выполнялась. Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
