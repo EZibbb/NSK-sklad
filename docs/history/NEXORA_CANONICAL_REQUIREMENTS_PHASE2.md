@@ -269,7 +269,7 @@ CR-INB — рабочая каноническая семья, не утверж
 
 Сопоставление CSV-строки выполняется по устойчивому productId mapping либо по явно утверждённой точной политике SKU/name. Если SKU неоднозначен, совпадает с разными товарами или конфликтует с изменённым name, импорт блокирует строку и требует ручного выбора. Запрещено молча выбирать первый результат, применять last-write-wins или незаметно менять SKU/name. Изменение идентичности товара — отдельная подтверждаемая операция с историей.
 
-**Источники:** NEXORA-REQ-0026, 0161, 0258, 0259, 0267, 0268.
+**Источники:** NEXORA-REQ-0026, 0035, 0161, 0258, 0259, 0267, 0268.
 
 ### CR-CSV-003 — Дубли и конфликты до подтверждения
 
@@ -386,13 +386,13 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 Bulk repricing и другие массовые изменения оформляются как batch operation с точным списком product IDs и before/after по каждому изменённому товару. Импорт каталога не создаёт незаметный разрыв identity: сохранение, архивирование или создание новых сущностей выполняется по явной политике, связанной с CR-CSV. Исторические связи и snapshots остаются доступными.
 
-**Источники:** NEXORA-REQ-0281, 0282, 0283.
+**Источники:** NEXORA-REQ-0025, 0036, 0281, 0282, 0283.
 
 ### CR-PRD-009 — Регрессионная проверка identity/archive/versioning
 
 Acceptance suite должна покрывать rename/SKU change, duplicate SKU conflict, archive при stock/reserve/transit/open transfers, restore, immutable document snapshots, orphan-FK prevention, concurrent product ID creation, полный typed diff, atomic rollback, impersonation attribution и historical reconstruction при полной/неполной истории. CSV update_prices/replace_all тестируется на непрерывность identity в CR-CSV crosswalk.
 
-**Источники:** NEXORA-REQ-0275, 0286.
+**Источники:** NEXORA-REQ-0036, 0275, 0286.
 
 ### CR-PRD-010 — Производительность и детерминированный порядок дерева каталога
 
@@ -736,13 +736,13 @@ CR-DOC охватывает печатные артефакты КП, верси
 
 Каждое значимое коммерческое событие сохраняет stable effective actor member ID, snapshot роли, действие и время. При административном impersonation отдельно сохраняются acting admin ID и effective employee ID. Отображаемые имена — только исторические подписи, не идентификаторы полномочий.
 
-**Источники:** NEXORA-REQ-0445, 0446.
+**Источники:** NEXORA-REQ-0040, 0445, 0446.
 
 ### CR-ACL-009 — Безопасный impersonation
 
 Impersonation не расширяет права до прав администратора: запросы исполняются в effective employee scope, при этом acting admin сохраняется в аудите. Выход из impersonation требует повторной аутентификации руководителя либо отдельного короткоживущего защищённого return grant. Не допускается сохранение неограниченной admin session в impersonated context.
 
-**Источники:** NEXORA-REQ-0446, 0447.
+**Источники:** NEXORA-REQ-0040, 0446, 0447.
 
 ### CR-ACL-010 — Доступ к ревизиям и артефактам
 
@@ -926,7 +926,7 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 Release pipeline проверяет production build/start, SPA route, health/readiness, инициализацию БД, корректную работу persistent storage и ожидаемый отказ при отсутствующем dist. Перед production deployment должны быть проверены TLS/proxy/firewall, initial setup gate, backup/restore, upgrade/rollback и назначен операционный ответственный. Smoke test не заменяет полноценные бизнес- и security-тесты.
 
-**Источники:** NEXORA-REQ-0016, 0191, 0192.
+**Источники:** NEXORA-REQ-0016, 0039, 0191, 0192.
 
 ### CR-OPS-010 — Структурированная диагностика и мониторинг
 
@@ -1006,11 +1006,11 @@ CR-SYNC фиксирует корректность клиентского со�
 
 ### CR-SYNC-008 — Локальные состояния ошибок вспомогательных данных и единый API error contract
 Загрузка справочников, actors и фильтров имеет локальные loading/error/retry состояния. API client различает offline/network/timeout/abort/HTTP/parser errors, передаёт correlation ID и не раскрывает внутренние детали; abort отделяется от неизвестного результата уже отправленной мутации.
-**Источники:** NEXORA-REQ-0202, NEXORA-REQ-0203.
+**Источники:** NEXORA-REQ-0031, NEXORA-REQ-0202, NEXORA-REQ-0203.
 
 ### CR-SYNC-009 — Приёмочные тесты клиентской конкурентности
 Тесты покрывают обратный порядок GET responses, refresh failure после успешной мутации, смену сессии во время запроса, double submit/close, stale stock conflict, timeout/retry. Проверяется отсутствие ложного success/failure и повторных side effects.
-**Источники:** NEXORA-REQ-0204.
+**Источники:** NEXORA-REQ-0037, 0204.
 
 ### CR-SYNC-010 — Доступный жизненный цикл модальных окон
 
