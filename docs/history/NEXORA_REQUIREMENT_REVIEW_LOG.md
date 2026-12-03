@@ -413,3 +413,19 @@ Batch 023: review_no 221–230 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 Batch 024: review_no 231–240 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 240 строк: 197 SEMANTIC_REVIEWED и 43 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного semantic review; 300 строк NOT_STARTED. NS-257 фиксирует same-origin как базовую модель и точный CORS/credential/CSRF contract для отдельного origin. NS-258 требует owner-approved thresholds, retention и operational response ownership для security/availability monitoring. NS-259 отделяет пассивную FX outage resilience (last-known-good, freshness, bounded retry/negative cache/coalescing) от NS-260, который регулирует принудительный refresh, permission, cooldown и concurrency. NS-261 связан с конкурентным startup/migration safety; NS-262 — с согласованной SQLite WAL topology, ingress/origin boundary и readiness, без предположения о фактическом hosting. NS-263 — единый middleware error propagation contract, не дубликат client-side error UX. NS-264 задаёт авторитетную role × resource × action матрицу; NS-265 — исполняемую HTTP regression suite с проверкой отсутствия side effects; NS-266 оставлен owner decision, поскольку audit block 47 не утверждает scope и поля базового журнала для менеджера/кладовщика. Новых canonical requirements не создавалось. Implementation statuses: 8 NOT_VERIFIED, 2 NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался.
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI/security scans, migration concurrency tests, provider outage tests и production deployment checks не запускались.
+
+| Batch 025 | 241–250 | REVIEWED | 10 строк разобраны: 10 SEMANTIC_REVIEWED; NS-267→CR-ACL-002/012 + CR-SEC-002; NS-268→CR-ACL-008/009/012; NS-269/270→CR-STK-003/004/015; NS-271 MERGE→CR-STK-004/015; NS-272→CR-STK-016/CR-OPS-008; NS-273→CR-STK-003/007/008/015; NS-274→CR-INB-001/003; NS-275→CR-INB-002/009; NS-276→CR-INB-005/006 + CR-STK-003/004 |
+
+## 6.26. Текущий счётчик после Batch 025
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 207 |
+| OWNER_DECISION_REQUIRED | 43 |
+| NOT_STARTED | 290 |
+| **Всего** | **568** |
+
+Batch 025: review_no 241–250 (10 SEMANTIC_REVIEWED). Полностью разобрано 250 строк: 207 SEMANTIC_REVIEWED и 43 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного semantic review; 290 строк NOT_STARTED. NS-267 фиксирует минимальный account-switch response для non-admin (только id/name), но историческое исправление полного team-directory disclosure не считается текущей runtime-проверкой. NS-268 требует сохранять effective actor и acting administrator при impersonation на всех mutation/session boundaries. NS-269 и NS-270 — отдельные bucket preconditions для reserve и internal transit; mismatch должен завершаться атомарным отказом без изменения stock/status/ledger. NS-271 объединён с существующим CR-STK-004: запрет clamp arithmetic в обычных бизнес-переходах; reconciliation остаётся отдельным контролируемым процессом CR-STK-015. NS-272 дополняет DB-level constraints и безопасную миграцию по CR-STK-016/CR-OPS-008; никаких schema/data changes не выполнялось. NS-273 — fault-injection/concurrency/idempotency evidence suite. NS-274/275/276 уточняют supplier shipment entity, lifecycle review item и partial receipt; internal transfer остаётся отдельной сущностью. Новых canonical requirements не создавалось. Все 10 строк имеют implementation status NOT_VERIFIED; REVIEW_COMPLETE не присваивался.
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI, fault-injection, multi-connection, migration и supplier-receipt runtime tests не запускались.
