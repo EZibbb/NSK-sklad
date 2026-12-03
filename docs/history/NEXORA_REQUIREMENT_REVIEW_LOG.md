@@ -73,20 +73,21 @@ Implementation status ведётся независимо: `IMPLEMENTED`, `PARTI
 |---|---|---|---|
 | Initialization | 001–568 | TRACKER CREATED | 568 строк пронумерованы; 50 collision dispositions импортированы из final mapping; commit `93bb9d058387d042414c4e375cb5eb6e4b11ad25` |
 | Batch 001 | 001–010 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; implementation status для всех оставлен NOT_VERIFIED; commit `671549155ec452517456bf6eee3242c5c09584e7` |
+| Batch 002 | 011–020 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 6 SEMANTIC_REVIEWED, 4 OWNER_DECISION_REQUIRED; implementation status для всех оставлен NOT_VERIFIED; commit `e2e787e3f5b3182865a5ab4e963e8af56df59e0b` |
 
 Следующие пакеты добавляются в эту таблицу после обновления CSV и повторной проверки из GitHub. Нельзя объявлять пакет завершённым, если его изменения не записаны и не перечитаны.
 
-## 6.1. Текущий счётчик после Batch 001
+## 6.1. Текущий счётчик после Batch 002
 
 | Tracker status | Количество |
 |---|---:|
 | SEMANTIC_REVIEWED_COLLISION | 50 |
-| SEMANTIC_REVIEWED | 8 |
-| OWNER_DECISION_REQUIRED | 2 |
-| NOT_STARTED | 508 |
+| SEMANTIC_REVIEWED | 14 |
+| OWNER_DECISION_REQUIRED | 6 |
+| NOT_STARTED | 498 |
 | **Всего** | **568** |
 
-Batch 001 обработал review_no 001–010. NS-028 (строка 009) — агрегированное упоминание диапазона NS-028…NS-038, не 11 отдельных восстановленных определений. Две owner decisions остаются открытыми: reactivation credential policy (NS-047) и employee/audit retention + anonymization policy (NS-048).
+Batch 001 обработал review_no 001–010; Batch 002 — 011–020. В сумме разобрано 20 строк основного inventory. Шесть owner decisions открыты: NS-047 reactivation credential policy; NS-048 employee/audit retention and anonymization; NS-025 audit threat model/tamper evidence and retention; NS-052 backup RPO/RTO and operational policy; NS-053 production hosting/topology and accountable owner; NS-054 archive blockers vs controlled exception; NS-056 retention/hard-delete policy. NS-028 (review_no 009) остаётся одним агрегированным scope reference для NS-028…NS-038.
 
 ## 7. Отдельный backlog ранних legacy definitions
 
