@@ -1076,3 +1076,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 044 — review_no 431–440 (NS-457–NS-466)
+
+Дата: 2026-12-03. Проверены NS-457–NS-463 из блока 64 (checkpoint lines 3890–3896) и NS-464–NS-466 из блока 65 (lines 4023–4025), включая контекст жизненного цикла резервов, коммерческих событий, ownership и серверного ACL.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 431 | NS-457 | MERGE — SEMANTIC_REVIEWED | CR-QTE-008; CR-STK-006/014 |
+| 432 | NS-458 | MERGE — SEMANTIC_REVIEWED | CR-QTE-008; CR-STK-003/014 |
+| 433 | NS-459 | NEEDS OWNER DECISION | CR-STK-006; CR-QTE-008 |
+| 434 | NS-460 | NEEDS OWNER DECISION | CR-QTE-006/008; CR-STK-006 |
+| 435 | NS-461 | MERGE — SEMANTIC_REVIEWED | CR-QTE-009; CR-STK-014; CR-AUDIT-001/002 |
+| 436 | NS-462 | NEEDS OWNER DECISION | CR-DOC-009/013; CR-ACL-010; CR-OPS |
+| 437 | NS-463 | MERGE — SEMANTIC_REVIEWED | CR-QTE-005/006/009; CR-ACL-002/010/012; CR-DOC-014; CR-STK-006/007/008 |
+| 438 | NS-464 | MERGE — SEMANTIC_REVIEWED | CR-ACL-001 |
+| 439 | NS-465 | MERGE — SEMANTIC_REVIEWED | CR-ACL-001/004/008/011; CR-AUDIT-002 |
+| 440 | NS-466 | MERGE — SEMANTIC_REVIEWED | CR-ACL-002/003/004/010 |
+
+Итог: 7 SEMANTIC_REVIEWED, 3 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-457 требует постоянной связи резерва с quote ID, точной revision и quote line, сохраняемой после release/fulfil/cancel. NS-458 подтверждает отсутствие любых stock/reserve side effects от редактирования, подготовки, preview или скачивания КП: резерв создаётся отдельной командой. NS-459 оставляет владельцу решение по partial fulfilment/release, нескольким резервам и складам на одну строку КП; при этом верхняя граница количества по free stock и доступному количеству строки обязательна. NS-460 требует не менять активные резервы молча при отмене КП; способ обработки (ручное снятие, предупреждение, подтверждаемое пакетное действие) должен быть утверждён владельцем. NS-461 разделяет коммерческие quote events и складской ledger, допускает только явные ссылки между доменами. NS-462 подтверждает record/revision-level artifact ACL, но оставляет открытыми retention/archive/deletion сроки для draft/cancelled документов и файлов; вопрос объединён с существующими CR-DOC/CR-OPS решениями. NS-463 объединён с существующими acceptance suites: concurrency/idempotency, lifecycle, immutable revisions, ACL, связь с резервом и отсутствие складских побочных эффектов. NS-464 закрепляет стабильные created_by_member_id и assigned_manager_member_id вместо display name. NS-465 отделяет неизменяемого автора от текущего ответственного; reassignment — отдельное аудируемое действие. NS-466 требует server-side record ACL для всех операций и query paths, а не только role checks/UI hiding.
+
+Три owner-decision rows не создают новых независимых вопросов: NS-459 консолидирован с вопросами §64.7 о резервировании из draft/prepared, partial fulfilment и нескольких резервах/складах; NS-460 — с политикой активного резерва при отмене КП; NS-462 — с существующей политикой retention/архивирования документов и CR-OPS backup/retention. Implementation status для семи semantic rows — NOT_VERIFIED; для трёх owner-decision rows — NEEDS_OWNER_DECISION. Исторический checkpoint подтверждает отсутствие quote module, quote ownership и record-level ACL в проверенной реализации; текущие общие role permissions и доступность резервов не доказывают требуемую изоляцию КП. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 044
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 340 |
+| OWNER_DECISION_REQUIRED | 100 |
+| NOT_STARTED | 100 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
