@@ -854,3 +854,105 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 ## 29. Implementation status CR-REG
 
 Адресный code/test crosswalk CR-REG не выполнялся. Все требования имеют статус **NOT VERIFIED**. Наличие экрана списка или клиентской фильтрации не доказывает серверный ACL scope, корректность пагинации, валютную семантику агрегатов или защиту от stale responses. Тесты не запускались. CR-REG — рабочая каноническая семья, не утверждённая часть Master Technical Specification.
+
+
+## 30. Семья CR-OPS — production deployment, эксплуатация и восстановление
+
+CR-OPS фиксирует эксплуатационные гарантии установки NEXORA: запуск, топологию, persistent storage, SQLite lifecycle, backup/restore, диагностику, мониторинг и release safety. Это не обещание SaaS/multitenancy и не требование к конкретному облачному провайдеру. Целевая MVP-топология и операционные параметры должны быть утверждены до production deployment.
+
+### CR-OPS-001 — SQLite-consistent backup
+
+Резервное копирование SQLite должно быть согласовано с WAL и активными соединениями: использовать поддерживаемый online backup API либо документированную безопасную offline-процедуру. Запрещено считать копирование только основного файла базы корректным backup при активном WAL. Создание backup-артефакта должно быть атомарным и сопровождаться проверкой целостности.
+
+**Источники:** NEXORA-REQ-0015, 0119, 0128, 0215.
+
+### CR-OPS-002 — Политика хранения и защиты backup
+
+Определить расписание, retention tiers, off-site копию, шифрование при хранении и передаче, минимальные права доступа, владельца процесса и безопасное удаление устаревших копий. Backup не должен храниться только на том же ephemeral volume, что и рабочая БД.
+
+**Источники:** NEXORA-REQ-0015, 0128, 0216, 0220.
+
+### CR-OPS-003 — Мониторинг резервного копирования
+
+Для каждой копии фиксировать время, размер, checksum, длительность и результат. Обнаруживать пропуск расписания, нулевой/аномальный размер, ошибки и нехватку места; формировать alert без попадания секретов или бизнес-данных в диагностические сообщения.
+
+**Источники:** NEXORA-REQ-0217.
+
+### CR-OPS-004 — Проверяемое восстановление и RPO/RTO
+
+Регулярно выполнять restore drill в изолированной среде. Проверять SQLite integrity_check и foreign_key_check, применимость миграций, целостность ledger, согласованность складских buckets и файловых артефактов, а также API smoke tests. Утвердить RPO/RTO, ответственных и recovery runbook. Восстановление не должно «дорисовывать» остатки суммированием неполного ledger: авторитетная точка восстановления — проверенная копия БД с последующей сверкой; расхождения исправляются отдельными утверждёнными корректирующими операциями.
+
+**Источники:** NEXORA-REQ-0015, 0119, 0129, 0130, 0218, 0219.
+
+### CR-OPS-005 — Поддерживаемая production topology
+
+До запуска определить hosting topology, единственный согласованный persistent volume и DB_PATH, service account и права файловой системы для DB/WAL/SHM/backup. Для SQLite WAL документировать поддерживаемое размещение на локальном persistent storage; не использовать неподдерживаемый shared/network filesystem без отдельной проверки locking semantics. Зафиксировать ingress/proxy/TLS/firewall и запрет прямого origin access, если доверенная граница — ingress.
+
+**Источники:** NEXORA-REQ-0016, 0192, 0236.
+
+### CR-OPS-006 — Runtime, build и release contract
+
+Закрепить поддерживаемый диапазон Node.js, engines, lockfile и единый production start command. CI/release использует воспроизводимую установку npm ci, собирает production dist и запускает именно production command. При NODE_ENV=production отсутствие обязательного dist/runtime assets должно завершать startup понятной ошибкой; dev middleware не запускается в production. Environment contract перечисляет обязательные/необязательные переменные, типы, defaults и startup validation.
+
+**Источники:** NEXORA-REQ-0185, 0186, 0187, 0193.
+
+### CR-OPS-007 — Health, readiness и graceful shutdown
+
+Предоставить безопасные liveness/readiness endpoints. Readiness подтверждает завершение обязательных миграций и доступность SQLite, не раскрывая учётные или бизнес-данные. При SIGTERM/SIGINT сервер прекращает приём новых соединений, завершает in-flight requests, закрывает соединения с БД и останавливается в пределах grace period платформы.
+
+**Источники:** NEXORA-REQ-0189, 0190.
+
+### CR-OPS-008 — Миграции и безопасное обновление
+
+Миграции выполняются контролируемым единственным runner до обслуживания запросов либо с повторной проверкой migration marker внутри защищённой write transaction после получения блокировки. Конкурентный запуск двух процессов не должен повторно применять миграцию или повреждать схему/данные. Для release определить upgrade/rollback procedure и проверку совместимости backup. Legacy import/migration при повреждённом или неожиданном формате завершается явной диагностикой и безопасной остановкой; исходник сохраняется до успешной проверки результата.
+
+**Источники:** NEXORA-REQ-0016, 0192, 0221, 0235.
+
+### CR-OPS-009 — Production smoke tests и release gate
+
+Release pipeline проверяет production build/start, SPA route, health/readiness, инициализацию БД, корректную работу persistent storage и ожидаемый отказ при отсутствующем dist. Перед production deployment должны быть проверены TLS/proxy/firewall, initial setup gate, backup/restore, upgrade/rollback и назначен операционный ответственный. Smoke test не заменяет полноценные бизнес- и security-тесты.
+
+**Источники:** NEXORA-REQ-0016, 0191, 0192.
+
+### CR-OPS-010 — Структурированная диагностика и мониторинг
+
+Ввести структурированные operational events с request/correlation ID и redaction credentials, cookies, Authorization, session tokens и чувствительных персональных/бизнес-данных. Не логировать тела login/setup запросов, секреты, SQL или stack trace в клиентские ответы. Мониторить 5xx, 401/403/429, заполнение rate-limit storage, SQLite contention/перегрузку, ошибки auth/setup и backup; определить thresholds, retention и ответственных.
+
+**Источники:** NEXORA-REQ-0230, 0232.
+
+### CR-OPS-011 — Сетевая граница, bootstrap и ограничение злоупотреблений
+
+Документировать ingress/proxy topology, доверенные proxy hops и очистку forwarded headers; закрыть прямой доступ к origin. Same-origin — базовая модель; отдельный frontend origin допускается только с точным CORS allowlist и credential/CSRF contract. Первичное создание административной учётной записи должно быть защищено deployment bootstrap gate или закрытым setup window до внешней публикации. Для чувствительных и ресурсоёмких маршрутов определить per-IP/per-session rate limits, concurrency/request-duration и bounded request/payload limits; значения утвердить после выбора deployment и ожидаемой нагрузки.
+
+**Источники:** NEXORA-REQ-0184, 0222, 0227, 0228, 0229, 0231.
+
+### CR-OPS-012 — Эксплуатационная приёмка и recovery drills
+
+Поддерживать повторяемые проверки backup/restore, startup/readiness, graceful shutdown, migration concurrency, proxy trust, production smoke, лимитов запросов и мониторинга. Фиксировать результат, версию приложения/схемы, длительность и обнаруженные отклонения. Критерии production readiness не считаются выполненными по факту наличия CI или health endpoint без успешной проверки полного сценария восстановления.
+
+**Источники:** NEXORA-REQ-0015, 0119, 0129, 0191, 0218, 0235, 0236.
+
+## 31. Границы CR-OPS и открытые решения
+
+CR-OPS не поглощает:
+- бизнес-сверку остатков и корректирующие складские документы — CR-STK;
+- импорт/замену каталога и preview-confirm — CR-CSV;
+- права на записи и impersonation — CR-ACL;
+- безопасность клиентских сессий, XSS, CSP и браузерного storage — отдельная security-тема, требующая отдельной консолидации;
+- FX provider fallback и refresh semantics — CR-FIN;
+- backup и retention бинарных документов/брендинговых активов — CR-DOC, с общей инфраструктурной политикой CR-OPS;
+- client snapshot freshness и stale response handling — отдельная клиентская sync-тема, если не покрыта уже существующими источниками.
+
+Открытые решения владельца продукта до Master Specification:
+1. Утвердить hosting/platform и точную single-instance topology для MVP.
+2. Утвердить расположение persistent volume, DB_PATH, файловых активов и backup destination.
+3. Утвердить backup frequency, retention tiers, off-site policy и ответственного.
+4. Утвердить RPO/RTO и расписание restore drills.
+5. Утвердить encryption/key management и круг лиц с доступом к backup.
+6. Утвердить supported Node.js range, deployment command и release/rollback process.
+7. Утвердить ingress/proxy/TLS topology, сетевые ограничения и bootstrap gate.
+8. Утвердить мониторинг, alert thresholds, log retention и on-call/операционного ответственного.
+
+## 32. Implementation status CR-OPS
+
+Адресный code/test crosswalk CR-OPS не выполнялся. Все требования имеют статус **NOT VERIFIED**. Наличие отдельных CI scripts, health routes или локальной SQLite backup функции само по себе не доказывает production topology, корректность WAL backup, off-site retention, успешное восстановление, RPO/RTO или безопасное обновление. Тесты не запускались. CR-OPS — рабочая каноническая семья, не утверждённая часть Master Technical Specification.
