@@ -1333,3 +1333,42 @@ Collision provenance сохранён: REQ-0482 + REQ-0494 → CR-DOC-002; REQ-0
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 051 — review_no 501–510 (NS-513–NS-522)
+
+Дата: 2026-12-04. Проверены исходные определения §68.7, checkpoint lines 4570–4577 (NS-513…NS-520), и §69.7, lines 4665–4666 (NS-521…NS-522). Сверены canonical CR-DOC, CR-QTE и CR-ACL; семь ранее collision-only строк 501–507 получили полное semantic review.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 501 | NS-513 | MERGE — SEMANTIC_REVIEWED | CR-DOC-009; CR-ACL-010 |
+| 502 | NS-514 | MERGE — SEMANTIC_REVIEWED | CR-DOC-007 |
+| 503 | NS-515 | MERGE — SEMANTIC_REVIEWED | CR-DOC-006; CR-DOC-012 |
+| 504 | NS-516 | MERGE — SEMANTIC_REVIEWED | CR-DOC-009; CR-ACL-010 |
+| 505 | NS-517 | MERGE — SEMANTIC_REVIEWED | CR-DOC-010; CR-QTE-005/006 |
+| 506 | NS-518 | MERGE — SEMANTIC_REVIEWED | CR-DOC-003 |
+| 507 | NS-519 | MERGE — SEMANTIC_REVIEWED | CR-DOC-008; CR-FIN-002/003; CR-QTE-004/006 |
+| 508 | NS-520 | MERGE — SEMANTIC_REVIEWED | CR-DOC-014 |
+| 509 | NS-521 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-ACL-005 |
+| 510 | NS-522 | NEEDS OWNER DECISION | CR-QTE-002; CR-ACL-005 |
+
+Итог: 9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED; новых canonical requirements нет. Все семь collision-only строк (501–507) теперь прошли полный семантический разбор; collision-only backlog равен нулю. Разграничения: private storage (501) ≠ integrity metadata/checksum (506) ≠ ACL policy (504); secure upload validation (502) ≠ immutable asset versioning/reference freeze (503); atomic artifact preparation (505) зависит от document artifact commit и quote numbering/lifecycle, но не сливает эти обязанности; cross-format parity (507) — единый snapshot/calculation acceptance, не самостоятельный форматный runtime feature; regression suite (508) — приёмочное покрытие. Installation profile и seller legal-entity registry (509) остаются разными моделями, трассированными к CR-QTE-002/CR-ACL-005.
+
+NS-522 не создаёт новое каноническое требование, но оставлен OWNER_DECISION_REQUIRED: checkpoint прямо задаёт вопрос, должна ли первая версия поддерживать одну или несколько организаций-продавцов. Это решение влияет на MVP scope и manager allowlist; техническую форму registry не следует путать с утверждением его стартовой cardinality. Вопрос консолидирован с существующими seller registry/allowlist decisions.
+
+Implementation status девяти semantic rows — NOT_VERIFIED; для NS-522 — NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался. Code/test verification не выполнялась.
+
+### Счётчики после Batch 051
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| SEMANTIC_REVIEWED | 396 |
+| OWNER_DECISION_REQUIRED | 114 |
+| NOT_STARTED | 58 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
