@@ -181,3 +181,24 @@ Batch 009: review_no 081–090 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 Разделения: product FK/history integrity ≠ archive policy; immutable product ID ≠ SKU reuse business policy; archived-product recovery ≠ ordinary product restore/archive; quote domain model ≠ document artifacts; seller organization ≠ buyer/counterparty ≠ supplier; quote revision snapshot ≠ PDF artifact; current-source independence ≠ snapshot field definition; monetary model/precision/rounding/FX/tax/discount remain separate controls; quote-to-reserve command ≠ ordinary quote mutation. Все десять implementation statuses остаются NOT_VERIFIED. REVIEW_COMPLETE не присваивался.
 
 Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+| Batch 010 | 091–100 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-118 cross-manager quote visibility и NS-126 discrepancy/quarantine scope оставлены на решение владельца; implementation NOT_VERIFIED |
+
+## 6.5. Текущий счётчик после Batch 010
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 83 |
+| OWNER_DECISION_REQUIRED | 17 |
+| NOT_STARTED | 440 |
+| **Всего** | **568** |
+
+Batch 010: review_no 091–100 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 100 строк: 83 SEMANTIC_REVIEWED и 17 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 440 строк NOT_STARTED. NS-118 сохраняет открытое решение о видимости/редактировании КП других менеджеров и не создаёт новый независимый вопрос: базовые server-side permissions, ownership, artifact access и actor audit разделены по CR-ACL/CR-QTE/CR-DOC/CR-AUDIT. NS-126 связан с уже открытым решением о том, входят ли недостача/излишек/повреждение/брак/отказ/карантин в MVP; частичная приёмка отдельно остаётся согласованным требованием.
+
+NS-117 разложен на quote lifecycle, immutable revision/document artifacts, artifact integrity/storage/access, derivatives and regression acceptance; графическая подпись/печать не квалифицированная электронная подпись. NS-119 — сквозная регрессионная матрица по quote snapshots/lifecycle, financial calculations, ACL, artifacts, quote-linked reserve и запрету stock mutation при обычном редактировании/выпуске КП. NS-120 подтверждён как отдельная supplier shipment/shipment-line модель, не внутренний TransferOrder. NS-121 разделён на lifecycle conversion, source lineage/product identity, atomic linkage, idempotency and permissions. NS-122 — отдельное закрытие review item без поставки с обязательной причиной и аудируемым reopening. NS-123 — разрешение SKU в immutable productId и сохранение source snapshot. NS-124 — несколько частичных приёмок и контроль remaining quantity. NS-125 — атомарное проведение фактической приёмки в physical stock и ledger. Новые canonical requirements не создавались; использованы существующие CR-QTE, CR-DOC, CR-FIN, CR-ACL, CR-STK, CR-INB и CR-AUDIT controls.
+
+Все десять implementation statuses остаются NOT_VERIFIED: текущий пакет выполнил семантическую трассировку исходных требований, но не повторял полный code/test verification. Наличие предварительных Phase 2 evidence notes не заменяет актуальную проверку каждого acceptance criterion; NOT_VERIFIED не означает MISSING. REVIEW_COMPLETE не присваивался.
+
+Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
