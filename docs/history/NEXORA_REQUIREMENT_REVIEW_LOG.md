@@ -1451,3 +1451,42 @@ Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_
 | **Всего** | **568** |
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Изменены только tracker и review log.
+
+
+## Batch 054 — review_no 531–540 (NS-543–NS-552)
+
+Дата: 2026-12-04. Проверены исходные определения §70.6 (checkpoint lines 4779–4784) и §71.6 (lines 4873–4876). Сверены CR-STK-004/005/006/007/008/011/013/014, CR-QTE-006/008, CR-FIN-001, CR-ACL-008/012 и CR-AUDIT-001.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 531 | NS-543 | MERGE — SEMANTIC_REVIEWED | CR-STK-006; CR-ACL-008 |
+| 532 | NS-544 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/008; CR-FIN-001 |
+| 533 | NS-545 | MERGE — SEMANTIC_REVIEWED | CR-STK-014; CR-ACL-008; CR-AUDIT-001 |
+| 534 | NS-546 | MERGE — SEMANTIC_REVIEWED | CR-STK-004/005/008 |
+| 535 | NS-547 | MERGE — SEMANTIC_REVIEWED | CR-QTE-008; CR-STK-006 |
+| 536 | NS-548 | MERGE — SEMANTIC_REVIEWED | CR-STK-006/007/008/014; CR-ACL-012; CR-AUDIT-001 |
+| 537 | NS-549 | MERGE — SEMANTIC_REVIEWED | CR-STK-011 |
+| 538 | NS-550 | MERGE — SEMANTIC_REVIEWED | CR-STK-011/014 |
+| 539 | NS-551 | MERGE — SEMANTIC_REVIEWED | CR-STK-011/004/014 |
+| 540 | NS-552 | MERGE — SEMANTIC_REVIEWED | CR-STK-013/004/014 |
+
+Итог: 10 SEMANTIC_REVIEWED, новых canonical requirements нет; owner-decision count не изменился. Все строки соотносятся с существующими инвариантами, но каждая сохранена с собственными acceptance checks.
+
+Особо отмечено: stable owner ID не подменяет отдельное решение о том, кто имеет право видеть/менять чужие резервы (531); коммерческий snapshot должен сохранять финансовые условия и FX basis, а не только ссылку на quote line (532); reservation timeline связывает количественную историю, actor/impersonatedBy и доказательную целостность (533); inventory count не меняет stock до утверждённого применения (540).
+
+Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_COMPLETE не присваивался. Тесты/build/CI не запускались.
+
+### Счётчики после Batch 054
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| SEMANTIC_REVIEWED | 426 |
+| OWNER_DECISION_REQUIRED | 114 |
+| NOT_STARTED | 28 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Изменены только tracker и review log.
