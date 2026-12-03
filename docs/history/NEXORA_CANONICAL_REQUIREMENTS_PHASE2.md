@@ -172,7 +172,7 @@ DB-level constraints должны закреплять целочисленны�
 
 Review item проходит явный серверный переход из requires_details в оформленную supplier shipment либо в closed_without_shipment. Для оформления обязательны sender/supplier, destination warehouse, shipment date и expected arrival; для закрытия — непустая причина. Один review item связывается не более чем с одной shipment. Повторная/конкурентная команда не создаёт второй документ и не переиспользует закрытую запись; reopening, если разрешён, является отдельным аудируемым действием.
 
-**Источники:** NEXORA-REQ-0095, 0096, 0249, 0553, 0105.
+**Источники:** NEXORA-REQ-0046, 0095, 0096, 0249, 0553, 0105.
 
 ### CR-INB-003 — Идентичность поставщика, склада и товара
 
@@ -202,7 +202,7 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 Каждая receipt operation имеет стабильный idempotency key/operation ID и уникальное ограничение в persistence layer. Повтор того же запроса не меняет stock повторно; конфликт payload под тем же ключом отклоняется. Конкурентные приёмки не могут принять больше remaining quantity. Нужны multi-connection tests и rollback/fault-injection проверки. Эти гарантии дополняют, но не заменяют друг друга.
 
-**Источники:** NEXORA-REQ-0101, 0251, 0558, 0567.
+**Источники:** NEXORA-REQ-0046, 0101, 0251, 0558, 0567.
 
 ### CR-INB-008 — Расхождения, исходы приёмки и reconciliation
 
@@ -214,7 +214,7 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 Сохраняются source file/hash/row, исходные SKU/name/quantity, review item, shipment/line/receipt links, actor member ID/name/role, impersonation context при наличии, timestamps, before/after и причина закрытия/расхождения. Импорт, преобразование, закрытие, dispatch, receipt и смена реквизитов/статусов имеют аудируемые события; количественные изменения и ledger связываются атомарно.
 
-**Источники:** NEXORA-REQ-0102, 0252, 0256, 0559, 0563.
+**Источники:** NEXORA-REQ-0046, 0102, 0252, 0256, 0559, 0563.
 
 ### CR-INB-010 — Защита от повторного источника и семантических дублей
 
@@ -736,7 +736,7 @@ CR-DOC охватывает печатные артефакты КП, верси
 
 Каждое значимое коммерческое событие сохраняет stable effective actor member ID, snapshot роли, действие и время. При административном impersonation отдельно сохраняются acting admin ID и effective employee ID. Отображаемые имена — только исторические подписи, не идентификаторы полномочий.
 
-**Источники:** NEXORA-REQ-0040, 0445, 0446.
+**Источники:** NEXORA-REQ-0040, 0045, 0445, 0446.
 
 ### CR-ACL-009 — Безопасный impersonation
 
