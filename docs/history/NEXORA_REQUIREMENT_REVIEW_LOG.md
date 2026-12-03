@@ -968,3 +968,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 041 — review_no 401–410 (NS-427–NS-436)
+
+Дата: 2026-12-03. Проверены NS-427…NS-435 из аудита 62 (checkpoint lines 3634–3642) и NS-436 из аудита 63 (checkpoint line 3764), с контекстом открытых решений по справочнику контрагентов, seller requisites, snapshots, истории и шаблонам КП.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 401 | NS-427 | NEEDS OWNER DECISION | CR-QTE-003; CR-ACL-006 |
+| 402 | NS-428 | NEEDS OWNER DECISION | CR-QTE-003; CR-ACL-006 |
+| 403 | NS-429 | NEEDS OWNER DECISION | CR-QTE-003; CR-DOC-001 |
+| 404 | NS-430 | NEEDS OWNER DECISION | CR-QTE-002/003; CR-ACL-002/006; CR-DOC-001/009 |
+| 405 | NS-431 | NEEDS OWNER DECISION | CR-FIN-007; CR-QTE-002 |
+| 406 | NS-432 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003; CR-DOC-001/002/003 |
+| 407 | NS-433 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003; CR-AUDIT-001/002; CR-ACL-008 |
+| 408 | NS-434 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003; CR-DOC-002/009 |
+| 409 | NS-435 | NEEDS OWNER DECISION | CR-QTE-003; CR-ACL-002/006/012; CR-AUDIT-001 |
+| 410 | NS-436 | MERGE — SEMANTIC_REVIEWED | CR-DOC-004 |
+
+Итог: 5 SEMANTIC_REVIEWED, 5 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-427 требует повторно используемый справочник контрагентов, но owner должен утвердить shared-vs-personal scope, доступ менеджеров и полномочия create/edit/archive (консолидировано с NS-391). NS-428 требует нормализации идентификаторов и обнаружения вероятных дубликатов без необратимого автоматического слияния; ключи идентичности, филиалы с одним ИНН и процесс merge требуют решения. NS-429 требует несколько адресов и контактов и выбор нужных для каждого КП, но типы/назначение/default rules/cardinality остаются открытыми. NS-430 оставляет на утверждение состав банковских полей, необходимость нескольких счетов, отображение в КП и field-level visibility; чувствительные значения требуют server ACL и минимизации. NS-431 связывает налоговый профиль продавца с CR-FIN-007/NS-415; налоговые режимы/ставки/включение налога утверждаются по продавцу с бухгалтерской проверкой. NS-432 расширяет уже существующий immutable party snapshot точными реквизитами, реально использованными в выпущенной ревизии. NS-433 требует версионную историю изменений master data с actor/time/before-after и маскированием чувствительных полей; это не новый общий audit ledger. NS-434 запрещает ломать исторические quote references при архивировании/удалении карточек; архив влияет на новые выборы, но не скрывает старые КП и документы. NS-435 требует серверную валидацию и тесты по типам субъектов, дублям, архиву, snapshots и запрету доступа; окончательная field × role × action matrix зависит от уже открытых owner decisions. NS-436 напрямую покрывается CR-DOC-004: опубликованные версии шаблонов неизменяемы, изменение создаёт новую версию, а quote revision фиксирует точную template version.
+
+Пять owner-decision строк консолидированы с существующими решениями NS-391 (общий/персональный справочник и права), NS-344/425/430 (реквизиты/дубли/банковские поля), NS-392 (seller allowlist) и NS-415 (налоговый профиль). Новых независимых owner questions не добавлено. Implementation status для пяти semantic rows — NOT_VERIFIED; для пяти owner-decision rows — NEEDS_OWNER_DECISION. Checkpoint сообщает, что полноценный quote module/templates/preview/PDF/DOCX/XLSX не обнаружены; это историческое свидетельство, не свежая проверка кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 041
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 317 |
+| OWNER_DECISION_REQUIRED | 93 |
+| NOT_STARTED | 130 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
