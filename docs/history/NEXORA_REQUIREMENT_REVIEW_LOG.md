@@ -1490,3 +1490,38 @@ Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_
 | **Всего** | **568** |
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Изменены только tracker и review log.
+
+
+## Batch 055 — review_no 541–550 (NS-553–NS-562)
+
+Дата: 2026-12-04. Проверены исходные определения блока 71.6 checkpoint lines 4873–4886; сверены полные формулировки §71.5–71.7 и canonical mappings CR-STK-002/003/007/008/011/012/013/014/015/016, CR-ACL-008/012 и CR-AUDIT-001. Все 10 строк получили SEMANTIC_REVIEWED / MERGE; новых canonical requirements не создавалось. Implementation status для всех — NOT_VERIFIED; актуальная реализация и тесты в этом пакете не проверялись.
+
+| review_no | Legacy | Тема | Canonical mapping |
+|---:|---|---|---|
+| 541 | NS-553 | Inventory approval + stale snapshot/concurrency protection | CR-STK-013; CR-STK-008; CR-STK-003 |
+| 542 | NS-554 | Typed write-off/damage/loss events, explanation and role approval | CR-STK-011; CR-STK-012; CR-STK-014 |
+| 543 | NS-555 | Append-only correction via compensating reversal linked to original | CR-STK-012; CR-STK-014; CR-AUDIT-001 |
+| 544 | NS-556 | Strict integer quantity validation; no rounding/coercion | CR-STK-002 |
+| 545 | NS-557 | Mandatory reason/comment and applicable evidence | CR-STK-012; CR-STK-014 |
+| 546 | NS-558 | Idempotency key and unique operation identity for stock movements | CR-STK-007; CR-STK-003 |
+| 547 | NS-559 | Unified document/operation/actor/product/warehouse/source identity | CR-STK-014; CR-ACL-008 |
+| 548 | NS-560 | DB-level ledger constraints/immutability and safe references | CR-STK-016; CR-STK-014 |
+| 549 | NS-561 | Read-only stock reconciliation against opening balance + movements | CR-STK-015 |
+| 550 | NS-562 | Cross-workflow stock movement acceptance/test matrix | CR-STK-003/007/008/011/012/013/014/015; CR-ACL-012; CR-AUDIT-001 |
+
+Семантические разграничения: inventory snapshot approval/concurrency ≠ generic idempotency; typed write-off/damage ≠ generic manual adjustment; compensating reversal ≠ editing/deleting the original ledger event; strict integer validation ≠ DB-level integrity constraints; actor attribution ≠ record-level ACL; read-only reconciliation ≠ automatic repair. NS-553 остаётся связан с уже открытым решением NS-141 (inventory MVP/approval authority); NS-554/557 — с NS-093 (reason taxonomy, role approval and evidence policy). Это не новые независимые owner questions.
+
+Счётчики после Batch 055:
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED | 436 |
+| OWNER_DECISION_REQUIRED | 114 |
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| NOT_STARTED | 18 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались. Следующий пакет: review_no 551–560 (NS-563–NS-572).
