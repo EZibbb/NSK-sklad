@@ -1562,3 +1562,40 @@ Implementation status всех десяти строк — NOT_VERIFIED. Это 
 | **Всего** | **568** |
 
 Код, конфигурация, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались. Следующий пакет: review_no 561–570.
+
+
+## Batch 057 — review_no 561–568 (NS-573–NS-580) — FINAL SOURCE ROWS
+
+Дата: 2026-12-04. Проверены все восемь оставшихся исходных определений блока 72.6 checkpoint lines 4976–4983, с учётом целевой цепочки §72.5, owner decisions §72.7 и границ CR-INB-001…012. Все 8 строк получили SEMANTIC_REVIEWED / MERGE; новых canonical requirements не создавалось.
+
+| review_no | Legacy | Тема | Canonical mapping |
+|---:|---|---|---|
+| 561 | NS-573 | Раздельные исходы отмены поставки до/после dispatch и физического возврата | CR-INB-012 |
+| 562 | NS-574 | Серверная матрица прав supplier workflow | CR-INB-011 |
+| 563 | NS-575 | Actor ID/time и аудит действий с review registry | CR-INB-009 |
+| 564 | NS-576 | Семантическая дедупликация источника | CR-INB-010 |
+| 565 | NS-577 | Однозначное сопоставление SKU → productId | CR-INB-003 |
+| 566 | NS-578 | Динамический UI фактического статуса review registry | CR-INB-002 |
+| 567 | NS-579 | Сквозные acceptance tests supplier workflow | CR-INB-001…012 |
+| 568 | NS-580 | Сверка supplier incoming transit, receipt, stock и ledger | CR-INB-008; CR-STK-001; CR-STK-015 |
+
+Семантические границы: отмена статуса не является физическим возвратом; CSV import permission не даёт автоматически право dispatch/receipt; actor audit не заменяет record-level ACL; exact file hash dedup не заменяет semantic source dedup; SKU/name не заменяют immutable productId; UI status не является источником истины вместо server state; acceptance tests проверяют workflow, но не создают отдельную бизнес-сущность; reconciliation выявляет расхождения, но не исправляет остатки автоматически.
+
+Открытые вопросы по включению supplier return в MVP, полномочиям ролей, semantic business key и supplier workflow policy остаются в уже существующем consolidated CR-INB owner-decision list. Новых дублирующих вопросов не создавалось. Implementation status всех восьми строк — NOT_VERIFIED: пакет завершает семантическую трассировку источников, но не является новой проверкой реализации или запуском тестов.
+
+### Счётчики после Batch 057 — все 568 строк классифицированы
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED | 454 |
+| OWNER_DECISION_REQUIRED | 114 |
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| NOT_STARTED | 0 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+**Source-to-canonical первичная классификация завершена: 568/568 (100%).** Из них 454 строки имеют завершённое семантическое сопоставление без блокирующего решения владельца; 114 строк уже разобраны и требуют утверждения/выбора владельца продукта. Эти 114 не являются непрочитанными строками. Следующий этап — свести и разрешить owner decisions, затем закрыть implementation/evidence verification и подготовить NEXORA MASTER TECHNICAL SPECIFICATION v1.0.
+
+Код, конфигурация, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались. Batch 057 закрывает последний пакет исходных 568 строк.
