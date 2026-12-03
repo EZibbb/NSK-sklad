@@ -1185,3 +1185,40 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 047 — review_no 461–470 (NS-487–NS-496)
+
+Дата: 2026-12-04. Проверены три требования реестра КП (блок 66) и семь требований модели КП/редактора строк (блок 67), checkpoint lines 4185–4187 и 4329–4335.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 461 | NS-487 | MERGE — SEMANTIC_REVIEWED | CR-REG-010; CR-SYNC |
+| 462 | NS-488 | MERGE — SEMANTIC_REVIEWED | CR-REG-011; CR-ACL-003/006/011 |
+| 463 | NS-489 | MERGE — SEMANTIC_REVIEWED | CR-REG-012; CR-ACL-012; CR-FIN-002/003; CR-SYNC |
+| 464 | NS-490 | MERGE — SEMANTIC_REVIEWED | CR-QTE-001 |
+| 465 | NS-491 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004; CR-PRD-004; CR-FIN-002/003 |
+| 466 | NS-492 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004; CR-PRD-001/003 |
+| 467 | NS-493 | MERGE — SEMANTIC_REVIEWED | CR-QTE-002; CR-ACL-005 |
+| 468 | NS-494 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003; CR-ACL-006 |
+| 469 | NS-495 | NEEDS OWNER DECISION | CR-QTE-004; CR-FIN-002/003 |
+| 470 | NS-496 | NEEDS OWNER DECISION | CR-QTE-004; CR-FIN-001/004/006 |
+
+Итог: 8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-487 объединён с CR-REG-010/CR-SYNC: отмена или игнорирование устаревших запросов при смене поиска, фильтра, страницы или пользователя; поздний ответ не перезаписывает актуальный результат и не пересекает ACL scopes. NS-488 требует применять ACL до выдачи строк, totals, facets, customer names, amounts и statuses; это registry-specific реализация CR-REG-011 и CR-ACL. NS-489 — интеграционная регрессионная suite для поиска, фильтров, дат/timezone, bounded pagination, конкурентных вставок, стабильной сортировки, manager isolation и агрегатов; это acceptance coverage, а не отдельная фича. NS-490 закрепляет самостоятельную сущность quote header с устойчивым ID, продавцом, контрагентом, ответственным, статусом, датами, валютой, условиями, комментариями и версиями. NS-491 описывает структурированные строки КП со стабильной идентичностью, product/UOM snapshots и финансовыми полями; decimal-safe арифметика и налогово-скидочные правила остаются в CR-FIN. NS-492 требует ссылку по stable productId, явное разрешение неоднозначного SKU и корректный отдельный тип custom line без ложного каталожного FK. NS-493 подтверждает отдельный seller registry, не подменяемый installation profile; manager allowlist остаётся в CR-ACL. NS-494 требует reusable counterparty directory со stable ID и immutable party snapshot в выпущенном КП; shared-vs-personal visibility остаётся отдельным решением NS-391/427. NS-495 требует UOM catalog и snapshot code/name, но MVP список единиц, defaults, fractional precision и conversion rules должны быть утверждены владельцем (NS-339/340). NS-496 требует зафиксировать source/tier, override provenance, currency, price и FX metadata в issued revision; допустимые price sources, currency/FX policy, freeze point и override authority объединены с существующими CR-FIN решениями.
+
+Два owner-decision rows не создают новых независимых вопросов: NS-495 консолидирован с NS-339/340; NS-496 — с NS-313/315/330/414/416/418/419. Implementation status для восьми semantic rows — NOT_VERIFIED; для двух owner-decision rows — NEEDS_OWNER_DECISION. Historical checkpoint отмечает отсутствие quote module; существующие product identity/UOM/FX механизмы сами по себе не доказывают quote snapshots. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 047
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 359 |
+| OWNER_DECISION_REQUIRED | 111 |
+| NOT_STARTED | 70 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
