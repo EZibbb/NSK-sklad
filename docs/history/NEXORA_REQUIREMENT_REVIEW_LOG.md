@@ -464,3 +464,38 @@ Batch 025: review_no 241–250 (10 SEMANTIC_REVIEWED). Полностью раз
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 027 — review_no 261–270 (NS-287–NS-296)
+
+Дата: 2026-12-03. Исходные определения сверены с checkpoint lines 2381–2386 и 2425–2428; контекст блоков 50–51 прочитан. Все 10 строк получили индивидуальное решение.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 261 | NS-287 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-006/010; CR-STK-003/016 |
+| 262 | NS-288 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-010; CR-PRD-006; CR-STK-016; CR-OPS-008 |
+| 263 | NS-289 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-006/010; CR-SYNC-008; CR-OPS-008 |
+| 264 | NS-290 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-009/010; CR-AUDIT-001/002; CR-ACL-008 |
+| 265 | NS-291 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-CSV-006/010; CR-STK-003 |
+| 266 | NS-292 | NEEDS OWNER DECISION | CR-CSV-010; CR-OPS-011/012; CR-SEC-008 |
+| 267 | NS-293 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-PRD-001/002; CR-OPS-008 |
+| 268 | NS-294 | NEEDS OWNER DECISION | CR-PRD-001/003; CR-CSV-004/006 |
+| 269 | NS-295 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-PRD-004/005; CR-STK-003; CR-INB-003 |
+| 270 | NS-296 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-PRD-005/006; CR-AUDIT-001; CR-ACL-008 |
+
+Итог: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-292 объединён с существующим owner decision по лимитам CSV/HTTP/performance; NS-294 — с решениями по SKU uniqueness/reuse и matching policy. NS-288 фиксирует, что destructive replace_all не разрешён в NSCOM MVP. NS-295/296 связаны с ранее открытыми решениями по archive blockers и privileged recovery.
+
+### Счётчики после Batch 027
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 223 |
+| OWNER_DECISION_REQUIRED | 47 |
+| NOT_STARTED | 270 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Implementation status не повышался выше NOT_VERIFIED, кроме owner-decision строк. REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и пользовательские данные не изменялись; тесты/build/CI не запускались.
