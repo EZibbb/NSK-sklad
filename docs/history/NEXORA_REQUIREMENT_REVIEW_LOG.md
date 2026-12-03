@@ -29,7 +29,7 @@
 | Из них MERGED source rows | 12 |
 | Из них KEEP SEPARATE source rows | 38 |
 | Полный индивидуальный review завершён | 0 / 568 |
-| Остальные строки ожидают review | 518 |
+| Остальные строки ожидают первичного review | 508 |
 
 **Важное разграничение:** 50 collision rows уже получили семантическое решение, но это не означает, что для них выполнена полная проверка acceptance criteria, scope, canonical family и implementation evidence. Они остаются частью 568 и должны пройти остальные проверки.
 
@@ -72,8 +72,21 @@ Implementation status ведётся независимо: `IMPLEMENTED`, `PARTI
 | Пакет | Review numbers | Статус | Результат / commit |
 |---|---|---|---|
 | Initialization | 001–568 | TRACKER CREATED | 568 строк пронумерованы; 50 collision dispositions импортированы из final mapping; commit `93bb9d058387d042414c4e375cb5eb6e4b11ad25` |
+| Batch 001 | 001–010 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; implementation status для всех оставлен NOT_VERIFIED; commit `671549155ec452517456bf6eee3242c5c09584e7` |
 
 Следующие пакеты добавляются в эту таблицу после обновления CSV и повторной проверки из GitHub. Нельзя объявлять пакет завершённым, если его изменения не записаны и не перечитаны.
+
+## 6.1. Текущий счётчик после Batch 001
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 50 |
+| SEMANTIC_REVIEWED | 8 |
+| OWNER_DECISION_REQUIRED | 2 |
+| NOT_STARTED | 508 |
+| **Всего** | **568** |
+
+Batch 001 обработал review_no 001–010. NS-028 (строка 009) — агрегированное упоминание диапазона NS-028…NS-038, не 11 отдельных восстановленных определений. Две owner decisions остаются открытыми: reactivation credential policy (NS-047) и employee/audit retention + anonymization policy (NS-048).
 
 ## 7. Отдельный backlog ранних legacy definitions
 
