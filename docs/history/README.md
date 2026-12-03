@@ -155,3 +155,5 @@
 - [NEXORA — Canonical Requirements Register (Phase 2)](NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md) — 138 draft requirements across 13 CR families, including source references, open decisions and preliminary implementation evidence.
 
 - [NEXORA — единый реестр требований Phase 3](NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md) — управляющая карта 13 CR-семейств, 568 исходных строк, статусы доказательств, пробелы трассировки, коллизии legacy ID и открытые решения; working draft, не Master Specification.
+- [NEXORA — final legacy NS collision resolution](NEXORA_COLLISION_RESOLUTION_FINAL.md) — окончательное решение по NS-084…NS-094 и NS-506…NS-519: 50 исходных определений сведены к 44 каноническим требованиям без потери provenance.
+- [NEXORA — collision canonical mapping](NEXORA_COLLISION_CANONICAL_MAPPING.csv) — построчная карта 50 source definitions с canonical key, merge/keep-separate решением и парной ссылкой.
