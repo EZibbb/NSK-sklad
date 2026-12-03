@@ -223,3 +223,18 @@
 Поэтому этот документ является управляющим рабочим реестром Phase 3 v0.1, а не разрешением начинать разработку и не утверждённым мастер-ТЗ.
 
 Код, SQLite schema/data, каталог, остатки и пользовательские данные при подготовке этого документа не изменялись. Тесты/build/CI не запускались.
+
+
+---
+
+## 12. Актуальное уточнение статуса — 2026-12-04 (приоритет над прежними плановыми формулировками)
+
+Построчная Source-to-Canonical Traceability завершена. Master tracker `NEXORA_REQUIREMENT_REVIEW_TRACKER.csv` содержит 568 строк и 568 уникальных review_no. Итоговые статусы после Batch 057 (review_no 561–568): 454 `SEMANTIC_REVIEWED`, 114 `OWNER_DECISION_REQUIRED`, 0 `NOT_STARTED`, 0 collision-only, 0 source-recovery, 0 in-progress. Поэтому прежние утверждения этого working register о том, что 568 строк ещё не трассированы построчно или что создание матрицы только предстоит, являются историческим baseline и более не отражают текущий статус.
+
+**Завершено:** 63/63 исторических аудита; 568/568 source rows рассмотрены; все collision-only решения интегрированы в построчную матрицу; ни одна из 568 строк не осталась NOT_STARTED.
+
+**Остаётся:** 114 source rows требуют owner decisions; полный implementation/evidence crosswalk по 13 CR-семействам не завершён; 22 индивидуальных ранних legacy определения (NS-017…022, NS-029…044) не восстановлены из первоисточников; MVP/Future/Deferred classification и утверждение владельца впереди. `NOT_VERIFIED` в tracker не означает `MISSING`.
+
+Следующая последовательность: (1) deduplicated Owner Decision Register; (2) полный code/test evidence crosswalk; (3) source recovery/disposition 22 ранних записей; (4) решения владельца и MVP/Future/Deferred; (5) подготовка и утверждение `NEXORA MASTER TECHNICAL SPECIFICATION v1.0`. Разработка новых функций до утверждения мастер-ТЗ не начинается.
+
+Подробная контрольная точка: `NEXORA_FINAL_SOURCE_TRACEABILITY_CHECKPOINT_2026-12-04.md`.
