@@ -1052,3 +1052,34 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 - NEXORA-REQ-0238…0242 (NS-264…268) остаются в CR-ACL: role/resource/action matrix, HTTP regression, минимизация account-switch metadata и actor attribution при impersonation.
 - NEXORA-REQ-0015 (NS-052) уже покрыт CR-OPS backup/restore; отдельную CR-AUDIT не создаём на основании одной backup-строки.
 - NS-025/tamper-evident audit ledger не добавляется в CR-SEC или CR-OPS автоматически. Это самостоятельное требование доказательной целостности журнала, требующее отдельного сопоставления с CR-STK-014, CR-ACL actor attribution и retention/export прежде, чем решать, нужна ли отдельная семья.
+
+
+## 36. Семья CR-AUDIT — доказательная целостность, хранение и экспорт журнала
+
+CR-AUDIT описывает доверие к историческим audit events и возможность независимо проверить/выгрузить их. Это не заменяет предметный ledger CR-STK, actor authorization/identity CR-ACL или operational logs/backup CR-OPS.
+
+### CR-AUDIT-001 — Защита журнала от незаметной модификации
+Append-only на уровне application API является необходимым, но недостаточным условием. Для выбранных audit event streams требуется threat model и проверяемый tamper-evidence механизм: hash chain, цифровая подпись/подписанные batch manifests либо отправка в отдельный защищённый append-only sink/archive. Механизм должен позволять обнаружить удаление, изменение, перестановку и вставку событий в пределах заявленной модели угроз. Нельзя объявлять журнал tamper-proof без описания доверенной границы и защиты ключей/внешнего хранилища.
+**Источники:** NEXORA-REQ-0012 (NS-025).
+**Связи:** CR-STK-014 задаёт содержимое и append-only характер складского ledger; CR-ACL-008 — actor attribution. CR-AUDIT добавляет проверяемость целостности, не дублируя эти требования.
+
+### CR-AUDIT-002 — Политика хранения и проверяемого жизненного цикла audit evidence
+Определить классы событий, retention period, архивирование, доступ, экспорт, защиту от преждевременного удаления и процедуру проверки целостности после переноса/восстановления. Сроки хранения и допустимая анонимизация должны учитывать необходимость сохранять историческую идентичность актора и ссылки на исходные документы. Конкретные сроки и правовые основания не выводятся автоматически — это решение владельца продукта.
+**Источники:** NEXORA-REQ-0012; связанное требование actor history — NEXORA-REQ-0005 (NS-048).
+**Связи:** backup/restore инфраструктура — CR-OPS; actor identity/offboarding — CR-ACL.
+
+### CR-AUDIT-003 — Полный и однозначный экспорт audit history
+Экспорт журнала должен поддерживать полный paginated result без скрытого truncation; если лимит или частичная выгрузка всё же применены, интерфейс и файл обязаны явно указать неполноту и продолжение. Сохраняются фильтры, временной диапазон, порядок, идентификатор выгрузки и metadata, достаточные для повторной проверки scope. Экспорт не должен молча исключать страницы или скрывать записи из-за внутренних лимитов.
+**Источники:** NEXORA-REQ-0014 (NS-027).
+**Связи:** CSV formula injection и безопасная обработка файлов — CR-SEC/CR-CSV; ACL-scoped access — CR-ACL; если выгружаются складские ledger records, применяется CR-STK-014.
+
+### 36.1. Источники, оставленные в доменных семьях
+
+- NEXORA-REQ-0010 (NS-023): атомарность критичной операции и ledger event — CR-STK-003; не отдельная audit requirement.
+- NEXORA-REQ-0011 (NS-024): read-only reconciliation — CR-STK-015.
+- NEXORA-REQ-0013 (NS-026): исторические snapshots остаются в соответствующих доменных семьях: товар/склад — CR-PRD/CR-STK, клиент/цена/КП — CR-QTE/CR-FIN, печатный артефакт — CR-DOC. Не создавать общий дублирующий snapshot requirement.
+- NEXORA-REQ-0005 (NS-048): сохранение исторической идентичности сотрудника/актора при offboarding — CR-ACL; сроки хранения cross-reference к CR-AUDIT-002.
+- NEXORA-REQ-0015/0016 (NS-052/053): backup, restore и deployment — CR-OPS.
+- NEXORA-REQ-0230 (NS-256): безопасные operational logs/redaction — CR-OPS-010, не audit ledger.
+
+**Implementation status CR-AUDIT:** NOT VERIFIED. Threat model, storage design, key management, retention periods и completeness of export не подтверждены адресным code/test crosswalk; тесты не запускались.
