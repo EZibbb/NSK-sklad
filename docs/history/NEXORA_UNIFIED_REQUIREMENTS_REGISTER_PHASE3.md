@@ -41,15 +41,16 @@
 Для исключения пропусков создан постоянный журнал `NEXORA_REQUIREMENT_REVIEW_LOG.md` и построчный трекер `NEXORA_REQUIREMENT_REVIEW_TRACKER.csv`.
 
 - Все 568 исходных строк имеют постоянные номера review_no 001–568.
-- 50 строк имеют ранее принятое решение по collision resolution (`SEMANTIC_REVIEWED_COLLISION`); это не означает полной проверки реализации.
+- 50 строк имеют ранее принятое решение по collision resolution; это не означает полной проверки реализации или acceptance criteria.
 - Batch 001 (001–010): 8 строк `SEMANTIC_REVIEWED`, 2 — `OWNER_DECISION_REQUIRED`.
 - Batch 002 (011–020): 5 строк `SEMANTIC_REVIEWED`, 5 — `OWNER_DECISION_REQUIRED`.
 - Batch 003 (021–030): 9 строк `SEMANTIC_REVIEWED`, 1 — `OWNER_DECISION_REQUIRED`.
 - Batch 004 (031–040): 10 строк `SEMANTIC_REVIEWED`.
-- Итого первично разобрано 40 строк: 32 `SEMANTIC_REVIEWED`, 8 `OWNER_DECISION_REQUIRED`; 478 строк остаются `NOT_STARTED`.
-- 50 collision rows сохраняют отдельный предварительный статус. Ни одна строка пока не получила `REVIEW_COMPLETE`; implementation evidence остаётся `NOT_VERIFIED`.
+- Batch 005 (041–050): 10 строк `SEMANTIC_REVIEWED`; четыре collision rows (047–050) теперь также прошли полную семантическую проверку.
+- Итого первично разобрано 50 строк: 42 `SEMANTIC_REVIEWED`, 8 `OWNER_DECISION_REQUIRED`; 472 строки остаются `NOT_STARTED`.
+- 46 collision rows сохраняют предварительный статус и ожидают полной проверки. Ни одна строка пока не получила `REVIEW_COMPLETE`; implementation evidence остаётся `NOT_VERIFIED`.
 - Для NS-061 добавлено `CR-STK-017`; Batch 004 добавил `CR-PRD-010`, `CR-SYNC-010`, `CR-SYNC-011`, `CR-SYNC-012`.
-- Повторные источники NS-071/073/074/076 привязаны к существующим canonical requirements, без дублирования.
+- Batch 005 новых canonical requirements не создавал: NS-078…083 покрываются существующими FX/ACL/CSV/inbound controls; NS-084…087 — существующими stock controls.
 - NS-028 (review_no 009) — агрегированное описание коммерческого scope NS-028…NS-038, не 11 отдельных восстановленных определений.
 
 После каждого пакета обновляются строки CSV, история пакетов и контрольные счётчики. Не закрывать строки только по упоминанию в других документах.
