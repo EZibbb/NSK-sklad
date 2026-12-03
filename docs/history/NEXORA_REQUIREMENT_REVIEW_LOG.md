@@ -380,3 +380,20 @@ Batch 021: review_no 201–210 (9 SEMANTIC_REVIEWED и 1 OWNER_DECISION_REQUIRED
 Batch 022: review_no 211–220 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 220 строк: 181 SEMANTIC_REVIEWED и 39 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 320 строки NOT_STARTED. NS-242 (backup schedule/retention/off-site/encryption/access/owner) и NS-245 (RPO/RTO/recovery authority/responders) оставлены открытыми решениями владельца; они уточняют существующий CR-OPS-002 и CR-OPS-004, а не создают новые canonical requirements. NS-238 не дублирует CSV Formula Injection: файловые границы относятся к CR-SEC-008, CSV serializer/import semantics остаются в CR-CSV. NS-240 — cross-family production security acceptance, без отдельного дублирующего CR. Все восемь semantic-reviewed строк имеют implementation status NOT_VERIFIED; две owner-decision строки — NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
 
 Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI/security scans/backup/restore drills не запускались.
+
+
+| Batch 023 | 221–230 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-247→CR-OPS-008; NS-248→CR-CSV-010/CR-SEC-008/CR-OPS-011; NS-249→CR-CSV-006/007/010; NS-250→CR-CSV-009/010; NS-251→CR-SEC-008; NS-252→CR-ACL/CR-CSV/CR-AUDIT; NS-253…256→CR-OPS-009…012 |
+
+## 6.24. Текущий счётчик после Batch 023
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 189 |
+| OWNER_DECISION_REQUIRED | 41 |
+| NOT_STARTED | 310 |
+| **Всего** | **568** |
+
+Batch 023: review_no 221–230 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 230 строк: 189 SEMANTIC_REVIEWED и 41 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного semantic review; 310 строк NOT_STARTED. NS-248 оставлен owner decision по конкретным числовым upload/parser budgets и status contract; NS-252 — по export role/field/archive/audit matrix. Остальные требования объединены с существующими CR-OPS/CR-CSV/CR-SEC без создания дубликатов. Implementation statuses: 8 NOT_VERIFIED, 2 NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался.
+
+Код, конфигурация, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI/security scans не запускались.
