@@ -1259,3 +1259,40 @@ Owner decisions: NS-498 уточняет уже открытый discount policy
 
 Implementation status не повышался: code/test verification не выполнялась. Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 049 — review_no 481–490 (NS-507–NS-516)
+
+Дата: 2026-12-04. Полностью пересмотрены десять строк блока 68.8 «Требования мастер-ТЗ» по checkpoint lines 4456–4465; все десять ранее имели только collision disposition и теперь получили полное semantic review.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 481 | NS-507 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-DOC-006 |
+| 482 | NS-508 | MERGE — SEMANTIC_REVIEWED | CR-DOC-002 |
+| 483 | NS-509 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-DOC-003 |
+| 484 | NS-510 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-DOC-004; CR-DOC-006 |
+| 485 | NS-511 | MERGE — SEMANTIC_REVIEWED | CR-DOC-008 |
+| 486 | NS-512 | MERGE — SEMANTIC_REVIEWED | CR-DOC-008 |
+| 487 | NS-513 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-DOC-007; CR-DOC-006; CR-DOC-012 |
+| 488 | NS-514 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-DOC-005 |
+| 489 | NS-515 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-DOC-005 |
+| 490 | NS-516 | MERGE — SEMANTIC_REVIEWED | CR-DOC-009; CR-ACL-010 |
+
+Итог: 10 SEMANTIC_REVIEWED, 0 новых owner-decision rows, новых canonical requirements нет. Collision disposition для всех десяти строк заменён полным семантическим результатом. Разграничения сохранены: seller-specific branding (481) — не общий бренд установки; canonical PDF bytes (482) — не integrity metadata/checksum (483); template version freeze (484) — не secure asset ingestion (487); DOCX и XLSX (485/486) объединены как опциональные производные из одного snapshot в CR-DOC-008; font/locale determinism (488) и multi-page layout (489) остаются отдельными acceptance invariants внутри renderer family; artifact ACL (490) реализуется совместно CR-DOC-009 и CR-ACL-010. Secure asset management NS-513 трассируется к ingestion validation, asset versioning and audit, не сливая эти разные механизмы в одну операцию.
+
+Ранее открытые решения не дублировались: MVP-набор форматов PDF/DOCX/XLSX, обязательные seller/counterparty реквизиты, форматы/размеры активов, retention, шаблоны и политика воспроизводимости остаются в существующем CR-DOC owner-decision backlog. Implementation status всех десяти строк — NOT_VERIFIED; code/test verification не выполнялась. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 049
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 17 |
+| SEMANTIC_REVIEWED | 377 |
+| OWNER_DECISION_REQUIRED | 113 |
+| NOT_STARTED | 61 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
