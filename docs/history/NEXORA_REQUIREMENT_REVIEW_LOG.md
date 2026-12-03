@@ -713,3 +713,40 @@ Implementation status для семантически разобранных с�
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 034 — review_no 331–340 (NS-357–NS-366)
+
+Дата: 2026-12-03. Проверены NS-357–NS-360 из аудита 56 (checkpoint lines 3042–3045) и NS-361–NS-366 из аудита 57 (checkpoint lines 3144–3149), с учетом findings 57.3–57.6 и owner decisions 57.8. Все десять определений разобраны отдельно.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 331 | NS-357 | NEEDS OWNER DECISION | CR-PRD-003/004/005; CR-DOC-007/009/013; CR-OPS-006/010; CR-ACL-002/010 |
+| 332 | NS-358 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004/006; CR-PRD-004; CR-FIN-009; CR-DOC-001/002/003; CR-AUDIT-001/002 |
+| 333 | NS-359 | MERGE — SEMANTIC_REVIEWED | CR-ACL-002/004/005/007/008/012; CR-PRD-005/007/008; CR-AUDIT-001/002/003 |
+| 334 | NS-360 | MERGE — SEMANTIC_REVIEWED | CR-PRD-003/005/008/009; CR-CSV-003/006/007/008; CR-ACL-004/008; CR-OPS-008 |
+| 335 | NS-361 | MERGE — SEMANTIC_REVIEWED | CR-PRD-001/003/005/009; CR-ACL-002/008; CR-AUDIT-001/002 |
+| 336 | NS-362 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/006/007/009; CR-SYNC; CR-ACL-002/008; CR-AUDIT-001/002 |
+| 337 | NS-363 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/006/007/009; CR-AUDIT-001/002/003; CR-STK-001/010/016 |
+| 338 | NS-364 | MERGE — SEMANTIC_REVIEWED | CR-PRD-005/007/008/009; CR-AUDIT-001/002/003; CR-ACL-002/008 |
+| 339 | NS-365 | NEEDS OWNER DECISION | CR-PRD-002/003/009; CR-STK-002/003/004/008/016; CR-INB; CR-QTE-008; CR-ACL-002/004 |
+| 340 | NS-366 | NEEDS OWNER DECISION | CR-PRD-002/003/006/007/009; CR-STK-002/003/004/008/016; CR-INB; CR-QTE-006/009; CR-AUDIT-001/002; CR-ACL-002/004 |
+
+Итог: 7 SEMANTIC_REVIEWED, 3 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-357: наличие media/documents в MVP и quote output не утверждено; текущий аудит не обнаружил media table/upload/storage policy, но это не является разрешением на реализацию. NS-358: quote line должен хранить immutable product/selected-attribute snapshot и рендериться без зависимости от текущей карточки. NS-359: права на товар, цену и taxonomy разделяются, audit diff охватывает subgroup и все утвержденные поля. NS-360: миграция taxonomy только после inventory, collision report, approved mapping, FK-impact и rollback; миграцию в audit phase не проводить. NS-361/362: стабильный immutable ID и optimistic concurrency. NS-363 отделяет content revisions от stock/activity history. NS-364 требует полный typed before/after diff. NS-365/366 оставляют владельцу политику archive blockers и restore eligibility/authority при ненулевых stock/reserve/transit и открытых операциях.
+
+Критические safety invariants: archive/restore не должны сбрасывать, перемещать или перераспределять количества; исторические КП должны читаться из immutable snapshots; архивный товар не должен исчезать из исторической документации; restore сохраняет исходный ID и ссылки. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 034
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 272 |
+| OWNER_DECISION_REQUIRED | 68 |
+| NOT_STARTED | 200 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
