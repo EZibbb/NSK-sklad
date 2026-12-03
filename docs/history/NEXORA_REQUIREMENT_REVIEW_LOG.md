@@ -1525,3 +1525,40 @@ Implementation status всех десяти строк — NOT_VERIFIED. REVIEW_
 | **Всего** | **568** |
 
 Код, конфигурация, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались. Следующий пакет: review_no 551–560 (NS-563–NS-572).
+
+
+## Batch 056 — review_no 551–560 (NS-563–NS-572)
+
+Дата: 2026-12-04. Проверены все десять исходных формулировок блока 72.6 checkpoint lines 4966–4975, а также контекст целевой цепочки §72.5, открытых решений §72.7 и существующие CR-INB-001…012. Все 10 строк получили SEMANTIC_REVIEWED / MERGE; новых canonical requirements не создавалось.
+
+| review_no | Legacy | Тема | Canonical mapping |
+|---:|---|---|---|
+| 551 | NS-563 | Отдельная сущность supplier inbound shipment, не TransferOrder | CR-INB-001 |
+| 552 | NS-564 | Разделение ordered / dispatched / received / remaining quantities | CR-INB-001 |
+| 553 | NS-565 | Lifecycle CSV review item → shipment или закрытие с причиной | CR-INB-002 |
+| 554 | NS-566 | Supplier, destination, productId, даты и внешний документ | CR-INB-003 |
+| 555 | NS-567 | Явное подтверждение фактической отправки поставщиком | CR-INB-004 |
+| 556 | NS-568 | Частичная приёмка и защита от превышения остатка | CR-INB-005 |
+| 557 | NS-569 | Атомарное проведение приёмки в stock/transit/ledger | CR-INB-006 |
+| 558 | NS-570 | Идемпотентность supplier receipt | CR-INB-007 |
+| 559 | NS-571 | Прослеживаемость receipt до shipment line, товара, склада и актора | CR-INB-009 |
+| 560 | NS-572 | Отдельный supplier return workflow и списание stock при физической отправке | CR-INB-012 |
+
+Семантические границы сохранены: supplier shipment ≠ внутренний TransferOrder; заказ ≠ подтверждённая отправка; CSV review item ≠ shipment; file-import deduplication ≠ receipt idempotency; supplier return ≠ отмена поставки или внутреннего перемещения. Для NS-572 остаётся открытым уже зафиксированный вопрос владельца о включении supplier return в MVP и полномочиях подтверждения физической отправки возврата; отдельный новый owner question не создавался.
+
+Implementation status всех десяти строк — NOT_VERIFIED. Это семантическая консолидация, а не повторная проверка реализации. В существующем preliminary crosswalk CR-INB отражены частично реализованный CSV review registry и отсутствующие/неподтверждённые shipment, dispatch, receipt и return workflows; статусы не повышались и не переинтерпретировались как окончательная сертификация.
+
+### Счётчики после Batch 056
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED | 446 |
+| OWNER_DECISION_REQUIRED | 114 |
+| SEMANTIC_REVIEWED_COLLISION | 0 |
+| NOT_STARTED | 8 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, конфигурация, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались. Следующий пакет: review_no 561–570.
