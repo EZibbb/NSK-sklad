@@ -236,3 +236,17 @@ NS-134 подтверждён как формальная модель buckets: 
 
 Batch 012: review_no 111–120 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Всего обработано 120 строк: 100 SEMANTIC_REVIEWED, 20 OWNER_DECISION_REQUIRED и 28 collision-only rows; 420 строк NOT_STARTED. NS-137 отнесён к строгой валидации количеств; NS-138 — к underflow/conditional update; NS-139 и NS-140 сохраняют отдельные reservation/transfer reconciliation invariants; NS-142 — read-only reconciliation; NS-143 — полнота предметного ledger; NS-144 — контролируемое correction workflow; NS-146 — fault/concurrency acceptance tests. NS-141 требует решения о MVP и approval authority для инвентаризации. NS-145 не создаёт новый вопрос: связан с ранее открытыми RPO/RTO, backup policy и ответственным за restore. Все десять implementation statuses оставлены NOT_VERIFIED; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог и остатки не изменялись; тесты/build/CI/restore drill не запускались.
 
+| Batch 013 | 121–130 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны: 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-154/155 связаны с существующим NS-052 backup/RPO/RTO decision; implementation NOT_VERIFIED |
+
+## 6.6. Текущий счётчик после Batch 013
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 108 |
+| OWNER_DECISION_REQUIRED | 22 |
+| NOT_STARTED | 410 |
+| **Всего** | **568** |
+
+Batch 013: review_no 121–130 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Всего обработано 130 строк: 108 SEMANTIC_REVIEWED, 22 OWNER_DECISION_REQUIRED и 28 collision-only rows; 410 строк NOT_STARTED. NS-147 трассирован к immutable product history/versioning; NS-148 — к immutable warehouse identity snapshots; NS-149 — к полноте before/after quantity ledger; NS-150 — к tamper-evident integrity; NS-151 — к cross-domain lifecycle audit; NS-152 — к non-destructive catalog replacement; NS-153 — к полному audit export; NS-156 — к восстановлению из проверенной backup, а не из неполного ledger. NS-154/155 требуют решений о backup schedule/retention/off-site/encryption/owner и RPO/RTO/restore cadence; они объединены с существующим NS-052 и не создают отдельного дублирующего бизнес-вопроса. Все десять implementation statuses оставлены NOT_VERIFIED; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и пользовательские данные не изменялись; тесты/build/CI/backup/restore drill не запускались.
+
