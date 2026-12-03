@@ -76,22 +76,25 @@ Implementation status ведётся независимо: `IMPLEMENTED`, `PARTI
 | Batch 002 | 011–020 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 5 SEMANTIC_REVIEWED, 5 OWNER_DECISION_REQUIRED; implementation status для всех оставлен NOT_VERIFIED; commit `e2e787e3f5b3182865a5ab4e963e8af56df59e0b` |
 | Batch 003 | 021–030 | REVIEWED / OWNER DECISION OPEN | 10 строк разобраны; 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; добавлено новое каноническое CR-STK-017; implementation status для всех оставлен NOT_VERIFIED; tracker commit `e4c15bfc5eb5de49a914fe8d3b9d4be05c43b25d` |
 | Batch 004 | 031–040 | REVIEWED | 10 строк разобраны; 10 SEMANTIC_REVIEWED; добавлены CR-PRD-010 и CR-SYNC-010/011/012; повторы NS-071/073/074/076 сведены с существующими требованиями; implementation status для всех оставлен NOT_VERIFIED; tracker commit `0d70eaba099a649c162ef34d8b1cb3c84af6da81` |
+| Batch 005 | 041–050 | REVIEWED | 10 строк разобраны; 10 SEMANTIC_REVIEWED; NS-084 collision merge полностью проверен; NS-085/086/087 сохранены как отдельные инварианты; NS-078…083 привязаны к FX/CSV/ACL/inbound canonical controls; implementation status NOT_VERIFIED; tracker commit `1efd90ee13053e8e14582d87d0baf3effef5b5a6` |
 
 Следующие пакеты добавляются в эту таблицу после обновления CSV и повторной проверки из GitHub. Нельзя объявлять пакет завершённым, если его изменения не записаны и не перечитаны.
 
-## 6.1. Текущий счётчик после Batch 004
+## 6.1. Текущий счётчик после Batch 005
 
 | Tracker status | Количество |
 |---|---:|
-| SEMANTIC_REVIEWED_COLLISION | 50 |
-| SEMANTIC_REVIEWED | 32 |
+| SEMANTIC_REVIEWED_COLLISION | 46 |
+| SEMANTIC_REVIEWED | 42 |
 | OWNER_DECISION_REQUIRED | 8 |
-| NOT_STARTED | 478 |
+| NOT_STARTED | 472 |
 | **Всего** | **568** |
 
-Batch 001: review_no 001–010 (8 semantic, 2 owner decisions). Batch 002: 011–020 (5 semantic, 5 owner decisions). Batch 003: 021–030 (9 semantic, 1 owner decision). Batch 004: 031–040 (10 semantic). Итого первично разобрано 40 строк. Восемь открытых owner decisions без изменения: NS-047 reactivation credential policy; NS-048 employee/audit retention and anonymization; NS-025 audit threat model/tamper evidence; NS-052 backup RPO/RTO and operational policy; NS-053 production hosting/topology and accountable owner; NS-054 product archive blockers vs controlled exception; NS-056 product retention/hard-delete policy; NS-060 category/subgroup taxonomy (free text vs managed reference data).
+Batch 001: review_no 001–010 (8 semantic, 2 owner decisions). Batch 002: 011–020 (5 semantic, 5 owner decisions). Batch 003: 021–030 (9 semantic, 1 owner decision). Batch 004: 031–040 (10 semantic). Batch 005: 041–050 (10 semantic; из них 4 ранее имели только collision disposition и теперь прошли полную семантическую проверку). Итого первично разобрано 50 строк: 42 SEMANTIC_REVIEWED и 8 OWNER_DECISION_REQUIRED; ещё 46 collision rows ждут полного review; 472 строки NOT_STARTED.
 
-В Batch 004 добавлены CR-PRD-010 (производительность дерева каталога), CR-SYNC-010 (доступность модальных окон), CR-SYNC-011 (достоверная обратная связь/clipboard) и CR-SYNC-012 (единый контракт экранных состояний). NS-071, NS-073, NS-074 и NS-076 признаны дополнительными источниками уже существующих канонических инвариантов, без создания дубликатов. Все reviewed rows имеют implementation status NOT_VERIFIED; REVIEW_COMPLETE пока не присвоен ни одной строке.
+Восемь открытых owner decisions без изменения: NS-047 reactivation credential policy; NS-048 employee/audit retention and anonymization; NS-025 audit threat model/tamper evidence; NS-052 backup RPO/RTO and operational policy; NS-053 production hosting/topology and accountable owner; NS-054 product archive blockers vs controlled exception; NS-056 product retention/hard-delete policy; NS-060 category/subgroup taxonomy (free text vs managed reference data).
+
+В Batch 005 новые canonical requirements не создавались: NS-078…083 уже покрыты CR-FIN-005, CR-ACL-002/008, CR-CSV-006/007 и CR-INB-002/007/009; NS-084…087 привязаны к CR-STK-002/004/005/006/009. NS-084 подтверждён как семантический merge REQ-0047 + REQ-0058; NS-085/086/087 сохраняют отдельные инварианты. Все reviewed rows имеют implementation status NOT_VERIFIED; REVIEW_COMPLETE пока не присвоен ни одной строке.
 
 ## 7. Отдельный backlog ранних legacy definitions
 
