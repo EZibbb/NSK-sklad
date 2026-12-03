@@ -750,3 +750,40 @@ Implementation status для семантически разобранных с�
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 035 — review_no 341–350 (NS-367–NS-376)
+
+Дата: 2026-12-03. Проверены NS-367–NS-373 из аудита 57 (checkpoint lines 3150–3156) и NS-374–NS-376 из аудита 58 (checkpoint lines 3244–3246), с учетом findings 57.3–57.8 и 58.2–58.8. Все десять определений семантически разобраны.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 341 | NS-367 | MERGE — SEMANTIC_REVIEWED | CR-PRD-002/003/005/009; CR-ACL-002/004; CR-AUDIT-001/002 |
+| 342 | NS-368 | NEEDS OWNER DECISION | CR-ACL-002/004/005/008/012; CR-PRD-005/007/008; CR-AUDIT-001/002/003 |
+| 343 | NS-369 | NEEDS OWNER DECISION | CR-PRD-003/004/005; CR-DOC-007/009/013; CR-OPS-006/010; CR-ACL-002/010; CR-AUDIT-001/002 |
+| 344 | NS-370 | MERGE — SEMANTIC_REVIEWED | CR-QTE-004/006/008; CR-PRD-004/005; CR-FIN-009; CR-DOC-001/002/003; CR-AUDIT-001/002 |
+| 345 | NS-371 | NEEDS OWNER DECISION | CR-PRD-005/006/007/009; CR-STK-001/002/003/004/008/016; CR-INB; CR-QTE-006/008/009; CR-AUDIT-001/002; CR-OPS-008 |
+| 346 | NS-372 | NEEDS OWNER DECISION | CR-PRD-002/003/006/007/009; CR-STK-002/003/004/008/016; CR-INB; CR-ACL-002/004; CR-AUDIT-001/002 |
+| 347 | NS-373 | MERGE — SEMANTIC_REVIEWED | CR-PRD-001/002/003/005/006/007/009; CR-STK-002/003/004/008/016; CR-INB; CR-QTE-004/006/008/009; CR-ACL-002/004/008; CR-AUDIT-001/002/003 |
+| 348 | NS-374 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/008/009; CR-STK-002/003/004/008/016; CR-PRD-004/005/009; CR-ACL-002/004/008; CR-AUDIT-001/002/003 |
+| 349 | NS-375 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/008/009; CR-STK-002/003/004/008/016; CR-PRD-004/005/009; CR-ACL-002/004/008; CR-AUDIT-001/002/003 |
+| 350 | NS-376 | MERGE — SEMANTIC_REVIEWED | CR-STK-002/003/004/008/016; CR-QTE-006/008/009; CR-PRD-002/003/009; CR-ACL-002/004/008; CR-SYNC; CR-AUDIT-001/002/003 |
+
+Итог: 6 SEMANTIC_REVIEWED, 4 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-367 фиксирует архив как обратимое состояние, а не hard delete, с корректной терминологией и impact report. NS-368 оставляет владельцу утверждение role/action/field matrix, консолидируя NS-336/359. NS-369 — решение о media/document assets и их MVP/quote scope, консолидируя NS-357. NS-370 подтверждает выбор только активных товаров для новых КП и immutable historical quote-line snapshots. NS-371 требует целостности всех operational и historical references; retention/hard-delete policy требует решения владельца и консолидируется с NS-056. NS-372 — restore preconditions/authority, консолидируется с NS-365/366. NS-373 — acceptance matrix, не самостоятельная новая функция. NS-374/375/376 — quote-line reservation linkage, отдельное подтвержденное действие резерва и серверная атомарная перепроверка active product/warehouse/free quantity.
+
+Резерв не должен создаваться сохранением/редактированием/экспортом КП. Цена и FX остаются в quote snapshot, а не в reservation. Клиентская доступность — только предварительная подсказка; сервер проверяет остаток при commit. Текущий последовательный тест не доказывает конкурентную безопасность двух HTTP-запросов/процессов. Текущее округление количества через Math.round и отсутствие idempotency key зафиксированы как дефекты/недостающие требования; не считать их исправленными. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 035
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 278 |
+| OWNER_DECISION_REQUIRED | 72 |
+| NOT_STARTED | 190 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
