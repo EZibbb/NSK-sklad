@@ -676,3 +676,40 @@ Implementation status для семантически разобранных с�
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 033 — review_no 321–330 (NS-347–NS-356)
+
+Дата: 2026-12-03. Проверены NS-347–NS-348 из аудита 55 (checkpoint lines 2915–2916) и NS-349–NS-356 из аудита 56 (checkpoint lines 3034–3041), включая анализ существующей taxonomy, открытые решения владельца и ограничения на миграцию.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 321 | NS-347 | MERGE — SEMANTIC_REVIEWED | CR-FIN-001/002/003/007/009/010; CR-DOC-001/005/014; CR-QTE-006 |
+| 322 | NS-348 | MERGE — SEMANTIC_REVIEWED | CR-ACL-002/004/005/010/012; CR-DOC-006/007/012; CR-AUDIT-001/002/003; CR-OPS |
+| 323 | NS-349 | NEEDS OWNER DECISION | CR-PRD-001/003/005/008/010; CR-CSV-001/005/006/009; CR-ACL-002/004 |
+| 324 | NS-350 | NEEDS OWNER DECISION | CR-PRD-003/005/008; CR-CSV-002/003/005/006/007/009 |
+| 325 | NS-351 | MERGE — SEMANTIC_REVIEWED | CR-PRD-001/003/005/008/009; CR-CSV-005/006/007 |
+| 326 | NS-352 | MERGE — SEMANTIC_REVIEWED | CR-CSV-001/004/005/006/007/008/009/010; CR-PRD-003/005/008 |
+| 327 | NS-353 | MERGE — SEMANTIC_REVIEWED | CR-CSV-001/002/003/005/006/007/008; CR-PRD-003/008/009 |
+| 328 | NS-354 | MERGE — SEMANTIC_REVIEWED | CR-PRD-010/011; CR-CSV-005/010 |
+| 329 | NS-355 | NEEDS OWNER DECISION | CR-PRD-001/003/005/008; CR-CSV-005/009; CR-QTE-004 |
+| 330 | NS-356 | NEEDS OWNER DECISION | CR-PRD-001/003/004/005; CR-QTE-004; CR-CSV-005/009; CR-ACL-002/003/005 |
+
+Итог: 6 SEMANTIC_REVIEWED, 4 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-349 продолжает ранее открытый NS-060 (free text vs managed taxonomy). NS-350 зависит от утверждённой иерархии и read-only inventory distinct values/collisions. NS-351 требует серверной целостности parent-child и защиты используемых узлов. NS-352/353 разделяют строгую схему нового CSV и ограниченную legacy compatibility с диагностикой ambiguity. NS-354 унифицирует search fields между клиентом и сервером. NS-355/356 не позволяют выдумывать атрибуты: сначала владелец подтверждает реальные поля и примеры ассортимента.
+
+Критическое ограничение аудита: существующие свободнотекстовые значения и ID сохраняются. Никакая нормализация, переименование, объединение taxonomy values или миграция каталога в рамках этой проверки не выполняется. Для reviewed rows implementation status NOT_VERIFIED; для owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 033
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 265 |
+| OWNER_DECISION_REQUIRED | 65 |
+| NOT_STARTED | 210 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
