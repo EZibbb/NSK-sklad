@@ -489,3 +489,23 @@ Implementation status CR-REG — NOT VERIFIED: адресный code/test crossw
 Implementation status CR-OPS — NOT VERIFIED: адресный code/test crosswalk не выполнялся, тесты не запускались. Конкретная hosting topology, backup schedule/retention, RPO/RTO, ключи шифрования, proxy/TLS и операционная ответственность остаются решениями владельца продукта.
 
 Изменён только канонический реестр и настоящий consolidation report. Код, приложение, БД, каталог, остатки и пользовательские данные не менялись.
+
+
+### 10.14. Канонические семьи CR-SYNC и CR-SEC; дополнительные границы
+
+После сверки исходного inventory добавлены две самостоятельные семьи:
+
+**CR-SYNC — клиентская синхронизация и конкурентное состояние интерфейса (9 требований).** Консолидированы NEXORA-REQ-0195…0204 (NS-221…230): разделение mutation/refresh, snapshot freshness, stale response protection, session-bound requests, modal/submitting lifecycle, retry-safe UX при неизвестном исходе мутации, conflict refresh, локальные async error/retry states, единый API error contract и frontend concurrency acceptance tests.
+
+**CR-SEC — безопасность браузера и клиентского приложения (10 требований).** Консолидированы NEXORA-REQ-0205…0214 (NS-231…240): безопасный React rendering/XSS, browser storage allowlist, session token/CSRF architecture, полный сброс session-scoped state, security headers, CSP/origin inventory, URL/new-window policy, file handling/export security, dependency vulnerability management и production-like security acceptance.
+
+Границы без дублирования:
+- CR-SYNC-004 отвечает за отбрасывание ответов старой session generation; CR-SEC-004 — за полный сброс клиентского session-scoped state. Серверная идентичность, ACL и impersonation остаются CR-ACL.
+- CR-SEC-005/010 задают security требования и проверку фактических headers/cookies; ingress, TLS/proxy, CORS, abuse controls и release/runtime gate остаются CR-OPS.
+- File handling security в CR-SEC-008 связан с artifact storage/ACL CR-DOC и CSV import/export CR-CSV, но не заменяет их доменные требования.
+- NEXORA-REQ-0237 (NS-263) отнесён к CR-OPS как общий middleware/runtime error boundary; отдельная CR-API не создаётся.
+- NEXORA-REQ-0238…0242 (NS-264…268) остаются CR-ACL.
+- NEXORA-REQ-0015 (NS-052) уже покрыт CR-OPS backup/restore; CR-AUDIT не создаётся только на основании этой строки.
+- NS-025/tamper-evident audit ledger оставлен на отдельное адресное сопоставление с CR-STK-014, CR-ACL actor attribution и retention/export; новая семья пока не утверждается.
+
+Implementation status CR-SYNC и CR-SEC — NOT VERIFIED. Code/test crosswalk не выполнялся, тесты не запускались. Изменены только документы консолидации; приложение, БД, каталог, остатки и пользовательские данные не менялись.
