@@ -4,6 +4,10 @@
 
 ## Документы
 
+- [Финальная контрольная точка Source-to-Canonical Traceability, 2026-12-04](NEXORA_FINAL_SOURCE_TRACEABILITY_CHECKPOINT_2026-12-04.md) — все 568/568 строк рассмотрены; 454 семантически сопоставлены без блокирующего решения, 114 требуют дедуплицированных решений владельца; ограничения и следующие этапы.
+- [NEXORA — requirement-by-requirement review log](NEXORA_REQUIREMENT_REVIEW_LOG.md) — история пакетов и контрольные счётчики; source traceability 568/568 завершена, owner decisions остаются открыты.
+- [NEXORA — requirement review tracker](NEXORA_REQUIREMENT_REVIEW_TRACKER.csv) — единственный построчный master tracker, 568 исходных строк.
+
 - [Контрольная точка аудита NEXORA, 2026-12-02](2026-12-02_OPTICSTOCK_AUDIT_CHECKPOINT.md) — актуальная сводка read-only аудита, scope NSCOM MVP, складские правила, матрица NS-001…NS-016, auth/permissions, FX, SQLite schema/migrations, write paths, транзакции, тесты целостности, CSV/import risks, UI и ролевые сценарии, жизненный цикл товаров/сотрудников и сессий, матрица API permissions, аудит коммерческих предложений и резервов, складов и реестра входящего транзита, журнал аудита и CSV export (лимит 10 000 строк), backup/restore production gates, жизненный цикл товаров и риски архивации, категории/склады/массовые цены/CSV round-trip, UI/доступность/пользовательские сценарии, профиль/сотрудники/FX/CSV/входящий транзит, складские операции/целостность остатков, согласованный scope коммерческих предложений; мастер-ТЗ v1.0 ещё не утверждено.
 
 
