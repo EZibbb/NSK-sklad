@@ -153,3 +153,5 @@
 - [NEXORA — Phase 2: разбор коллизий legacy NS-084…094 и NS-506…519](NEXORA_COLLISION_RESOLUTION_PHASE2.md) — source-level mapping, working canonical keys and provisional merge/keep-separate decisions.
 
 - [NEXORA — Canonical Requirements Register (Phase 2)](NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md) — first 16 canonical stock/inventory/transfer requirements with source-row traceability, open decisions and implementation evidence status.
+
+- [NEXORA — единый реестр требований Phase 3](NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md) — управляющая карта 13 CR-семейств, 568 исходных строк, статусы доказательств, пробелы трассировки, коллизии legacy ID и открытые решения; working draft, не Master Specification.
