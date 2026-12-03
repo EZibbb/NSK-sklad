@@ -932,3 +932,39 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 040 — review_no 391–400 (NS-417–NS-426)
+
+Дата: 2026-12-03. Проверены NS-417…422 из аудита 61 (checkpoint lines 3507–3512) и NS-423…426 из аудита 62 (checkpoint lines 3630–3633), с контекстом финансовой модели, продавцов, реквизитов и разграничения профиля установки. Все десять строк рассмотрены отдельно.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 391 | NS-417 | MERGE — SEMANTIC_REVIEWED | CR-FIN-002 |
+| 392 | NS-418 | NEEDS OWNER DECISION | CR-FIN-002/003 |
+| 393 | NS-419 | NEEDS OWNER DECISION | CR-FIN-003 |
+| 394 | NS-420 | MERGE — SEMANTIC_REVIEWED | CR-FIN-009; CR-QTE-006/003/004 |
+| 395 | NS-421 | MERGE — SEMANTIC_REVIEWED | CR-FIN-010; CR-QTE-009; CR-DOC-014 |
+| 396 | NS-422 | MERGE — SEMANTIC_REVIEWED | CR-FIN-002/003; CR-DOC-005 |
+| 397 | NS-423 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-OPS-009; CR-QTE-002 |
+| 398 | NS-424 | NEEDS OWNER DECISION | CR-QTE-002 |
+| 399 | NS-425 | NEEDS OWNER DECISION | CR-QTE-002; CR-FIN-007; CR-DOC-001; CR-ACL-002/006 |
+| 400 | NS-426 | NEEDS OWNER DECISION | CR-QTE-002; CR-ACL-005 |
+
+Итог: 5 SEMANTIC_REVIEWED, 5 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-417 закреплён в CR-FIN-002: финансовые значения и промежуточные расчёты требуют точного decimal/minor-unit представления; SQLite REAL/JS floating point не могут быть единственным источником истины. NS-418 оставляет владельцу точные scale/precision по валютам, unit price, скидкам, промежуточным величинам и отображению; не переносить универсальные два знака на все этапы. NS-419 требует утверждённого порядка line/discount/tax/document calculations и метода округления, без самовольного выбора half-up/half-even. NS-420 уточняет полный неизменяемый financial snapshot на каждую ревизию и объединён с CR-FIN-009/quote snapshots. NS-421 задаёт тестовую матрицу для границ точности, больших сумм, округления, скидок, налогов после утверждения политики, FX и неизменности исторического КП; тестовое требование не доказывает наличие/успешность тестов. NS-422 разделяет точные хранимые значения и локализованное округлённое отображение UI/PDF. NS-423 сохраняет отдельность CompanyProfile установки и seller registry: автоматическая миграция/тождество запрещены без явного решения. NS-424 требует выбрать поддерживаемые юридические формы продавца и условные поля; юридическую корректность должен подтвердить бухгалтер/юрист. NS-425 оставляет открытым состав и обязательность реквизитов по форме продавца, включая адреса, налоговые и банковские данные; нельзя считать КПП или банковские поля универсально обязательными. NS-426 требует утвердить реальный список продавцов, default assignment и доступность по менеджерам; сама поддержка нескольких записей не решает бизнес-политику.
+
+Пять owner-decision строк консолидированы с существующими решениями NS-315/316/330 (денежная точность, округление, расчёты), NS-344/425/430/431 (seller requisites/tax/bank policy), NS-392 (seller allowlist) и NS-415 (налоговый профиль). Новых независимых owner questions не добавлено. Implementation status для пяти semantic rows — NOT_VERIFIED; для пяти owner-decision rows — NEEDS_OWNER_DECISION. Checkpoint ранее указывает, что decimal-safe quote calculations и полная налоговая/скидочная модель отсутствуют; данный пакет выполняет семантическую трассировку, а не свежую проверку кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 040
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 312 |
+| OWNER_DECISION_REQUIRED | 88 |
+| NOT_STARTED | 140 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
