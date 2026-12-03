@@ -42,9 +42,10 @@
 
 - Все 568 исходных строк имеют постоянные номера review_no 001–568.
 - 50 строк имеют ранее принятое решение по collision resolution (`SEMANTIC_REVIEWED_COLLISION`); это не означает полной проверки реализации.
-- Batch 001 (review_no 001–010) пройден: 8 строк получили `SEMANTIC_REVIEWED`, 2 строки — `OWNER_DECISION_REQUIRED`.
-- 508 строк остаются `NOT_STARTED`.
-- Ни одна строка пока не получила `REVIEW_COMPLETE`: implementation evidence остаётся `NOT_VERIFIED`, а для двух строк требуются решения владельца.
+- Batch 001 (review_no 001–010): 8 строк `SEMANTIC_REVIEWED`, 2 — `OWNER_DECISION_REQUIRED`.
+- Batch 002 (review_no 011–020): 5 строк `SEMANTIC_REVIEWED`, 5 — `OWNER_DECISION_REQUIRED`.
+- Итого по первым 20 строкам: 13 `SEMANTIC_REVIEWED`, 7 `OWNER_DECISION_REQUIRED`; 498 строк остаются `NOT_STARTED`.
+- 50 collision rows сохраняют отдельный предварительный статус. Ни одна строка пока не получила `REVIEW_COMPLETE`; implementation evidence остаётся `NOT_VERIFIED`.
 - NS-028 (review_no 009) — агрегированное описание коммерческого scope NS-028…NS-038, не 11 отдельных восстановленных определений.
 
 После каждого пакета обновляются строки CSV, история пакетов и контрольные счётчики. Не закрывать строки только по упоминанию в других документах.
