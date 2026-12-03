@@ -157,3 +157,4 @@
 - [NEXORA — единый реестр требований Phase 3](NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md) — управляющая карта 13 CR-семейств, 568 исходных строк, статусы доказательств, пробелы трассировки, коллизии legacy ID и открытые решения; working draft, не Master Specification.
 - [NEXORA — final legacy NS collision resolution](NEXORA_COLLISION_RESOLUTION_FINAL.md) — окончательное решение по NS-084…NS-094 и NS-506…NS-519: 50 исходных определений сведены к 44 каноническим требованиям без потери provenance.
 - [NEXORA — collision canonical mapping](NEXORA_COLLISION_CANONICAL_MAPPING.csv) — построчная карта 50 source definitions с canonical key, merge/keep-separate решением и парной ссылкой.
+- [NEXORA — early legacy requirement recovery](NEXORA_EARLY_LEGACY_REQUIREMENT_RECOVERY.md) — восстановленные краткие summaries NS-002…NS-016, агрегированное упоминание NS-028…NS-038 и список 22 индивидуально невосстановленных ранних записей.
