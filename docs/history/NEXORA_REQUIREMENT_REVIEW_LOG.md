@@ -824,3 +824,39 @@ Implementation status для восьми семантически разобр�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 037 — review_no 361–370 (NS-387–NS-396)
+
+Дата: 2026-12-03. Проверены десять строк аудита 59, checkpoint lines 3325–3334, с учетом полного раздела 59.5–59.7 и существующих CR-ACL/CR-QTE/CR-AUDIT. Все исходные определения рассмотрены по отдельности.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 361 | NS-387 | MERGE — SEMANTIC_REVIEWED | CR-ACL-001/008 |
+| 362 | NS-388 | NEEDS OWNER DECISION | CR-ACL-003/004/011 |
+| 363 | NS-389 | MERGE — SEMANTIC_REVIEWED | CR-ACL-004/002; CR-QTE-001/009 |
+| 364 | NS-390 | MERGE — SEMANTIC_REVIEWED | CR-ACL-007/002; CR-QTE-008 |
+| 365 | NS-391 | NEEDS OWNER DECISION | CR-ACL-006/002; CR-QTE-003 |
+| 366 | NS-392 | NEEDS OWNER DECISION | CR-ACL-005/002; CR-QTE-002 |
+| 367 | NS-393 | NEEDS OWNER DECISION | CR-ACL-001/002/003/007/008; CR-STK-006 |
+| 368 | NS-394 | MERGE — SEMANTIC_REVIEWED | CR-QTE-009; CR-ACL-008/009; CR-AUDIT-001/002/003 |
+| 369 | NS-395 | MERGE — SEMANTIC_REVIEWED | CR-ACL-008/009; CR-QTE-009; CR-AUDIT-001 |
+| 370 | NS-396 | MERGE — SEMANTIC_REVIEWED | CR-ACL-012 and related ACL controls |
+
+Итог: 6 SEMANTIC_REVIEWED, 4 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-387 требует стабильного owner_member_id и actor IDs, отделяя автора от текущего ответственного и не используя display name/login как ACL key. NS-388 — решение own-only vs company-wide manager visibility и правила reassignment/delegation; own-only остается безопасным default до утверждения. NS-389 подтверждает руководительский обзор компании, но глобальный просмотр не означает неограниченное делегированное редактирование. NS-390 требует минимизации складского DTO/API: кладовщик получает только поля для исполнения, без цен/скидок/маржи и ненужных реквизитов. NS-391 оставляет владельцу выбор общего корпоративного справочника контрагентов или per-manager ownership и точную матрицу операций/контактных данных. NS-392 требует seller allowlist на backend; владелец утверждает назначение, множественный доступ и исключения. NS-393 разделяет стабильного creator identity и текущего ответственного, но права менеджеров на чужие резервы и полномочия кладовщика остаются owner decision и консолидируются с NS-384. NS-394 требует неизменяемой истории версий/событий КП с actor/effective role/impersonator/time/operation ID/structured diff; не смешивать с stock ledger. NS-395 сохраняет одновременно acting admin и effective employee. NS-396 — интеграционная матрица прямых API проверок по роли, ownership, действиям и IDOR; наличие тестового требования не означает существование тестов.
+
+Owner decisions по NS-388, NS-391, NS-392 и NS-393 консолидированы с существующими ACL owner questions; отдельные дубли не создавались. Implementation status для шести semantic rows — NOT_VERIFIED; для четырех owner-decision rows — NEEDS_OWNER_DECISION. Quote module remains absent in previously bounded default-branch scan; this package is semantic consolidation, not a fresh implementation verification. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 037
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 292 |
+| OWNER_DECISION_REQUIRED | 78 |
+| NOT_STARTED | 170 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
