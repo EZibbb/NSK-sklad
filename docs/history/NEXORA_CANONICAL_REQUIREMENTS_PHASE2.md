@@ -1118,3 +1118,36 @@ Append-only на уровне application API является необходи�
 - NEXORA-REQ-0230 (NS-256): безопасные operational logs/redaction — CR-OPS-010, не audit ledger.
 
 **Implementation status CR-AUDIT:** NOT VERIFIED. Threat model, storage design, key management, retention periods и completeness of export не подтверждены адресным code/test crosswalk; тесты не запускались.
+---
+
+## Дополнение Batch 015 — листовые требования по производительности и спискам
+
+Эти требования добавлены по результатам построчной трассировки NS-173…NS-176. Они расширяют рабочий канонический реестр; implementation status остаётся NOT VERIFIED. Это не утверждение реализации и не утверждение Master Technical Specification.
+
+### CR-PRD-011 — Серверная пагинация каталога в основном UI
+
+Основной интерфейс каталога использует серверный paginated products API с поиском и фильтрами; /api/state не загружает полный каталог и все stock buckets для построения каталога. Страница включает только необходимые product rows и связанные stock summaries. Клиент не должен незаметно переключаться на полный snapshot как альтернативный путь. Приёмка проверяет начальную загрузку, поиск/фильтры, переходы страниц и отсутствие полной коллекции в bootstrap.
+
+**Источник:** NEXORA-REQ-0147 (NS-173).
+**Связи:** CR-PRD-010 (каталожный UX/производительность), CR-SYNC (загрузка и freshness).
+
+### CR-SYNC-013 — Ограниченный bootstrap и разделение ресурсов
+
+Bootstrap /api/state возвращает только минимальные данные установки, необходимые для запуска оболочки: профильные справочники, FX, метаданные складов и агрегаты/counts, ограниченные ролью. Каталог, transfers, reservations, ledger и другие растущие коллекции загружаются отдельными авторизованными и ограниченными endpoint. Запрещены неограниченные коллекции в bootstrap. Для каждого ресурса определяются контракт загрузки, loading/error/empty и обновление после mutation.
+
+**Источник:** NEXORA-REQ-0148 (NS-174).
+**Связи:** CR-SYNC-001/002/008; серверный scope — CR-ACL.
+
+### CR-STK-018 — Серверная пагинация и поиск внутренних перемещений
+
+Список внутренних перемещений загружается отдельным серверным endpoint с allowlisted filters по status, warehouse, search и date. API применяет серверные permissions, ограничивает page size и обеспечивает стабильную сортировку/cursor с уникальным tie-breaker. По умолчанию загружаются активные и последние документы; полная история доступна отдельным запросом. Не допускается неограниченная загрузка всех transfers в bootstrap или повторное скачивание полной истории после каждой mutation.
+
+**Источник:** NEXORA-REQ-0149 (NS-175).
+**Связи:** CR-STK-009/010 (lifecycle), CR-ACL (permissions), CR-SYNC (resource refresh).
+
+### CR-STK-019 — Серверная пагинация и поиск резервов
+
+Список резервов загружается отдельным серверным endpoint с allowlisted filters по status, warehouse, client, number и date. API применяет серверные permissions, ограничивает page size и обеспечивает стабильную сортировку/cursor с уникальным tie-breaker. По умолчанию загружаются активные и последние резервы; полная история доступна отдельным запросом. Не допускается неограниченная загрузка всех reservations в bootstrap или повторное скачивание полной истории после каждой mutation.
+
+**Источник:** NEXORA-REQ-0150 (NS-176).
+**Связи:** CR-STK-006 (reservation semantics), CR-ACL (permissions), CR-SYNC (resource refresh).
