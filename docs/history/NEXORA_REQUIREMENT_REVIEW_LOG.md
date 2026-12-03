@@ -162,3 +162,22 @@ Batch 008: review_no 071–080 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 Разделения: export authorization ≠ обычное catalog read; actor attribution ≠ record authorization; adversarial HTTP acceptance suite ≠ единичный ACL/idempotency invariant; product archive ≠ warehouse archive; restore ≠ SKU reuse policy; immutable product snapshot ≠ generated document artifact; product timeline ≠ immutable version record; initial stock validation ≠ subsequent stock movement validation. Все десять implementation statuses остаются NOT_VERIFIED. REVIEW_COMPLETE не присваивался.
 
 Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+| Batch 009 | 081–090 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны; 8 SEMANTIC_REVIEWED, 2 OWNER_DECISION_REQUIRED; NS-108 SKU reuse и NS-109 privileged recovery оставлены на утверждение владельца; NS-115 разложен на существующие CR-FIN contracts; implementation NOT_VERIFIED |
+
+## 6.4. Текущий счётчик после Batch 009
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 75 |
+| OWNER_DECISION_REQUIRED | 15 |
+| NOT_STARTED | 450 |
+| **Всего** | **568** |
+
+Batch 009: review_no 081–090 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Полностью разобрано 90 строк: 75 SEMANTIC_REVIEWED и 15 OWNER_DECISION_REQUIRED; 28 collision rows ожидают полного review; 450 строк NOT_STARTED. NS-108 требует отдельного решения о повторном использовании SKU между активными и архивными поколениями. NS-109 требует решения о ролях и допустимых действиях привилегированного восстановления товара с stranded stock; это не дублирует NS-054, который касается условий блокировки архивации. NS-115 — SPLIT на существующие CR-FIN-001/002/003/004/007/008/009/010 и CR-QTE-006; новые canonical requirements не создавались.
+
+Разделения: product FK/history integrity ≠ archive policy; immutable product ID ≠ SKU reuse business policy; archived-product recovery ≠ ordinary product restore/archive; quote domain model ≠ document artifacts; seller organization ≠ buyer/counterparty ≠ supplier; quote revision snapshot ≠ PDF artifact; current-source independence ≠ snapshot field definition; monetary model/precision/rounding/FX/tax/discount remain separate controls; quote-to-reserve command ≠ ordinary quote mutation. Все десять implementation statuses остаются NOT_VERIFIED. REVIEW_COMPLETE не присваивался.
+
+Код, SQLite schema/data, каталог, складские остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
