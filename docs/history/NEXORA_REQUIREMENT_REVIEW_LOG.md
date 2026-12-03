@@ -250,3 +250,17 @@ Batch 012: review_no 111–120 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED
 
 Batch 013: review_no 121–130 (8 SEMANTIC_REVIEWED и 2 OWNER_DECISION_REQUIRED). Всего обработано 130 строк: 108 SEMANTIC_REVIEWED, 22 OWNER_DECISION_REQUIRED и 28 collision-only rows; 410 строк NOT_STARTED. NS-147 трассирован к immutable product history/versioning; NS-148 — к immutable warehouse identity snapshots; NS-149 — к полноте before/after quantity ledger; NS-150 — к tamper-evident integrity; NS-151 — к cross-domain lifecycle audit; NS-152 — к non-destructive catalog replacement; NS-153 — к полному audit export; NS-156 — к восстановлению из проверенной backup, а не из неполного ledger. NS-154/155 требуют решений о backup schedule/retention/off-site/encryption/owner и RPO/RTO/restore cadence; они объединены с существующим NS-052 и не создают отдельного дублирующего бизнес-вопроса. Все десять implementation statuses оставлены NOT_VERIFIED; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и пользовательские данные не изменялись; тесты/build/CI/backup/restore drill не запускались.
 
+| Batch 014 | 131–140 | REVIEWED / OWNER DECISIONS OPEN | 10 строк разобраны: 4 SEMANTIC_REVIEWED, 6 OWNER_DECISION_REQUIRED; NS-160/161/162/164/165/166 требуют явных решений по least privilege, account enumeration, admin cardinality, password lifecycle, MFA и session policy; implementation NOT_VERIFIED |
+
+## 6.7. Текущий счётчик после Batch 014
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 112 |
+| OWNER_DECISION_REQUIRED | 28 |
+| NOT_STARTED | 400 |
+| **Всего** | **568** |
+
+Batch 014: review_no 131–140 (4 SEMANTIC_REVIEWED и 6 OWNER_DECISION_REQUIRED). Всего обработано 140 строк: 112 SEMANTIC_REVIEWED, 28 OWNER_DECISION_REQUIRED и 28 collision-only rows; 400 строк NOT_STARTED. NS-157 отнесён к сохранению исторических ссылок и запрету orphan references; NS-158 — к regression suite полного audit export; NS-159 — к endpoint×role×action server-side RBAC matrix; NS-163 — к immutable employee/member identity и actor attribution. NS-160 требует утвердить read least privilege по FX history, ledger, warehouses, CSV export и account hints; NS-161 — решить account enumeration в bootstrap; NS-162 — определить допустимую cardinality активных admin; NS-164 — утвердить password lifecycle/legacy sunset; NS-165 — принять решение о MFA scope/method; NS-166 — утвердить session inventory/revocation/device/idle policy. Owner decisions не трактуются как уже утверждённые решения. Все десять implementation statuses оставлены NOT_VERIFIED либо NEEDS_OWNER_DECISION; REVIEW_COMPLETE не присваивался. Код, SQLite, каталог, остатки и учётные записи не изменялись; тесты/build/CI не запускались.
+
