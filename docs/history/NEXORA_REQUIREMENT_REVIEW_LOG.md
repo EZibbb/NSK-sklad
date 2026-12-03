@@ -534,3 +534,38 @@ Implementation status не повышался выше NOT_VERIFIED, кроме 
 | **Всего** | **568** |
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Batch 029 — review_no 281–290 (NS-307–NS-316)
+
+Дата: 2026-12-03. Сверены исходные формулировки NS-307…NS-312 в checkpoint lines 2509–2514 и NS-313…NS-316 в lines 2581–2584, с контекстом аудита 53 и существующими CR-PRD/CSV/FIN/QTE/STK/AUDIT/ACL. Все десять строк получили индивидуальное решение.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 281 | NS-307 | MERGE — SEMANTIC_REVIEWED | CR-PRD-008; CR-AUDIT-001 |
+| 282 | NS-308 | MERGE — SEMANTIC_REVIEWED | CR-CSV-006/007/008; CR-PRD-005/008; CR-AUDIT-001 |
+| 283 | NS-309 | MERGE — SEMANTIC_REVIEWED | CR-PRD-001/008; CR-CSV-001/006/007 |
+| 284 | NS-310 | MERGE — SEMANTIC_REVIEWED | CR-PRD-007; CR-AUDIT-001/002 |
+| 285 | NS-311 | MERGE — SEMANTIC_REVIEWED | CR-FIN-004/009; CR-FIN-007/008; CR-PRD-004; CR-QTE-004/006 |
+| 286 | NS-312 | MERGE — SEMANTIC_REVIEWED | CR-PRD-009; CR-FIN-010; CR-CSV-006/007/008; CR-AUDIT-001; CR-ACL-008 |
+| 287 | NS-313 | NEEDS OWNER DECISION | CR-STK-006; CR-FIN-009; CR-QTE-008 |
+| 288 | NS-314 | KEEP SEPARATE — SEMANTIC_REVIEWED | CR-STK-006; CR-FIN-009; CR-AUDIT-001; CR-ACL-008 |
+| 289 | NS-315 | NEEDS OWNER DECISION | CR-FIN-004/005/006; CR-QTE-006 |
+| 290 | NS-316 | NEEDS OWNER DECISION | CR-FIN-002/003/007/008/009/010; CR-QTE-004/006 |
+
+Итог: 7 SEMANTIC_REVIEWED, 3 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-313 оставлен на решение о том, является ли резерв ценовым обязательством и когда фиксируется цена. NS-315 требует выбора FX policy/authority/freeze point. NS-316 требует точных денежных и налоговых правил. NS-314 сохранён отдельным действием переоценки резерва, условным по решению NS-313. Implementation status reviewed rows NOT_VERIFIED; owner-decision rows NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 029
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 233 |
+| OWNER_DECISION_REQUIRED | 47 |
+| NOT_STARTED | 250 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
