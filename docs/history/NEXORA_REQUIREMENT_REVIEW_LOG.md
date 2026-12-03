@@ -1148,3 +1148,40 @@ Owner decision по NS-401 консолидирован с NS-326; рекоме�
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+
+## Batch 046 — review_no 451–460 (NS-477–NS-486)
+
+Дата: 2026-12-04. Проверены десять определений блока 65.7–66.8 checkpoint: ACL/impersonation regression suite и целевой реестр КП, DTO, поиск, фильтры, пагинация, агрегаты, dashboard semantics и UX states.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 451 | NS-477 | MERGE — SEMANTIC_REVIEWED | CR-ACL-012; CR-REG-012 |
+| 452 | NS-478 | MERGE — SEMANTIC_REVIEWED | CR-REG-001 |
+| 453 | NS-479 | MERGE — SEMANTIC_REVIEWED | CR-REG-002 |
+| 454 | NS-480 | NEEDS OWNER DECISION | CR-REG-003 |
+| 455 | NS-481 | NEEDS OWNER DECISION | CR-REG-004 |
+| 456 | NS-482 | NEEDS OWNER DECISION | CR-REG-005 |
+| 457 | NS-483 | MERGE — SEMANTIC_REVIEWED | CR-REG-006; CR-ACL-003/006/011 |
+| 458 | NS-484 | MERGE — SEMANTIC_REVIEWED | CR-REG-007; CR-FIN-001/002/003/005 |
+| 459 | NS-485 | NEEDS OWNER DECISION | CR-REG-008; CR-QTE-006/009; CR-FIN |
+| 460 | NS-486 | MERGE — SEMANTIC_REVIEWED | CR-REG-009/010; CR-SYNC; CR-ACL-003 |
+
+Итог: 6 SEMANTIC_REVIEWED и 4 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-477 — сквозной acceptance suite, объединён с существующими ACL и registry regression suites: прямые IDOR/API вызовы, manager A/B isolation, seller allowlist, документы/ревизии/артефакты, disabled user, reassignment и impersonation attribution. NS-478 фиксирует отдельный quote registry с manager/director scope, который определяется сервером до поиска и агрегаций; существующие каталожные, ledger и reservation views не являются реестром КП. NS-479 требует компактный QuoteListItem DTO без полной истории ревизий и бинарных файлов. NS-480 закрепляет exact quote-number и text search только внутри ACL scope, но searchable fields и exact/prefix mode требуют решения владельца (CR-REG #2). NS-481 определяет кандидатные фильтры, но MVP набор, defaults, date semantics и combinations требуют утверждения (CR-REG #3). NS-482 требует max cap, allowlisted sorting и стабильный tie-breaker; page/limit vs cursor, max page size и сортировки требуют решения (CR-REG #4–5). NS-483 требует ACL-scoped total/countByStatus/facets/dashboard aggregates, без утечки скрытых записей. NS-484 требует группировать суммы по валютам и запрещает смешивать номиналы без утверждённого FX snapshot. NS-485 разделяет quote statuses, reservation, fulfilment и фактическую продажу; quote amount не является выручкой, но KPI/formulas и FX presentation утверждаются владельцем (CR-REG #6–7). NS-486 фиксирует distinct loading/empty/no-results/error/retry states, сохранение применимых фильтров и защиту от stale responses при смене поиска/фильтров/пользователя.
+
+Четыре owner-decision rows не создают новых независимых вопросов: NS-480/481/482/485 привязаны к уже существующим решениям CR-REG #2–7. Реестр КП как отдельный модуль в историческом checkpoint не найден; описанные product/ledger pagination patterns являются только примерами, не доказательством реализации quote registry. Implementation status для шести semantic rows — NOT_VERIFIED; для четырёх owner-decision rows — NEEDS_OWNER_DECISION. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 046
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 351 |
+| OWNER_DECISION_REQUIRED | 109 |
+| NOT_STARTED | 80 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
