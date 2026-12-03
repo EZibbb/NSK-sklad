@@ -24,16 +24,17 @@
 | Уникальные NEXORA-REQ keys, явно встречающиеся в Phase 2 register | 130 из 568 | Остальные 438 строк ещё не имеют подтверждённой построчной привязки по working key; часть может быть покрыта диапазонами NS и тематическим текстом, но это не заменяет точную трассировку |
 | Индивидуальные определения, отсутствующие в извлечённом inventory | 37 legacy номеров | NS-002…NS-022 и NS-029…NS-044; требуется восстановить по ранним материалам/Git history, не заполнять догадками |
 
-### 2.1. Коллизии
+### 2.1. Коллизии — решение зафиксировано
 
-25 повторно использованных legacy IDs: NS-084…NS-094 и NS-506…NS-519. Legacy NS не использовать как первичный ключ требования. Для каждой исходной строки сохранять source section, checkpoint line и NEXORA-REQ working key; итоговый canonical key назначать после семантического решения.
+Окончательное семантическое решение принято в `NEXORA_COLLISION_RESOLUTION_FINAL.md`; построчная карта всех 50 исходных определений находится в `NEXORA_COLLISION_CANONICAL_MAPPING.csv`.
 
-Обнаружено противоречие между двумя документами разрешения коллизий:
-- NEXORA_COLLISION_RESOLUTION_PHASE2.md предлагает merge candidate для двух определений NS-084 (первый и второй раздел 30).
-- NEXORA_LEGACY_ID_COLLISION_RESOLUTION.md требует KEEP SEPARATE для всех пар NS-084…NS-094.
-- Для серии NS-506…NS-519 оба документа в целом описывают пять crossed merge groups, но формулировки same-number/cross-number pairings требуют сохранить как единое согласованное решение.
+- NS-084: MERGE двух определений (REQ-0047 + REQ-0058) в `NEXORA-CAN-STK-QUANTITY-001`: единый инвариант строгого finite positive integer quantity; второе определение расширяет список write paths.
+- NS-085…NS-094: KEEP SEPARATE для всех 10 пар, поскольку различаются инварианты, бизнес-процессы или доказательства корректности.
+- NS-506…NS-519: пять cross-ID semantic merges: document structure (REQ-0480 + 0496), canonical PDF (0482 + 0494), DOCX (0485 + 0499), XLSX (0486 + 0500), artifact ACL (0490 + 0504). Остальные определения остаются раздельными.
 
-**Решение не считается закрытым.** До согласования сохраняем оба источника и не удаляем/не объединяем исходные строки. Рабочая безопасная позиция: разные acceptance criteria — разные требования; одинаковый legacy ID сам по себе не является основанием для merge.
+Итого: 50 source definitions → 44 canonical requirements (6 semantic merges); 12 source rows указывают на шесть merged canonical requirements, 38 строк остаются самостоятельными. Исходные строки не удалены.
+
+Два прежних collision documents сохранены как исторические предложения; при конфликте приоритет имеет FINAL document и mapping CSV. Это решение об идентичности требований, а не об их реализации.
 
 ## 3. Каноническая карта требований
 
@@ -186,7 +187,7 @@
 
 ## 10. Следующая рабочая последовательность
 
-1. Согласовать collision resolution: в первую очередь NS-084…NS-094; затем NS-506…NS-519.
+1. Collision resolution NS-084…NS-094 и NS-506…NS-519 завершён и зафиксирован; следующие действия — применить mapping к полной 568-row traceability matrix и проверить оставшиеся legacy source gaps.
 2. Восстановить ранние source definitions NS-002…NS-022 и NS-029…NS-044 по Git history/checkpoint.
 3. Создать полную source-to-canonical traceability matrix для всех 568 строк, не удаляя исходные записи.
 4. Завершить семантическое сравнение семей CR-CSV, CR-PRD, CR-FIN, CR-QTE, CR-DOC, CR-ACL, CR-REG, CR-OPS, CR-SYNC, CR-SEC и CR-AUDIT; CR-STK/CR-INB также пройти построчно.
