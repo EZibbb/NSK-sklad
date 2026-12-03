@@ -509,3 +509,25 @@ Implementation status CR-OPS — NOT VERIFIED: адресный code/test crossw
 - NS-025/tamper-evident audit ledger оставлен на отдельное адресное сопоставление с CR-STK-014, CR-ACL actor attribution и retention/export; новая семья пока не утверждается.
 
 Implementation status CR-SYNC и CR-SEC — NOT VERIFIED. Code/test crosswalk не выполнялся, тесты не запускались. Изменены только документы консолидации; приложение, БД, каталог, остатки и пользовательские данные не менялись.
+
+
+### 10.15. Каноническая семья CR-AUDIT — доказательная целостность, хранение и экспорт журнала
+
+После адресной сверки NS-023…027 и связанных требований принято решение добавить отдельную CR-AUDIT из трёх требований:
+- tamper-evidence для audit event streams: hash chain, signature/signed batch manifest либо внешний защищённый append-only sink/archive, с явной threat model;
+- retention и проверяемый жизненный цикл audit evidence, включая связь с сохранением исторической идентичности актора;
+- полный paginated audit export с явной маркировкой truncation/partial output, сохранением фильтров, диапазона и порядка.
+
+Разделение с существующими семьями:
+- NS-023 — CR-STK-003 (атомарность операции и ledger event).
+- NS-024 — CR-STK-015 (read-only reconciliation).
+- NS-025 — CR-AUDIT-001/002 (tamper evidence и retention).
+- NS-026 — исторические snapshots соответствующих доменных семей CR-PRD/CR-STK/CR-QTE/CR-FIN/CR-DOC; общего дублирующего требования не создаём.
+- NS-027 — CR-AUDIT-003; file/CSV injection и ACL остаются в CR-SEC/CR-CSV/CR-ACL.
+- NS-048 — CR-ACL с cross-reference к retention CR-AUDIT-002.
+- NS-052/053 — CR-OPS backup/restore и deployment.
+- NS-256 — CR-OPS-010 operational logging/redaction, не audit ledger.
+
+Ключевая граница: append-only application API и структурированная атрибуция не равны tamper-evidence. CR-STK-014 описывает ledger events и их append-only поведение; CR-ACL-008 — идентичность актора; CR-OPS — логи и backup. CR-AUDIT добавляет проверяемое обнаружение модификации/удаления/перестановки/вставки событий в пределах утверждённой threat model.
+
+Implementation status CR-AUDIT — NOT VERIFIED. Не выбраны механизм, доверенная граница, key management и retention periods; code/test crosswalk не выполнялся, тесты не запускались. Изменены только документы консолидации, приложение и пользовательские данные не затрагивались.
