@@ -860,3 +860,39 @@ Owner decisions по NS-388, NS-391, NS-392 и NS-393 консолидирова
 
 Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
 
+## Batch 038 — review_no 371–380 (NS-397–NS-406)
+
+Дата: 2026-12-03. Проверены NS-397/398 из аудита 59 (checkpoint lines 3335–3336) и NS-399…406 из аудита 60 (checkpoint lines 3403–3410), включая контекст 60.3–60.8 и существующие канонические CR-QTE/CR-DOC/CR-ACL/CR-FIN/CR-SEC/CR-OPS. Все десять определений рассмотрены отдельно.
+
+| review_no | Legacy | Решение | Canonical mapping |
+|---:|---|---|---|
+| 371 | NS-397 | MERGE — SEMANTIC_REVIEWED | CR-ACL-007/002/006; CR-DOC-009 |
+| 372 | NS-398 | MERGE — SEMANTIC_REVIEWED | CR-ACL-011/012; CR-SEC-003; CR-SYNC |
+| 373 | NS-399 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009 |
+| 374 | NS-400 | MERGE — SEMANTIC_REVIEWED | CR-QTE-006/009; CR-DOC-002/003 |
+| 375 | NS-401 | NEEDS OWNER DECISION | CR-QTE-005/006 |
+| 376 | NS-402 | MERGE — SEMANTIC_REVIEWED | CR-QTE-005/009 |
+| 377 | NS-403 | MERGE — SEMANTIC_REVIEWED | CR-QTE-003/004/006; CR-FIN; CR-DOC-002/003 |
+| 378 | NS-404 | MERGE — SEMANTIC_REVIEWED | CR-DOC-004/006/005/003/012 |
+| 379 | NS-405 | MERGE — SEMANTIC_REVIEWED | CR-DOC-002/003/009/013 |
+| 380 | NS-406 | MERGE — SEMANTIC_REVIEWED | CR-DOC-002/003/008/014 |
+
+Итог: 9 SEMANTIC_REVIEWED, 1 OWNER_DECISION_REQUIRED; новых canonical requirements нет. NS-397 уточняет серверную минимизацию полей в DTO/API, включая косвенные утечки через поиск, totals, экспорт и артефакты; UI hide/show не является ACL. NS-398 объединён с offboarding/session invalidation и ACL regression: смена роли/деактивация должны немедленно лишать действующие сессии устаревших прав; конкретные TTL/MFA/device policies остаются отдельными owner decisions. NS-399 задаёт серверную state machine КП; preview/download не меняют статус. NS-400 требует неизменяемости выпущенной ревизии и бинарного оригинала; исправление создаёт новую ревизию/связанный документ. NS-401 требует различать внутренний ID, draft reference и официальный номер, но точный момент выделения official number и необходимость draft reference остаются решением владельца, консолидированным с NS-326 (review_no 300). NS-402 покрывает техническую атомарность и уникальность нумерации; формат, seller/year scope и момент allocation не выводятся автоматически. NS-403 фиксирует полный snapshot сторон, строк и финансовых значений на каждую выпущенную ревизию, не создавая общий дублирующий snapshot requirement. NS-404 требует immutable version references для шаблонов, брендинга и ресурсов рендеринга. NS-405 сохраняет исходный выпущенный PDF (и только утверждённые optional derivatives) с метаданными и checksum в private storage. NS-406 разделяет выдачу оригинальных bytes и явную генерацию нового derivative, не меняющую original/status/content.
+
+Owner decision по NS-401 консолидирован с NS-326; рекомендация выдавать официальный номер при первом prepared выпуске остаётся рекомендацией, не утверждённым решением. Implementation status для девяти semantic rows — NOT_VERIFIED; для NS-401 — NEEDS_OWNER_DECISION. Ранее в checkpoint зафиксировано отсутствие quote domain model и document artifact subsystem; этот пакет выполняет семантическую трассировку, а не свежую проверку кода. REVIEW_COMPLETE не присваивался.
+
+### Счётчики после Batch 038
+
+| Tracker status | Количество |
+|---|---:|
+| SEMANTIC_REVIEWED_COLLISION | 28 |
+| SEMANTIC_REVIEWED | 301 |
+| OWNER_DECISION_REQUIRED | 79 |
+| NOT_STARTED | 160 |
+| SOURCE_RECOVERY_REQUIRED | 0 |
+| IN_PROGRESS | 0 |
+| REVIEW_COMPLETE | 0 |
+| **Всего** | **568** |
+
+Код, SQLite, каталог, остатки и пользовательские данные не изменялись. Тесты/build/CI не запускались.
+
