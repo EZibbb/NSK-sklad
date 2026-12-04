@@ -6,7 +6,7 @@
 
 ## 1. Уже утверждено — повторно не спрашивать
 
-- Одна компания / одна установка; SaaS, мультиарендность, биллинг и self-service signup вне MVP.
+- SaaS-модель с несколькими компаниями (multi-tenant) утверждена как целевое направление; данные, пользователи, склады и документы каждой компании изолированы. Клиентам не требуется собственный сервер. Биллинг и self-service signup пока не утверждены и остаются вне согласованного MVP до отдельного решения.
 - Профиль компании: название и ИНН обязательны.
 - Три склада: Москва, Санкт-Петербург, Ростов-на-Дону; физический остаток MVP — Ростов, два остальных пустые.
 - `stock` — физический остаток; `reserve` — часть физического остатка; `free = stock - reserve`; входящий транзит не входит в stock/free до фактической приёмки.
@@ -38,11 +38,10 @@
 
 ### B. Production и эксплуатация (CR-OPS)
 
-11. **Hosting/topology:** hosting, persistent storage/DB path, TLS/proxy trust boundary, secrets, deployment/rollback/migrations и назначенный operational owner. NS-053, NS-218.
-12. **Backup/restore:** расписание, retention tiers, off-site, encryption/key custody, access, monitoring, restore drills и ответственный. NS-052, NS-145, NS-154, NS-155, NS-242.
-13. **RPO/RTO:** допустимая потеря данных, recovery time, priorities, on-call/backup responders и полномочия. NS-052, NS-145, NS-155, NS-245.
-14. **Workload/resource budgets:** p50/p95, memory, payload/serialization, HTTP body, CSV, concurrency, request duration и rate limits; единая согласованная модель лимитов. NS-181, NS-184, NS-210, NS-258.
-
+11. **Hosting/topology — НАПРАВЛЕНИЕ УТВЕРЖДЕНО:** NEXORA планируется как SaaS, размещённый и обслуживаемый оператором платформы в интернете; несколько клиентских компаний работают в общей платформенной среде с обязательной изоляцией tenant data, пользователей, складов и документов. Клиенту не требуется собственный сервер. Целевая стартовая ёмкость — 3 компании × до 10 одновременно работающих сотрудников (до 30 concurrent users суммарно); это базовый capacity target, а не запрет на рост. Конкретная cloud topology, tenant isolation enforcement, database/storage partitioning, deployment, TLS/proxy, secrets, scaling и operational owner остаются техническими задачами. Биллинг и self-service signup отдельно не утверждены. NS-053, NS-218.
+12. **Backup/restore — ЧАСТИЧНО УТВЕРЖДЕНО:** директор клиентской компании должен иметь настройки пользовательских/бизнес-резервных копий своей компании: поддерживаемое место назначения и расписание. Независимо от этого SaaS-оператор обязан обеспечивать платформенные disaster-recovery backups, защиту инфраструктуры и возможность восстановления; это нельзя перекладывать на директора клиента. Конкретные destination integrations, расписание, retention, off-site, encryption/key custody, access, monitoring, restore drills и ответственные остаются OPEN. NS-052, NS-145, NS-154, NS-155, NS-242.
+13. **RPO/RTO — ПРИНЦИП ПРИНЯТ, ЧИСЛЕННЫЕ ЦЕЛИ OPEN:** владелец согласился с необходимостью документированных целей восстановления и runbook; точные допустимая потеря данных (RPO), время восстановления (RTO), приоритеты и ответственные должны быть явно зафиксированы до production. Не подставлять не подтверждённые числа. NS-052, NS-145, NS-155, NS-245.
+14. **Workload/resource budgets — ЧАСТИЧНО УТВЕРЖДЕНО:** базовый профиль MVP — до 3 компаний и до 10 одновременно работающих сотрудников на компанию (до 30 concurrent users суммарно). 10 сотрудников — ориентир на одну компанию, а не лимит общего числа пользователей платформы. p50/p95, memory, payload/serialization, HTTP body, CSV, concurrency headroom, request duration, rate limits и benchmark thresholds определить измерениями на этой нагрузке. NS-181, NS-184, NS-197, NS-210, NS-258, NS-292.
 ### C. Каталог, склад и supplier inbound (CR-PRD / CR-STK / CR-INB)
 
 15. **Архивация товара:** абсолютная блокировка при stock/reserve/transit/open transfer/inbound review/documents или контролируемое исключение с approval/evidence. Никаких тихих изменений остатков. NS-054, NS-100, NS-365.
