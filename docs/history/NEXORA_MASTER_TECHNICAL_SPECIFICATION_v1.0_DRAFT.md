@@ -1,7 +1,7 @@
 # NEXORA MASTER TECHNICAL SPECIFICATION v1.0
-## Approval candidate — 2026-12-05
+## Approved specification baseline — 2026-12-05
 
-**Status:** APPROVAL CANDIDATE — OWNER SIGN-OFF REQUIRED; NOT APPROVED FOR IMPLEMENTATION  
+**Status:** OWNER APPROVED — NEXORA MASTER TECHNICAL SPECIFICATION v1.0 BASELINE. Approval is recorded for the exact normative content SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`. This approval covers the specification only; it does not approve implementation or close retained TBD/release gates.  
 **Purpose:** Single normative implementation contract for owner review. Supporting registers, source crosswalks and technical audits remain evidence/provenance artifacts, not competing specifications.  
 **Authority:** Source provenance remains in the 568-row tracker and canonical requirements register.
 
@@ -167,7 +167,7 @@ Every remaining TBD must retain an owner/evidence class, affected CR/AC IDs, tar
 5. Obtain operational choices/evidence for NS-053/218 topology and ownership, NS-258 monitoring/rate-limit thresholds, and benchmark-derived NS-181/184 limits. Do not invent values.
 6. Record the owner's approval of the exact Master Spec content SHA. Approval of individual decisions A/B/C/S/T/P does not by itself approve this consolidated document.
 
-The approval candidate is complete enough to review as one normative specification with explicit TBD/release gates. It is not implementation-ready, and the open external decisions must not be silently treated as approved.
+The approved v1.0 specification is the single normative requirements baseline. It retains explicit TBD items and external release gates; those items must not be silently treated as approved or closed.
 
 ## 11. Hard completion and approval gates
 
@@ -306,7 +306,7 @@ SPEC-010 records the inspected legacy-source gaps: tenant isolation absent from 
 
 These are NOT_VERIFIED implementation requirements and release blockers for the corresponding NEXORA capabilities. They are not resolved by this specification update. The route-to-policy crosswalk in SPEC-004 §7 identifies the required disposition for each current route family and future domain endpoint. Every endpoint must have a method/schema/role/tenant/owner/warehouse/field/state/export/audit/test mapping before implementation acceptance.
 
-**Verification boundary:** This update changes specification documents only. No application code, database schema, migrations, test harness, tests, build or deployment were changed or run. No implementation status is promoted. This document is the v1.0 approval candidate; it is not an approved implementation baseline. Implementation remains prohibited until the owner approves the exact content SHA.
+**Verification boundary:** This update changes specification documents only. No application code, database schema, migrations, test harness, tests, build or deployment were changed or run. No implementation status is promoted. This document records the owner-approved v1.0 specification baseline. The approval applies to the normative content SHA-1 recorded above; this administrative status notation does not alter normative requirements. Implementation remains subject to the retained release gates and separate implementation authorization.
 
 ## 18. API and persistence contract consistency closure — 2026-12-05
 
@@ -321,7 +321,7 @@ SPEC-006 v0.3 and SPEC-007 v0.3 have been reconciled against each other and agai
 7. **Idempotency and concurrency:** every externally retriable side-effect command carries operation identity and canonical payload hash; all business effects and replay outcome commit atomically. Mutable aggregate commands require expectedVersion/If-Match where stale preconditions are possible.
 8. **Explicit unresolved policy:** finance precision/rounding, legal-form-specific seller/counterparty fields, retention, physical SQLite DDL and operational limits remain TBD. These do not weaken tenant isolation, exact arithmetic, immutable history, authorization or transaction invariants.
 
-The changes close identified drafting inconsistencies in SPEC-006 §1/§4/§11/§15 and SPEC-007 §1/§2/§4/§7/§9/§11/§14. They do not establish implementation conformance. Current source reconciliations SPEC-011 and SPEC-012 remain authoritative for implementation gaps. No code, DDL, migration, tests, build or deployment were changed or run. Master Spec remains an approval candidate pending formal owner approval of its exact content SHA.
+The changes close identified drafting inconsistencies in SPEC-006 §1/§4/§11/§15 and SPEC-007 §1/§2/§4/§7/§9/§11/§14. They do not establish implementation conformance. Current source reconciliations SPEC-011 and SPEC-012 remain authoritative for implementation gaps. No code, DDL, migration, tests, build or deployment were changed or run. Master Spec v1.0 is owner-approved as a specification baseline for the exact normative content SHA-1 recorded above. This approval does not establish implementation conformance or close any retained release gate.
 
 ## 19. Residual decision closure and external evidence classification — 2026-12-05
 
