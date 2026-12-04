@@ -184,3 +184,28 @@
 - Family-level fallbacks: 13 deprecated and excluded from execution coverage.
 - Test design: 148/148 `DESIGN_COMPLETE_BLOCKED`; execution: 0 run.
 - Passed: 0; Failed: 0; Blocked for execution: 148; design incomplete: 0.
+
+
+## 7. HTTP response oracle inherited from SPEC-006 v0.3
+
+For every direct-HTTP case, assertions must validate both HTTP status and stable error code/envelope; checking only that a request "failed" is insufficient. The exact route's success shape is asserted in addition to the business-state oracle.
+
+| Condition | Expected HTTP | Required stable code / assertion |
+|---|---:|---|
+| Successful read or synchronous update | 200 | Expected resource DTO/version and requestId; no forbidden fields |
+| Resource created | 201 | Created resource reference, version and requestId |
+| Durable asynchronous job accepted | 202 | Job reference/status URL; no claim that the job has completed |
+| Successful command with no response body by contract | 204 | No body; persisted effect and audit evidence verified separately |
+| Invalid request shape/type/range/required field | 400 | VALIDATION_ERROR; fieldErrors identify safe field paths; no mutation |
+| Missing, invalid, expired or revoked authentication | 401 | AUTH_REQUIRED; session-scoped client state reset |
+| Authenticated actor lacks capability | 403 | FORBIDDEN; no side effects |
+| Missing or intentionally concealed resource | 404 | NOT_FOUND; same safe shape for concealed and absent resources |
+| State transition or version/idempotency conflict | 409 | STATE_CONFLICT, VERSION_CONFLICT or IDEMPOTENCY_CONFLICT as applicable; no duplicate mutation |
+| Upload/body exceeds configured limit | 413 | PAYLOAD_TOO_LARGE; no persisted file/job |
+| Unsupported media type | 415 | UNSUPPORTED_MEDIA_TYPE; no persisted file/job |
+| Syntactically valid request violates a domain invariant | 422 | BUSINESS_RULE_VIOLATION; no partial writes |
+| Rate limit exceeded | 429 | RATE_LIMITED and Retry-After; bounded retry only |
+| Unexpected server failure | 500 | INTERNAL_ERROR with requestId only; no stack/SQL/secret leakage |
+| Dependency unavailable / maintenance | 503 | SERVICE_UNAVAILABLE; retry only safe reads or idempotent commands |
+
+The API contract's concealment rule takes precedence over a generic 403: unauthorized object existence must not be disclosed and therefore uses the safe 404 response where specified. A single scenario may contain multiple negative subcases; each subcase must assert its own mapped status/code. This table does not invent endpoint-specific response codes where the endpoint contract has not yet assigned the error class; such a route remains BLOCKED until that mapping is explicit. API response status is not a substitute for the zero-side-effect database assertions.
