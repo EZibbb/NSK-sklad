@@ -174,3 +174,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Acceptance catalogue now has 72/148 numbered criteria with concrete positive/negative scenarios: 19 stock, 12 inbound, 10 CSV, 12 product, 10 finance and 9 quote. Remaining: 76 numbered criteria and 13 family-level criteria.
 - Updated SPEC-014, scorecard, Master Specification section 22 and SPEC-014 Document Register entry. Overall weighted estimate remains 66.40/100 (66%); no score increase applied.
 - Post-write exact-content fetch verification: catalogue 6061c755008ec80a14a02be71069de9a79cc8824; quality audit dd26c8382918a95c185e745c04d45a0215c267b4; scorecard 236cd9b8b7d7b9022291f14a0b4cba47b0f75046; master specification 31580cc69dd7f3f9bf7d95de04347ec5a2aa3a3d; register b34c81d1eae3dff143cea1e50b1d3e462a852330; this changelog entry was fetched and confirmed at blob 04ff338fd00b092167ade6b74f3c787b729f8f6b before this verification line was added. Documentation only; no code or tests changed/run.
+
+
+## CHG-2026-12-04-014 — Recalibrated completion score after acceptance-criteria progress
+
+- Corrected a stale scorecard assessment: the acceptance workstream had remained at 60% even after criterion-specific scenarios increased from 19 to 72 of 148 numbered criteria. The previous decision not to raise the workstream score was overly conservative and caused the headline progress to remain frozen.
+- Acceptance criteria/source-crosswalk workstream raised from 60% to 70%. Rationale: 72/148 (48.6%) numbered criteria now have criterion-specific positive and negative scenarios across six families; 76 numbered criteria and 13 family-level criteria remain, and the 568-row crosswalk integrity audit is still pending. This is a documentation-quality assessment only, not test execution or implementation conformance.
+- Weighted contribution increases by 1.50 points (15% workstream weight × 10 percentage-point increase). Overall estimate recalculated from 66.40 to 67.90/100, rounded from 66% to 68%.
+- Corrected stale scorecard narrative (19/129) and next-sequence count (129 remaining) to 72/76; aligned Master Specification current score statements and refreshed Document Register.
+- Post-write verification: scorecard fe09698b4c68150bde98269f92ac492079c2211b; master specification 7a9d16fcf855e48c30f4ae372644181216e9a501; register 0bfd7bed110ef255e82113a73c3773c1791ce9cd. This changelog entry is being finalized; exact final blob SHA will be recorded in the Document Register.
+- No application code changed and no implementation tests were run.
