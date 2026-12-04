@@ -76,3 +76,16 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Master index update commit: `e5d6e854c2ff95c20e07505e4ccdbdad6bbc2620`.
 - Document register update commit: `8720ffbbaacbbf415462c298527b58e2e54ebe75`.
 - Implementation status remains NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
+
+## CHG-2026-12-04-005 — Server-side authorization audit and readiness score update
+
+- Added `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` (SPEC-010) after read-only inspection of `server.ts`, `server/store.ts`, `shared/types.ts` and `server/auth.integration.test.ts`.
+- Recorded the current route × role matrix and eight source-inspected gap groups: absent tenant isolation in the inspected model; warehousekeeper commercial-field exposure; unrestricted authenticated CSV export; broad non-Director ledger reads; reservation release without creator/current-assignee check; fulfilment/transfer/adjustment without warehouse assignment checks; no explicit impersonation exit route; and missing quote/seller/counterparty routes in the inspected server.
+- These are specification-to-code gaps, not code changes. Existing test assertions were inspected only; no tests were run.
+- Updated SPEC-009 scorecard: role/ownership/field-authorization workstream raised from 35% to 50% because route inventory and source-gap reconciliation are now documented; overall weighted estimate updated from 65.25% (65%) to 66.75% (67%). The score remains a specification drafting/readiness estimate, not implementation progress.
+- Updated Master Specification section 17 to 67% and added section 18 indexing the authorization audit.
+- Audit draft blob SHA: `620a60807da228fd3ff35fbbd8ac1de976434954`; post-write exact content verified.
+- Scorecard blob SHA: `d6fb17fa3a0260a5537753a82520b2292f19a300`; post-write exact content verified.
+- Master specification blob SHA: `4351663c1d8db88d96748fb250737aabae67799c`; post-write exact content verified.
+- Document register blob SHA: `7e92dfd977ba4c4d85d5dd2923c0c289043e7d3d`; post-write exact content verified.
+- No application code, schema, production data or tests were changed/run. Implementation status remains NOT_VERIFIED and Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
