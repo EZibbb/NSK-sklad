@@ -358,3 +358,20 @@ The target logical persistence contract is maintained in `docs/spec/NEXORA_DATA_
 7. Physical schema acceptance requires table dictionary, DDL review, source-to-target data map, backup/restore gate, disposable-copy rehearsal, failure injection, invariant queries and exact evidence SHA.
 
 SPEC-011 v0.2 maps DATA-01–DATA-10 to the expanded target model. This remains logical design only. No DDL, migration, application code or tests were changed/run; implementation status remains NOT_VERIFIED. Migration work remains blocked until Master Specification v1.0 is formally approved.
+
+
+## 30. Consolidated domain state-machine contract — 2026-12-05
+
+The normative target lifecycle contract is maintained in `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` (SPEC-005 v0.2). Current-source observations remain separately documented in SPEC-013. The Master Specification adopts these mandatory rules:
+
+1. Product lifecycle and commercial availability are independent. Archive is guarded by all operational dependencies; stable identity, historical snapshots and SKU non-reuse are preserved; hard delete is prohibited while references/history exist (P3).
+2. Reservation state is derived from line-level requested/reserved/fulfilled/released quantities. Partial fulfillment and release are supported; reserve bucket totals must equal remaining active reservation quantities. Expiry and extension remain disabled until NS-385 policy is resolved (C24, S9).
+3. Transfer approval, dispatch, receipt, return and discrepancy are distinct physical/business events. Cancellation after dispatch never restores stock by itself. Only separately confirmed and measured return receipt can restore source physical quantity (P1).
+4. Supplier order is not dispatch. Incoming transit is created only by explicit dispatch confirmation; partial receipts and loss/damage/shortage outcomes are separately measured and reconciled.
+5. Stock adjustment uses Director-administered controlled reason codes and immutable before/after evidence; stocktake observations require review/approval before posting (P2).
+6. Quote creator identity is immutable; current assignee is separate. Issue creates immutable revision snapshots and a unique non-reusable quote number; reissue creates a new revision. Manager cancellation is a request; Director performs cancellation/reassignment (C25–C29, S7–S8).
+7. CSV import uses immutable source/version-bound preview, single-use confirmation and observable durable job semantics; exact partial outcome is mandatory.
+8. Every side-effect command uses operation ID, payload hash and expected version. Business aggregate, stock buckets, ledger, audit and idempotency outcome commit atomically. No quantity rounding, no MAX(0) clamping and no client-authoritative state mutation.
+9. All transfer/shipment and reservation quantities obey conservation equations; rejected commands leave all persistent values unchanged. Full positive/negative acceptance coverage is specified in SPEC-005 §11.
+
+Unresolved policy/operational values (NS-385, NS-258, NS-025, NS-048, NS-053, NS-218, NS-266, NS-462, finance and CSV limits) remain explicit TBDs and do not weaken the invariants above. SPEC-013 v0.2 maps all six source gap groups to these target provisions. This is a target specification only: no source code, DB, migrations or tests were changed/run; implementation remains NOT_VERIFIED and blocked until Master Specification v1.0 approval.
