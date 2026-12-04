@@ -142,3 +142,8 @@ A row-level cross-check against the approved Owner Decision Register identified 
 ## 12. Phase 5 row-level reconciliation batch 2 — 2026-12-04
 
 Rows reconciled against previously approved Owner Decisions and moved to `SEMANTIC_REVIEWED`: NS-154, NS-155, NS-245, NS-341, NS-342, NS-355, NS-369. Decision coverage: B6–B9 (backup/recovery), B8 (numeric RPO/RTO), C1 (archive guard), C2 (restore/reconciliation), C7 (product media scope and optional attributes), C24 (quote cancellation/reservation release), C28 (payment and commercial delivery terms). These are policy-level closures only; implementation_status remains unchanged and all technical/evidence verification remains outstanding.
+
+
+## Phase 5 row-level reconciliation batch 3 — 2026-12-04
+
+The following six source rows were reconciled against already-approved owner decisions and moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`: NS-052 (B6–B10), NS-054 (C1), NS-100 (C1), NS-431 (C21), NS-459 (C24), NS-499 (C21). This closes only the source-level owner-policy questions. SQLite-consistent backup/document consistency, archive blocker previews and transactional checks, jurisdiction-specific tax configuration, exact reservation transition mechanics and implementation evidence remain technical/legal follow-up. `implementation_status` was deliberately not changed.
