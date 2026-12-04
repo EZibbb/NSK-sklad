@@ -214,3 +214,7 @@ The three artifacts are subordinate working drafts. Their presence does not mean
 - Specification change log: `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md`.
 - All new or materially revised specification artifacts must be added to both records and verified after saving.
 - Change entry `CHG-2026-12-04-001` registers the initial detailed specification package. Its artifacts are drafts and do not imply implementation conformance.
+
+## 15. Open decision backlog — 2026-12-04
+
+The exact remaining 20 tracker rows currently marked `OWNER_DECISION_REQUIRED` are consolidated in `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md`. That backlog distinguishes policy already approved or partially approved from unresolved technical/legal/operational details. It is a planning index only: it does not change source tracker statuses or implementation verification. Maintain it together with the Specification Change Log and Document Register.
