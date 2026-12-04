@@ -278,3 +278,47 @@ Scope: AC-CR-ACL-004–012, AC-CR-SEC-001–010, AC-CR-AUDIT-002–003. Static s
 ### Pass 6 disposition
 
 This pass records implemented security foundations without overstating completeness. No criterion in this pass is classified IMPLEMENTED_VERIFIED. No code/tests/build/deployment were changed or executed. Existing audit report and 148-row matrix remain the only audit artifacts.
+
+
+## Detailed source trace — client synchronization, request concurrency and server-side list pagination (pass 7, 2026-12-05)
+
+Scope: AC-CR-SYNC-001–013, AC-CR-PRD-011, AC-CR-STK-018–019. Read-only source inspection; no code, database, test, CI or deployment changes and no tests/build executed. Existing report and 148-row CSV baseline are the only audit artifacts.
+
+Fresh source SHAs:
+- `src/App.tsx`: `af64eff69e08f2410ba3ad663b19965c44fc48fa`
+- `src/api.ts`: `580367bc22b72976ca1f50526fb64acbb5416811`
+- `src/components/Modals.tsx`: `353762e11c3e18943b01d5952213560b8127da41`
+- `src/components/CatalogView.tsx`: `c871f7e3eba4d2bc22b9502fcde91f9102d2bd36`
+- `src/components/TransfersView.tsx`: `1d38f8cbd635f8f0593d7b8f017c957e035b43a9`
+- `src/components/ReservesView.tsx`: `1f521ca0b78ffcd0d27d2b0869dd1bba2348cc7a`
+- `server.ts`: `86818ec2f210874361c64f55048c19b3d833da6e`
+- `server/store.ts`: `600328ee5460f9e4b2f28efbacb556a3bb6accb8`
+- `server/db.ts`: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`
+- `server/auth.integration.test.ts`: `edfaf794402a9f5170dad85af76f3565e8d1fc2e`
+- `server/store.test.ts`: `5316218a98d4bb79956becb22a3bf242244beb4c`
+
+### Client synchronization and lifecycle
+
+1. **AC-CR-SYNC-001 — PARTIAL: mutation result vs refresh.** API mutation methods return their operation result, and App handlers generally await a separate `loadSnapshot()` after success (`src/api.ts:171–173`; `src/App.tsx:514–556, 581–731`). But most handlers discard the mutation result and depend on a second broad state request; no common typed mutation/refresh contract or reconciliation policy exists.
+2. **AC-CR-SYNC-002 — GAP: explicit snapshot freshness.** Client snapshot state is only `snapshot/loading/error` (`App.tsx:65–68)); `loadSnapshot` writes the response without timestamp, stale marker, freshness state or refresh metadata (`App.tsx:136–139`).
+3. **AC-CR-SYNC-003 — GAP: stale response protection.** Concurrent `loadSnapshot` calls have no sequence/generation check or AbortController; whichever response resolves last overwrites state (`App.tsx:136–139`; `api.ts:43–76`). No stale-response guard was found.
+4. **AC-CR-SYNC-004 — GAP: session-generation isolation.** Login, impersonation and logout update session state and load a snapshot (`App.tsx:100–127, 187–212`), but in-flight requests do not capture/check a session generation (`api.ts:28–76`). A response started under a prior identity can still be applied after a user switch; reset also leaves some identity-derived React state uncleared (see pass 6 / SEC-004).
+5. **AC-CR-SYNC-005 — PARTIAL: submitting policy.** Several modal forms maintain local submitting state and disable their submit buttons (`Modals.tsx:130–180, 363–415, 576–618, 760–974, 1005–1135`). This is not a unified policy across all forms, account switching, admin actions and page-level mutations; busy-state behavior varies by component.
+6. **AC-CR-SYNC-006 — GAP: unknown mutation outcome.** `apiRequest` throws on fetch/HTTP failure (`api.ts:57–76`); handlers generally show an error toast. No classification of outcome-unknown or forced authoritative reconciliation exists. A committed mutation whose response is lost can leave the UI stale and make a blind retry unsafe.
+7. **AC-CR-SYNC-007 — GAP: refresh on business conflict.** HTTP failures are reduced to `Error(message)`, discarding status/code/details (`api.ts:62–75`). A 409 business conflict does not trigger a refresh/reconciliation path in the inspected mutation handlers (`App.tsx:514–556, 581–731`).
+8. **AC-CR-SYNC-008 — PARTIAL: API errors and auxiliary resource states.** API errors consistently extract a server `error` string and throw an Error (`api.ts:62–75`); App has global loading/error/retry states (`App.tsx:141–164, 465–483`). Status/code/details are not preserved, and a shared local loading/error/retry model for auxiliary resources is not established.
+9. **AC-CR-SYNC-009 — GAP: client concurrency acceptance.** Server initial-setup race tests exist (`auth.integration.test.ts:16–255, 304–311`), and store pagination tests exist (`store.test.ts:1067–1086`), but no client/browser tests cover stale responses, session changes during requests, overlapping mutation refreshes, duplicate submits or unknown outcomes.
+10. **AC-CR-SYNC-010 — PARTIAL: accessible modal lifecycle.** Modal shell includes `aria-modal`, a close label and Escape handling (`Modals.tsx:40–73`). Focus trapping, focus restoration and a consistent accessible lifecycle across all modal variants are not established by the inspected implementation.
+11. **AC-CR-SYNC-011 — PARTIAL: feedback and clipboard lifecycle.** App displays action toasts (`App.tsx:93–98, 514–556, 581–731`). Catalog clipboard code suppresses `writeText` rejection while showing transient copied state (`CatalogView.tsx:320–322`), so the UI can imply success when copying failed.
+12. **AC-CR-SYNC-012 — PARTIAL: screen state contract.** A top-level loading skeleton, error/retry screen and snapshot fallback exist (`App.tsx:141–164, 465–483`); some views also have local busy states. A common contract for empty, stale, partial, retrying and failed states across screens/resources is not present.
+13. **AC-CR-SYNC-013 — GAP: bounded bootstrap/resource separation.** Auth bootstrap is a separate endpoint, but authenticated `/api/state` returns an aggregate snapshot with assembled products, all transfers/reservations, warehouses, account hints, FX and optionally team members (`server.ts:515–519`; `store.ts:1889–1907`). Main App consumes that full snapshot (`App.tsx:136–153`); page APIs are not used as the primary data-loading path.
+
+### Catalog and operational list pagination
+
+1. **AC-CR-PRD-011 — GAP: server pagination in primary catalog UI.** A paginated products endpoint and client API method exist (`server.ts:895–909`; `store.ts:1915–2010`; `api.ts:240–253`), but the main catalog receives `snapshot.products` (`App.tsx:498–501`) from the unbounded aggregate snapshot (`store.ts:1889–1907`). The primary UI does not consume the paginated endpoint.
+2. **AC-CR-STK-018 — GAP: transfer list pagination/search.** `getSnapshot` selects all transfers ordered by rowid (`store.ts:1893–1895)); App passes the complete array to TransfersView (`App.tsx:514–530)). Inspected transfer routes provide create/receive/cancel mutations (`server.ts:797–844`), not a paginated GET/search endpoint.
+3. **AC-CR-STK-019 — GAP: reservation list pagination/search.** `getSnapshot` selects all reservations ordered by rowid (`store.ts:1896–1898)); App passes the complete array to ReservesView (`App.tsx:539–560)). Inspected reserve routes provide mutation operations, not a paginated GET/search endpoint.
+
+### Pass 7 disposition
+
+Pass 7 updates 16 existing matrix rows: 10 GAP and 6 PARTIAL. The previous 49 NOT_VERIFIED count decreases to 33; aggregate matrix counts after this pass are GAP 71, PARTIAL 43, NOT_VERIFIED 33, BLOCKED 1, IMPLEMENTED_VERIFIED 0 (148 total). No criterion is marked IMPLEMENTED_VERIFIED because source inspection alone does not prove full behavior and test acceptance. No tests/build were run and no application code was changed.
