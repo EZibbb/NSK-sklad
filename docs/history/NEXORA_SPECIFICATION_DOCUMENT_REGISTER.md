@@ -7,7 +7,7 @@
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization enforcement, API/persistence consistency closure, state-machine/security contracts, TBDs and approval gates. | WORKING DRAFT / REGISTERED | 77d9f22e65ebaea2ac3e8903ec5054b95be5bc06 |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization enforcement, API/persistence consistency closure, residual decision classification, state-machine/security contracts and approval gates. | WORKING DRAFT / REGISTERED | 1f8c92065f27ac1acda3ebb845621401463a5dea |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
 | SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source rows mapped to numbered acceptance criteria; zero family-only mappings, unknown IDs or orphan criteria; 13 legacy family fallbacks deprecated. | WORKING DRAFT / REGISTERED | CURRENT SHA NOT REFETCHED IN THIS INDEX REPAIR |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper role × resource × action × field × scope baseline; v0.3 route-to-policy enforcement crosswalk and release-blocking negative dimensions. | WORKING DRAFT / REGISTERED | be62b6e35b5942ddb56565e584b14d64a4a0eeb5 |
@@ -35,7 +35,7 @@ Any new document or material edit must update this register and the Specificatio
 | CTRL-001 | `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` | Chronological record of specification changes and verification evidence | ACTIVE CONTROL / VERIFIED | `ceae3d6326e981208a33547d5d4cf70b3b7e740c` |
 | CTRL-002 | `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md` | Index of specification artifacts and their status | ACTIVE CONTROL / VERIFIED | SELF-REFERENCE — see current GitHub blob |
 
-| CTRL-003 | `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` | Exact 20-row owner-decision/specification backlog, split into settled policy and remaining work | ACTIVE BACKLOG / VERIFIED | `307ac289841a35b1b2a949aa661a4c92e9a0b2da` |
+| CTRL-003 | `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` | Exact 20-row backlog with seven MVP policy closures, safe deny/hold defaults and legal/operational evidence gates; source tracker statuses unchanged | ACTIVE BACKLOG / VERIFIED | 91543755865d22ba3ded96299781f431994993c0 |
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Security/session target v0.2: approved S1–S6 policy, password history, Director TOTP MFA, recovery, session lifecycle, CSRF target, impersonation and 12 acceptance cases | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | 4941f58ca517fc3ef982f5e9f0247dc9082873cf |
 
