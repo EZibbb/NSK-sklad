@@ -154,3 +154,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Updated scorecard evidence and Master Specification section 22. Overall score remains 66.40/100 (66%); this increment is not sufficient to change the conservative acceptance-workstream rating while most criteria and crosswalk validation remain open.
 - Updated SPEC-014 register entry.
 - Post-write exact-content fetch verification: catalogue 0883833711b84fd411cee24c70fac13df36be099; quality audit c03e7bbd81e4342941c3878e365bbd13e587da5c; scorecard 617e015205a7eeda9187b89e5340b5cc9c67c9c4; master specification dcd1886fe3f4d5d8d911bf668efd57f26ddebc53; register 939b1876b82549661e841b20716124ba291f36c2. Quality audit subsequently received a final limitations/next-sequence wording update; its final blob SHA is recorded in the document register. No code or tests changed/run.
+
+
+## CHG-2026-12-04-012 — CSV and product lifecycle acceptance scenarios
+
+- Replaced generic positive/negative templates for AC-CR-CSV-001 through AC-CR-CSV-010 and AC-CR-PRD-001 through AC-CR-PRD-012 with concrete, criterion-specific scenarios.
+- CSV coverage: initial vs non-destructive update, deterministic product matching, duplicate/conflict preview, field/warehouse semantics, strict CSV parsing, preview-token integrity, atomic/idempotent batch, row-level audit, complete export/round-trip, formula injection and resource limits.
+- Product coverage: stable identity, guarded archive/restore, referential integrity, immutable document snapshots, atomic version history, historical reconstruction, audit immutability, bulk operations, regression suite, deterministic tree order/performance, server pagination and classification preservation.
+- Acceptance catalogue now has 53/148 numbered criteria with concrete positive/negative scenarios: 19 stock, 12 inbound, 10 CSV and 12 product. Remaining: 95 numbered criteria and 13 family-level criteria.
+- Updated SPEC-014, scorecard, Master Specification section 22 and SPEC-014 Document Register entry. Overall weighted estimate remains 66.40/100 (66%); no score increase was applied.
+- Post-write exact-content verification to be recorded after final fetch of all affected files. Documentation only; no code or tests changed/run.
