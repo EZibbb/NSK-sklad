@@ -142,3 +142,20 @@
 ## Owner decision NS-384 — reservation permissions — 2026-12-04
 
 **УТВЕРЖДЕНО:** менеджер создаёт и управляет резервами только в рамках доступных ему КП; директор видит и администрирует все резервы компании; кладовщик видит только необходимые для склада сведения и выполняет явно разрешённые физические операции, но не меняет коммерческие условия резерва. Освобождение резерва — отдельное явное действие с причиной и audit trail. Server-side authorization обязательна при каждой операции независимо от UI. Точная матрица role × action × ownership × field, права после переназначения КП и складские переходы — Master Spec. Одобрение не подтверждает реализацию.
+
+
+## Owner Decision S1–S6 — security and authentication policy — 2026-12-04
+
+**S1 — Role-based read/export access (NS-160) — APPROVED.** Director: full company-level FX history, audit ledger, warehouse directory and authorized administrative exports. Manager: only records needed for own authorized quotes and operations; no all-company administrative ledger export. Warehousekeeper: only warehouse/operational data needed for assigned work; no commercial data. Sensitive account hints and personal data are restricted to explicitly authorized roles and minimized. Exact endpoint × field × filter × export matrix remains a Master Spec/security implementation detail.
+
+**S2 — Unauthenticated account enumeration (NS-161) — APPROVED.** No unauthenticated disclosure of employee names, employee IDs or account lists. Login/bootstrap uses a user-supplied username/login identifier. Responses must not reveal account existence through distinguishable errors or response behavior.
+
+**S3 — Active director cardinality (NS-162) — APPROVED.** Multiple active director accounts are permitted per tenant. Existing active director controls creation/authorization of additional director accounts. The last active director cannot be deactivated or removed.
+
+**S4 — Password lifecycle (NS-164) — PARTIALLY APPROVED.** New passwords: minimum 12 characters and checks against common/compromised passwords. Temporary credentials and recovery links are single-use. No arbitrary periodic password rotation. Legacy short passwords are phased out through mandatory password change. Password changes revoke other active sessions (A4). **OPEN:** password reuse/history policy was not specified in the proposal and remains an explicit owner decision; do not infer a reuse rule.
+
+**S5 — MFA (NS-165) — APPROVED.** Mandatory MFA for directors. Managers and warehousekeepers may enroll voluntarily; broader enforcement requires a later explicit decision. TOTP is the MVP primary method. Recovery codes are single-use. WebAuthn may be added in a later phase and is not an MVP requirement.
+
+**S6 — Session management and lifetime (NS-166, NS-171) — APPROVED.** In addition to A4: idle timeout 30 minutes; absolute session TTL 7 days; employees can view and revoke individual own sessions; directors can view and revoke employee sessions; expired sessions are cleaned automatically. Multiple concurrent device sessions remain allowed. Password change revokes other active sessions; termination/block revokes all sessions of that employee; director may forcibly terminate any employee session. Boundary/expiry tests are required. Cookie/Bearer/CSRF architecture remains a separate technical decision (NS-233); clock-skew tolerance and cleanup mechanics are implementation/specification details.
+
+These are owner policy decisions, not evidence of implementation. Closed rows remain `NOT_VERIFIED` until code and evidence are checked. NS-164 remains `OWNER_DECISION_REQUIRED` only for password reuse/history policy.
