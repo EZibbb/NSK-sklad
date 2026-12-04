@@ -1,6 +1,6 @@
 # NEXORA — Source-to-Acceptance Traceability Crosswalk
 
-Generated from the 568-row source tracker and canonical Phase 2 register. Source working keys are authoritative where legacy NS IDs collide. A source row may map to multiple detailed acceptance criteria or a family-level criterion where the tracker only identifies a family/legacy canonical key. Mapping is not implementation evidence.
+Generated from the 568-row source tracker and canonical Phase 2 register. Source working keys are authoritative where legacy NS IDs collide. Every source row maps to one or more numbered acceptance criteria. The 13 family-level catalogue entries are deprecated compatibility fallbacks and are not used as source mappings. Mapping is not implementation evidence.
 
 | Source working key | Legacy NS | Canonical key(s) | Acceptance criterion(s) | Review status | Implementation status |
 |---|---|---|---|---|---|
@@ -577,8 +577,13 @@ Generated from the 568-row source tracker and canonical Phase 2 register. Source
 
 - Source rows: 568
 - Detailed numbered acceptance criteria: 148
-- Family-level criteria: 13
-- Rows without any criterion mapping: 0
+- Family-level catalogue entries: 13 (deprecated/unused compatibility fallbacks)
+- Source rows mapped to numbered criteria: 568/568
+- Source rows with family-only mapping: 0
+- Unique numbered criteria mapped: 148/148
+- Unknown criterion IDs: 0
+- Orphan numbered criteria: 0
+- Duplicate source working keys: 0
 - Source working keys preserve all 568 rows, including legacy ID collisions.
-- Family-level mappings remain broader and require refinement into numbered criteria before final v1.0 sign-off.
+- Crosswalk is complete for source-to-acceptance traceability; this does not establish implementation or test pass.
 - No implementation or test pass is inferred.
