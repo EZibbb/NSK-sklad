@@ -208,3 +208,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Post-write exact-content verification: catalogue ab9f42f50b5571784ac65e90b3832d1592167c79; quality audit 7dd91564d3116fb6e475f654e3d74741e09a067b; scorecard da65c6da143b991e6211be2afb49975b511ee951; master 2d9b2a218aacd0065f64b8cc31e926a798c7edb0; register c56f10c09177250f9fac09923ca40ffe705b3a30.
 
 - Follow-up consistency correction for CHG-016: narrowed the remaining generic-template list to AC-CR-SEC-001–010 and AC-CR-AUDIT-001–003; refreshed scorecard narrative and register hashes. No change to counts or score.
+
+
+## CHG-2026-12-04-017 — Security/audit scenarios and 568-row mapping audit
+
+- Replaced generic test templates for AC-CR-SEC-001–010 and AC-CR-AUDIT-001–003: 13 criterion-specific positive/negative scenario pairs. All 148/148 numbered criteria now have detailed scenarios across 13 families.
+- Parsed tracker with RFC 4180-compliant CSV handling: 568 data rows and 568 unique NEXORA-REQ keys.
+- Crosswalk structural review: 568 Markdown table data rows, 568 unique source keys, zero duplicate keys, zero missing acceptance mappings and zero unknown AC IDs. Thirty rows map only to family-level criteria and require semantic disposition; family fallback criteria remain generic.
+- Format defect: file path ends in .csv but content is a Markdown pipe table. Do not describe it as CSV or silently parse as CSV; normalize format/path and document register references before closure.
+- No tests run; all 148 criteria remain NOT_VERIFIED; no code or implementation status changed. Acceptance workstream remains 88% and overall score remains 70.60/100 (71% rounded) because family mapping and format closure are outstanding.
+- Post-write verification: catalogue d77fb82ce39e9281edd18052d53224785394f430; quality audit 52b0c9214ac6f3c70e4cf5158918382e1781c316; master ea5f0e1b136948c3e1d67ebbc39c172c2fef66e8; scorecard dd6ffa8bef87164e48e718a56a7b49d019fee620; register 427ba0900da7f276c79cdefd9346d05c9cbc602b.
