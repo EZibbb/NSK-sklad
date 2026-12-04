@@ -522,3 +522,9 @@ A final internal review of the normative body §§1–21 found stale wording in 
 - This approval establishes the v1.0 specification baseline only. It does not assert implementation completion, test execution, operational readiness, or closure of any external/legal/accounting/operations release gate.
 - No Master Spec content was changed as part of recording this approval.
 
+## CHG-2026-12-05-005 — Master Spec approval status synchronized
+
+- Synchronized the Master Spec status text with the owner-approval record in CHG-2026-12-05-004 and the Document Register.
+- The owner-approved normative content SHA-1 remains: `75e2847947d9ec588c7e03269d10161bef052024`.
+- The current Master Spec file SHA-1 after this administrative status-only synchronization is: `4a89e8af32b919902ea67c3c7735d86506bdcd3c`.
+- No normative requirements, acceptance criteria, owner decisions, TBD items, or release gates were changed. The approval remains limited to the specification baseline; implementation and test execution are not approved or claimed.
