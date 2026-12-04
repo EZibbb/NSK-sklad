@@ -47,3 +47,5 @@ Any new document or material edit must update this register and the Specificatio
 | SPEC-012 | docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target API contract with Express routes and browser client; ten gap groups; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 92bddd697d9316f7f38154d61bccce3e1b477220 |
 
 | SPEC-013 | docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected reconciliation of target lifecycles with reservation, transfer, stock, inbound, CSV and product source paths; conflicts/gaps documented; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 802a0bd5e13abc483e4b5775686c2d3dc10ca82f |
+
+| SPEC-014 | docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md | Quantified acceptance-catalogue quality audit; 19 stock criteria given concrete positive/negative scenarios; remaining placeholders and crosswalk checks tracked | TECHNICAL REVIEW / NOT APPROVED FOR IMPLEMENTATION | POST-WRITE VERIFICATION PENDING |
