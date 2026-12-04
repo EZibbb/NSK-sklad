@@ -27,14 +27,14 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Owner decisions and reconciliation | 10 | 75% | 7.50 | A/B/C/S/T/P decision sets recorded; 20 tracker rows still retain OWNER_DECISION_REQUIRED for residual details/disposition. |
 | Functional domain specification | 15 | 80% | 12.00 | Main functional families consolidated; edge cases, field rules and remaining backlog still require closure. |
 | Acceptance criteria and source crosswalk | 15 | 92% | 13.80 | All 568 source rows map to numbered criteria; zero family-only mappings, unknown IDs or orphan criteria. All 148 numbered criteria have specific positive/negative scenarios; 13 family fallbacks are deprecated. SPEC-015 indexes all 148 tests and links family-specific SPEC-016 fixtures. Remaining gap: scenario-level overlays, exact assertions, runner/evidence assignment and harness execution readiness. |
-| Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
+| Role, ownership and field authorization | 10 | 65% | 6.50 | Normative role/object/warehouse/field authorization baseline consolidated in SPEC-003 v0.2 and Master Spec section 27; endpoint-by-endpoint enforcement reconciliation, legal field parameters and test evidence remain open. |
 | Domain state machines | 8 | 70% | 5.60 | Core lifecycle draft reconciled with current reservation, transfer, stock, inbound, CSV and product source paths; critical conflicts and gaps documented. Detailed design and negative acceptance tests remain. |
 | API contract | 8 | 65% | 5.20 | Logical API contract compared with current Express routes and browser client; 10 source-to-target gap groups documented. Endpoint schemas, tenant/ownership scope, idempotency, errors and missing target domains remain. |
 | Data model and persistence | 7 | 65% | 4.55 | Logical entities/invariants compared with all current SQLite migrations and store paths; 10 source-to-target gap groups documented. Tenant model, schema design, migration/data-preservation plan and physical constraints remain unresolved. |
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 15% | 0.45 | Control package now includes crosswalk closure, test inventory, fixture blueprint and harness gap analysis; however full cross-domain contradiction review, residual owner/TBD disposition and approval package remain open. |
-| **Total** | **100** |  | **72.85 / 100** | **Planning estimate: 72.9% (73% rounded to whole percent).** |
+| **Total** | **100** |  | **74.35 / 100** | **Planning estimate: 74.4% (74% rounded to whole percent).** |
 
 ### Interpretation
 
@@ -106,3 +106,8 @@ Verified evidence since the previous scorecard revision:
 ### Arithmetic integrity correction — CHG-2026-12-04-023
 
 A final independent sum of all 11 weighted workstream rows found that the former published total of 70.60 did not equal the row sum. The prior row values sum to 72.10. The current rows sum to **72.85** after the +0.60 acceptance and +0.15 final-verification adjustments. The corrected score is therefore 72.85/100 (72.9% to one decimal; 73% whole-number rounded). No workstream values or weights other than the two documented adjustments were changed. This correction fixes arithmetic, not a new deliverable or implementation claim.
+
+
+### Authorization baseline reassessment — CHG-2026-12-04-026
+
+The Role, ownership and field authorization workstream increases from 50% to 65% (+15 percentage points × 10% weight = +1.50 weighted points). Evidence: SPEC-003 v0.2 now defines normative evaluation order, Director/Manager/Warehousekeeper object scopes, field classifications, command-specific restrictions, export/audit rules and negative-test dimensions; Master Specification section 27 incorporates the contract. Endpoint-by-endpoint route enforcement mapping, unresolved legal/retention/expiry parameters and executable tests remain open. All other workstream scores are unchanged. Corrected total: **74.35/100 (74.4%; 74% whole-percent rounded)**. Documentation readiness only; no code changed, no tests run and implementation status remains NOT_VERIFIED.
