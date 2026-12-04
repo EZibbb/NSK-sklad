@@ -152,3 +152,8 @@ The following six source rows were reconciled against already-approved owner dec
 ## Phase 5 row-level reconciliation batch 4 — 2026-12-04
 
 The following nine source rows were reconciled against approved owner decisions and moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`: NS-415 (C21), NS-427 (C27), NS-428 (C27), NS-429 (C27), NS-392 (A6/C26), NS-401 (C25), NS-469 (A6/C26), NS-470 (A7/C27), NS-475 (A8/C17). This closes only the owner-policy question expressed by each source row. Field-level ACL, exact workflows/configuration and implementation evidence remain follow-up work. `implementation_status` was deliberately not changed.
+
+
+## Phase 5 row-level reconciliation batch 5 — 2026-12-04
+
+Moved three fully covered source rows to `SEMANTIC_REVIEWED`: NS-326 (C25), NS-450 (C25), NS-346 (approved company timezone/locale policy). This closes only the owner-level policy choice. Numbering format configuration, tenant timezone configuration, UTC persistence/display boundaries and DST verification remain technical specification/evidence work. `implementation_status` was deliberately not changed.
