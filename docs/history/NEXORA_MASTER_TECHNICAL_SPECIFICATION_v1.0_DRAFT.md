@@ -196,3 +196,13 @@ The following companion artifacts have been created and verified after save:
 - `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` — role/resource/action baseline for Director, Manager and Warehousekeeper, with explicit TBD field/endpoint refinements.
 
 This does not complete the specification. Next drafting work is to refine family-level source mappings, write state machines and API/data contracts, resolve or disposition the 20 remaining OWNER_DECISION_REQUIRED rows, and complete a consistency review. No implementation status is upgraded by these drafting artifacts.
+
+
+## 13. Domain and interface design artifacts — 2026-12-04
+
+Created and post-write verified:
+- `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` — product, reservation, internal transfer, supplier inbound, quote, CSV import and audit lifecycles, with transition guards and cross-domain invariants.
+- `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` — logical command groups, mutation envelope, authorization order, error contract, pagination/export, idempotency and concurrency behavior. Route names are illustrative, not assertions about existing endpoints.
+- `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` — logical entities, relationships and persistence invariants. It is not a migration script and must be reconciled with the current schema.
+
+The three artifacts are subordinate working drafts. Their presence does not mean the live code, schema, API or tests conform. Before v1.0 approval, the logical contracts must be reconciled against actual repository code, migrations, tests and deployment evidence. Open numeric/legal/security parameters remain TBD rather than guessed.
