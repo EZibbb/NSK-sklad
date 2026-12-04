@@ -18,7 +18,7 @@
 | Tenant | tenant_id, name, status, profile_completed_at | Parent of tenant business data; no cross-tenant references |
 | User | user_id, global_status, authentication_identifier | Authentication identity only; no authoritative tenant role or tenant scope is stored on the global identity |
 | Membership | membership_id, tenant_id, user_id, status, role, display_name, normalized_login (if tenant-scoped) | Tenant-scoped access principal; unique (tenant_id, user_id) unless multiple memberships are explicitly supported; protect last active Director per tenant |
-| Session | session_id, user_id, token_hash, created_at, expires_at, revoked_at, session_generation | Store token hash, never raw token; revocation indexed by user |
+| Session | session_id, user_id, active_membership_id, token_hash, created_at, expires_at, revoked_at, session_generation | Authenticates User and carries exactly one current tenant Membership context; membership must be active on every request; store token hash, never raw token; revocation indexed by user and membership |
 | MFA Credential | credential_id, user_id, secret_encrypted, enabled_at, revoked_at | Encrypted secret; mandatory Director policy |
 | Impersonation Session | id, real_actor_id, represented_user_id, started_at, ended_at, return_grant_hash, expires_at | Both identities immutable in event context; short-lived protected return TBD |
 | Role/Permission | role_id, permission_key, scope, field_policy | Deny by default; server-side policy evaluation |
@@ -55,7 +55,7 @@
 | Entity | Key fields | Relationships / constraints |
 |---|---|---|
 | Seller Organization | seller_id, tenant_id, legal_type, legal_name, tax identifiers, addresses, bank details, status | Conditional legal-field validation; multiple sellers; allowlist assignment |
-| Seller Assignment | seller_id, user_id, assigned_by, assigned_at, revoked_at | Manager can use only active assignments |
+| Seller Assignment | seller_id, membership_id, assigned_by_membership_id, assigned_at, revoked_at | Manager can use only active assignments within the same tenant |
 | Counterparty | counterparty_id, tenant_id, subject_type, legal/contact fields, status, version | Shared directory; field-level privacy and type-specific validation |
 | Counterparty Version | version_id, counterparty_id, snapshot, actor_id, occurred_at | Immutable historic values |
 | Quote | quote_id, tenant_id, quote_number, creator_membership_id, current_assignee_membership_id, seller_id, counterparty_id, status, validity, version | Quote number is tenant-unique, assigned atomically at first issue and never reused; creator immutable; assignee mutable with audit; ACL on every read |
@@ -71,10 +71,10 @@
 | Import Job | job_id, tenant_id, actor_id, source_hash, schema_version, catalog_version, status, expires_at | Preview token single-use; binds immutable plan |
 | Import Row Result | job_id, source_row, action, entity_id, before_snapshot, after_snapshot, diagnostics | Unique(job_id, source_row); preserves original row mapping |
 | Registry Saved Filter | filter_id, tenant_id, user_id, filter_json, created_at | Allowlisted filter schema; ACL applied on execution |
-| Export Job | export_id, actor_id, scope_digest, status, storage_key, expires_at, content_hash | Scope-bound, audited, time-limited download |
+| Export Job | export_id, tenant_id, requester_membership_id, scope_digest, status, storage_key, expires_at, content_hash | Scope-bound, audited, time-limited download; permission rechecked at download |
 | Backup Record | backup_id, created_at, size_bytes, checksum, location, encryption_key_ref, result, verified_at | No secret material in metadata; restore test evidence |
 | Migration Record | migration_id, checksum, applied_at, runner_id, result | Single controlled runner; immutable applied migration identity |
-| Idempotency Record | tenant_id, actor_id, operation_type, operation_id, payload_hash, response_ref, created_at | Unique scope; same key+same hash replay-safe; different hash conflict |
+| Idempotency Record | tenant_id, actor_membership_id, operation_type, operation_id, payload_hash, response_ref, created_at | Unique tenant + authenticated membership + command family + operation ID scope; same key+same hash replay-safe; different hash conflict |
 
 ## 7. Required database invariants
 1. `physical_qty >= 0`, `reserve_qty >= 0`, `reserve_qty <= physical_qty`.
@@ -109,7 +109,7 @@
 - User is the global authentication identity; Membership is the tenant-scoped authorization principal and carries tenant, role/status, display/access properties and effective dates. A session resolves an active membership explicitly. The data model does not store a tenant role on the global User row; this separation prevents one human's identity from silently becoming authority in another tenant.
 - Every mutable business aggregate has `created_at`, `created_by`, `updated_at`, `updated_by` and integer `version` where concurrency applies. Creator provenance is immutable; current assignee/owner is a separate mutable field with append-only reassignment events.
 - Cross-tenant foreign keys are structurally impossible, not merely filtered in application code. Tenant context comes from the authenticated membership/session, never from a client-supplied tenant identifier.
-- Role/permission definitions may be global configuration, but role assignment, warehouse grants and seller assignments are tenant-scoped and effective-dated/revocable.
+- Role/permission definitions may be global configuration, but role assignment, warehouse grants and seller assignments are tenant-scoped and effective-dated/revocable. Every tenant-scoped actor reference (creator, assignee, requester, approver, ledger actor, audit represented actor and idempotency actor) resolves to a Membership, not a bare global User ID; real authentication identity remains separately attributable.
 
 ## 10. Normalized commercial and reference data
 
