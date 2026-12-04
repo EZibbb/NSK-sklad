@@ -137,3 +137,8 @@ The current verification document is explicitly an initial/sample crosswalk, not
 ## 11. Phase 5 row-level reconciliation batch 1 — 2026-12-04
 
 A row-level cross-check against the approved Owner Decision Register identified source rows whose owner-policy question was already fully answered by existing decisions. The following were moved to `SEMANTIC_REVIEWED` without changing `implementation_status`: NS-108, NS-109, NS-294, NS-313, NS-319, NS-320, NS-339, NS-340, NS-357, NS-365, NS-366, NS-372, NS-439, NS-440, NS-460, NS-480, NS-481, NS-482, NS-485, NS-495, NS-522. This is not a claim of implementation. Technical details, acceptance criteria, and evidence verification remain separate work items. Partially decided items and genuine open questions remain `OWNER_DECISION_REQUIRED` pending further reconciliation.
+
+
+## 12. Phase 5 row-level reconciliation batch 2 — 2026-12-04
+
+Rows reconciled against previously approved Owner Decisions and moved to `SEMANTIC_REVIEWED`: NS-154, NS-155, NS-245, NS-341, NS-342, NS-355, NS-369. Decision coverage: B6–B9 (backup/recovery), B8 (numeric RPO/RTO), C1 (archive guard), C2 (restore/reconciliation), C7 (product media scope and optional attributes), C24 (quote cancellation/reservation release), C28 (payment and commercial delivery terms). These are policy-level closures only; implementation_status remains unchanged and all technical/evidence verification remains outstanding.
