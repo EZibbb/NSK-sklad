@@ -315,3 +315,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - API contract score: 65% → 75% (+0.80 weighted points). Overall: 74.35 → **75.15/100 (75.2%; 75% rounded)**. Remaining gaps include exact schemas/OpenAPI, NS-233, operational limits/retention, endpoint enforcement mapping and executable tests.
 - Documentation only. No code changed, no tests run, implementation status remains NOT_VERIFIED.
 - Post-write exact-content verification: API contract v0.2 `9262ca0780712f53f20f7806d42727de89e6776d`; API reconciliation v0.2 `21d8f203a376e51ca3e865c124372054be7bbce7`; Master Specification `0d62b97cdda32288c8af2e3ef02f2d4580a000db`; scorecard `696aa14e3546943b57a55a8bee3c756778f60e89`. Document Register refreshed after these writes; see its current self-reference and SPEC/CTRL entries.
+
+
+## CHG-2026-12-05-028 — Logical data model v0.2 and score reassessment
+
+- Advanced SPEC-007 to v0.2 with tenant-consistent composite references and membership model; normalized counterparty/seller/legal/contact/bank data; immutable quote revisions, lines and artifacts; stock/reservation/transfer/inbound aggregate decomposition; exact money/FX representation; append-only audit and stock ledger; FK/CHECK/unique/index/trigger rules; atomic transaction/idempotency persistence; and a physical schema/migration acceptance checklist.
+- Updated SPEC-011 v0.2 to map all DATA-01–DATA-10 source gaps to target provisions while preserving current-source findings and explicit implementation limits.
+- Integrated the target model into Master Specification section 29 and corrected its weighted score summary. Updated scorecard and Document Register.
+- Data model score: 65% → 75% (+0.70 weighted points). Overall: 75.15 → **75.85/100 (75.9%; 76% rounded)**. Remaining work: exact DDL, tenant cardinality, legal/finance/retention inputs, SQLite compatibility, source data map, migration rehearsal and executable integrity/concurrency evidence.
+- Documentation only. No code, DB, migration or tests changed/run; implementation remains NOT_VERIFIED.
+- Post-write exact-content verification: SPEC-007 v0.2 `b539a0244d6e261f3d75c906dd46f93e8a9f005e`; SPEC-011 v0.2 `562e6b361017154547b3a5d6858b268f433727fa`; Master Specification `[MASTER_SHA]`; scorecard `47f7eef485c776328cbbeaa778dff798ba097cf0`. Document Register refreshed after dependent writes.
