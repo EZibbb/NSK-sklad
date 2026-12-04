@@ -348,9 +348,9 @@ DB-level constraints должны закреплять целочисленны�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать CSV review item, затем отдельный supplier order и shipment с двумя строками. Зафиксировать ordered=15, dispatched=12, received=0, remaining=12; убедиться, что review item не отображается как shipment, а incoming transit возникает только после подтверждённого dispatch.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться считать review item или заказ фактом отправки, создать supplier shipment через внутренний TransferOrder либо включить заказанное, но не отправленное количество в incoming transit. Сервер отклоняет переход/не меняет transit и physical stock.
 
 **Canonical requirement detail:**
 
@@ -366,9 +366,9 @@ DB-level constraints должны закреплять целочисленны�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для review item со статусом requires_details заполнить sender, destination warehouse, shipment date и expected arrival; оформить ровно одну shipment. Для другого item выполнить closed_without_shipment с причиной. Проверить связи, actor/time и сохранение закрытой записи.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Повторить оформление одного review item двумя запросами одновременно, оформить без обязательного поля, закрыть без причины или повторно использовать закрытую запись. Допускается только одна shipment; остальные команды получают конфликт/валидационную ошибку без частичных записей.
 
 **Canonical requirement detail:**
 
@@ -384,9 +384,9 @@ Review item проходит явный серверный переход из r
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Оформить shipment line по однозначному productId; сохранить supplier, destination, dates, external reference, исходный SKU/name и productId snapshot. Изменить позднее название/SKU в каталоге и убедиться, что исторический snapshot shipment не изменился.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Импортировать строку с неоднозначным SKU, неизвестным товаром или подменить productId после оформления. Автоматический выбор первого совпадения запрещён; shipment не создаётся до ручного разрешения, а исходные данные не перезаписываются.
 
 **Canonical requirement detail:**
 
@@ -402,9 +402,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать draft shipment и подтвердить dispatch отдельной командой уполномоченного актора. Проверить событие dispatch с actor/time, dispatched quantity и точное увеличение incoming transit только после подтверждения.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить, что CSV import, заказ, draft, expected arrival или произвольная смена status не создают incoming transit. Повторный dispatch и dispatch неуполномоченной ролью отклоняются без второго движения.
 
 **Canonical requirement detail:**
 
@@ -420,9 +420,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать отправленную line на 10 единиц; выполнить receipts 4 и 3. Проверить received total=7, remaining=3 и соответствующие transit/physical buckets; третья приёмка на 3 закрывает остаток.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Отправить receipt на 0, отрицательное, дробное или 4 при remaining=3; запрос отклоняется без изменения stock, transit, receipt и ledger. Нельзя вручную поставить «полностью принято» при remaining>0.
 
 **Canonical requirement detail:**
 
@@ -438,9 +438,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Принять 4 из 10 единиц в одной транзакции. Проверить receipt=4, incoming transit уменьшен на 4, physical stock увеличен на 4, remaining=6 и создан связаный ledger event; проверить, что incoming transit не учитывался как free stock до receipt.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Смоделировать сбой при вставке receipt/ledger после обновления bucket. Вся транзакция откатывается: transit, physical stock, shipment remaining, receipt и ledger остаются прежними.
 
 **Canonical requirement detail:**
 
@@ -456,9 +456,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Отправить receipt с operation key K и количеством 4; повторить тот же K/payload. Вернуть сохранённый результат без повторного движения. Двумя DB connections принять оставшиеся 6 из 10 и проверить согласованный итог.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Повторить K с другим payload, либо конкурентно принять 7 и 6 при remaining=10. Конфликт ключа/гонка отклоняется; принятая сумма не превышает 10, отсутствуют двойные stock/ledger записи.
 
 **Canonical requirement detail:**
 
@@ -474,9 +474,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для shipment 10 единиц зафиксировать receipt 7, shortage 1, damage 1 и unresolved remaining 1 отдельными исходами с причинами. Отчёт сверяет dispatched, received, discrepancy, remaining transit, stock и ledger.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться записать shortage/damage путём перезаписи dispatched quantity или автоматически списать остаток при открытии отчёта. Исходные количества неизменны; reconciliation только диагностирует и не исправляет остатки.
 
 **Canonical requirement detail:**
 
@@ -492,9 +492,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Импортировать файл с известным hash и row; проследить source file/hash/row через review item, shipment line и receipt. Проверить actor, timestamps, before/after, исходные значения и ссылки на связанные события.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться изменить/удалить исходный snapshot или провести receipt без ссылки на shipment line/актора. Сервер запрещает изменение исторических данных; неполная аудиторская запись откатывает количественную операцию.
 
 **Canonical requirement detail:**
 
@@ -510,9 +510,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Повторно импортировать тот же файл/hash/row и проверить точное распознавание дубля. Импортировать переставленные/переотформатированные строки с тем же внешним shipment ID: показать предупреждение/ручную проверку, не объединяя автоматически.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Импортировать отдельную реальную поставку с теми же SKU и количеством, но другим business identity. Не объединять её по совпадению товара/количества; попытка перепривязать уже оформленный shipment или его receipts отклоняется.
 
 **Canonical requirement detail:**
 
@@ -528,9 +528,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для каждой supplier-команды выполнить матрицу Director/Manager/Warehousekeeper: import, review, create shipment, confirm dispatch, receive, close/reopen, view. Проверить разрешённые комбинации и серверное enforcement на прямом HTTP endpoint.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться Warehousekeeper подтвердить dispatch или Manager принять товар только на основании права CSV import; проверить прямой вызов endpoint в обход UI. Запрещённая команда возвращает 403/стандартизованную ошибку и не меняет данные. До утверждения конкретной матрицы это сценарий для проверки утверждённых ролей, не новая политика.
 
 **Canonical requirement detail:**
 
@@ -546,9 +546,9 @@ Shipment сохраняет поставщика/отправителя, скл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Отменить supplier shipment до dispatch без stock движения. Для отправленной поставки оформить supplier return и отдельное подтверждение физической отправки возврата; уменьшить physical stock только на подтверждённое количество, сохранив исходный shipment.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Отменить dispatched shipment и проверить, что stock автоматически не увеличивается/не уменьшается. Попытаться провести возврат без документа/физического подтверждения или повторно отправить сверх доступного количества — отклонить без движения.
 
 **Canonical requirement detail:**
 
