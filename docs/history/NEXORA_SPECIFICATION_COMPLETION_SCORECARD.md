@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
-**Overall drafting/readiness estimate:** **69%**  
+**Overall drafting/readiness estimate:** **71%**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 69.10 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The change from 67.15 is a reassessment of documentation quality, not a loss or rollback of completed project work: the acceptance-criteria workstream was reduced from 65% to 60% after inspection showed generic templates across all 148 numbered criteria; 98 now have criterion-specific scenarios, while 50 numbered criteria and 13 family-level criteria remain; the 568-row crosswalk integrity audit is still pending.
+The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 70.60 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The change from 67.15 is a reassessment of documentation quality, not a loss or rollback of completed project work: the acceptance-criteria workstream was reduced from 65% to 60% after inspection showed generic templates across all 148 numbered criteria; 135 now have criterion-specific scenarios, while 13 numbered criteria and 13 family-level criteria remain; the 568-row crosswalk integrity audit is still pending.
 
 ## 2. Baseline score
 
@@ -26,7 +26,7 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Source audit and requirement inventory | 15 | 100% | 15.00 | 63/63 historical audits complete; 568/568 tracker rows semantically reviewed/mapped. |
 | Owner decisions and reconciliation | 10 | 75% | 7.50 | A/B/C/S/T/P decision sets recorded; 20 tracker rows still retain OWNER_DECISION_REQUIRED for residual details/disposition. |
 | Functional domain specification | 15 | 80% | 12.00 | Main functional families consolidated; edge cases, field rules and remaining backlog still require closure. |
-| Acceptance criteria and source crosswalk | 15 | 78% | 11.70 | 98 of 148 numbered criteria now have criterion-specific positive/negative scenarios across stock, inbound, CSV, product, finance, quotes, documents and ACL. Remaining 50 numbered and 13 family criteria, plus 568-row mapping validation, still need refinement. |
+| Acceptance criteria and source crosswalk | 15 | 88% | 13.20 | 135 of 148 numbered criteria now have criterion-specific positive/negative scenarios across 11 families. Remaining 13 numbered and 13 family criteria, plus 568-row mapping validation, still need refinement. |
 | Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
 | Domain state machines | 8 | 70% | 5.60 | Core lifecycle draft reconciled with current reservation, transfer, stock, inbound, CSV and product source paths; critical conflicts and gaps documented. Detailed design and negative acceptance tests remain. |
 | API contract | 8 | 65% | 5.20 | Logical API contract compared with current Express routes and browser client; 10 source-to-target gap groups documented. Endpoint schemas, tenant/ownership scope, idempotency, errors and missing target domains remain. |
@@ -34,11 +34,11 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 10% | 0.30 | No full-package consistency/sign-off review yet; no implementation conformance is certified. |
-| **Total** | **100** |  | **69.10 / 100** | **Rounded planning estimate: 69%.** |
+| **Total** | **100** |  | **70.60 / 100** | **Rounded planning estimate: 71%.** |
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 98 of 148 numbered criteria now have concrete scenarios, while 50 numbered criteria and 13 family-level criteria remain. The 568-row crosswalk integrity audit is still pending. The 69% figure is a planning estimate, not a claim that 69% of the application is built or that 69% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 135 of 148 numbered criteria now have concrete scenarios, while 13 numbered criteria and 13 family-level criteria remain. The 568-row crosswalk integrity audit is still pending. The 71% figure is a planning estimate, not a claim that 69% of the application is built or that 69% of requirements are implemented.
 
 ## 3. Hard completion gates
 
@@ -86,3 +86,8 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 - Never use this score as implementation status, test coverage or product readiness.
 - Record every scorecard revision in the Specification Change Log and Document Register, and link it from the Master Specification.
 - A score of 100% means the specification package is complete and ready for approval review; only explicit owner approval makes it the approved v1.0 baseline.
+
+
+### Acceptance criteria reassessment — Batch 016
+
+135/148 numbered criteria (91.2%) now have criterion-specific positive and negative scenarios across STK, INB, CSV, PRD, FIN, QTE, DOC, ACL, REG, OPS and SYNC. The remaining 13 numbered criteria and 13 family-level criteria remain open; the 568-row crosswalk parser audit is pending. Acceptance workstream score raised from 78% to 88% (+10 points), contributing +1.50 weighted points (15% weight) and moving overall readiness from 69.10 to 70.60/100 (71% rounded). This is specification quality only: all criteria remain NOT_VERIFIED and no application tests were run.
