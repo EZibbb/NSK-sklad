@@ -124,3 +124,14 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Source snapshots: server.ts 86818ec2f210874361c64f55048c19b3d833da6e; server/store.ts 600328ee5460f9e4b2f28efbacb556a3bb6accb8; shared/types.ts 67e517ecda43b548b92925e7b2078eecf9bc6f86; state-machine draft 55cfbe033ed807c6aa2ad5f4497806bd02224042.
 - Post-write exact-content fetch verification: state-machine audit 802a0bd5e13abc483e4b5775686c2d3dc10ca82f; scorecard 1866a3bc69654d3ee02618784d096c3ffc7ddb81; master specification 79755f09e2dc4924cbc3543953f8789824d13c30. Register refreshed to include verified audit/scorecard blob SHAs.
 - No code, database, customer data, migrations or tests changed/run. All implementation states remain NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
+
+
+## CHG-2026-12-04-009 — Acceptance criteria quality audit and stock scenario refinement
+
+- Audited docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md: 161 total entries (148 numbered + 13 family-level); all 148 numbered criteria previously used generic positive and negative test templates.
+- Replaced generic positive/negative test paragraphs for AC-CR-STK-001 through AC-CR-STK-019 with criterion-specific scenarios, exact workflows, boundary cases and expected no-partial-write behavior.
+- Added docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md (SPEC-014). It records remaining 129 numbered criteria and 13 family-level criteria requiring refinement, plus parser-based 568-row crosswalk checks still pending.
+- Recalibrated acceptance criteria workstream from 65% to 60%; weighted score is now 66.40/100, rounded to 66%. This is specification readiness only.
+- Indexed work in Master Specification section 22 and registered SPEC-014.
+- Post-write exact-content fetch verification: catalogue e14f78cc7f01b80df49903eb0d2794f29ccdf5d4; quality audit 29c83517f88fbe29daeb2a351c1b548908ea6c54; scorecard 71c4bf653a9b6e5e284f2d02bf1a4b876e5ea615; master specification a0e1ceb98a2bc5b31a0f8cf7b1a74968e54caec3. Register refreshed with verified artifact hashes.
+- No code or database changed; no tests executed; all acceptance criteria remain NOT_VERIFIED.
