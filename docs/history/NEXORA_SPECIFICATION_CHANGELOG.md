@@ -271,3 +271,11 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Overall: 70.60 → **71.35/100** (+0.75); 71.4% to one decimal (71% rounded to whole percent). Other workstream scores unchanged.
 - No code changed; no tests run; all 148 tests remain NOT_DESIGNED and implementation remains NOT_VERIFIED.
 - Post-write verified SHAs: scorecard 9f8a280490ceb01786a42121321169774901cfe7; master d90de8a1b375dfbd68c39067b66ab1e4b59eadd0; register fb720cfdbb1d434d9968aefdaece1062d8a029f7.
+
+
+## CHG-2026-12-04-023 — Weighted score arithmetic correction
+
+- Independent summation of all 11 weighted scorecard rows found the previously published total 70.60 was inconsistent with the row values. The prior-row values sum to 72.10.
+- The documented acceptance (+0.60) and final verification (+0.15) changes produce a corrected current total of **72.85/100** (72.9% to one decimal; 73% rounded).
+- No workstream weights or other scores changed in this correction. This fixes an arithmetic/reporting error; it is not additional project progress and does not imply implementation or test completion.
+- Updated scorecard, Master Specification and Document Register. Post-write verified SHAs: scorecard 66cb7ab30f91e2430f95ebc716c055c3ebe1fdfe; master 1015a80883e87c9bd64a3588a218eaa4f0876a70; register 74c577c32e395185bf65e57348a20b92067bc11d.
