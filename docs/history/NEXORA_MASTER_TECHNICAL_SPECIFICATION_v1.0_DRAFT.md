@@ -375,3 +375,19 @@ The normative target lifecycle contract is maintained in `docs/spec/NEXORA_DOMAI
 9. All transfer/shipment and reservation quantities obey conservation equations; rejected commands leave all persistent values unchanged. Full positive/negative acceptance coverage is specified in SPEC-005 §11.
 
 Unresolved policy/operational values (NS-385, NS-258, NS-025, NS-048, NS-053, NS-218, NS-266, NS-462, finance and CSV limits) remain explicit TBDs and do not weaken the invariants above. SPEC-013 v0.2 maps all six source gap groups to these target provisions. This is a target specification only: no source code, DB, migrations or tests were changed/run; implementation remains NOT_VERIFIED and blocked until Master Specification v1.0 approval.
+
+
+## 31. Consolidated security, identity and session contract — 2026-12-05
+
+SPEC-008 v0.2 is the detailed target contract; SPEC-018 is the source-inspected reconciliation. The Master Specification incorporates these approved policies:
+
+1. S1–S3: role-based read/export controls and personal-data minimization; username login with no unauthenticated account enumeration; multiple active Directors permitted and last active Director protected.
+2. S4 / NS-164: password minimum 12 characters, common/compromised-password screening, single-use temporary/recovery credentials, no arbitrary periodic rotation, legacy short-password sunset, and prevention of reuse of the last five passwords. Plaintext password history is prohibited.
+3. S5 / NS-165: TOTP MFA mandatory for Directors, optional for other roles; recovery codes are single-use; WebAuthn is future scope.
+4. S6 / NS-166/171: 30-minute idle timeout, seven-day absolute session lifetime, own-session inventory/revocation, Director session administration, automatic cleanup and expiry-boundary tests.
+5. Session validation includes active membership, role freshness, idle/absolute expiry and revocation. Credentials, MFA secrets and recovery values are never logged or exposed in ordinary API responses.
+6. Security events preserve real and represented identities for impersonation; role/field/tenant authorization is server-enforced and data-minimized.
+
+Explicit gates remain: NS-233 browser cookie-only vs alternative transport; NS-473 impersonation exit/return mechanism; NS-258 rate-limit thresholds/storage; NS-053/218 trusted ingress/TLS/proxy topology; NS-025/048/266 audit integrity/retention/access; password-reset TTL, TOTP drift/key custody and device metadata retention.
+
+Current source remains NOT_VERIFIED. Known gaps include dual cookie/Bearer transport and raw token JSON exposure, missing-Origin acceptance in current CSRF helper, no observed idle timeout, and password minimum below approved policy. No implementation, tests, migrations or deployment changes were performed. The approval gate remains unchanged.
