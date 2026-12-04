@@ -26,7 +26,7 @@ This means the catalogue had broad requirement text and traceability, but the te
 
 The 148 criteria with specific scenarios span all 13 families: STK (19), INB (12), CSV (10), PRD (12), FIN (10), QTE (9), DOC (14), ACL (12), REG (12), OPS (12), SYNC (13), SEC (10) and AUDIT (3). The scenarios include explicit fixtures, actions, observable outcomes and negative cases. Security scenarios cover browser storage, session/CSRF, XSS, CSP, URL/file controls and release verification. Audit scenarios cover tamper evidence, retention/legal hold, archive integrity and complete paginated export.
 
-All 148 numbered criteria now have criterion-specific positive and negative scenarios. The 13 family-level criteria remain generic traceability fallbacks and must be reconciled against the 30 family-only source mappings. No test has been marked passed.
+All 148 numbered criteria now have criterion-specific positive and negative scenarios. The 30 former family-only source rows have now been remapped to existing numbered criteria. The 13 family-level entries remain in the catalogue only as deprecated compatibility fallbacks; no crosswalk row references them and they are excluded from numbered coverage. No test has been marked passed.
 
 ## 3. Quality rules for every acceptance criterion
 
@@ -43,30 +43,31 @@ Generic phrases such as “test all forbidden transitions” are not sufficient.
 
 ## 4. Family-level criteria
 
-The 13 family-level criteria are traceability fallbacks for legacy/family-only source mappings. They must not be treated as substitutes for detailed numbered criteria when a source row expresses a distinct normative behavior. The crosswalk must be refined so every such source row points to a numbered criterion or a justified, explicitly scoped family-level coverage record. Any uncovered distinct behavior must receive a new numbered criterion.
+The 13 family-level entries are retained solely for backward compatibility with older references. They are now marked DEPRECATED_FOR_TRACEABILITY: all 568 source rows map to numbered criteria, and none of the 13 family-level entries is used by the current crosswalk. They must not be used for new requirements or acceptance sign-off. If a future source introduces distinct normative behavior, create or extend a numbered criterion.
 
-## 5. Crosswalk quality checks still required
+## 5. Crosswalk quality audit — completed
 
-- Parse the 568-row source tracker and crosswalk with a standards-compliant CSV parser.
-- Confirm each source working key appears exactly once in the crosswalk and maps to an existing criterion ID.
-- Identify mappings that point only to family-level criteria despite a distinct testable rule.
-- Identify criteria with no source-row references and justify derived/system-level criteria.
-- Verify source disposition, owner decision, canonical key, acceptance criterion and implementation status remain consistent.
-- Keep implementation status NOT_VERIFIED until actual test evidence exists.
+- Tracker parsed with an RFC 4180-compliant CSV parser: 568 data rows and 568 unique source working keys.
+- Crosswalk is now correctly stored as `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`, a Markdown pipe table; the misleading `.csv` file was removed after verified replacement.
+- Crosswalk contains 568 data rows and 568 unique source keys; no duplicate keys, missing acceptance mappings or unknown criterion IDs.
+- All 30 former family-only mappings were semantically dispositioned and remapped to numbered criteria. The resulting crosswalk has zero family-only rows.
+- All 148 numbered criteria are referenced by at least one source row; no orphan numbered criteria were found.
+- All 13 family-level fallback entries remain unused and are marked deprecated for traceability.
+- Implementation status remains NOT_VERIFIED; mapping is not implementation evidence.
 
 ## 6. Current limitations
 
 - This pass is a content review and drafting update, not test execution.
 - No API, UI, database or multi-process tests were run.
 - The 148 numbered stock, inbound, CSV, product, finance, quote, document, ACL, registry, operations, synchronization, security and audit scenarios are test specifications; they are not evidence that the current application passes. Existing source reconciliation reports document known implementation gaps and conflicts.
-- The 13 family-level criteria remain generic traceability fallbacks. They must not replace numbered scenarios for distinct normative source behavior.
+- The 13 family-level fallback entries are deprecated and unused; all source rows map to numbered criteria.
 
 ## 7. Next sequence
 
-1. Complete the remaining 13 numbered criteria (security/session and audit domains) with concrete positive/negative scenarios.
-2. Refine the 13 family-level traceability criteria so they point to distinct numbered criteria where required.
-3. Parse and reconcile all 568 source rows against detailed criteria; disposition every family-only mapping and orphan.
-4. Produce an executable test inventory with fixtures, test IDs, expected results and evidence owners.
+1. Mark the 13 family-level fallback entries as deprecated in the catalogue and ensure no active crosswalk uses them.
+2. Produce an executable test inventory with fixtures, test IDs, expected results, evidence owners and run environments.
+3. Reconcile remaining owner-decision items and close specification contradictions/TBDs.
+4. Complete final API/data/state/security/acceptance cross-domain consistency review.
 
 
 ## 8. Batch 016 — Registry, operations and synchronization scenarios
@@ -79,3 +80,8 @@ Replaced generic test templates for AC-CR-REG-001–012 (12), AC-CR-OPS-001–01
 Replaced generic test templates for AC-CR-SEC-001–010 and AC-CR-AUDIT-001–003. The catalogue now has criterion-specific positive and negative scenarios for all 148/148 numbered criteria across all 13 canonical families. All statuses remain NOT_VERIFIED; no application tests were executed.
 
 A standards-compliant RFC 4180 parser was applied to `NEXORA_REQUIREMENT_REVIEW_TRACKER.csv`: 568 data rows, 568 distinct source working keys, with correctly handled quoted commas/newlines. The file named `NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` is not CSV: it is a Markdown pipe table. It was parsed according to its actual Markdown table structure and contains 568 data rows, 568 unique source keys, zero duplicate keys, zero empty acceptance mappings and zero acceptance IDs absent from the catalogue. Thirty rows map only to family-level criteria; these need semantic disposition to determine whether the source behavior is genuinely family-level or deserves a numbered criterion/mapping. The 13 family-level criteria themselves still have generic family test language and are not evidence of complete detailed coverage. The crosswalk extension/content mismatch is a documentation integrity issue; normalize the filename/content format and update register links before closure. No implementation status changed; no tests executed.
+
+
+## 10. Batch 018 — Semantic disposition of family-only source mappings
+
+All 30 rows that previously mapped only to family-level criteria were reviewed against their canonical requirement notes and existing numbered acceptance conditions. Each was remapped to one or more specific numbered criteria; the 13 generic family fallback entries are now unused and deprecated for traceability. Final structural checks: 568 tracker rows / 568 unique keys; 568 crosswalk rows / 568 unique keys; 148 numbered criteria all referenced; zero family-only mappings; zero orphan numbered criteria; zero missing/unknown criterion IDs. The crosswalk was normalized from the mislabeled `.csv` path to `NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`; old path removed after new file was fetched and exact-content verified. This is semantic traceability closure only; all implementation statuses remain NOT_VERIFIED and no application tests were run.
