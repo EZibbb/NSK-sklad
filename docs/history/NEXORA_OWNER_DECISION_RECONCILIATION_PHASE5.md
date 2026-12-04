@@ -43,10 +43,12 @@
 
 ## 5. Подтверждённые остаточные вопросы владельца / уточнения
 
+NS-384 больше не является открытым вопросом владельца: политика резервов утверждена и зафиксирована в Tracker/Log. Остальные детали ACL перечислены ниже как спецификационные задачи.
+
 Следующие вопросы явно остаются открытыми в owner register или не полностью покрыты решениями пакетов. Они должны быть либо вынесены владельцу отдельным коротким вопросом, либо зафиксированы как параметр/решение для Master Spec только если это чисто техническая детализация и не меняет бизнес-политику.
 
 ### 5.1 Access, ownership and reservations
-- NS-384: роль/права менеджера на просмотр, создание, изменение и освобождение собственных и чужих резервов; права кладовщика на физическое исполнение. C24 задаёт lifecycle, но не закрывает полную role × action × ownership matrix.
+- NS-384 — **решено владельцем 2026-12-04 на уровне политики**: менеджер создаёт и управляет резервами только в рамках доступных ему КП; директор видит и администрирует все резервы компании; кладовщик видит только необходимые складские сведения и выполняет явно разрешённые физические операции, но не меняет коммерческие условия резерва. Освобождение — отдельное действие с причиной и audit trail; server-side ACL обязателен независимо от UI. В Master Spec остаются точная матрица role × action × ownership × field, права после переназначения КП и допустимые складские переходы. Реализация остаётся NOT_VERIFIED.
 - A5: creator vs current assignee semantics после reassignment; отдельные quote lifecycle permissions.
 - A9: полная role × event × field × filter × export matrix для ledger.
 - A10: impersonation return mechanism, expiry and replay protection.
@@ -125,3 +127,8 @@ The current verification document is explicitly an initial/sample crosswalk, not
 - No invented legal/tax rules, FX providers, retention periods or operational capabilities.
 - No deletion or collapse of source provenance.
 - The Master Spec remains a proposed design contract until owner approval.
+
+
+## 10. Owner approval update — NS-384 (2026-12-04)
+
+Владелец утвердил матрицу политики резервов: менеджер управляет резервами только в рамках доступных ему КП; директор видит и администрирует все резервы компании; кладовщик видит только складскую информацию, необходимую для работы, и выполняет разрешённые физические операции, не меняя коммерческие условия. Освобождение резерва — отдельное действие с причиной и audit trail. Каждая операция защищена server-side ACL независимо от UI. Точные действия/поля, reassignment semantics и warehouse execution transitions будут формализованы в Master Spec. NS-384 переведён из OWNER_DECISION_REQUIRED в SEMANTIC_REVIEWED; implementation_status установлен NOT_VERIFIED, поскольку одобрение политики не является доказательством реализации.
