@@ -196,3 +196,29 @@ All permissions are enforced server-side, including direct API, list/search/expo
 - Server-side ACL applies to every operation. Exact role × action × ownership × field and warehouse transition tests remain Master Spec/verification work.
 
 These approvals close the owner-policy questions represented by NS-118, NS-336, NS-388, NS-393 and NS-467, alongside the previously approved NS-384 policy. They do not establish that any behavior is implemented.
+
+
+## T1 — managed product taxonomy hierarchy — APPROVED (2026-12-04)
+
+- Categories, subcategories and subgroups are controlled reference data, not free-text values.
+- Each taxonomy element has a stable ID; parent-child relationships are enforced.
+- Referenced taxonomy values must not be physically deleted. Reassign or archive through a controlled lifecycle before removal from active selection.
+- Renaming a taxonomy element must not rewrite historical documents or historical snapshots.
+- Existing legacy values remain preserved until a reviewed mapping is approved; no silent migration or merge.
+
+## T2 — taxonomy normalization and aliases — APPROVED (2026-12-04)
+
+- Normalize case and extra whitespace for lookup/matching.
+- Synonyms and aliases are represented only through explicit, reviewed mappings.
+- Similar strings must never be automatically merged.
+- Preserve original CSV values for traceability and round-trip compatibility until a reviewed migration mapping is approved.
+
+## T3 — category-dependent product attributes — APPROVED (2026-12-04; conditional scope)
+
+- The product model may support additional attributes defined by product category.
+- Each approved attribute must define its data type, unit where applicable, validation rules and visibility policy.
+- Optional empty attributes do not block saving a product.
+- Catalog visibility and quote/document visibility are controlled separately; internal fields are not automatically exposed in quotes.
+- Do not invent a universal attribute set or activate category-specific fields without assortment evidence and a separately approved attribute schema. This decision approves the extensible model, not an unspecified catalogue of attributes.
+
+These decisions resolve the owner-policy portions of NS-060, NS-349, NS-350 and NS-356. Legacy value inventory/mapping, migration compatibility, detailed taxonomy lifecycle and concrete attribute schemas remain specification/verification tasks. NS-368 (product role/action matrix) and NS-371 (cross-domain reference retention) are not resolved by T1–T3. No implementation is claimed.
