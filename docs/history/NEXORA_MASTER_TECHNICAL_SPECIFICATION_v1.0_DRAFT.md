@@ -306,7 +306,7 @@ SPEC-010 records the inspected legacy-source gaps: tenant isolation absent from 
 
 These are NOT_VERIFIED implementation requirements and release blockers for the corresponding NEXORA capabilities. They are not resolved by this specification update. The route-to-policy crosswalk in SPEC-004 §7 identifies the required disposition for each current route family and future domain endpoint. Every endpoint must have a method/schema/role/tenant/owner/warehouse/field/state/export/audit/test mapping before implementation acceptance.
 
-**Verification boundary:** This update changes specification documents only. No application code, database schema, migrations, test harness, tests, build or deployment were changed or run. No implementation status is promoted. Master Specification v1.0 remains a working draft and implementation remains prohibited until formal owner approval.
+**Verification boundary:** This update changes specification documents only. No application code, database schema, migrations, test harness, tests, build or deployment were changed or run. No implementation status is promoted. This document is the v1.0 approval candidate; it is not an approved implementation baseline. Implementation remains prohibited until the owner approves the exact content SHA.
 
 ## 18. API and persistence contract consistency closure — 2026-12-05
 
@@ -321,7 +321,7 @@ SPEC-006 v0.3 and SPEC-007 v0.3 have been reconciled against each other and agai
 7. **Idempotency and concurrency:** every externally retriable side-effect command carries operation identity and canonical payload hash; all business effects and replay outcome commit atomically. Mutable aggregate commands require expectedVersion/If-Match where stale preconditions are possible.
 8. **Explicit unresolved policy:** finance precision/rounding, legal-form-specific seller/counterparty fields, retention, physical SQLite DDL and operational limits remain TBD. These do not weaken tenant isolation, exact arithmetic, immutable history, authorization or transaction invariants.
 
-The changes close identified drafting inconsistencies in SPEC-006 §1/§4/§11/§15 and SPEC-007 §1/§2/§4/§7/§9/§11/§14. They do not establish implementation conformance. Current source reconciliations SPEC-011 and SPEC-012 remain authoritative for implementation gaps. No code, DDL, migration, tests, build or deployment were changed or run. Master Spec remains a draft pending formal approval.
+The changes close identified drafting inconsistencies in SPEC-006 §1/§4/§11/§15 and SPEC-007 §1/§2/§4/§7/§9/§11/§14. They do not establish implementation conformance. Current source reconciliations SPEC-011 and SPEC-012 remain authoritative for implementation gaps. No code, DDL, migration, tests, build or deployment were changed or run. Master Spec remains an approval candidate pending formal owner approval of its exact content SHA.
 
 ## 19. Residual decision closure and external evidence classification — 2026-12-05
 
@@ -344,7 +344,7 @@ SPEC-008 v0.3 and SPEC-018 v0.2 record concrete technical recommendations for fo
 3. **NS-025 audit integrity:** recommended canonical append-only events, tenant/platform hash chains and signed checkpoints in independently administered immutable storage, with a verifier for tampering and truncation. Custody, key management, cadence, event taxonomy and retention remain open.
 4. **NS-048 actor privacy:** preserve stable actor attribution while minimizing personal profile data. Legal basis, retention, exceptions and anonymization schedule require qualified legal review.
 
-These recommendations reduce technical ambiguity but do not close owner-decision tracker rows, establish implementation conformance or authorize code changes. The corresponding acceptance overlays are target scenarios only. SPEC-015 exact assertions, fixtures and evidence paths remain to be completed after formal approval. No scorecard increase is claimed. No code, DDL, migrations, tests, build or deployment were changed/run.
+These recommendations reduce technical ambiguity but do not close owner-decision tracker rows, establish implementation conformance or authorize code changes. The corresponding acceptance overlays are target scenarios only. SPEC-015 v0.3 already defines 148 primary test rows, 13 fixture groups and the evidence-manifest contract; route-specific request/response and persisted-state assertions, harness implementation and evidence execution remain blocked prerequisites. No test result or implementation conformance is claimed. No code, DDL, migrations, tests, build or deployment were changed/run.
 
 
 ## 21. Acceptance test design and execution boundary — 2026-12-05
