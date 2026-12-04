@@ -7,7 +7,7 @@
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization enforcement, API/persistence consistency closure, residual decision classification, state-machine/security contracts and approval gates. | WORKING DRAFT / REGISTERED | 1f8c92065f27ac1acda3ebb845621401463a5dea |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization, API/persistence reconciliation, residual decision classification, current score and final approval gates. | WORKING DRAFT / REGISTERED | 71cea23274a450a325a29563813c375f9a831ea0 |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
 | SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source rows mapped to numbered acceptance criteria; zero family-only mappings, unknown IDs or orphan criteria; 13 legacy family fallbacks deprecated. | WORKING DRAFT / REGISTERED | CURRENT SHA NOT REFETCHED IN THIS INDEX REPAIR |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper role × resource × action × field × scope baseline; v0.3 route-to-policy enforcement crosswalk and release-blocking negative dimensions. | WORKING DRAFT / REGISTERED | be62b6e35b5942ddb56565e584b14d64a4a0eeb5 |
@@ -39,7 +39,7 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Security/session target v0.2: approved S1–S6 policy, password history, Director TOTP MFA, recovery, session lifecycle, CSRF target, impersonation and 12 acceptance cases | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | 4941f58ca517fc3ef982f5e9f0247dc9082873cf |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion scorecard (76.35%; 76.4% to one decimal), ten approval gates, definition of done and evidence-based progress rules | ACTIVE CONTROL / BASELINE 2026-12-05 | 740c7c5a9d8d3fe9abf4456f8d88478b38194588 |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion scorecard (76.35%; 76.4% to one decimal), ten approval gates, definition of done and evidence-based progress rules | ACTIVE CONTROL / BASELINE 2026-12-05 | c5022f8746ae72dc6c8ca3f69bfc3aa6907ab471 |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 
