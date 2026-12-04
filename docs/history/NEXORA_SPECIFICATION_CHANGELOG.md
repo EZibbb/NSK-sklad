@@ -279,3 +279,11 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - The documented acceptance (+0.60) and final verification (+0.15) changes produce a corrected current total of **72.85/100** (72.9% to one decimal; 73% rounded).
 - No workstream weights or other scores changed in this correction. This fixes an arithmetic/reporting error; it is not additional project progress and does not imply implementation or test completion.
 - Updated scorecard, Master Specification and Document Register. Post-write verified SHAs: scorecard 66cb7ab30f91e2430f95ebc716c055c3ebe1fdfe; master 1015a80883e87c9bd64a3588a218eaa4f0876a70; register 74c577c32e395185bf65e57348a20b92067bc11d.
+
+
+## CHG-2026-12-04-024 — Scorecard narrative consistency correction
+
+- Removed obsolete narrative statements that still described the 30 family-only mappings and crosswalk-format mismatch as open after their verified closure.
+- Corrected the scorecard's historic calculation explanation: the former 70.60 published figure did not equal the weighted row sum; the earlier row sum was 72.10 and the current row sum is 72.85. Current display is 72.9% (73% whole-percent rounded).
+- No score components changed in this cleanup; no implementation or test status changed.
+- Post-write verified scorecard SHA 8865c2b404a7bcf773e7f7c6502b25e27644a28a; register SHA 020c3590866190aee2608963f665855aa5d74cda.
