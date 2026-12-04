@@ -269,8 +269,8 @@ The source comparison is recorded in docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECON
 The target state machines remain normative draft requirements, not current implementation claims. No tests were run. The domain state-machine score is 70%; the weighted overall specification drafting/readiness estimate is 67.15/100 (rounded 67%).
 
 
-## 22. Acceptance criteria quality audit and stock test scenarios
+## 22. Acceptance criteria quality audit and criterion-specific scenarios
 
-The quality review is recorded in docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md (SPEC-014). It found that the 148 numbered acceptance criteria previously used generic positive/negative templates. Nineteen stock criteria AC-CR-STK-001 through AC-CR-STK-019 now contain criterion-specific positive and negative test scenarios. The remaining 129 numbered criteria and 13 family-level criteria still require refinement. The 568-row crosswalk has not yet received its full parser-based integrity audit in this pass.
+The quality review is recorded in docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md (SPEC-014). It found that the 148 numbered acceptance criteria previously used generic positive/negative templates. Thirty-one criteria now contain criterion-specific positive and negative scenarios: AC-CR-STK-001 through AC-CR-STK-019 (stock) and AC-CR-INB-001 through AC-CR-INB-012 (supplier inbound). The remaining 117 numbered criteria and 13 family-level criteria still require refinement. The 568-row crosswalk has not yet received its full parser-based integrity audit in this pass.
 
-The scenarios are test specifications only; no tests were executed and no implementation is certified. Acceptance-criteria workstream is recalibrated to 60%; weighted overall specification drafting/readiness estimate is 66.40/100 (rounded 66%).
+The scenarios are test specifications only; no tests were executed and no implementation is certified. Acceptance-criteria workstream remains conservatively assessed at 60%; weighted overall specification drafting/readiness estimate remains 66.40/100 (rounded 66%). The 12 additional inbound scenarios improve detailed coverage but do not yet justify a workstream score increase while 117 numbered criteria and family-level/crosswalk refinements remain.
