@@ -90,3 +90,14 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Document register blob SHA after final 67% status refresh: `4386d03127376522357cb9ad5bbe5a50d17d41ed`; post-write exact content verified.
 - No application code, schema, production data or tests were changed/run. Implementation status remains NOT_VERIFIED and Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
 - Final document register status refresh commit: `9bcb1d94f2860fe1e76ecbc07574ded3e8abf0d4`.
+
+
+## CHG-2026-12-04-006 — SQLite data model source reconciliation
+
+- Added docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md (SPEC-011), comparing target logical entities/invariants with migrations 0001–0008 and current store paths.
+- Documented ten source-to-target gap groups: tenant isolation, product identity/lifecycle, stock constraints, reservation ownership/lifecycle, transfer/inbound decomposition, ledger immutability, absent quote/seller/counterparty/artifact entities, session/MFA persistence, exact money/FX and migration/index design.
+- Updated scorecard data-model workstream from 55% to 65% based on inspected migration/store reconciliation; overall weighted estimate is 67.45/100, rounded to 67%. This is specification drafting/readiness only.
+- Indexed the reconciliation in Master Specification section 19 and registered SPEC-011.
+- Source snapshots: server/db.ts b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1; server/store.ts 600328ee5460f9e4b2f28efbacb556a3bb6accb8; shared/types.ts 67e517ecda43b548b92925e7b2078eecf9bc6f86.
+- Post-write exact-content fetch verification: audit 41e34daa0087b40d83012da9ed852e360bfc714f; scorecard 608249945c2df6a42436944609a8a9b959995ed2; master specification 1fc55f9a559ae8c323ac15dfd85b6c56fe96deca. Register refreshed to include verified audit/scorecard blob SHAs.
+- No code, database, customer data, migrations or tests changed/run. All implementation states remain NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
