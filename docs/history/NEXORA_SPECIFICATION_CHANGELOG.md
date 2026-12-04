@@ -480,3 +480,19 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 **Verification:** The Master Spec was fetched after write and its exact blob SHA verified as `76d01b2aa7f5c8b8479f63f4066fc11892ec3ba4`.
 
 **Not performed:** No application code, database, migration, test harness, tests, build, CI or deployment was changed or run. No implementation status was promoted.
+
+
+## CHG-2026-12-05-002 — Normalize missing verification status in source traceability
+
+**Date:** 2026-12-05
+
+A final RFC4180 CSV audit found one reviewed source row with an empty `implementation_status`: review row 262 / `NEXORA-REQ-0262` / NS-288. No implementation evidence existed to support any positive status. The blank was therefore normalized conservatively to `NOT_VERIFIED` in the source tracker and the matching crosswalk row.
+
+- Tracker: `docs/history/NEXORA_REQUIREMENT_REVIEW_TRACKER.csv` — row 262 now explicitly `NOT_VERIFIED`.
+- Crosswalk: `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` — matching row aligned.
+- Both files were fetched after write and exact blob SHAs verified.
+- Review status was not changed; no owner decision was inferred; no implementation status was promoted.
+
+**Verified blobs:** tracker `f6715a0c9a6fa256b44196a7ba7fcd1f22552282`; crosswalk `2830a231e5975913218873db4702f5b5ff4f5957`.
+
+No code, database, migration, tests, build or deployment were changed or run.
