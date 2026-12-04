@@ -464,3 +464,10 @@ A test is PASS only when positive and negative assertions pass, forbidden side e
 ### 36.1 HTTP status and error-code oracle
 
 SPEC-015 also adopts the SPEC-006 v0.3 response contract as a mandatory test oracle: 200/201/202/204 success semantics; 400 VALIDATION_ERROR; 401 AUTH_REQUIRED; 403 FORBIDDEN; 404 NOT_FOUND for absent or intentionally concealed resources; 409 STATE_CONFLICT/VERSION_CONFLICT/IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 422 BUSINESS_RULE_VIOLATION; 429 RATE_LIMITED with Retry-After; 500 INTERNAL_ERROR; and 503 SERVICE_UNAVAILABLE. Every negative subcase must assert its own status and stable code, plus zero forbidden persisted side effects. Endpoint-specific error classification remains a prerequisite to READY where not yet explicit.
+
+
+### 36.2 Deterministic fixture namespace and evidence-manifest contract — 2026-12-05
+
+SPEC-016 v0.2 now defines all 13 canonical fixture groups used by SPEC-015: F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-IMPORT, F-SECURITY, F-OPERATIONS, F-FINANCE and F-DOCUMENT. The previously referenced but undefined F-FINANCE and F-DOCUMENT groups are now specified; the inconsistent F-CSV alias is replaced with canonical F-IMPORT. Finance inputs are synthetic and deterministic, but final expected values remain parameterized until rounding/tax/discount/FX policy is approved. Document fixtures bind exact bytes/hash to tenant, quote revision and ACL.
+
+SPEC-015 v0.3 defines the minimum canonical JSON evidence manifest, assertion categories (precondition, request, response, persisted-state delta, side effects, replay/race/fault and evidence integrity), and strict status transitions. Route-specific request/response and row-delta assertions remain a READY prerequisite; unresolved policy values or missing endpoint contracts remain BLOCKED rather than guessed. The 148 primary rows remain DESIGN_COMPLETE_BLOCKED and no tests have been run. This closes fixture namespace and evidence-contract drafting gaps, not test harness implementation or application verification.
