@@ -38,3 +38,8 @@
 
 ## Change control convention
 Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must state paths, exact change summary, decision/source links, verification method, resulting blob SHA, implementation impact and remaining work. Never silently overwrite a draft or imply that a document revision constitutes owner approval.
+
+### Control-document additions within CHG-2026-12-04-001
+- Added `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` to hold chronological change entries.
+- Added `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md` as the specification artifact index.
+- Both files were fetched after creation and matched their complete authored content exactly.
