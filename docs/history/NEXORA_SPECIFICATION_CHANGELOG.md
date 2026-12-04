@@ -333,3 +333,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Corrected the SPEC-001 Master Specification blob SHA and scope description; corrected SPEC-003 crosswalk path and its obsolete statement that family-only mappings still require refinement; corrected SPEC-005 path/description and refreshed the register snapshot date.
 - SPEC-003's current blob SHA was not re-fetched in this repair pass and is explicitly marked as not re-fetched rather than presenting an unverified SHA as current. It must be refreshed during the final register reconciliation.
 - This is a documentation-control correction only. No source code, database, migrations or tests were changed/run. No completion score increase is claimed.
+
+
+## CHG-2026-12-05-030 — Domain state-machine contract v0.2
+
+- Replaced the abbreviated lifecycle outline with a normative command/state contract covering product availability/archive, line-level reservation quantities, transfer approval/dispatch/receipt/return/discrepancy, supplier shipment/receipt, controlled stock adjustments and stocktake, quote revision/assignment, durable CSV import and append-only audit.
+- Added explicit quantity conservation equations, state derivation rules, operationId/payload-hash replay behavior, expectedVersion concurrency, transaction atomicity and hard rejection of rounding/clamping as invariant repair.
+- Carried approved P1/P2/P3, C24–C29 and S7–S9 policy into the lifecycle contract; left NS-385, retention, finance, topology and operational limits as explicit TBDs.
+- Updated SPEC-013 with a six-group source-to-target reconciliation matrix and acceptance evidence requirements. Updated Master Specification section 30 and Document Register. Post-write exact-content verified blob SHAs: SPEC-005 `12726b7c27c4678a2a29103bbc4dcc9ecbf5ac0a`; SPEC-013 `069333b26afd4e64367f9529a2afd852ecb13039`; Master Specification `ffbf459ce547a155e494d94a4c9f8b4dd6965cf6`; Document Register `9d7f45b9ac594fde29fa5470640889925730850c`.
+- This is documentation-only. No code, database, migration, build or test was changed/run. Implementation remains NOT_VERIFIED. No score increase is claimed.
