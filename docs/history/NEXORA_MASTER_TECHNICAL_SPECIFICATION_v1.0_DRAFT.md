@@ -448,3 +448,14 @@ SPEC-008 v0.3 and SPEC-018 v0.2 record concrete technical recommendations for fo
 4. **NS-048 actor privacy:** preserve stable actor attribution while minimizing personal profile data. Legal basis, retention, exceptions and anonymization schedule require qualified legal review.
 
 These recommendations reduce technical ambiguity but do not close owner-decision tracker rows, establish implementation conformance or authorize code changes. The corresponding acceptance overlays are target scenarios only. SPEC-015 exact assertions, fixtures and evidence paths remain to be completed after formal approval. No scorecard increase is claimed. No code, DDL, migrations, tests, build or deployment were changed/run.
+
+
+## 36. Acceptance test design and execution boundary — 2026-12-05
+
+SPEC-015 v0.2 now contains 148/148 primary acceptance tests mapped one-to-one to the 148 numbered criteria. Each row has a named SPEC-016 fixture bundle, deterministic scenario-overlay key, required test layer, family-specific persisted-state oracle and unique evidence-manifest destination. The existing criterion-specific positive and negative scenarios remain in the same row and are the scenario-level input/boundary definition.
+
+The 148 rows are classified DESIGN_COMPLETE_BLOCKED, not READY: design completeness does not authorize execution. The test harness and fixture loader are not implemented; test commands, CI environment and reviewers therefore remain unassigned. All execution is blocked until formal Master Spec v1.0 approval, harness implementation, deterministic fixture loading and any required external policy approval.
+
+The evidence contract requires a per-test manifest with criterion/test IDs, source and spec versions, repository/build SHA, migration checksums, fixture seed, runner/command, environment, fixed clock, timestamps, outcome, assertion summary, hashes/links to request logs and before/after DB snapshots, applicable browser traces/files/verifier output, deviations and reviewer sign-off. Secrets and real personal data are prohibited in evidence.
+
+A test is PASS only when positive and negative assertions pass, forbidden side effects are absent, evidence is complete and a reviewer signs. Missing evidence, unresolved policy or unavailable target capability is BLOCKED; a reproducible assertion mismatch is FAIL. No test execution or implementation conformance is claimed by this design update. SPEC-016 v0.2 defines family fixture overlays and isolation invariants. No application code, DB, migrations, harness, tests, build or deployment were changed/run.
