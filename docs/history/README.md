@@ -164,3 +164,6 @@
 - [NEXORA — early legacy requirement recovery](NEXORA_EARLY_LEGACY_REQUIREMENT_RECOVERY.md) — восстановленные краткие summaries NS-002…NS-016, агрегированное упоминание NS-028…NS-038 и список 22 индивидуально невосстановленных ранних записей.
 - [NEXORA — requirement-by-requirement review log](NEXORA_REQUIREMENT_REVIEW_LOG.md) — контрольный журнал прохождения всех 568 исходных определений; правила статусов, критерии закрытия и история пакетов.
 - [NEXORA — requirement review tracker](NEXORA_REQUIREMENT_REVIEW_TRACKER.csv) — построчный CSV-трекер с постоянными номерами 001–568 и отдельными полями семантического решения, canonical mapping, implementation evidence и owner decisions.
+
+
+- `NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` — consolidated draft of product-owner decisions (Phase 4); groups the 114 OWNER_DECISION_REQUIRED source rows into decision topics.
