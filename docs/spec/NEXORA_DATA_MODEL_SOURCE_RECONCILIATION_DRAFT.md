@@ -130,7 +130,7 @@ Some indexes exist for status, product, warehouse, actor and timestamps. No tena
 
 ## 8. Target model v0.2 reconciliation addendum — 2026-12-05
 
-SPEC-007 v0.2 expands the logical model and closes the target-design definition for the ten source gap groups without claiming implementation:
+SPEC-007 v0.3 expands the logical model and closes the target-design definition for the ten source gap groups without claiming implementation:
 
 | Source gap | Target model v0.2 response | Remaining closure evidence |
 |---|---|---|
@@ -146,7 +146,7 @@ SPEC-007 v0.2 expands the logical model and closes the target-design definition 
 | DATA-10 Integrity/migration | Explicit FK/unique/CHECK/index/trigger strategy, transaction/idempotency boundaries, migration ledger and 10-point physical design acceptance checklist | Actual SQLite capability matrix, data mapping, disposable-copy rehearsal, failure/restore proof |
 
 ### Clarifications and constraints
-- SPEC-007 v0.2 is a logical contract. It intentionally does not choose a final account-to-tenant cardinality, exact legal-field schema, currency precision/rounding, retention period or SQLite DDL before the relevant owner/legal/finance/operations inputs exist.
-- The target uses tenant-consistent composite references as the preferred relational defense. Application authorization remains mandatory; database constraints do not replace SPEC-003.
+- SPEC-007 v0.3 is a logical contract. It intentionally does not choose a final account-to-tenant cardinality, exact legal-field schema, currency precision/rounding, retention period or SQLite DDL before the relevant owner/legal/finance/operations inputs exist.
+- The target uses tenant-consistent composite references as the preferred relational defense. Application authorization remains mandatory; database constraints do not replace SPEC-004.
 - The conceptual ER diagram is not a complete schema. All entities and cardinalities must be expanded into the physical schema dictionary before migration approval.
 - Existing source facts in sections 1–7 are unchanged. No runtime DB was inspected, no migration was rehearsed, no code or data changed, and no tests were run. Implementation remains NOT_VERIFIED.
