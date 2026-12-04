@@ -296,3 +296,8 @@ The 148 numbered acceptance criteria are indexed in `docs/spec/NEXORA_EXECUTABLE
 ## 24. Deterministic test data and fixture blueprint
 
 `docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md` (SPEC-016) defines stable synthetic fixtures for identity/tenants, roles, warehouses, products, stock buckets, reservations, transfers, supplier inbound, commercial quotes/artifacts, CSV import, security and operations. It explicitly separates current-source aliases from target-only entities and prohibits reliance on wall-clock/default CSV seed data. The 148 primary test rows in SPEC-015 now reference the relevant fixture sets. Fixture instantiation, test harness capabilities, per-scenario overlays, runner/environment and evidence paths remain open; no tests were executed and no code was changed.
+
+
+## 25. Test harness architecture and gaps
+
+`docs/spec/NEXORA_TEST_HARNESS_GAP_ANALYSIS_DRAFT.md` (SPEC-017) records source-inspected current test foundations and target gaps. Current `npm test` runs `server/store.test.ts` followed by `server/auth.integration.test.ts`; store tests use temporary SQLite databases, and HTTP auth tests spawn an API-only server with a temporary DB. Existing coverage is useful but incomplete: no identified common fixed clock/stable ID loader, full role × route × tenant/object/warehouse matrix, general multi-process business concurrency, named transaction fault injection, independent finance oracle, browser suite or evidence manifest. Existing store initialization may consume the repository seed CSV. No tests were run during this review. Harness implementation remains prohibited until formal Master Specification v1.0 approval.
