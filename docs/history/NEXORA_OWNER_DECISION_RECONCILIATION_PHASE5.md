@@ -132,3 +132,8 @@ The current verification document is explicitly an initial/sample crosswalk, not
 ## 10. Owner approval update — NS-384 (2026-12-04)
 
 Владелец утвердил матрицу политики резервов: менеджер управляет резервами только в рамках доступных ему КП; директор видит и администрирует все резервы компании; кладовщик видит только складскую информацию, необходимую для работы, и выполняет разрешённые физические операции, не меняя коммерческие условия. Освобождение резерва — отдельное действие с причиной и audit trail. Каждая операция защищена server-side ACL независимо от UI. Точные действия/поля, reassignment semantics и warehouse execution transitions будут формализованы в Master Spec. NS-384 переведён из OWNER_DECISION_REQUIRED в SEMANTIC_REVIEWED; implementation_status установлен NOT_VERIFIED, поскольку одобрение политики не является доказательством реализации.
+
+
+## 11. Phase 5 row-level reconciliation batch 1 — 2026-12-04
+
+A row-level cross-check against the approved Owner Decision Register identified source rows whose owner-policy question was already fully answered by existing decisions. The following were moved to `SEMANTIC_REVIEWED` without changing `implementation_status`: NS-108, NS-109, NS-294, NS-313, NS-319, NS-320, NS-339, NS-340, NS-357, NS-365, NS-366, NS-372, NS-439, NS-440, NS-460, NS-480, NS-481, NS-482, NS-485, NS-495, NS-522. This is not a claim of implementation. Technical details, acceptance criteria, and evidence verification remain separate work items. Partially decided items and genuine open questions remain `OWNER_DECISION_REQUIRED` pending further reconciliation.
