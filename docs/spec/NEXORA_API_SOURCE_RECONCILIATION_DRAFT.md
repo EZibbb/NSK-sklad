@@ -120,10 +120,10 @@ The browser client has typed wrappers for current endpoints, but no generated Op
 
 ## 8. Target contract reconciliation addendum — 2026-12-04
 
-The target API contract has been advanced to SPEC-006 v0.2. Sections 11–17 now define the target transport/versioning conventions, canonical representations, domain endpoint catalogue, standard response/error behavior, ACL-bound cursor rules, operation identity and concurrency, durable CSV/job semantics, export/artifact grants and route-level closure checklist.
+The target API contract has been advanced to SPEC-006 v0.3. Sections 11–17 now define the target transport/versioning conventions, canonical representations, domain endpoint catalogue, standard response/error behavior, ACL-bound cursor rules, operation identity and concurrency, durable CSV/job semantics, export/artifact grants and route-level closure checklist.
 
 The additions directly address the ten previously recorded gap groups:
-- API-01: explicit server-derived request context and ordered tenant/object/warehouse/field authorization, aligned to SPEC-003.
+- API-01: explicit server-derived request context and ordered tenant/object/warehouse/field authorization, aligned to SPEC-004.
 - API-02: integrity-protected cursors bound to principal, tenant, ACL, filters, sort and expiry; broad state snapshot excluded from target v1.
 - API-03: durable operation identity, payload hash, atomic replay record, expectedVersion/If-Match and operation/job status behavior.
 - API-04: strict schema boundary, canonical decimal/date/time formats, unknown-property rejection and no silent coercion/rounding.
