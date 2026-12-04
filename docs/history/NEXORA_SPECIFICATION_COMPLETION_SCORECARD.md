@@ -34,11 +34,11 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 15% | 0.45 | Control package now includes crosswalk closure, test inventory, fixture blueprint and harness gap analysis; however full cross-domain contradiction review, residual owner/TBD disposition and approval package remain open. |
-| **Total** | **100** |  | **72.85 / 100** | **Planning estimate: 71.4% (71% rounded to whole percent).** |
+| **Total** | **100** |  | **72.85 / 100** | **Planning estimate: 72.9% (73% rounded to whole percent).** |
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 72.85% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 72.85% figure is a planning estimate, not a claim that 72.85% of the application is built or that 72.85% of requirements are implemented.
 
 ## 3. Hard completion gates
 
@@ -90,7 +90,7 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 
 ### Acceptance criteria reassessment — Batch 017
 
-148/148 numbered criteria (100%) now have criterion-specific positive and negative scenarios across all 13 families. The 13 family-level fallback criteria and 30 family-only source mappings remain for semantic disposition. Structural audit: tracker 568/568 unique source keys; crosswalk 568 rows, no duplicate source keys, no missing mappings and no unknown acceptance IDs. The crosswalk file extension/content mismatch (.csv path containing Markdown table) must be normalized. Acceptance workstream remains 88% pending traceability closure; weighted overall readiness remains 70.60/100 (71% rounded). This is specification quality only: all criteria remain NOT_VERIFIED and no application tests were run.
+148/148 numbered criteria have criterion-specific positive and negative scenarios across all 13 families. All 568 source rows map to numbered criteria; zero family-only mappings, duplicate keys, missing mappings, unknown IDs or orphan numbered criteria remain. The 13 family-level fallback entries are deprecated and unused. SPEC-015 indexes all 148 tests; SPEC-016 defines family fixture sets; SPEC-017 documents current harness foundations and 12 gaps. Per-scenario overlays, exact assertions, runner/environment and evidence ownership remain open. All criteria remain NOT_VERIFIED and no application tests were run.
 
 
 ## 7. Reassessment — CHG-2026-12-04-022 (supersedes prior 70.60 baseline)
