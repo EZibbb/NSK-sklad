@@ -175,3 +175,13 @@ Approved and recorded in the owner decision register:
 - S6 / NS-166 and NS-171: 30-minute idle timeout, 7-day absolute TTL, own-session inventory/revocation, director session administration, automatic cleanup and boundary tests; A4 revocation triggers remain in force.
 
 Tracker rows NS-160, NS-161, NS-162, NS-165, NS-166 and NS-171 moved to `SEMANTIC_REVIEWED` with `implementation_status=NOT_VERIFIED`. NS-164 retains `OWNER_DECISION_REQUIRED` only for password reuse/history. Cookie/Bearer/CSRF architecture (NS-233), clock-skew tolerance, cleanup mechanics and actual implementation evidence remain separate technical work. This records policy approval, not implementation completion.
+
+
+## Owner approval S7–S9 — quote and reservation access package — 2026-12-04
+
+Approved policies:
+- S7: immutable quote creator identity; current assignee is separate; reassignment transfers working access and revision-artifact access to the new assignee and removes the former assignee's access unless explicitly restored; director retains full access and reassignment history.
+- S8: managers create/view/edit drafts/issue/send only own or currently assigned quotes; manager cancellation is a request to director; director has full quote lifecycle and reassignment authority; warehousekeeper has no quote access. Server-side checks and actor/time audit are mandatory.
+- S9: reservations retain immutable creator identity and separate current responsible manager; responsibility follows linked quote reassignment; manager scope follows accessible quotes; director administers all; warehousekeeper has necessary warehouse-only access and no commercial/expiry/release-policy authority; release is a separate reasoned/audited action.
+
+Rows NS-118, NS-336, NS-388, NS-393 and NS-467 moved to `SEMANTIC_REVIEWED`, all with `implementation_status=NOT_VERIFIED`. NS-384 had already been closed at policy level and is not recounted. Exact role × action × ownership × field/API/artifact matrices, warehouse transitions and direct HTTP negative tests remain specification/evidence work. Approval is not implementation evidence.
