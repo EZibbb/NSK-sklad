@@ -1650,3 +1650,16 @@ Implementation status всех десяти строк — NOT_VERIFIED. Это 
 **A10 Impersonation:** explicit separate exit returns director to own account/context; all impersonated actions record both real director and represented employee. Technical return mechanism, expiry and replay protection remain open.
 
 These are partial decisions where technical sub-policies remain unresolved. No implementation status was promoted; code, database and business data were not changed; tests/build/CI were not run.
+
+
+## Owner decisions B1–B4 — SaaS, backups, recovery and capacity — 2026-12-04
+
+**B1 Hosting/topology:** owner clarified that NEXORA should be an internet-hosted SaaS product, operated on provider-managed servers; customers do not need their own server. Multiple companies use the platform with strict tenant isolation of users, products, warehouses, quotes, stock and all company data. Initial capacity target is three companies with up to ten concurrently working employees each (up to 30 concurrent users total). This is a starting capacity profile, not a permanent hard cap. Billing and self-service signup are not thereby approved. Detailed hosting topology, isolation enforcement, storage, TLS/proxy, secrets, scaling and operational ownership remain technical specification work.
+
+**B2 Backup/restore:** owner wants the company director to configure company-level business backup/export destination and schedule. This is distinct from mandatory platform-level backups and disaster recovery, which remain the SaaS operator's responsibility. Supported destinations, schedule, retention, encryption, access, monitoring, restore drills and accountable roles remain open.
+
+**B3 RPO/RTO:** owner accepted the need for documented recovery objectives and a runbook. Exact numeric RPO/RTO, priorities and named responders are not asserted in this record because no numeric values are confirmed here; they remain open for explicit selection.
+
+**B4 Workload/resource budgets:** owner selected the initial target profile of three companies × ten concurrently working employees per company (30 concurrent users total). Performance, memory, payload, CSV, HTTP, rate-limit and monitoring thresholds must be benchmarked and derived from this profile, with headroom; ten users per company is a target profile, not a total platform-wide cap.
+
+Tracker rows for NS-053, NS-218, NS-052, NS-145, NS-154, NS-155, NS-242, NS-245, NS-181, NS-184, NS-197, NS-210, NS-258 and NS-292 now carry the owner-approved direction and remaining open details. Their review/implementation statuses were not promoted; implementation remains unverified. No code, database or business data changed; tests/build/CI were not run.
