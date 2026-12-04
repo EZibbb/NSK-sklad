@@ -252,3 +252,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Updated all 148 SPEC-015 inventory rows with family-relevant SPEC-016 fixture set references. Scenario-specific overlays, harness, runner/environment and evidence remain TBD; all statuses remain NOT_DESIGNED.
 - Master Specification section 24 and Document Register SPEC-016 updated. No code changed; no tests run; overall score remains 70.60/100 (71% rounded).
 - Post-write verified SHAs: fixture blueprint d5280c54a9a0556e5a12a3d45ed4fac2481d8282; inventory c014dc9dbdc35510e6d5b028ba5205376de351ae; master 255e7d041d80db7a49a028ebaac89312a7676757; register 4dd8394b50f595f682897ed85c6073680cef1dee.
+
+
+## CHG-2026-12-04-021 — Test harness architecture and gap analysis
+
+- Source-inspected `package.json`, `server/store.test.ts`, `server/auth.integration.test.ts`, `server/db.ts` and `server.ts` without running tests.
+- Created `docs/spec/NEXORA_TEST_HARNESS_GAP_ANALYSIS_DRAFT.md` (SPEC-017), documenting existing temporary SQLite and spawned HTTP test-server foundations, current npm test chain, limitations and 12 explicit harness gaps HG-01–HG-12.
+- Defined target harness requirements H-01–H-09: environment isolation, migrations, fixed clock/IDs, fixture loader, HTTP authorization, multi-process concurrency/idempotency, fault injection, independent finance oracle and evidence reporting. Browser and operations layers also specified.
+- Master Specification section 25 and Document Register SPEC-017 updated. Static inspection only; no tests run, no code changed, implementation statuses remain NOT_VERIFIED and overall score remains 70.60/100 (71% rounded).
+- Post-write verified SHAs: harness analysis 40b13bf43eca6527e698b9fb0c84f589a59a33bc; master 7b86925c42b357e41a6f0191f4f68ab5d8058590; register c8c49e0dfda469ed605b58ba82fbd24d93159c20.
