@@ -394,3 +394,9 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - CTRL-002 is the register's intentional self-reference and is marked as such; all other registered file SHAs were compared to fresh fetches.
 - SPEC-003 crosswalk path is confirmed as the existing Markdown file `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`; no `.csv` file exists at the old path.
 - No source code, data, migrations, tests, build or deployment were changed/run. This is control-register integrity verification only.
+## CHG-2026-12-05-038 — Authorization reference and source-reconciliation version alignment
+
+- Corrected the API contract's route catalogue to require SPEC-004 authorization (SPEC-003 is the source-to-acceptance crosswalk, not the role matrix).
+- Updated SPEC-012 to reference API contract v0.3 and SPEC-004 authorization; updated SPEC-011 to reference data model v0.3 and SPEC-004 as the authorization baseline.
+- Post-write verification: SPEC-006 blob SHA 1f673fa68cb628087ec7a05d52dda2fb32bee897; SPEC-012 blob SHA d5c5ec6c053ab76fd60557826dfa734a72218a42; SPEC-011 blob SHA 59cd28ad80ce23397e27e3909750e1f315b3e3a6.
+- Documentation-only correction. No code, database, migrations, tests, build or deployment changed/run.
