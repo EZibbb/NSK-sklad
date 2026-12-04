@@ -1,6 +1,6 @@
 # NEXORA — API Contract / Current HTTP Source Reconciliation
 
-**Version:** 0.1  
+**Version:** 0.2  
 **Date:** 2026-12-04  
 **Status:** SOURCE-INSPECTED DRAFT — NOT APPROVED FOR IMPLEMENTATION  
 **Scope:** Read-only comparison of the logical API contract with current Express routes and browser API client.  
@@ -116,3 +116,22 @@ The browser client has typed wrappers for current endpoints, but no generated Op
 - No HTTP integration tests, type checks, build, runtime requests or security tests were run.
 - A route being present does not prove its full store/database invariants; a route being absent from the inspected files does not exclude future work in an uninspected branch.
 - Do not promote any target API feature to IMPLEMENTED based on this report. Implementation status remains NOT_VERIFIED.
+
+
+## 8. Target contract reconciliation addendum — 2026-12-04
+
+The target API contract has been advanced to SPEC-006 v0.2. Sections 11–17 now define the target transport/versioning conventions, canonical representations, domain endpoint catalogue, standard response/error behavior, ACL-bound cursor rules, operation identity and concurrency, durable CSV/job semantics, export/artifact grants and route-level closure checklist.
+
+The additions directly address the ten previously recorded gap groups:
+- API-01: explicit server-derived request context and ordered tenant/object/warehouse/field authorization, aligned to SPEC-003.
+- API-02: integrity-protected cursors bound to principal, tenant, ACL, filters, sort and expiry; broad state snapshot excluded from target v1.
+- API-03: durable operation identity, payload hash, atomic replay record, expectedVersion/If-Match and operation/job status behavior.
+- API-04: strict schema boundary, canonical decimal/date/time formats, unknown-property rejection and no silent coercion/rounding.
+- API-05: mandatory normalized error envelope, stable codes, requestId and safe field diagnostics.
+- API-06: deliberately unresolved; SPEC-008 and NS-233 remain authoritative. No transport decision is inferred by this API revision.
+- API-07: export jobs, ACL-equivalent projections, reauthorization at download and short-lived grants.
+- API-08: target resource catalogue now includes quotes, counterparties, sellers, revisions/artifacts, session/MFA, imports/exports and operations; absence from current source remains unchanged.
+- API-09: named state-machine commands, no generic status patch, explicit expected state/version and atomic business effects.
+- API-10: OpenAPI 3.1/equivalent schema source and CI route/client parity are required acceptance gates.
+
+This is a target-contract improvement, not evidence that any route, schema, worker, database constraint or security control has been implemented. Current source inventory and its limitations in sections 1–7 remain valid. No code changed and no tests were run.
