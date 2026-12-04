@@ -1789,3 +1789,8 @@ Tracker provenance: NS-424, NS-425, NS-426, NS-522; NS-344, NS-428, NS-429, NS-4
 - **C35 Business semantics:** КП и резерв не являются продажей/выручкой; исполнение не автоматически означает продажу. Фактическая продажа учитывается только по отдельному подтверждённому бизнес-событию. Dashboard не создаёт финансовые проводки и не меняет склад.
 
 Tracker provenance: NS-480, NS-481, NS-482, NS-485. Owner approval does not prove implementation; implementation_status was not changed. Code, database, catalog and warehouse data were not changed; tests/build/CI were not run.
+
+
+## Owner decision NS-384 — reservation permissions — 2026-12-04
+
+Владелец утвердил: менеджер создаёт и управляет резервами только в пределах доступных ему КП; директор видит и администрирует все резервы компании; кладовщик видит необходимые складские сведения и выполняет явно разрешённые физические операции, но не меняет коммерческие условия резерва. Освобождение резерва — отдельное явное действие с причиной и audit trail. Server-side ACL применяется при каждой операции независимо от UI. Точная матрица role × action × ownership × field, права после переназначения КП и складские переходы будут формализованы в Master Spec. NS-384 status: SEMANTIC_REVIEWED; implementation_status: NOT_VERIFIED. Source: audit checkpoint 58.8; NS-368/384/393.
