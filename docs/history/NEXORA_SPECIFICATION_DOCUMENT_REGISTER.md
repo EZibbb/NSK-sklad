@@ -32,7 +32,7 @@
 ## Update rule
 Any new document or material edit must update this register and the Specification Change Log in the same work session, with post-write exact-content verification. Update the master specification index as well when the artifact is part of the v1.0 package.
 
-| CTRL-001 | `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` | Chronological record of specification changes and verification evidence | ACTIVE CONTROL / VERIFIED | `b4513a4f9a428aba484a658792f9027b9eb4a2be` |
+| CTRL-001 | `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` | Chronological record of specification changes and verification evidence | ACTIVE CONTROL / VERIFIED | `357d237dd51d4ef3aebc58c3e740d2d2562a0fc4` |
 | CTRL-002 | `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md` | Index of specification artifacts and their status | ACTIVE CONTROL / VERIFIED | SELF-REFERENCE — see current GitHub blob |
 
 | CTRL-003 | `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` | Exact 20-row owner-decision/specification backlog, split into settled policy and remaining work | ACTIVE BACKLOG / VERIFIED | `307ac289841a35b1b2a949aa661a4c92e9a0b2da` |
