@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
-**Overall drafting/readiness estimate:** **71%**  
+**Overall drafting/readiness estimate:** **71.35% (71.4% to one decimal)**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -26,19 +26,19 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Source audit and requirement inventory | 15 | 100% | 15.00 | 63/63 historical audits complete; 568/568 tracker rows semantically reviewed/mapped. |
 | Owner decisions and reconciliation | 10 | 75% | 7.50 | A/B/C/S/T/P decision sets recorded; 20 tracker rows still retain OWNER_DECISION_REQUIRED for residual details/disposition. |
 | Functional domain specification | 15 | 80% | 12.00 | Main functional families consolidated; edge cases, field rules and remaining backlog still require closure. |
-| Acceptance criteria and source crosswalk | 15 | 88% | 13.20 | 148 of 148 numbered criteria now have criterion-specific positive/negative scenarios across all 13 families. Thirteen family-level fallbacks and 30 family-only source mappings remain for semantic disposition; the crosswalk file extension/content mismatch also needs correction. |
+| Acceptance criteria and source crosswalk | 15 | 92% | 13.80 | All 568 source rows map to numbered criteria; zero family-only mappings, unknown IDs or orphan criteria. All 148 numbered criteria have specific positive/negative scenarios; 13 family fallbacks are deprecated. SPEC-015 indexes all 148 tests and links family-specific SPEC-016 fixtures. Remaining gap: scenario-level overlays, exact assertions, runner/evidence assignment and harness execution readiness. |
 | Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
 | Domain state machines | 8 | 70% | 5.60 | Core lifecycle draft reconciled with current reservation, transfer, stock, inbound, CSV and product source paths; critical conflicts and gaps documented. Detailed design and negative acceptance tests remain. |
 | API contract | 8 | 65% | 5.20 | Logical API contract compared with current Express routes and browser client; 10 source-to-target gap groups documented. Endpoint schemas, tenant/ownership scope, idempotency, errors and missing target domains remain. |
 | Data model and persistence | 7 | 65% | 4.55 | Logical entities/invariants compared with all current SQLite migrations and store paths; 10 source-to-target gap groups documented. Tenant model, schema design, migration/data-preservation plan and physical constraints remain unresolved. |
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
-| Final verification and consistency review | 3 | 10% | 0.30 | No full-package consistency/sign-off review yet; no implementation conformance is certified. |
-| **Total** | **100** |  | **70.60 / 100** | **Rounded planning estimate: 71%.** |
+| Final verification and consistency review | 3 | 15% | 0.45 | Control package now includes crosswalk closure, test inventory, fixture blueprint and harness gap analysis; however full cross-domain contradiction review, residual owner/TBD disposition and approval package remain open. |
+| **Total** | **100** |  | **71.35 / 100** | **Planning estimate: 71.4% (71% rounded to whole percent).** |
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 71% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 71.35% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
 
 ## 3. Hard completion gates
 
@@ -46,8 +46,8 @@ The specification cannot be declared ready for owner approval until every gate b
 
 | Gate | Required evidence | Current status |
 |---|---|---|
-| G1 — Source coverage | All 568 source rows accounted for; every row has a traceable disposition and canonical mapping. | PARTIAL — all rows mapped; family-level mappings need refinement. |
-| G2 — Owner policy | All required owner decisions recorded consistently in register, review log, Phase 5 reconciliation and master spec; residual rows dispositioned. | PARTIAL — decision sets approved; 20 residual rows remain in backlog. |
+| G1 — Source coverage | All 568 source rows accounted for; every row has a traceable disposition and canonical mapping. | PASS — all 568 rows mapped to numbered criteria; zero family-only mappings, unknown IDs or orphan criteria. |
+| G2 — Owner policy | All required owner decisions recorded consistently in register, review log, Phase 5 reconciliation and master spec; residual rows dispositioned. | PARTIAL — approved decision sets recorded; 20 residual rows remain in backlog and require final row-by-row disposition. |
 | G3 — Functional contract | Each canonical family specifies actors, preconditions, permitted/forbidden actions, validations, state effects, errors and audit requirements. | PARTIAL |
 | G4 — Acceptance contract | Every source requirement maps to sufficiently specific positive and negative acceptance criteria; no family-level placeholder remains where a detailed criterion is required. | PARTIAL |
 | G5 — Authorization | Route/command × role × tenant × ownership × field × export matrix is complete and reconciled with actual server enforcement. | NOT STARTED / IN PROGRESS |
@@ -71,12 +71,12 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 
 ## 5. Next work sequence
 
-1. Server-side authorization audit: inspect actual routes and direct HTTP access, compare with role/ownership matrix and S1–S9/A6–A10.
-2. Replace generic positive/negative templates in the remaining 76 numbered criteria; disposition 13 family-level mappings and validate all 568 source rows.
-3. Complete state-machine design and negative acceptance tests for all identified source conflicts; then complete tenant, migration and persistence design.
-4. Resolve/disposition the 20 residual owner-decision rows, prioritizing security, authorization, legal data handling and operational blockers.
-5. Complete security threat model and deployment/operations contract.
-6. Run cross-document consistency review and prepare the v1.0 approval package.
+1. Complete route × role × tenant/object/warehouse authorization reconciliation and update the permission matrix.
+2. Reconcile the 20 residual owner-decision rows, distinguishing already settled policy from genuinely open legal/technical parameters.
+3. Complete scenario-level test overlays, exact API/UI/database assertions, runner/environment and evidence ownership for SPEC-015.
+4. Design remaining state-machine, tenant/data migration, API error/idempotency and security details against source-reconciliation findings.
+5. Close deployment, backup/restore, monitoring, performance and operational runbook requirements.
+6. Perform full cross-document consistency review and prepare the v1.0 approval package.
 
 ## 6. Progress update rules
 
@@ -91,3 +91,13 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 ### Acceptance criteria reassessment — Batch 017
 
 148/148 numbered criteria (100%) now have criterion-specific positive and negative scenarios across all 13 families. The 13 family-level fallback criteria and 30 family-only source mappings remain for semantic disposition. Structural audit: tracker 568/568 unique source keys; crosswalk 568 rows, no duplicate source keys, no missing mappings and no unknown acceptance IDs. The crosswalk file extension/content mismatch (.csv path containing Markdown table) must be normalized. Acceptance workstream remains 88% pending traceability closure; weighted overall readiness remains 70.60/100 (71% rounded). This is specification quality only: all criteria remain NOT_VERIFIED and no application tests were run.
+
+
+## 7. Reassessment — CHG-2026-12-04-022 (supersedes prior 70.60 baseline)
+
+Verified evidence since the previous scorecard revision:
+- G1 source coverage is now PASS: tracker 568/568 unique rows; crosswalk 568/568 unique rows; all map to numbered criteria; zero family-only mappings, unknown IDs or orphan numbered criteria; 13 legacy family fallbacks deprecated.
+- Acceptance workstream increases from 88% to 92% (+4 points × 15% weight = +0.60 overall). This credits semantic traceability closure plus the complete 148-row test inventory and family-linked fixture blueprint. It does not credit uninstantiated fixtures, missing per-scenario overlays, unassigned runners/evidence or test execution.
+- Final verification increases from 10% to 15% (+5 points × 3% weight = +0.15 overall) because the test inventory, fixture blueprint and harness gap analysis are now indexed and reconciled into the master draft; full package consistency review is still open.
+- All other workstream scores remain unchanged. New total: 70.60 + 0.60 + 0.15 = **71.35 / 100**. Display to one decimal: **71.4%**; whole-percent display: **71%**.
+- This is specification drafting/readiness only. No code changed, no application tests ran, all 148 test inventory rows remain NOT_DESIGNED, and implementation status remains NOT_VERIFIED.
