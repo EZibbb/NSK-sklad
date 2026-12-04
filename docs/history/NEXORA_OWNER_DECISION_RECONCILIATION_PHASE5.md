@@ -195,3 +195,13 @@ Approved decisions:
 - T3: permit category-dependent typed attributes with explicit units/validation and separately controlled catalog/quote visibility. This is conditional: concrete attributes require assortment evidence and a separate approved schema; empty optional attributes do not block save.
 
 Rows NS-060, NS-349, NS-350 and NS-356 moved to `SEMANTIC_REVIEWED` with `implementation_status=NOT_VERIFIED`. Legacy mapping/migration, CSV compatibility, detailed taxonomy lifecycle and concrete attribute schema remain technical/specification work. NS-368 and NS-371 remain `OWNER_DECISION_REQUIRED`; they are not covered by T1–T3. No code or data migration was performed. Approval is not implementation evidence.
+
+
+## Phase 5 owner approval P1–P3 — physical stock controls and product retention — 2026-12-04
+
+Approved:
+- P1: after dispatch, cancellation does not restore stock. Only physically confirmed received quantity is returned to stock; partial return, damage and loss are separate auditable outcomes. Record actor, timestamp and source transfer/document reference.
+- P2: manual adjustment requires a controlled director-administered reason code and immutable before/after quantity, actor, timestamp, reason and comment. Write-off, damage, loss and surplus discovery are distinct types.
+- P3: archive is the normal product removal action; hard delete is prohibited while any operational or historical reference exists. Exceptional deletion requires director authorization and documented proof of no references. Preserve audit/actor history, never reuse SKU, and prohibit cascade deletion/orphaning of cross-domain references.
+
+Exact tracker source rows 019 (NS-056), 052 (NS-089), 056 (NS-093), 065 (NS-091) and 345 (NS-371) moved to `SEMANTIC_REVIEWED`, all with `implementation_status=NOT_VERIFIED`. Confirming roles/evidence types, reason-code catalogue, legal retention controls and FK/RESTRICT/reference-integrity verification remain technical/specification work. Duplicate legacy IDs with different source definitions were deliberately not changed. No code or business data was changed. Approval is not implementation evidence.
