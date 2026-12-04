@@ -195,3 +195,14 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Raised acceptance-criteria workstream from 70% to 78% (+8 points); weighted overall estimate from 67.90 to 69.10/100, rounded 69% (+1.20 points). The 568-row crosswalk integrity audit remains pending.
 - Updated SPEC-014, scorecard, Master Specification section 22 and Document Register. Documentation only; no application code changed and no implementation tests were run.
 - Post-write exact-content fetch verification: catalogue f9348e04768d7f33974acb3e4d1b269dd40a77ab; quality audit ad4456e0cae8cad9711c37ee372ff85dbb4ab958; scorecard 1f4d1094c589e6ef51e83a104839bf7f03ee3a16; master specification 003fd743e1b45a2d8cb9a935cec951c672cd5f27; register d28e0a99d2172d8c5f043c259b31a9d756d26fcd; changelog entry fetched and confirmed at blob d2acbfd79d035352d637b5d3864d77efc8dc72e3 before this verification line was added. Documentation only; no application code changed and no implementation tests were run.
+
+
+## CHG-2026-12-04-016 — Registry, operations and synchronization acceptance scenarios
+
+- Replaced generic positive/negative templates for AC-CR-REG-001 through AC-CR-REG-012 (12), AC-CR-OPS-001 through AC-CR-OPS-012 (12) and AC-CR-SYNC-001 through AC-CR-SYNC-013 (13): 37 criterion-specific scenario pairs.
+- Registry coverage: server-side ACL scope, compact DTOs, exact/text search, filters, stable pagination/sorting, ACL-scoped totals/facets, currency-safe aggregates, dashboard semantics, screen states, stale response protection and regression matrix.
+- Operations coverage: WAL-consistent backup, retention/encryption, backup monitoring, restore/RPO/RTO, production topology, build/runtime contract, health/readiness/shutdown, migrations, release smoke gates, structured diagnostics, network/abuse boundaries and recovery drills.
+- Synchronization coverage: mutation result vs refresh, snapshot freshness, stale response generations, session-generation isolation, submitting/double-submit, unknown mutation outcome, conflict refresh, API error states, concurrency tests, modal accessibility, clipboard feedback, screen states and bounded bootstrap.
+- Acceptance catalogue now has 135/148 numbered criteria with concrete positive/negative scenarios (91.2%); 13 numbered criteria and 13 family-level criteria remain. The parser-based 568-row crosswalk audit remains pending.
+- Acceptance workstream score raised from 78% to 88%; weighted overall readiness recalculated from 69.10 to 70.60/100 (rounded 71%). Documentation-quality estimate only; all criteria remain NOT_VERIFIED. No application tests were run and no code changed.
+- Post-write exact-content verification: catalogue ab9f42f50b5571784ac65e90b3832d1592167c79; quality audit a8a690e398802078ee5819c04b9bdb9d88cc78b4; scorecard 853c8f412f94e2ede57499c95e8fa8c58602e51a; master 2d9b2a218aacd0065f64b8cc31e926a798c7edb0; register c101db143dd80ff2b4bd0591817b09fc38ebf54d.
