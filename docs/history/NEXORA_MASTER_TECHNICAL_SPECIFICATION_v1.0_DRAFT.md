@@ -206,3 +206,11 @@ Created and post-write verified:
 - `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` — logical entities, relationships and persistence invariants. It is not a migration script and must be reconciled with the current schema.
 
 The three artifacts are subordinate working drafts. Their presence does not mean the live code, schema, API or tests conform. Before v1.0 approval, the logical contracts must be reconciled against actual repository code, migrations, tests and deployment evidence. Open numeric/legal/security parameters remain TBD rather than guessed.
+
+
+## 14. Document control and change history
+
+- Document register: `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md`.
+- Specification change log: `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md`.
+- All new or materially revised specification artifacts must be added to both records and verified after saving.
+- Change entry `CHG-2026-12-04-001` registers the initial detailed specification package. Its artifacts are drafts and do not imply implementation conformance.
