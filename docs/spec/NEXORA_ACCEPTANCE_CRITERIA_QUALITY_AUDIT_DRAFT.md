@@ -58,12 +58,12 @@ The 13 family-level criteria are traceability fallbacks for legacy/family-only s
 
 - This pass is a content review and drafting update, not test execution.
 - No API, UI, database or multi-process tests were run.
-- The 19 stock scenarios are test specifications; they are not evidence that the current application passes. Existing source reconciliation reports document known implementation gaps and conflicts.
+- The 31 stock and supplier-inbound scenarios are test specifications; they are not evidence that the current application passes. Existing source reconciliation reports document known implementation gaps and conflicts.
 - Criteria outside the stock family remain generic in this version and are not ready to be used as a complete executable test plan.
 
 ## 7. Next sequence
 
-1. Continue with inbound and transfer-related cross-family criteria; ensure no duplicated or contradictory stock/inbound acceptance rules.
+1. Continue with CSV and product lifecycle criteria; inbound scenarios have been drafted and should be checked for cross-family consistency during final reconciliation.
 2. Refine CSV and product lifecycle criteria.
 3. Refine finance, quotes, documents, counterparties and registry criteria.
 4. Complete ACL/security/session and operations/sync/audit criteria.
