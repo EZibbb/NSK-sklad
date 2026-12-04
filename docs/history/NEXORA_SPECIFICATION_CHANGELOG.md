@@ -388,3 +388,9 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Corrected stale historical source-audit score language by explicitly marking earlier API/data-model/authorization/state-machine scores as historical snapshots superseded by the current scorecard. Master Spec references now distinguish current status from history.
 - Post-write verification: Master Spec blob SHA 3c3c1f6700d50c9c8abbe4595611b9d63c3b0234; crosswalk blob SHA f32f9cdfdd1e9d3a5f8bf99f7ab0d01c0c6c4865; Document Register blob SHA 378790ea27adb6da0d1ccb21962e2ce5e7abe158. All were fetched after the corresponding update/read.
 - No source code, data, migrations, tests, build or deployment were changed/run. Traceability closure remains distinct from implementation verification.
+## CHG-2026-12-05-037 — Full Document Register path and SHA audit
+
+- Parsed all 15 artifact/control paths in the Document Register and fetched each from the repository. All 15 registered paths exist. One stale artifact SHA was found: SPEC-002 acceptance catalogue; its register row is now refreshed to the current blob SHA and its description reflects 148 numbered criteria with criterion-specific scenarios and 13 deprecated/unused family fallbacks.
+- CTRL-002 is the register's intentional self-reference and is marked as such; all other registered file SHAs were compared to fresh fetches.
+- SPEC-003 crosswalk path is confirmed as the existing Markdown file `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`; no `.csv` file exists at the old path.
+- No source code, data, migrations, tests, build or deployment were changed/run. This is control-register integrity verification only.
