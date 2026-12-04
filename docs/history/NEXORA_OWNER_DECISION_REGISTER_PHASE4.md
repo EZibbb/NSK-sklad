@@ -159,3 +159,40 @@
 **S6 — Session management and lifetime (NS-166, NS-171) — APPROVED.** In addition to A4: idle timeout 30 minutes; absolute session TTL 7 days; employees can view and revoke individual own sessions; directors can view and revoke employee sessions; expired sessions are cleaned automatically. Multiple concurrent device sessions remain allowed. Password change revokes other active sessions; termination/block revokes all sessions of that employee; director may forcibly terminate any employee session. Boundary/expiry tests are required. Cookie/Bearer/CSRF architecture remains a separate technical decision (NS-233); clock-skew tolerance and cleanup mechanics are implementation/specification details.
 
 These are owner policy decisions, not evidence of implementation. Closed rows remain `NOT_VERIFIED` until code and evidence are checked. NS-164 remains `OWNER_DECISION_REQUIRED` only for password reuse/history policy.
+
+
+## S7 — quote reassignment and ownership semantics — APPROVED (2026-12-04)
+
+- Keep immutable `creator_member_id` as the provenance/creator identity.
+- Track current responsible manager separately from creator.
+- On director reassignment, the new assignee receives working access to the quote and its revision-linked artifacts; the former assignee loses working access unless the director explicitly authorizes access again.
+- Director retains full access and the complete reassignment history.
+- Every reassignment records actor, time, previous assignee and new assignee.
+- Access filtering must apply consistently to quote data, lists, search, exports and revision-linked artifacts.
+
+## S8 — quote role/action permissions — APPROVED (2026-12-04)
+
+| Action | Manager | Director | Warehousekeeper |
+|---|---|---|---|
+| Create quote | Yes | Yes | No |
+| View quote | Own/currently assigned only | All company quotes | No |
+| Edit draft | Own/currently assigned only | Any | No |
+| Issue quote | Own/currently assigned only | Any | No |
+| Send quote | Own/currently assigned only | Any | No |
+| Cancel quote | May request director cancellation; cannot directly cancel | Yes | No |
+| Reassign quote | No | Yes | No |
+| Administer shared seller/counterparty dictionaries | Only within previously approved manager permissions | Yes | No |
+
+All permissions are enforced server-side, including direct API, list/search/export and artifact access. Every lifecycle action is audited with actor and timestamp. Existing A5, A6/A7 and C26/C27 constraints remain in force. This decision does not itself prove implementation.
+
+## S9 — reservation ownership and role boundaries — APPROVED (2026-12-04)
+
+- Each reservation retains immutable `creator_member_id` and separately records its current responsible manager.
+- Current responsibility follows the linked quote's current assignee after director reassignment; creator attribution never changes.
+- Manager may view/change/release only reservations linked to quotes currently accessible to that manager and only within approved reservation permissions.
+- Director views and administers all company reservations.
+- Warehousekeeper sees only necessary warehouse fields and performs explicitly permitted physical operations; cannot change commercial terms, expiry or release policy.
+- Reservation release remains a separate authorized action with mandatory reason and audit trail.
+- Server-side ACL applies to every operation. Exact role × action × ownership × field and warehouse transition tests remain Master Spec/verification work.
+
+These approvals close the owner-policy questions represented by NS-118, NS-336, NS-388, NS-393 and NS-467, alongside the previously approved NS-384 policy. They do not establish that any behavior is implemented.
