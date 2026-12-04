@@ -1,6 +1,4 @@
-# NEXORA — Specification Document Register
-
-**Repository:** `EZibbb/NSK-sklad`  
+# NEXORA — Specification Documen| SPEC-006 | `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` | Target API v0.3: /api/v1 boundary, exact quantity representation, operation identity/concurrency, ACL-bound cursors, durable CSV/jobs, exports/artifacts and Open| SPEC-011 | `docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md` | Current SQLite source-to-target reconciliation: ten data gap groups, target logical model v0.3 and physical migration| SPEC-012 | `docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md` | Current HTTP API source-to-target reconciliation: ten route/contract gap groups against target API v0.3 and SPEC-004 authorization. | WORKING DRAFT / REGISTERED | d5c5ec6c053ab76fd60557826dfa734a72218a42 |
 **Snapshot date:** 2026-12-05  
 **Purpose:** Single index of specification documents and their current role/status.  
 **Authority:** This register records document existence and verification, not implementation compliance.
