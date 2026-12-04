@@ -19,12 +19,12 @@ This means the catalogue had broad requirement text and traceability, but the te
 | Measure | Before this pass | After this pass |
 |---|---:|---:|
 | Numbered criteria | 148 | 148 |
-| Numbered criteria with generic positive/negative templates | 148 | 129 |
+| Numbered criteria with generic positive/negative templates | 148 | 117 |
 | Numbered criteria with criterion-specific positive and negative scenarios | 0 | 31 |
 | Family-level criteria | 13 | 13 |
 | Source rows in crosswalk | 568 | 568 |
 
-The first 19 stock criteria (AC-CR-STK-001 through AC-CR-STK-019) and 12 inbound criteria (AC-CR-INB-001 through AC-CR-INB-012) now have criterion-specific positive and negative scenarios. These cover bucket semantics, strict quantity validation, transaction rollback, underflow, reservation reconciliation and partial fulfilment, idempotency, concurrency, transfer approval/dispatch/receipt/return, typed movements, correction/reversal, inventory approval, append-only ledger, reconciliation, DB migration safeguards, warehouse archive/restore and paginated search.
+The first 19 stock criteria (AC-CR-STK-001 through AC-CR-STK-019) and 12 inbound criteria (AC-CR-INB-001 through AC-CR-INB-012) now have criterion-specific positive and negative scenarios. The stock scenarios cover bucket semantics, strict quantity validation, transaction rollback, underflow, reservation reconciliation and partial fulfilment, idempotency, concurrency, transfer approval/dispatch/receipt/return, typed movements, correction/reversal, inventory approval, append-only ledger, reconciliation, DB migration safeguards, warehouse archive/restore and paginated search. The inbound scenarios cover distinct review/order/shipment entities, review-item lifecycle, supplier/product identity snapshots, dispatch confirmation, partial receipts, atomic receipt, idempotency/concurrency, discrepancies, source traceability, duplicate-source handling, role separation and supplier returns.
 
 The remaining 117 numbered criteria and 13 family-level criteria still require a criterion-by-criterion quality pass. No test has been marked passed.
 
