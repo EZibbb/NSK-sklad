@@ -78,3 +78,15 @@ This disposition separates specification closure from external decisions and imp
 | NS-258 | Operations owner must define alert thresholds, support coverage, escalation, rate-limit storage and log/retention controls against the 99.5% availability target. |
 
 **Accounting:** the original 20 tracker rows remain visible and retain their source review status. Seven rows are closed at MVP policy/design level; several more have safe deny/hold defaults; the remaining values require owner, legal, hosting or measured evidence. None of these entries proves implementation.
+
+
+## Proposed security mechanics for owner/operations disposition — 2026-12-05
+
+The following are engineering recommendations, not approvals and not changes to source tracker status:
+
+- **NS-233:** retain the SPEC-008 cookie-only same-origin proposal. Browser token must not be returned in JSON or held in JavaScript. Require exact allowlisted Origin, custom CSRF header and Fetch Metadata checks for mutations. Keep machine-client authentication separate. Owner approval and deployment-origin evidence remain required.
+- **NS-473:** recommend explicit impersonation exit with fresh Director password + TOTP, atomic closure of the impersonation instance and session rotation. Do not issue a reusable return token. If owner selects a return grant instead, require hash-only storage, one-use atomic consumption, binding to Director session + impersonation instance, expiry and replay denial. Owner selection remains open.
+- **NS-025:** recommend canonical append-only events, a hash chain per tenant plus platform-security chain, signed periodic checkpoints in independently administered immutable storage, and a verifier for modification/deletion/reordering/truncation. Independent custodian, key custody, cadence, event taxonomy and retention remain open.
+- **NS-048:** preserve stable actor attribution while minimizing personal profile data; no anonymization/purge that destroys required audit attribution until qualified legal review establishes basis, retention and exceptions.
+
+The detailed target and negative acceptance overlays are in SPEC-008 v0.3 and SPEC-018 v0.2. These recommendations do not change the 20 source tracker statuses and do not represent owner approval.
