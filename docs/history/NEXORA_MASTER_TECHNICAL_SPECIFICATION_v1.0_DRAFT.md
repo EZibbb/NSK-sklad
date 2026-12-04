@@ -291,3 +291,8 @@ The scenarios are test specifications only; no tests were executed and no implem
 ## 23. Executable acceptance test inventory
 
 The 148 numbered acceptance criteria are indexed in `docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md` (SPEC-015), one primary test ID per criterion (`NEXORA-AT-001` through `NEXORA-AT-148`). Each row links the criterion title and its positive/negative scenario to fixture, runner/environment and evidence placeholders. All 148 rows are `NOT_DESIGNED`; no tests were executed and no PASS/FAIL result is claimed. Before execution, each row requires deterministic fixtures, exact expected persisted/UI/API outcomes, runner and environment, evidence location, build SHA and reviewer. Child tests must be added for role/action matrices, endpoint variants, concurrency and fault-injection dimensions as applicable. This inventory does not change any implementation status or authorize code changes.
+
+
+## 24. Deterministic test data and fixture blueprint
+
+`docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md` (SPEC-016) defines stable synthetic fixtures for identity/tenants, roles, warehouses, products, stock buckets, reservations, transfers, supplier inbound, commercial quotes/artifacts, CSV import, security and operations. It explicitly separates current-source aliases from target-only entities and prohibits reliance on wall-clock/default CSV seed data. The 148 primary test rows in SPEC-015 now reference the relevant fixture sets. Fixture instantiation, test harness capabilities, per-scenario overlays, runner/environment and evidence paths remain open; no tests were executed and no code was changed.
