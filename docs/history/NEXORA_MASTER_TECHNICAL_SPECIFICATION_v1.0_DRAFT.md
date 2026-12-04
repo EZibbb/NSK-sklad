@@ -1,0 +1,188 @@
+# NEXORA MASTER TECHNICAL SPECIFICATION v1.0
+## Working Draft 0.1 — 2026-12-04
+
+**Status:** WORKING DRAFT — NOT APPROVED FOR IMPLEMENTATION  
+**Purpose:** Consolidate approved product, security, operational and technical requirements into one implementation contract.  
+**Authority:** Source provenance remains in the 568-row tracker and canonical requirements register.
+
+## 1. Document control
+
+### 1.1 Normative language
+- **MUST / MUST NOT** — mandatory requirement.
+- **SHOULD / SHOULD NOT** — recommended unless an exception is documented.
+- **TBD** — parameter or mechanism to resolve before the affected release gate; not permission to invent a default.
+- **NOT_VERIFIED** — no claim that current code or deployment satisfies the requirement.
+
+### 1.2 Governing rules
+1. Owner approval establishes product policy, not implementation.
+2. No implementation claim without code, API/database enforcement, tests and relevant runtime/operational evidence.
+3. Every requirement and acceptance criterion retains source-row provenance.
+4. Canonical CR identifiers remain stable; this document consolidates but does not delete source definitions.
+5. Product code and production data remain out of scope until this specification is reviewed and approved.
+
+## 2. Product, tenancy and MVP boundaries
+
+NEXORA is a multi-tenant SaaS business application operated and hosted by the platform operator. Customers do not deploy or maintain their own application servers.
+
+Initial planning profile: 3 client companies × up to 10 concurrent users per company (30 concurrent users total). This is a benchmark baseline, not a hard platform cap.
+
+All tenant-owned users, products, warehouses, stock, reservations, counterparties, seller organizations, quotes, documents, audit data and exports MUST be isolated. Tenant scoping and authorization MUST be enforced server-side on every read/write path, including search, filters, aggregates, pagination, exports and artifact downloads.
+
+MVP is a web application backed by shared server-side business logic and authentication. Future desktop/mobile clients may use the same APIs. Full accounting, invoicing, full CRM, billing/self-service signup, product media uploads and FIFO/weighted-average cost accounting are not implied MVP scope. Quantitative inventory is MVP. Official quote output is PDF; DOCX/XLSX are not required MVP outputs.
+
+A quote, reservation or fulfillment event is not automatically a sale or revenue posting. Actual sale requires a separate confirmed business event.
+
+## 3. Roles, ownership and authorization
+
+Baseline roles: Director, Manager, Warehousekeeper. Every permission is enforced server-side; hiding UI controls is insufficient.
+
+- **Director:** tenant administration, user/role governance, seller allowlists, shared dictionaries/counterparties, company-wide authorized records, quote lifecycle/reassignment, reservation and warehouse governance, authorized audit/export.
+- **Manager:** operates only on quotes and linked records within current ownership/assignment and approved permissions; may add/reuse shared counterparties; may select only assigned sellers; no unrestricted company-wide administrative export.
+- **Warehousekeeper:** minimum operational data only (product, quantity, warehouse, reservation/operation status and permitted physical workflow data); no quote access, prices, discounts, commercial terms, bank requisites or unnecessary counterparty personal data.
+
+Multiple active Directors are allowed. An existing active Director authorizes additional Director accounts. The last active Director cannot be deactivated/removed.
+
+Quote creator identity is immutable provenance; current responsible Manager is separate. Director reassignment transfers working access to the new assignee and removes the former assignee's access unless explicitly re-authorized. Director retains full access and reassignment history. Reservation responsibility follows the linked quote's current assignee.
+
+Impersonation requires explicit entry and exit. Every action records both the real Director identity and represented employee identity. Secure return mechanism, expiry and replay protection remain TBD.
+
+## 4. Functional domain requirements
+
+### 4.1 Product catalogue and taxonomy — CR-PRD
+Products have stable internal identity independent of SKU/display name. SKU is unique within tenant across active and archived products and is never reused. Normal removal is archive. Hard delete is prohibited while operational or historical references exist. Restoration preserves identity/history and does not silently reset stock.
+
+Taxonomy is a controlled category → subcategory → subgroup hierarchy with stable IDs and valid parent-child links. Matching normalizes case and extra whitespace. Aliases require reviewed explicit mappings; similar labels are never auto-merged. Category-dependent typed attributes may be defined with units and validation; concrete attributes require an approved schema and quote visibility is separately controlled. Historical document snapshots are not rewritten by current catalogue changes.
+
+### 4.2 Stock, reservations and transfers — CR-STK
+Quantities use strict decimal-safe validation and cannot underflow. Every quantity-changing operation is atomic with its ledger/domain event.
+
+Reservations hold quantity, not price or revenue. Lifecycle: active, partially fulfilled, fulfilled, partially released, released, expired. Release is a separate authorized action with mandatory reason and audit event. Quote cancellation does not silently release a reservation.
+
+Internal transfer is a distinct workflow. Cancellation alone is not proof of physical return. After dispatch, stock returns to source only after physical receipt is confirmed. Partial returns, damage and loss are separate outcomes. Manual adjustment requires a controlled reason code and immutable before/after quantity, actor, timestamp, reason and comment.
+
+Inventory count follows snapshot → count → variance → submit → approve → apply. Director approval is required; stale snapshots are blocked if stock changes. Reconciliation is read-only and reports discrepancies; it never silently repairs quantities.
+
+### 4.3 Supplier inbound and transit — CR-INB
+Expected, dispatched and received quantities are distinct. Partial receipt and shortage/overage/damage/refusal are explicit outcomes. Receipt posting is atomic, idempotent and linked to source shipment/review row. Supplier return is a separate physical/business event and is not inferred from cancellation. CSV review/import does not itself authorize physical receipt. Warehouse and Director permissions are separated from commercial Manager permissions.
+
+### 4.4 CSV import/export — CR-CSV
+Import is preview → validate → confirm; no silent replace-all. Empty update cell means PRESERVE. Explicit `__CLEAR__` clears only permitted optional fields. One canonical versioned catalog template is used; unknown columns are rejected unless explicitly mapped. Imports are atomic and idempotent; retries do not duplicate stock movements or silently overwrite conflicts. Resource caps are benchmarked. Exports are complete or explicitly indicate truncation, preserve filters/ranges and use stable pagination. CSV formula injection is mitigated.
+
+### 4.5 Financial calculations and commercial terms — CR-FIN
+Currency is explicit per operation; company base currency is separately configured. FX rates are snapshotted per issued quote revision; Director-only manual changes are audited. Monetary arithmetic is decimal-safe, deterministic and reproducible. Discounts may be percentage or fixed, line or document level, and cannot produce negative totals. Tax is seller/jurisdiction-specific; no universal rate is assumed. Issued revisions freeze seller tax profile, currency/FX and calculation values.
+
+### 4.6 Commercial quotes — CR-QTE
+Quotes are a separate domain with draft, issue, send, cancel and revision lifecycle. Drafts have internal IDs; official quote number is allocated atomically at issue, unique per tenant across sellers and never reused. Revisions retain base number. Issued revisions are immutable snapshots of seller, counterparty, product lines, quantities, prices, discounts, taxes, FX and terms.
+
+Managers create/view/edit drafts/issue/send only quotes they own or are currently assigned. Manager cancellation is a request to Director. Director has full lifecycle/reassignment authority. Quote-linked reservation is a separate authorized command; cancellation does not imply automatic release.
+
+### 4.7 Sellers and counterparties — CR-QTE / CR-ACL
+Multiple seller organizations per tenant are supported with stable IDs and independent legal details. Director manages seller registry and manager allowlists; Manager cannot self-authorize a seller. Default seller is permitted, but exact selection workflow remains TBD.
+
+One shared corporate counterparty directory supports legal entities, sole proprietors and individuals, typed identifiers, branches, multiple addresses and contacts. Managers may add/reuse; Director administers shared requisites and archive. Quote history follows quote ACL. Bank requisites are sensitive and never visible to Warehousekeeper. Other field-level visibility and quote inclusion require an explicit matrix. Required legal fields depend on subject type/jurisdiction; no unverified legal assumption is permitted.
+
+### 4.8 Documents and artifacts — CR-DOC
+Canonical official quote artifact is PDF. Issued revision PDF and calculation snapshot are retained and linked to exact revision. Cancellation does not delete issued history. Historical artifacts are immutable; regeneration must not silently alter an issued artifact. Templates and branding assets are versioned; rendering is deterministic. Per-revision access is server-authorized. Retention/legal hold is coordinated with global policy.
+
+### 4.9 Quote registry and dashboard — CR-REG
+Search covers official quote number, counterparty name/identifiers, seller and responsible Manager, subject to ACL before results/suggestions/errors. Filters cover status, created/issued period, Manager, seller, counterparty, currency and active reservation. Lists use bounded server pagination and stable sorting with unique tie-breaker.
+
+Dashboard metrics: created/issued/cancelled quotes, active reservations, partially/fully fulfilled quotes and total issued quote amount. Manager metrics are limited to accessible quotes; Director metrics cover tenant. Mixed-currency sums are prohibited without an approved conversion rule.
+
+## 5. Security, sessions and audit
+
+### 5.1 Password and MFA policy — CR-SEC / CR-ACL
+New passwords are at least 12 characters and checked against common/compromised-password lists. Temporary credentials and recovery links are single-use. No arbitrary periodic rotation. Legacy short passwords are phased out through mandatory change. The last five passwords per employee account cannot be reused. Password history is protected; plaintext passwords are never stored. Password change revokes other active sessions.
+
+MFA is mandatory for Directors and optional for Managers/Warehousekeepers in MVP. TOTP is primary MVP method; recovery codes are single-use.
+
+### 5.2 Sessions and account lifecycle
+Multiple concurrent device sessions are permitted. Idle timeout is 30 minutes; absolute TTL is 7 days. Employees can inspect/revoke own sessions; Directors can inspect/revoke employee sessions and terminate any session. Termination/block revokes all employee sessions; expired sessions are cleaned automatically.
+
+Cookie/Bearer/CSRF target architecture remains TBD and must be resolved before production security sign-off. Reactivated employees must complete reset/invitation and set a new password before login; previous password cannot authorize reactivation. Unauthenticated account enumeration is prohibited.
+
+### 5.3 Audit
+Audit history is append-only in normal application/admin workflows. Events cannot be silently edited/deleted; tampering must be detectable and integrity verifiable. Concrete tamper-evidence mechanism and trust boundary remain TBD.
+
+Every critical stock/document write is transactionally linked to its ledger/domain event. Ledger visibility/export is server-side: Director full authorized tenant scope; Manager own authorized scope; Warehousekeeper necessary warehouse scope only. Preserve stable historical actor identity. Personal data may be anonymized only under approved legal retention policy; exact duration/legal basis remains TBD.
+
+## 6. SaaS operations and deployment — CR-OPS
+
+Platform operator owns hosting, availability, database, backup, recovery, monitoring and incident response.
+
+- Monthly availability target: 99.5%.
+- Planned maintenance notice: at least 48 hours except emergency; post-update smoke tests and rollback capability required.
+- Automatic backup at least daily, additional DB copies during day, target 30-day retention, off-site encrypted copies and separated keys.
+- Target RPO ≤ 1 hour; target RTO ≤ 4 hours.
+- Automated integrity checks and monthly minimum test restore, covering app, DB, documents/attachments, stock, reservations and ledger; reconciliation record required.
+- Monitor availability, errors, resources, disk, latency and backup failures; log critical incidents/recovery actions.
+- Incident response-start targets: P1 30 minutes; P2 4 business hours; P3 1 business day. Response start is not resolution.
+- Customer can export own business data and has 30 days to retrieve after termination; active environment deletion follows controlled procedure; backup expiry remains subject to retention/legal hold.
+- Deployment topology, persistent storage, TLS/proxy trust, secrets, bootstrap boundary, release gates and runbooks must be specified before production.
+
+## 7. API, synchronization and client behavior — CR-SYNC
+Server is the source of truth for business state and authorization. Mutations use explicit commands, validation, idempotency and concurrency controls. Lists/histories are bounded, paginated and server-filtered; no unbounded bootstrap payloads. Stale/conflicting edits are detected; UI does not imply success before server confirmation. API versioning, error contract, idempotency keys, rate limits and payload budgets are TBD implementation-contract details.
+
+## 8. Acceptance criteria and evidence model
+Every canonical requirement must map to one or more stable acceptance criteria. Each criterion includes:
+1. Acceptance ID `AC-<family>-<sequence>`.
+2. Requirement and observable expected behavior.
+3. Positive and negative/forbidden-action tests.
+4. Role/tenant boundary where applicable.
+5. Data/transaction/ledger invariant where applicable.
+6. Source tracker row(s) and canonical CR ID(s).
+7. Evidence type: code location, API/DB enforcement, automated test, runtime observation or operational record.
+8. Verification status and commit SHA.
+
+Owner approval is not implementation evidence. No test/build/CI result is claimed unless actually run and recorded.
+
+## 9. Controlled TBD register
+These are work items to specify, not reasons to stop drafting:
+- NS-048 — legal basis, duration, exceptions and anonymization schedule for employee/actor personal data.
+- NS-025 — audit tamper-evidence mechanism, trust boundary, event classes and retention/archive.
+- NS-053 / NS-218 — deployment topology, hosting, persistent storage, TLS/proxy, bootstrap, release/rollback and operator runbooks.
+- NS-181 / NS-184 — benchmark-derived latency, memory, throughput and response/snapshot payload budgets.
+- NS-233 — cookie/Bearer/CSRF architecture.
+- NS-258 — security alert thresholds, escalation and retention.
+- NS-266 — detailed event/field/filter/export matrix by role.
+- NS-344 / NS-391 / NS-435 — counterparty required fields and field-level permissions by subject type.
+- NS-368 — product create/edit/archive/restore and field-level role matrix.
+- NS-385 — reservation expiry duration, start event, extension authority and expiry transitions; no opaque automatic release.
+- NS-424 / NS-425 — seller legal forms and legally validated required requisites.
+- NS-426 — default seller selection workflow and exceptions.
+- NS-430 — bank fields, visibility, versioning and quote inclusion.
+- NS-462 — artifact/draft retention and legal-hold lifecycle.
+- NS-473 — impersonation return mechanism, grant lifetime and replay protection.
+
+Each TBD must have owner, decision class, affected CR/AC IDs, target release gate and closure evidence. Legal/accounting matters require qualified review, not assumptions.
+
+## 10. Remaining deliverables before v1.0 approval
+1. Full 568-row source → CR → AC crosswalk, preserving duplicate legacy-key collisions.
+2. Stable acceptance-criteria catalogue across all 13 canonical families.
+3. Role × resource × action × field × ownership × tenant matrix.
+4. API contract: commands/endpoints, schemas, errors, pagination, idempotency, concurrency and authorization.
+5. State machines for quotes, reservations, transfers, inbound shipments, inventory count, product lifecycle and artifacts.
+6. Data model and referential integrity constraints, including immutable snapshots and ledger linkage.
+7. Security architecture and threat model.
+8. Deployment/operations runbooks, backup/restore and incident/SLA evidence requirements.
+9. MVP/Future/Deferred classification and explicit non-goals.
+10. Consistency review against tracker, owner register and canonical register.
+
+## 11. Approval gates
+- **Gate A — Requirements consolidation:** source mapping and acceptance catalogue complete.
+- **Gate B — Product policy:** approved decisions recorded; unresolved legal/operational choices have explicit disposition.
+- **Gate C — Technical design:** architecture, API, data model, state machines and security contracts complete.
+- **Gate D — Verification plan:** acceptance tests and evidence matrix complete.
+- **Gate E — Owner approval:** Master Specification v1.0 formally approved before product-code changes begin.
+
+## Appendix A. Canonical requirement families
+CR-STK (stock/reservations/transfers); CR-INB (supplier inbound/transit); CR-CSV (catalog import/export); CR-PRD (product identity/lifecycle/history); CR-FIN (currency/FX/calculations/discounts/tax); CR-QTE (quote domain/lifecycle); CR-DOC (documents/artifacts); CR-ACL (roles/ownership/tenant/impersonation); CR-REG (quote registry/dashboard); CR-OPS (deployment/operations); CR-SYNC (client synchronization/concurrency); CR-SEC (browser/client security); CR-AUDIT (audit integrity/retention/export).
+
+## Appendix B. Source documents
+- `docs/history/NEXORA_REQUIREMENT_REVIEW_TRACKER.csv` — row-level 568-source tracker.
+- `docs/history/NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` — owner decisions.
+- `docs/history/NEXORA_REQUIREMENT_REVIEW_LOG.md` — chronological review log.
+- `docs/history/NEXORA_OWNER_DECISION_RECONCILIATION_PHASE5.md` — row-level reconciliation.
+- `docs/history/NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` — canonical requirements by family.
+- `docs/history/NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md` — consolidated register.
+- `docs/history/NEXORA_REQUIREMENTS_VERIFICATION_PHASE2.md` — initial evidence crosswalk, not full certification.
