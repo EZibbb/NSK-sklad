@@ -581,9 +581,9 @@ CR-INB — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** На пустой установке выполнить initial import один раз; затем изменить цену/описание через non-destructive update. Сверить, что product IDs, physical/reserve/transit buckets, reservations, transfers и document links до/после совпадают, а изменились только разрешённые поля каталога.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Вызвать replace_all через обычный API/UI на непустом каталоге. Операция недоступна; товары, остатки, резервы, транзиты и документы остаются неизменными.
 
 **Canonical requirement detail:**
 
@@ -599,9 +599,9 @@ CR-INB — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Загрузить строки с однозначным productId mapping и подтверждённой политикой SKU/name; проверить обновление именно соответствующих product IDs и сохранение связей.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Загрузить строку с неоднозначным SKU, конфликтующим name или двумя кандидатами. Preview помечает её как ambiguous и требует ручного выбора; автоматическое первое/последнее совпадение и изменение identity без отдельного подтверждения не происходят.
 
 **Canonical requirement detail:**
 
@@ -617,9 +617,9 @@ CR-INB — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Загрузить файл с повторным SKU, повторной парой SKU+name и конфликтом с существующим каталогом. Preview показывает номера исходных строк, значения и кандидатов; после явного исправления остаются только подтверждённые операции.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться подтвердить файл с неразрешёнными дублями/конфликтами или применить last-write-wins. Confirm блокируется с построчной диагностикой; каталог не меняется.
 
 **Canonical requirement detail:**
 
@@ -635,9 +635,9 @@ CR-INB — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Импортировать файл с явно заданными warehouse columns и пустыми/заполненными полями по утверждённой preserve/clear/invalid матрице. Сверить каждое поле и bucket для каждого склада, включая фиксированную MVP интерпретацию «Склад»/Ростов, Москва, Санкт-Петербург, «Резерв» и «Транзит».
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать пустую ячейку цены/описания и проверить, что значение не обнуляется вне разрешённой clear-политики; передать reserve больше physical stock или попытаться записать incoming transit как physical stock. Строка отклоняется без автоматической коррекции buckets.
 
 **Canonical requirement detail:**
 
@@ -653,9 +653,9 @@ CR-INB — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Импортировать корректный UTF-8 и UTF-8 BOM файл с quoted comma, escaped quote, CRLF/LF и multiline field. Проверить точное число/содержимое полей и диагностику без потери данных.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать незакрытую кавычку, неверную кодировку, лишнюю/недостающую колонку, повторный/неизвестный warehouse header и нечисловое количество. Импорт отклоняется с точными row/column diagnostics до любых записей.
 
 **Canonical requirement detail:**
 
@@ -671,9 +671,9 @@ CR-INB — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать preview и проверить неизменяемый plan: source hash, mode, schema/catalog versions, target warehouses, row counts, typed before/after и диагностику. Подтвердить действующим одноразовым токеном при неизменных предусловиях и сверить применённый план.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Изменить файл/hash, каталог, режим или target warehouses после preview; использовать просроченный/повторный token. Confirm отклоняется и требует нового preview; частичные изменения отсутствуют.
 
 **Canonical requirement detail:**
 
@@ -689,9 +689,9 @@ Preview формирует неизменяемый import plan: source hash, mo
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Подтвердить batch с batch ID и payload fingerprint; повторить тот же confirm. Сервер возвращает прежний результат без повторного применения; успешная операция создаёт полный набор ожидаемых изменений.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Вызвать сбой на середине batch и параллельно подтвердить другой batch. Проверить полный rollback либо явный conflict/serialization; повтор с тем же ID и другим payload отклоняется, частичного каталога/ledger не остаётся.
 
 **Canonical requirement detail:**
 
@@ -707,9 +707,9 @@ Import batch имеет стабильный batch/operation ID, source hash, mo
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Применить batch из нескольких строк с обновлением и одной пропущенной строкой. Для каждой сохранить source hash/row, actor/time, mode, productId, match strategy, status, reason и typed before/after; связать дочерние audit events с batch.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться удалить/изменить историю batch или отменить импорт автоматическим обратным движением stock. История остаётся неизменяемой; компенсация выполняется только отдельной проверяемой операцией, физические остатки не переписываются.
 
 **Canonical requirement detail:**
 
@@ -725,9 +725,9 @@ Import batch имеет стабильный batch/operation ID, source hash, mo
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Экспортировать полный каталог с заданными scope/schema version и несколькими страницами; проверить total/hasMore или streamed completion, активные/архивные товары и включённые поля. Выполнить round-trip для разрешённых полей и проверить сохранение каждого включённого bucket.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Запросить экспорт с ролью/полями вне разрешённого scope либо импортировать reserve/transit, исключённые из editable template. Доступ отклоняется/поля блокируются; усечение не маскируется успешным полным экспортом, CSV не обозначается backup.
 
 **Canonical requirement detail:**
 
@@ -743,9 +743,9 @@ Import batch имеет стабильный batch/operation ID, source hash, mo
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Экспортировать строки с запятыми, кавычками, CR/LF и текстовыми значениями, начинающимися с формульных префиксов. Независимый CSV parser подтверждает корректное quoting, а spreadsheet-safe output не исполняет формулы; файл в пределах лимитов проходит.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать файл выше лимита размера/строк/колонок/ячейки или запросить чрезмерный экспорт. Операция отклоняется контролируемо до записи/исчерпания ресурсов; проверка набора более 10 000 строк подтверждает полный результат без скрытого truncation.
 
 **Canonical requirement detail:**
 
@@ -774,9 +774,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать товар, сохранить productId, затем изменить name и SKU и обновить его через CSV mapping. Проверить, что productId не меняется, а reservations/transfers/quotes/ledger references продолжают указывать на ту же сущность.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться создать два товара с одним ID или конкурентно создать одинаковую identity. Уникальность обеспечивается persistence; смена SKU/name не создаёт новую сущность и не разрывает ссылки.
 
 **Canonical requirement detail:**
 
@@ -792,9 +792,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Архивировать товар без stock/reserve/transit, активных reservations, open transfers и незавершённых документов. Проверить состояние ARCHIVED, actor/time/reason; восстановить тот же productId при отсутствии SKU conflict.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться архивировать товар с ненулевыми buckets или открытыми ссылками. Команда отклоняется либо направляется в отдельно утверждённый controlled workflow; hard delete и создание нового ID при restore запрещены.
 
 **Canonical requirement detail:**
 
@@ -810,9 +810,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать товар и связать его с reservation, transfer, ledger и документом; затем архивировать. Исторические документы продолжают разрешать product reference, архивный товар исключён из активного каталога по умолчанию.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться hard-delete использованный товар или применить migration/archive, оставляющую orphan references. FK/RESTRICT/soft-delete защита блокирует операцию; количество и исторические snapshots не теряются.
 
 **Canonical requirement detail:**
 
@@ -828,9 +828,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать reservation/transfer/quote документ с productId, SKU, name, unit и description snapshot; изменить карточку товара. Повторное открытие документа показывает исходные зафиксированные атрибуты и отдельный коммерческий snapshot по правилам quote/finance.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться при чтении документа подменить snapshot текущими полями карточки или переписать исторические поля изменением товара. Документ сохраняет исходный snapshot; коммерческие поля не пересчитываются из текущего каталога.
 
 **Canonical requirement detail:**
 
@@ -846,9 +846,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Изменить одно значимое поле карточки. В одной транзакции проверить новую product version и audit snapshot с before/after, actor ID/name/role, source, reason, timestamp, correlation/impersonation context. No-op update не создаёт ложную версию.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Смоделировать ошибку записи версии/audit после изменения product row. Транзакция откатывает оба изменения; невозможно сохранить изменённую карточку без соответствующего version record.
 
 **Canonical requirement detail:**
 
@@ -864,9 +864,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для productId запросить историю по дате/actor/source, сравнить две полные версии и восстановить read-only состояние на выбранную версию. Проверить маркировку источника и полноты reconstructed view.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Запросить реконструкцию на дату, для которой отсутствует snapshot/event. Система явно указывает неполноту и не выдаёт текущую карточку за достоверное историческое состояние.
 
 **Canonical requirement detail:**
 
@@ -882,9 +882,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать version/audit event и проверить, что его типизированный snapshot доступен для чтения и хранения; исправить ошибочное событие отдельным compensating event со ссылкой, актором и причиной.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться UPDATE/DELETE существующего audit/version event через store/API/DB path. Операция блокируется ограничениями/политикой; исходная запись остаётся неизменной.
 
 **Canonical requirement detail:**
 
@@ -900,9 +900,9 @@ CR-CSV — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить bulk repricing/массовое обновление на выбранном наборе product IDs. Batch сохраняет точный список, отдельные before/after и итог по каждому товару; все identity/reference snapshots сохраняются.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать в batch повторный/чужой productId, неявно расширить выборку или повторно применить batch. Сервер проверяет scope и idempotency; невыбранные товары не меняются, identity и исторические ссылки не теряются.
 
 **Canonical requirement detail:**
 
@@ -918,9 +918,9 @@ Bulk repricing и другие массовые изменения оформл�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить regression suite: concurrent product creation, rename/SKU change, archive/restore, snapshot immutability, FK checks, full typed diff, atomic rollback, impersonation attribution и historical reconstruction с полными fixtures. Зафиксировать результаты каждого теста.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Выполнить сценарии duplicate SKU, archive при ненулевых buckets/open transfer, orphan FK, неполная история и failed audit write. Каждый запрещённый случай даёт ожидаемую ошибку и отсутствие частичной записи; CSV update_prices/replace_all проверяется на identity continuity.
 
 **Canonical requirement detail:**
 
@@ -936,9 +936,9 @@ Acceptance suite должна покрывать rename/SKU change, duplicate SK
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** На фиксированном каталожном fixture с документированными числами категорий/подкатегорий/товаров измерить построение и рендеринг дерева; сравнить порядок элементов с source order и зафиксировать времена.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Изменить структуру индексации/объём данных и повторить тест. Порядок категорий, подкатегорий и товаров остаётся детерминированным; согласованный performance budget не превышен. Конкретный объём и бюджет берутся из утверждённых NS-181/NS-184, не придумываются в тесте.
 
 **Canonical requirement detail:**
 
@@ -955,9 +955,9 @@ Acceptance suite должна покрывать rename/SKU change, duplicate SK
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Открыть существующий товар с category и subgroup, изменить несвязанное поле, сохранить и повторно открыть. Проверить, что category/subgroup сохранены в UI state, request payload и persistence без изменения.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать несовместимую пару category/subgroup либо payload без subgroup при семантике preserve. Сервер отклоняет или требует явный выбор; не происходит молчаливого обнуления/замены классификации.
 
 **Canonical requirement detail:**
 
@@ -2802,9 +2802,9 @@ Append-only на уровне application API является необходи�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** При начальной загрузке, поиске, фильтре и переходе между страницами проверить, что UI использует paginated products API, получает только нужную страницу и stock summary, а результаты/total/next page согласованы.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить network/API contract: /api/state не загружает полный каталог и все stock buckets для построения основного UI; клиент не использует скрытый fallback на полный snapshot, а фильтры/поиск не пропускают записи между страницами.
 
 **Canonical requirement detail:**
 
