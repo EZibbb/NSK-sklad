@@ -218,3 +218,7 @@ The three artifacts are subordinate working drafts. Their presence does not mean
 ## 15. Open decision backlog — 2026-12-04
 
 The exact remaining 20 tracker rows currently marked `OWNER_DECISION_REQUIRED` are consolidated in `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md`. That backlog distinguishes policy already approved or partially approved from unresolved technical/legal/operational details. It is a planning index only: it does not change source tracker statuses or implementation verification. Maintain it together with the Specification Change Log and Document Register.
+
+## 16. Security and session architecture — source reconciliation
+
+See `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` for the current-source findings, recommended cookie-only same-origin target, CSRF/session lifecycle contract, acceptance matrix and open decisions. This is a subordinate technical proposal; NS-233 remains open and no implementation is authorized by this draft. Current implementation observations are source-inspection findings only; no tests were run as part of this documentation pass.
