@@ -201,3 +201,33 @@ All 14 criteria are **GAP**, not merely NOT_VERIFIED, because the prerequisite c
 ### Pass 4 disposition
 
 The 14 DOC criteria are classified GAP because the necessary feature domain is absent, not because runtime tests failed. Existing authentication, SQLite transactions and CSV export are adjacent capabilities only; none is counted as document implementation. No criterion is marked IMPLEMENTED_VERIFIED. No code or tests were changed or executed, and no new audit file was created.
+
+
+## Detailed source trace — operations, backup/recovery and release controls (pass 5, 2026-12-05)
+
+Scope: AC-CR-OPS-001–012. Read-only source inspection; no code, DB, CI, deployment or test execution changes. Fresh source SHAs:
+- `server.ts`: `86818ec2f210874361c64f55048c19b3d833da6e`
+- `server/db.ts`: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`
+- `server/auth.integration.test.ts`: `edfaf794402a9f5170dad85af76f3565e8d1fc2e`
+- `server/store.test.ts`: `5316218a98d4bb79956becb22a3bf242244beb4c`
+- `.github/workflows/ci.yml`: `bb5fc976c61188433832d04161280ef4d48887d3`
+- `package.json`: `d10d8b411493c2d4ecaf53b09686388f9f938f08`
+
+### Criterion dispositions
+
+1. **AC-CR-OPS-001 — GAP: SQLite-consistent backup.** Database initialization enables WAL and foreign keys and sets a busy timeout (`db.ts:345–352`); this is not a backup mechanism. No backup API/job, SQLite online-backup invocation for production, WAL checkpoint/manifest or backup artifact path was found in application code. The `Database.backup` call in `auth.integration.test.ts:166–172` only creates an isolated test database for a race test and is not production backup.
+2. **AC-CR-OPS-002 — GAP: backup retention and protection.** No production backup encryption, retention schedule, immutable/offsite copy, access policy or deletion policy is configured in repository code or CI. Production hosting/persistent disk/backup setup is not configured by this repository; retention targets in owner decisions are policy targets, not operational evidence.
+3. **AC-CR-OPS-003 — GAP: backup monitoring.** No backup job status, last-success timestamp, alert, backup-age metric or failure notification is present in inspected application/CI source.
+4. **AC-CR-OPS-004 — GAP: verified restore and RPO/RTO.** No production restore procedure, integrity verification pipeline, restore drill or measured RPO/RTO evidence is present. SQLite migrations are not a restore mechanism. Test fixtures and test DB backup do not prove recoverability of production data.
+5. **AC-CR-OPS-005 — BLOCKED: supported production topology.** Server binds to `0.0.0.0` and a configurable port (`server.ts:1186–1189`), but repository source does not select/prove a hosting platform, persistent volume, TLS ingress, process supervisor, single-writer topology or supported scale topology. This requires an external deployment/platform decision and deployment evidence; do not classify source-code presence as production readiness.
+6. **AC-CR-OPS-006 — PARTIAL: runtime/build/release contract.** Scripts exist for dev/start/build/typecheck/test (`package.json:6–13`), and CI runs typecheck, tests and Vite build on Node 22 (`.github/workflows/ci.yml:18–43`). Gaps: CI uses `npm install`, not reproducible `npm ci`; there is no release packaging/deployment/rollback workflow or pinned runtime/container artifact contract. Existing CI is a useful verification gate, not a complete release contract.
+7. **AC-CR-OPS-007 — GAP: health/readiness/graceful shutdown.** No liveness/readiness endpoint was found in the route set. Server starts with `app.listen` but does not retain the server handle or register SIGTERM/SIGINT drain/close handlers (`server.ts:1186–1193`). Database open/migration is synchronous at module initialization (`db.ts:345–352`), but no readiness contract or graceful database close sequence is exposed. Auth tests kill child processes with SIGTERM and wait up to a timeout (`auth.integration.test.ts:688–698`); that is test cleanup, not proof of graceful shutdown.
+8. **AC-CR-OPS-008 — PARTIAL: migrations and safe upgrade.** A migration registry tracks applied IDs and each migration plus marker is wrapped in a SQLite transaction (`db.ts:355–378`); WAL/foreign keys/busy timeout are configured (`345–352`). Legacy-schema migration tests exist in `store.test.ts` (e.g. `821–843`, `1106–1129`, `1275–1299`). Missing: pre-upgrade backup, explicit migration compatibility/rollback strategy, production upgrade orchestration and verified restore-after-failed-upgrade.
+9. **AC-CR-OPS-009 — GAP: production smoke tests/release gate.** CI checks TypeScript, unit/integration tests and build (`.github/workflows/ci.yml:18–43`), but no post-deployment smoke job, production-like deployment test, readiness gate or rollback-on-smoke-failure workflow exists in the inspected workflow.
+10. **AC-CR-OPS-010 — GAP: structured diagnostics/monitoring.** Startup emits a plain console message and fatal startup error (`server.ts:1186–1194`); no structured request logs, correlation/request IDs, latency/error metrics, DB-health metrics or monitoring exporter were found in inspected application dependencies/source.
+11. **AC-CR-OPS-011 — PARTIAL: network boundary/bootstrap/abuse controls.** Positive controls exist: Express JSON body limit 5 MB and `trust proxy = 1` (`server.ts:211–215`); login rate-limit reservation/completion is implemented (`server.ts:286–317`) and multiprocess login limiter coverage exists (`auth.integration.test.ts:89–164`, `683–684`); cookie CSRF checks compare the Origin host and require a custom request marker (`server.ts:132–148`). Missing or externally unproven: general API rate limits, production TLS/ingress/host allowlist, validated proxy topology, explicit bootstrap exposure policy and production network tests. Therefore PARTIAL, not GAP or VERIFIED.
+12. **AC-CR-OPS-012 — GAP: operational acceptance and recovery drills.** No scheduled recovery drill, signed drill report, alert validation, measured RPO/RTO or post-drill corrective-action artifact is present in CI/application source. Existing CI and auth integration tests do not exercise a production backup/restore workflow.
+
+### Pass 5 disposition
+
+This pass distinguishes source-supported controls from external operational dependencies. OPS-005 is BLOCKED because production topology and hosting are not evidenced in the repository; OPS-006/008/011 are PARTIAL for specific implemented controls with material missing requirements; the remaining criteria are GAP based on absent backup, monitoring, health/shutdown, smoke-test and recovery-drill mechanisms. No code or tests were changed or run; no new audit file was created.
