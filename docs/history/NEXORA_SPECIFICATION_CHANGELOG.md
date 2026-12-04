@@ -314,4 +314,4 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Integrated the target API contract into Master Specification section 28. Updated Document Register and scorecard.
 - API contract score: 65% → 75% (+0.80 weighted points). Overall: 74.35 → **75.15/100 (75.2%; 75% rounded)**. Remaining gaps include exact schemas/OpenAPI, NS-233, operational limits/retention, endpoint enforcement mapping and executable tests.
 - Documentation only. No code changed, no tests run, implementation status remains NOT_VERIFIED.
-- Post-write exact-content verification will be recorded below after all dependent register/control documents are refreshed.
+- Post-write exact-content verification: API contract v0.2 `9262ca0780712f53f20f7806d42727de89e6776d`; API reconciliation v0.2 `21d8f203a376e51ca3e865c124372054be7bbce7`; Master Specification `0d62b97cdda32288c8af2e3ef02f2d4580a000db`; scorecard `696aa14e3546943b57a55a8bee3c756778f60e89`. Document Register refreshed after these writes; see its current self-reference and SPEC/CTRL entries.
