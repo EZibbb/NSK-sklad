@@ -327,3 +327,19 @@ The detailed normative authorization baseline is maintained in `docs/spec/NEXORA
 8. Legal/operational parameters that remain open are explicitly listed in SPEC-003 and the open-decision backlog. Their unresolved state does not weaken the deny-by-default access baseline.
 
 This is a target specification, not evidence that current source code enforces the rules. The source audit in section 18 records current enforcement gaps. Implementation remains prohibited until v1.0 approval.
+
+
+## 28. Consolidated API contract — 2026-12-04
+
+The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` (SPEC-006, v0.2); current-source findings remain separately recorded in SPEC-012. The governing requirements are:
+
+1. Target API version root is `/api/v1`; legacy unversioned routes are not silently treated as conformant. Canonical IDs, UTC instants, business dates, decimal quantities, money and FX representations are explicit; no implicit coercion or financial binary floating-point.
+2. All API request context is server-derived. Tenant, actor, role, owner, assignment and warehouse scope cannot be supplied authoritatively by clients. SPEC-003 authorization applies before every read, query, aggregate, pagination, mutation, export and artifact access.
+3. Target resource coverage includes authentication/session, employees/roles, warehouses, products/taxonomy, stock/counts, reservations, transfers, supplier inbound, counterparties/sellers, quotes/revisions, documents/artifacts, CSV jobs, exports, audit and operations. The catalogue is a target, not a claim of current route availability.
+4. Every route uses explicit request/response DTO schemas, stable error codes, requestId and safe field errors. Unknown fields and generic unrestricted state setters are rejected. OpenAPI 3.1 or equivalent schema source and server/client parity checks are required.
+5. Lists use bounded, stable, ACL-bound cursors; cursor scope includes principal/session, tenant, filters, sort and expiry. Broad legacy state snapshot is excluded from target v1 in favor of bounded resources.
+6. Side-effect commands use durable operation identity and payload hash, atomic replay outcomes and expected-version concurrency. Stock/ledger, reservation/transfer, quote issue and import confirmation effects are atomic; stale writes and conflicting replay do not mutate.
+7. CSV preview/confirmation is durable and version-bound; imports/exports/artifact generation use observable jobs. Export and artifact access are separately authorized, rechecked at download and audited.
+8. NS-233 transport/CSRF, MFA policy, impersonation return grant, rate/size limits, idempotency/job retention and legal/audit retention remain explicit linked TBDs; SPEC-008 and owner-decision records remain authoritative.
+
+SPEC-012 v0.2 maps the ten source-to-target API gap groups to these contract provisions. Current routes remain materially incomplete; no code changed, no tests were run, and implementation status remains NOT_VERIFIED. Implementation work remains prohibited until explicit Master Specification v1.0 approval.
