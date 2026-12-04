@@ -367,3 +367,10 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - No implementation status was promoted and no scorecard increase was applied. Current-source reconciliations SPEC-011/SPEC-012 remain authoritative; no code, DDL, migrations, tests, build or deployment were changed/run.
 - Exact post-write blob SHAs: SPEC-006 5998e3235837f54f27cd99882be4968883be4e77; SPEC-007 045bbd8548cdf41b2aa788e6c000e9b1e727264d; SPEC-001 77d9f22e65ebaea2ac3e8903ec5054b95be5bc06. Each file was fetched after its write.
 - Master Spec remains WORKING DRAFT / NOT APPROVED FOR IMPLEMENTATION. No implementation work is authorized before formal v1.0 approval.
+## CHG-2026-12-05-034 — Residual decision classification and safe MVP defaults
+
+- Updated the existing open-decision backlog (CTRL-003) with a row-level disposition: seven items closed at MVP policy/design level (NS-266, NS-368, NS-391, NS-435, NS-426, NS-430, NS-462); safe deny/hold defaults for NS-385/473/233/025/048; and external/legal/operational evidence requirements for NS-344/424/425, NS-053/218, NS-181/184 and NS-258.
+- Updated Master Specification section 34 to distinguish normative requirements completeness from owner approval, legal review, hosting decisions and measured operating limits. Source tracker review_status values were not changed; no owner vote or implementation proof was fabricated.
+- No scorecard increase was applied. No code, DDL, migration, tests, build or deployment were changed/run.
+- Post-write exact-content verification: CTRL-003 blob SHA 91543755865d22ba3ded96299781f431994993c0; SPEC-001 blob SHA 1f8c92065f27ac1acda3ebb845621401463a5dea.
+- Remaining values are explicit release/approval gates, not grounds for inventing legal, security or performance parameters. Master Spec remains a draft pending formal owner approval.
