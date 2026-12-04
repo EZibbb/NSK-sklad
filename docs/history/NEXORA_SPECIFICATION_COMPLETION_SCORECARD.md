@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 70.60 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The current assessment reflects successive evidence-based refinements, not loss or rollback of completed work: 135 of 148 numbered criteria now have criterion-specific scenarios; the 13 remaining numbered criteria are SEC (10) and AUDIT (3), while all 13 family-level criteria and the 568-row crosswalk audit remain open; the 568-row crosswalk integrity audit is still pending.
+The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 70.60 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The current assessment reflects successive evidence-based refinements, not loss or rollback of completed work: 148 of 148 numbered criteria now have criterion-specific scenarios; 13 family-level fallbacks and 30 family-only mappings remain for semantic disposition. Structural audit of all 568 tracker/crosswalk rows is complete with no duplicate source keys, missing mappings or unknown criterion IDs; the crosswalk filename/content mismatch and family-only mappings remain open.
 
 ## 2. Baseline score
 
@@ -38,7 +38,7 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row crosswalk integrity audit is still pending. The 71% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 71% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
 
 ## 3. Hard completion gates
 
