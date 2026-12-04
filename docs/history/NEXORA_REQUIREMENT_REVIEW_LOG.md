@@ -1814,3 +1814,8 @@ Already-approved owner decisions fully cover the source-level policy questions f
 ## Phase 5 row-level reconciliation batch 4 — 2026-12-04
 
 Already-approved owner decisions fully cover the source-level policy questions for: NS-392 (A6/C26), NS-401 (C25), NS-415 (C21), NS-427 (C27), NS-428 (C27), NS-429 (C27), NS-469 (A6/C26), NS-470 (A7/C27), NS-475 (A8/C17). These nine rows were moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`. Remaining field-level specifications, configurable formats, legal validation and implementation evidence remain explicit follow-up work. `implementation_status` was not changed.
+
+
+## Phase 5 row-level reconciliation batch 5 — 2026-12-04
+
+Three source rows were fully covered by existing approved owner policies and moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`: NS-326 and NS-450 (C25: tenant-wide official quote numbering allocated at issue, atomic, non-reusable and shared across sellers) and NS-346 (company timezone governs canonical dates/events; timezone-aware timestamps and ru-RU MVP locale). Format/configuration and implementation evidence remain follow-up work. `implementation_status` was not changed.
