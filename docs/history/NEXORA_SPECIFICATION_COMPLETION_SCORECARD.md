@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages.
+The overall percentage is the weighted sum of workstream scores. Current total after this reconciliation: 67.45 / 100, rounded to 67%. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages.
 
 ## 2. Baseline score
 
@@ -30,7 +30,7 @@ The overall percentage is the weighted sum of workstream scores. Weights total 1
 | Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
 | Domain state machines | 8 | 65% | 5.20 | Core lifecycle drafts exist; full cross-domain and source-code reconciliation remains. |
 | API contract | 8 | 55% | 4.40 | Logical contract exists; concrete route/method/schema and current-code reconciliation remain. |
-| Data model and persistence | 7 | 55% | 3.85 | Logical entities/invariants drafted; physical schema, migrations, constraints and tenant strategy not reconciled. |
+| Data model and persistence | 7 | 65% | 4.55 | Logical entities/invariants compared with all current SQLite migrations and store paths; 10 source-to-target gap groups documented. Tenant model, schema design, migration/data-preservation plan and physical constraints remain unresolved. |
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 10% | 0.30 | No full-package consistency/sign-off review yet; no implementation conformance is certified. |
@@ -38,7 +38,7 @@ The overall percentage is the weighted sum of workstream scores. Weights total 1
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. It has not completed the detailed technical-contract, source-code reconciliation or final verification phases. The 65% figure is a planning baseline, not a claim that 65% of the application is built or that 65% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. A first source-to-target SQLite data-model reconciliation is now documented, but the detailed technical-contract, remaining source-code reconciliation and final verification phases are incomplete. The 67% figure is a planning estimate, not a claim that 67% of the application is built or that 67% of requirements are implemented.
 
 ## 3. Hard completion gates
 
@@ -73,7 +73,7 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 
 1. Server-side authorization audit: inspect actual routes and direct HTTP access, compare with role/ownership matrix and S1–S9/A6–A10.
 2. Reconcile the 148 detailed acceptance criteria and 13 family-level criteria against all source rows; replace placeholders with specific criteria where needed.
-3. Reconcile state machines, API contract and data model against current code, tests and migrations; document gaps without changing code.
+3. Reconcile state machines and API contract against current code, tests and route behavior; complete tenant, migration and persistence design after the data-model gap report.
 4. Resolve/disposition the 20 residual owner-decision rows, prioritizing security, authorization, legal data handling and operational blockers.
 5. Complete security threat model and deployment/operations contract.
 6. Run cross-document consistency review and prepare the v1.0 approval package.
