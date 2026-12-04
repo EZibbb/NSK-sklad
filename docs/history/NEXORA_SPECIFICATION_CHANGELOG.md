@@ -374,3 +374,10 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - No scorecard increase was applied. No code, DDL, migration, tests, build or deployment were changed/run.
 - Post-write exact-content verification: CTRL-003 blob SHA 91543755865d22ba3ded96299781f431994993c0; SPEC-001 blob SHA 1f8c92065f27ac1acda3ebb845621401463a5dea.
 - Remaining values are explicit release/approval gates, not grounds for inventing legal, security or performance parameters. Master Spec remains a draft pending formal owner approval.
+## CHG-2026-12-05-035 — Master Spec final-assembly cleanup and scorecard reconciliation
+
+- Updated Master Spec sections 9–10 to remove stale TBD/unfinished-work lists and distinguish completed foundations from remaining approval-package tasks. Corrected the role-matrix artifact reference to SPEC-004 v0.3, updated API/data-model references to v0.3 and corrected the embedded score from 75.85 to the authoritative 76.35/100.
+- Updated the scorecard narrative to 76.35/100 throughout, corrected stale workstream descriptions and residual-row language, and moved G10 to IN PROGRESS. The weighted workstream values and total were not changed; no new progress points were claimed.
+- Remaining deliverables are now final consistency/control-record reconciliation, exact test overlays/evidence planning, explicit owner/legal/operational gates and final v1.0 approval. Tests and implementation remain prohibited until formal approval.
+- Post-write verification: Master Spec blob SHA 71cea23274a450a325a29563813c375f9a831ea0; scorecard blob SHA c5022f8746ae72dc6c8ca3f69bfc3aa6907ab471. Both were fetched after update.
+- No code, DDL, migrations, tests, build or deployment were changed/run. Score remains specification readiness only; implementation remains NOT_VERIFIED.
