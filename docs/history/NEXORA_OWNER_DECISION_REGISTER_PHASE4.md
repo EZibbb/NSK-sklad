@@ -21,11 +21,11 @@
 
 ## 2. Консолидированные решения владельца
 
-Статус всех пунктов ниже — **OPEN**, если явно не указано иное. Предлагаемые безопасные defaults не являются утверждёнными решениями.
+Статус пунктов — **OPEN**, если явно не указано иное; утверждённые решения помечаются **УТВЕРЖДЕНО**. Предлагаемые безопасные defaults не являются утверждёнными решениями.
 
 ### A. Сотрудники, безопасность и доступ (CR-ACL / CR-SEC / CR-AUDIT)
 
-1. **Реактивация сотрудника:** старый пароль или обязательный reset/invitation; отзыв сессий. Источник: NS-047.
+1. **Реактивация сотрудника — УТВЕРЖДЕНО:** после реактивации сотрудник обязан пройти reset/invitation и установить новый пароль до получения доступа. Старый пароль не даёт права войти после реактивации. Политика отзыва остальных сессий остаётся отдельной частью общей session policy. Источник: NS-047.
 2. **Retention сотрудников и аудита:** сроки хранения, анонимизация/удаление, исключения; стабильная историческая actor identity должна сохраняться. NS-048, NS-056.
 3. **Audit threat model:** trust boundary, event classes, tamper-evidence (hash chain/signature/external protected sink), retention. Append-only API не означает tamper-proof. NS-025, NS-266.
 4. **Auth/session policy:** количество активных администраторов; bootstrap disclosure; password lifecycle/recovery; MFA; multi-device; session list/revoke-all; idle/absolute TTL; cookie vs Bearer vs dual и CSRF. NS-160–166, NS-171, NS-233.
