@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft)  
-**Overall drafting/readiness estimate:** **75.85% (75.9% to one decimal)**  
+**Overall drafting/readiness estimate:** **76.35% (76.4% to one decimal)**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -31,10 +31,10 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Domain state machines | 8 | 70% | 5.60 | Core lifecycle draft reconciled with current reservation, transfer, stock, inbound, CSV and product source paths; critical conflicts and gaps documented. Detailed design and negative acceptance tests remain. |
 | API contract | 8 | 75% | 6.00 | SPEC-006 v0.2 defines target versioning/representations, domain endpoint catalogue, standard errors, ACL-bound cursors, durable idempotency/concurrency, CSV jobs, export/artifact grants and OpenAPI/parity gates; SPEC-012 maps all ten current-source gap groups. Exact field schemas, NS-233 and operational parameters remain. |
 | Data model and persistence | 7 | 75% | 5.25 | SPEC-007 v0.2 defines tenant/composite-reference strategy, identity/membership, normalized commercial records, stock/reservation/transfer/inbound aggregates, exact financial representation, append-only audit/ledger, transaction/idempotency and physical-schema acceptance checklist; SPEC-011 maps DATA-01–10. Exact DDL, tenant cardinality, legal/finance/retention policy and migration rehearsal remain. |
-| Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
+| Security and session architecture | 5 | 65% | 3.25 | SPEC-008 v0.2 defines approved S1–S6 policy, password history, Director TOTP MFA, recovery, session lifecycle, CSRF target, impersonation controls and 12 security acceptance cases; SPEC-018 maps 12 current-source gap groups. NS-233/473, rate-limit values, ingress and retention remain open. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 15% | 0.45 | Control package now includes crosswalk closure, test inventory, fixture blueprint and harness gap analysis; however full cross-domain contradiction review, residual owner/TBD disposition and approval package remain open. |
-| **Total** | **100** |  | **75.85 / 100** | **Planning estimate: 75.9% (76% rounded to whole percent).** |
+| **Total** | **100** |  | **76.35 / 100** | **Planning estimate: 76.4% (76% rounded to whole percent).** |
 
 ### Interpretation
 
@@ -125,3 +125,10 @@ The remaining 25% reflects absent field-level schemas and generated OpenAPI, unr
 SPEC-007 increases from 65% to 75% (+10 percentage points × 7% weight = +0.70 weighted points). Evidence: v0.2 expands the tenant/composite-reference and membership model; normalized commercial entities and immutable quote snapshots; stock/reservation/transfer/inbound aggregate decomposition; exact finance representation; append-only audit/ledger; FK/CHECK/uniqueness/transaction/idempotency rules; and a concrete physical-schema acceptance checklist. SPEC-011 v0.2 maps all ten source gap groups to these provisions.
 
 The remaining 25% reflects absent exact DDL/table dictionary, unresolved tenant cardinality and legal/finance/retention parameters, SQLite compatibility review, source-to-target row mapping, migration/restore rehearsal and executable integrity/concurrency evidence. Overall increases by 0.70: 75.15 → **75.85/100 (75.9%; 76% rounded)**. Documentation readiness only; no code, DB, migration or tests changed/run; implementation remains NOT_VERIFIED.
+
+
+### Security/session architecture reassessment — CHG-2026-12-05-031
+
+Security and session architecture increases from 55% to 65% (+10 percentage points × 5% weight = +0.50 weighted points). Evidence: SPEC-008 v0.2 separates approved S1–S6 policy from open architecture choices; defines password minimum/history and compromised-password controls, mandatory Director TOTP MFA and single-use recovery codes, 30-minute idle/seven-day absolute session lifecycle, session inventory/revocation, CSRF/browser transport target, impersonation dual-identity controls and 12 positive/negative security acceptance cases. SPEC-018 maps 12 source gap groups to target provisions.
+
+The remaining 35% reflects unresolved NS-233 and NS-473 owner choices, NS-258 rate-limit parameters, trusted ingress/TLS topology, audit/privacy retention, key custody and absence of executable security evidence. Overall increases by 0.50: 75.85 → **76.35/100 (76.4%; 76% rounded)**. Specification readiness only. No code, DB, migrations, build or tests changed/run; implementation remains NOT_VERIFIED.
