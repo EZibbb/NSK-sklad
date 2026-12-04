@@ -121,3 +121,41 @@ The following remain controlled TBDs because approved policy does not supply exa
 ### 6. Required authorization test dimensions
 
 For each endpoint/command and each resource family, the test matrix must include: unauthenticated; disabled employee; wrong tenant; wrong role; wrong object owner; former assignee after reassignment; unassigned warehouse; source allowed/destination denied; hidden field requested directly; hidden field in nested response; autocomplete/search/facet/count leakage; export bypass; artifact URL replay; stale session; concurrent reassignment during mutation; denied request leaves database and audit/business state unchanged. Verify both HTTP response and persisted state.
+
+## 7. Route-to-policy enforcement crosswalk — v0.3
+
+This section closes the design-level matrix refinements by mapping the inspected legacy route surface to mandatory target enforcement. It does not assert that any listed control is currently implemented.
+
+| Existing route / route family (source audit SPEC-010) | Target authorization contract | Required disposition before implementation acceptance |
+|---|---|---|
+| `GET /api/state`, `GET /api/products`, `GET /api/warehouses`, FX reads | Role-specific DTO projection; tenant and warehouse scope; no hidden-field leakage | Replace broad snapshot with bounded v1 resources; Warehousekeeper must never receive price tiers, FX or commercial fields |
+| `GET /api/csv/export`, ledger export and future export jobs | Export is a distinct capability; apply ACL and field projection before serialization; audit request and outcome | Remove authenticated-only full-catalogue export; define per-role scope and recheck authorization at download |
+| `GET /api/ledger`, actor/search/filter/count endpoints | Server-derived visibility predicate before all client filters, counts, pagination and serialization | Director tenant scope; Manager own/currently assigned business scope; Warehousekeeper assigned-warehouse operational scope |
+| Reservation create/release/fulfil commands | Quote-linked current assignment for Manager; warehouse grant for physical fulfilment; explicit quantity/reason/audit for release | Reject guessed IDs and former-assignee access; Warehousekeeper cannot policy-release or extend |
+| Transfer create/approve/dispatch/receive/return commands | Source and destination warehouse grants; approval separated from physical execution; initiator cannot self-approve | Validate every affected warehouse and state transition in one transaction; post-dispatch cancellation never restores stock |
+| Stock adjustment and inventory count | Director-controlled adjustment reason and before/after audit; Warehousekeeper count execution only | No generic Warehousekeeper adjustment permission; count approval remains separate |
+| Product create/update/archive/restore/bulk changes | Director-only product master writes in MVP; guarded archive/restore; stable identity | Manager/Warehousekeeper read-only unless a future explicit field/action grant is approved |
+| Team, company profile, role and session administration | Director-only tenant administration; own-session operations for every role | Protect last active Director; role/session changes must be re-evaluated server-side |
+| Impersonation entry and exit | Director-only, real + represented actor audit, separate return grant | No release acceptance until NS-473 return-grant/reauth, expiry and replay controls are specified |
+| Future quotes, sellers, counterparties and artifacts | No current legacy route is evidence of support; enforce S7–S9, C26–C27 and revision-bound artifact ACL | Every new route requires method/schema/role/tenant/owner/field/warehouse/export/audit/test mapping before release |
+
+### 7.1 Non-bypassable authorization predicate
+
+For a read or command, the effective scope is the intersection of: authenticated active membership; server-derived tenant; role capability; resource tenant; current object/quote assignment; every affected warehouse grant; field allowlist; valid resource state; and operation-specific export/artifact/sensitive-field grant. A missing dimension is a denial, not a wildcard. Director privilege does not cross tenant boundaries and does not confer platform-operator access.
+
+For list-like operations the predicate is applied before search, autocomplete, sorting, counts, facets, aggregation, cursor creation, pagination and serialization. For writes it is re-evaluated inside the transaction against current assignment and resource version, so a concurrent reassignment or warehouse-scope change cannot leave a stale authorization window. A denied request must leave business state, stock buckets, idempotency outcome and business ledger unchanged; a separately permitted security-denial event may be recorded without exposing the target resource.
+
+### 7.2 Field and command decisions fixed by the current approved baseline
+
+- Manager may create/reuse a shared counterparty, but may not alter shared legal identity, registration identifiers, global archive/merge state or global bank requisites. Quote-local contact selection/editing is limited to an explicit non-sensitive allowlist; until that allowlist is defined, edits to shared contact records are denied.
+- Manager may select an approved seller only from the current assigned allowlist; cannot administer seller records or requisites. Issued quote keeps immutable seller/counterparty snapshots.
+- Director alone performs product master writes, shared-counterparty legal-master correction/archive, seller administration, transfer approval and stock adjustments in the MVP baseline.
+- Warehousekeeper physical commands are limited to assigned warehouses and explicitly enumerated receipt, put-away, count execution, transfer dispatch/receipt and reservation fulfilment steps. No price, FX, quote, seller, bank, margin, global ledger or policy-release access.
+- Quote-linked reservation working access follows current quote assignment; creator remains immutable provenance. Warehousekeeper's physical fulfilment permission does not grant quote visibility or commercial reservation controls.
+- Export, artifact download, audit export and full bank-requisite reveal each require a separate grant and are re-authorized at execution/download time.
+
+### 7.3 Release-blocking acceptance dimensions
+
+The authorization suite must cover every endpoint and resource family across role × tenant × object owner/current assignee × warehouse × field projection × resource state × export/artifact grant. Required negative cases include former assignee after reassignment; Manager A against Manager B's reservation; source warehouse allowed but destination denied; hidden fields requested directly or nested; search/count/facet leakage; export bypass; artifact URL replay after reassignment/revocation; concurrent permission change; and denied mutation with unchanged persisted state.
+
+**Status:** Design-level route and field contract consolidated. Exact jurisdictional/legal field requirements, retention, NS-385 expiry parameters and NS-473 return-grant mechanism remain explicit TBDs. Current implementation remains NOT_VERIFIED; source findings are in SPEC-010.
