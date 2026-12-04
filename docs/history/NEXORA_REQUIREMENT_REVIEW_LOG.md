@@ -1829,3 +1829,13 @@ Two backup/recovery source rows were fully covered by approved decisions B6–B1
 ## Owner approval S1–S6 — security package — 2026-12-04
 
 Owner approved S1–S6. Seven tracker rows were reconciled: NS-160, NS-161, NS-162, NS-165, NS-166 and NS-171 moved to `SEMANTIC_REVIEWED`; NS-164 records the approved password lifecycle portions but remains `OWNER_DECISION_REQUIRED` solely for the unselected password reuse/history policy. Closed rows were set to `NOT_VERIFIED`, not marked implemented. Full decisions and residual boundaries are recorded in `NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` and Phase 5 reconciliation.
+
+
+## Owner approval S7–S9 — quote and reservation access package — 2026-12-04
+
+Owner approved S7–S9. The tracker rows NS-118, NS-336, NS-388, NS-393 and NS-467 were reconciled and moved to `SEMANTIC_REVIEWED`, with `implementation_status=NOT_VERIFIED`:
+- S7 separates immutable creator identity from current assignee and makes working access follow the current assignee after director reassignment; the former assignee loses access unless explicitly re-authorized.
+- S8 defines manager/director/warehousekeeper permissions for quote create, view, draft edit, issue, send, cancellation, reassignment and dictionary administration. Managers cannot directly cancel; they request director action. Warehousekeepers have no quote access.
+- S9 defines immutable reservation creator identity, current responsibility following linked quote assignment, manager scope, director oversight and warehousekeeper least privilege. Release remains a separate reasoned/audited action.
+
+NS-384 was already reconciled under its approved reservation policy and is not counted again. Exact endpoint/field/artifact ACL, warehouse transitions and positive/negative HTTP tests remain Master Spec and evidence tasks. No implementation status was upgraded and no code was changed.
