@@ -1,8 +1,8 @@
 # NEXORA — Deterministic Test Data and Fixture Blueprint
 
 **Document ID:** SPEC-016  
-**Version:** 0.1  
-**Date:** 2026-12-04  
+**Version:** 0.2  
+**Date:** 2026-12-05  
 **Status:** TEST DESIGN DRAFT — NOT APPROVED FOR IMPLEMENTATION  
 **Purpose:** Define repeatable, synthetic, isolated fixtures for acceptance tests. This document is a test-data contract only; it does not create production seed data or change application code.
 
@@ -197,9 +197,9 @@ Production topology, backup retention, recovery objectives, performance budgets 
 | INB | F-INBOUND, F-PRODUCT, F-WAREHOUSE, F-STOCK | Partial receipt, duplicate review mapping, source file hash |
 | CSV | F-IMPORT, F-PRODUCT, F-WAREHOUSE, F-IDENTITY | Encoding, malformed input, stale catalog, replay, rollback |
 | PRD | F-PRODUCT, F-WAREHOUSE, F-STOCK | Version snapshots, aliases, duplicate SKU, archive blockers |
-| FIN | F-PRODUCT, F-COMMERCIAL | Fixed decimal oracle, currency, FX snapshot, discount/tax boundary matrices |
+| FIN | F-PRODUCT, F-COMMERCIAL, F-FINANCE | Fixed decimal oracle, currency, FX snapshot, discount/tax boundary matrices |
 | QTE | F-COMMERCIAL, F-IDENTITY, F-SECURITY | Creator/assignee, seller assignment, revision, status, ACL |
-| DOC | F-COMMERCIAL, F-SECURITY, F-OPERATIONS | Artifact hash, exact revision, access, retention/legal hold |
+| DOC | F-COMMERCIAL, F-DOCUMENT, F-SECURITY, F-OPERATIONS | Artifact hash, exact revision, access, retention/legal hold |
 | ACL | F-IDENTITY, F-SECURITY, F-COMMERCIAL, F-STOCK | Role × resource × action, tenant/object/warehouse scope, field projection |
 | REG | F-COMMERCIAL, F-IDENTITY, F-SECURITY | Pagination, filters, saved filters, scope leakage |
 | OPS | F-OPERATIONS, F-IDENTITY | Migrations, readiness, shutdown, backup/restore, performance |
@@ -240,7 +240,7 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 
 ## 7. Readiness status
 
-- Fixture families defined: 10/10.
+- Fixture groups defined: 13/13 (F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-IMPORT, F-SECURITY, F-OPERATIONS, F-FINANCE, F-DOCUMENT).
 - Stable synthetic actor, warehouse, product, quantity and lifecycle identifiers defined.
 - Current-source aliases documented separately from target-only entities.
 - Exact legal identifiers, operational thresholds, finance rounding/tax policy and retention periods remain TBD where not already approved.
@@ -257,7 +257,7 @@ SPEC-015 v0.2 assigns every primary acceptance test a deterministic fixture bund
 |---|---|---|
 | STK | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER | Before-state bucket snapshot; exact integer quantities; source/destination grants; operation key; expected document, bucket, ledger and audit deltas. |
 | INB | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-INBOUND, F-STOCK | Supplier/order/shipment identity; ordered/dispatched/received quantities; partial receipts and discrepancy outcomes; immutable source snapshot. |
-| CSV | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-CSV, F-STOCK | Source file bytes + SHA-256; parser profile; preview token; catalog/source version; expiry; row-level validation outcomes; job/checkpoint state. |
+| CSV | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-IMPORT, F-STOCK | Source file bytes + SHA-256; parser profile; preview token; catalog/source version; expiry; row-level validation outcomes; job/checkpoint state. |
 | PRD | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-COMMERCIAL | Product lifecycle state, linked operational references, role and tenant, archive blockers, page/filter/cursor values. |
 | FIN | F-IDENTITY, F-COMMERCIAL, F-FINANCE, F-DOCUMENT | Decimal input vector, currency, discount/tax/FX snapshots, explicit policy version and independent oracle output. Block until unresolved finance parameters are approved. |
 | QTE | F-IDENTITY, F-COMMERCIAL, F-FINANCE, F-DOCUMENT | Quote root/revision, creator/current assignee, seller allowlist, legal snapshot, issue state, generated PDF manifest. |
@@ -282,3 +282,40 @@ SPEC-015 v0.2 assigns every primary acceptance test a deterministic fixture bund
 9. Target-only entities remain NOT_APPLICABLE_TO_CURRENT_BASELINE for current-source characterization, but are mandatory acceptance fixtures for target implementation.
 10. Fixture cleanup must preserve exported evidence and must never erase a production-like audit archive being verified.
 
+
+
+## 9. Missing fixture namespaces closed — SPEC-016 v0.2
+
+The v0.1 family map referenced `F-FINANCE` and `F-DOCUMENT` without defining either fixture group, and one overlay used the nonexistent alias `F-CSV` although the canonical import group is `F-IMPORT`. This section closes those catalogue inconsistencies. `F-FINANCE` and `F-DOCUMENT` are additional fixture groups, not new acceptance families.
+
+### F-FINANCE — Deterministic decimal inputs
+
+| Fixture ID | Currency / inputs | Purpose and oracle boundary |
+|---|---|---|
+| FIN-USD-01 | USD; quantity 3; unit price 12.50; discount 0; tax policy parameter; FX 1.000000 | Exact decimal multiplication and zero-discount baseline; expected unrounded line base is 37.50 |
+| FIN-DISCOUNT-01 | USD; quantity 2; unit price 19.99; discount type/value supplied by scenario | Discount boundary; expected result is produced only by the approved independent policy oracle |
+| FIN-FX-01 | USD source, EUR target; amount 125.00; synthetic FX rate 0.920000 | FX snapshot binding and conversion path; final rounding remains policy-controlled |
+| FIN-SCALE-01 | Decimal values with more fractional digits than the approved storage/display scale | Reject or preserve according to the explicitly approved precision contract; never silently round |
+| FIN-TAX-01 | Tax-exclusive and tax-inclusive input variants with named policy version | Tax-base and tax-stage boundary; BLOCKED until jurisdiction/tax policy is approved |
+| FIN-ROUND-01 | Halfway and near-halfway decimal vectors (e.g. 1.005, 2.675) | Distinguish rounding modes; expected output parameterized by the approved rounding mode |
+
+All amounts and rates are synthetic. The reference oracle must use an independent decimal implementation (not production helpers), retain unrounded intermediate values, and emit a trace of each arithmetic stage. No expected tax, discount, FX freshness or final rounded amount may be hard-coded until the applicable owner-approved policy version is identified. A test whose output depends on an unresolved policy is BLOCKED, not READY.
+
+### F-DOCUMENT — Revision-bound artifact fixtures
+
+| Fixture ID | Source / binding | Purpose |
+|---|---|---|
+| DOC-PDF-VALID-01 | Existing ART-PDF-01; QTE-ISSUED-01 revision 1; fixed byte length and SHA-256 in seed manifest | Valid immutable artifact, exact revision binding and authorized download |
+| DOC-PDF-OLD-01 | Existing ART-OLD-01; prior quote revision | Historical revision access and immutability |
+| DOC-PDF-CORRUPT-01 | Copy of DOC-PDF-VALID-01 with one byte changed | Hash mismatch and integrity rejection |
+| DOC-PDF-WRONG-REV-01 | Valid PDF bytes bound to a different revision identifier | Reject mismatched artifact/revision binding |
+| DOC-PDF-FOREIGN-01 | Artifact belonging to TEN-B, requested by TEN-A actor | Tenant/object concealment and zero content leakage |
+| DOC-PDF-LEGAL-HOLD-01 | Artifact with active synthetic legal-hold marker | Retention/deletion denial while hold is active |
+
+For every document fixture, seed and evidence must record artifact ID, tenant, quote ID, revision ID, media type, byte length, SHA-256, storage key (never a public path), creator membership, ACL principal and retention/legal-hold state. The bytes must be synthetic and stored outside source control if they are generated test artifacts. Never place credentials or real legal/customer documents in the fixture set.
+
+### Canonical fixture namespace and readiness correction
+
+The canonical fixture namespace is now 13 groups: F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-IMPORT, F-SECURITY, F-OPERATIONS, F-FINANCE and F-DOCUMENT. All references in the family mapping and SPEC-015 overlays must use these exact names. F-CSV is not a valid alias.
+
+This catalogue correction does not implement a fixture loader or create executable data. Fixed clock, stable IDs, migration checksums, independent decimal oracle, artifact hashing and isolated storage remain harness requirements.
