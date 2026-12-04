@@ -261,3 +261,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Defined target harness requirements H-01–H-09: environment isolation, migrations, fixed clock/IDs, fixture loader, HTTP authorization, multi-process concurrency/idempotency, fault injection, independent finance oracle and evidence reporting. Browser and operations layers also specified.
 - Master Specification section 25 and Document Register SPEC-017 updated. Static inspection only; no tests run, no code changed, implementation statuses remain NOT_VERIFIED and overall score remains 70.60/100 (71% rounded).
 - Post-write verified SHAs: harness analysis 40b13bf43eca6527e698b9fb0c84f589a59a33bc; master 7b86925c42b357e41a6f0191f4f68ab5d8058590; register c8c49e0dfda469ed605b58ba82fbd24d93159c20.
+
+
+## CHG-2026-12-04-022 — Evidence-based score reassessment
+
+- Corrected the stale scorecard narrative and recalculated all weighted rows using the original weights.
+- Acceptance criteria/source crosswalk: 88% → 92% (+0.60 weighted points), reflecting 568/568 semantic mappings closed, 13 family fallbacks deprecated, 148/148 numbered scenarios, a 148-row test inventory and family-linked deterministic fixture blueprint. Runner, exact assertions, scenario overlays and evidence ownership remain open.
+- Final verification: 10% → 15% (+0.15 weighted points), reflecting registered inventory, fixture blueprint and source-inspected harness gap analysis. Full cross-document consistency and approval remain open.
+- Overall: 70.60 → **71.35/100** (+0.75); 71.4% to one decimal (71% rounded to whole percent). Other workstream scores unchanged.
+- No code changed; no tests run; all 148 tests remain NOT_DESIGNED and implementation remains NOT_VERIFIED.
+- Post-write verified SHAs: scorecard 9f8a280490ceb01786a42121321169774901cfe7; master d90de8a1b375dfbd68c39067b66ab1e4b59eadd0; register fb720cfdbb1d434d9968aefdaece1062d8a029f7.
