@@ -112,3 +112,15 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Source snapshots: server.ts 86818ec2f210874361c64f55048c19b3d833da6e; src/api.ts 580367bc22b72976ca1f50526fb64acbb5416811; server/store.ts 600328ee5460f9e4b2f28efbacb556a3bb6accb8.
 - Post-write exact-content fetch verification: API audit 92bddd697d9316f7f38154d61bccce3e1b477220; scorecard f054df59957fa587e7d2aaa581e432d6d96f83be; master specification f6735771a4971a5d890681322702c0ddceee3c57. Register refreshed to include verified audit/scorecard blob SHAs.
 - No code, database, customer data, migrations or tests changed/run. All implementation states remain NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
+
+
+## CHG-2026-12-04-008 — Domain state-machine source reconciliation
+
+- Added docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md (SPEC-013), comparing target lifecycles with current reservation, transfer, stock adjustment, inbound review, CSV and product source paths.
+- Recorded material gaps/conflicts: transfer cancellation restores source stock contrary to P1 physical-return semantics; quantity inputs are rounded; MAX(0,...) clamps can hide bucket/document mismatch; no partial reservation/transfer/receipt, full supplier shipment lifecycle, durable CSV confirmation, general idempotency or expected-version command contract.
+- Raised domain state-machine workstream from 65% to 70% based on source reconciliation. Recalculated weighted score from the actual scorecard rows: 67.15/100, rounded to 67%.
+- **Score correction:** prior CHG-006/CHG-007 prose and the interim chat estimate cited 67.45/68.25. Those figures did not match the weighted rows in the scorecard. This entry corrects the baseline to the verified row sum 66.75 before this update and 67.15 after the +0.40 state-machine workstream change. Current rounded score remains 67%.
+- Indexed the reconciliation in Master Specification section 21 and registered SPEC-013.
+- Source snapshots: server.ts 86818ec2f210874361c64f55048c19b3d833da6e; server/store.ts 600328ee5460f9e4b2f28efbacb556a3bb6accb8; shared/types.ts 67e517ecda43b548b92925e7b2078eecf9bc6f86; state-machine draft 55cfbe033ed807c6aa2ad5f4497806bd02224042.
+- Post-write exact-content fetch verification: state-machine audit 802a0bd5e13abc483e4b5775686c2d3dc10ca82f; scorecard 1866a3bc69654d3ee02618784d096c3ffc7ddb81; master specification 79755f09e2dc4924cbc3543953f8789824d13c30. Register refreshed to include verified audit/scorecard blob SHAs.
+- No code, database, customer data, migrations or tests changed/run. All implementation states remain NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
