@@ -227,8 +227,22 @@ See `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` for the current-so
 
 The weighted completion baseline and hard approval gates are maintained in `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md`.
 
-- Baseline drafting/readiness estimate: **65%** (weighted planning estimate; not implementation progress, test coverage or compliance certification).
+- Baseline drafting/readiness estimate: **67%** (weighted planning estimate; not implementation progress, test coverage or compliance certification).
 - Source audit and 568-row inventory are complete; detailed authorization, acceptance refinement, code/schema reconciliation, security/operations closure and final consistency review remain.
 - The scorecard defines ten hard completion gates and the evidence required for each. Master Specification v1.0 is not ready for approval until all gates are PASS or have an explicitly approved exception.
 - A 100% score means the specification package is ready for owner approval review. It does not mean the software is implemented or verified. Only explicit owner approval creates the approved v1.0 baseline.
 - Every future score change must be evidence-based and recorded in the Specification Change Log and Document Register.
+
+## 18. Server-side authorization audit — source reconciliation
+
+See `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` for the current route × role inventory, source evidence, direct-HTTP access review, ownership/warehouse-scope gaps and negative acceptance-test requirements.
+
+Key source-inspection findings:
+- Current code has coarse role permission middleware, but does not implement the tenant, object-owner, current-assignee, warehouse-assignment or field-level predicates required by the NEXORA target.
+- No tenant identifier was found in the inspected `server.ts`, `server/store.ts` or `shared/types.ts` snapshot; multi-tenant isolation is therefore a P0 architecture blocker before SaaS production.
+- Warehousekeeper and Manager read routes include broader product/pricing, state, CSV export, FX and audit data than the NEXORA least-privilege policy allows.
+- Reservation release, fulfilment, transfers and stock adjustments do not enforce per-object ownership or warehouse assignment in the inspected paths.
+- Quote, seller and counterparty API routes were not present in the inspected server route set; those domains remain unimplemented/unverified in the current code.
+- Existing HTTP test assertions cover selected role denials and auth/session controls, but no tests were run during this source-inspection pass.
+
+These findings are documentation and implementation-gap evidence only. They do not authorize code changes or upgrade implementation status. The role/ownership/field authorization workstream score was updated to 50% in the completion scorecard because a route inventory and source-gap audit now exist; the policy matrix is still not complete.
