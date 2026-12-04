@@ -2546,9 +2546,9 @@ CR-SEC охватывает browser/app security controls. Серверная а
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Подать строковые значения `<script>…</script>`, кавычки, амперсанды и HTML-подобный текст в поля товара/контрагента и CSV import. Отобразить в таблице, карточке, поиске и уведомлении; содержимое остаётся текстом, DOM создаёт text nodes, без исполнения script/event handler.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Подать payload с onerror/onload, SVG, javascript: и HTML в импортируемом поле и попытаться отобразить его во всех компонентах. Ни один handler/script не исполняется; CSP/XSS harness не фиксирует execution, сохранённое значение остаётся исходным текстом.
 
 **Canonical requirement detail:**
 
@@ -2564,9 +2564,9 @@ CR-SEC охватывает browser/app security controls. Серверная а
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить allowlist browser storage после login: допустимы только явно утверждённые UI preferences; session token, password, recovery secret, полные quote/customer/stock records и sensitive identifiers отсутствуют в localStorage/sessionStorage/IndexedDB.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Внедрить тестовый секрет в login/session и загрузить коммерческие данные; просканировать все storage APIs и persisted browser databases. Любое появление запрещённого поля проваливает тест; logout очищает разрешённые session-scoped данные.
 
 **Canonical requirement detail:**
 
@@ -2582,9 +2582,9 @@ CR-SEC охватывает browser/app security controls. Серверная а
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить login, authenticated GET, mutation с корректным CSRF contract, token rotation и logout в утверждённой модели. Проверить cookie attrs (HttpOnly, Secure production, SameSite, Path, host-only), отсутствие token в JSON/JS storage при cookie-only design, expiry/revocation.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Выполнить cross-site mutation без допустимого Origin/CSRF marker, replay отозванного token, попытку downgrade на альтернативную auth схему и запрос по HTTP в production. Сервер отклоняет mutation и не принимает отозванную/небезопасную сессию.
 
 **Canonical requirement detail:**
 
@@ -2600,9 +2600,9 @@ CR-SEC охватывает browser/app security controls. Серверная а
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Пользователь A открывает quote detail, редактирует форму и фильтры; выполнить logout, затем login как B. Проверить очистку snapshot, actor, role, permissions, selected IDs, forms, filters, cached API data и повторную загрузку данных B.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Запустить отложенный API response от A, затем выполнить logout/login B или impersonation switch. Старый response не меняет UI state, не отображает данные A и не может завершить mutation в новой сессии.
 
 **Canonical requirement detail:**
 
@@ -2618,9 +2618,9 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** В production-like HTTPS response для HTML/API проверить CSP, frame-ancestors или X-Frame-Options, X-Content-Type-Options, Referrer-Policy и выбранную Permissions-Policy на каждом route class; проверить отсутствие conflicting duplicate headers.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить redirect, error, static assets и proxied routes при ошибочной конфигурации. Если обязательный header отсутствует/ослаблен или proxy удаляет его, security release check завершается FAIL.
 
 **Canonical requirement detail:**
 
@@ -2636,9 +2636,9 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить полный UI flow с утверждёнными self-hosted и внешними origins; собрать CSP report/console violations и сверить каждый script/style/font/image/connect origin с versioned allowlist.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Загрузить script/font/connect resource с неразрешённого origin и попытаться использовать unsafe-eval/необоснованный unsafe-inline. Браузер блокирует ресурс, violation регистрируется, allowlist не расширяется автоматически.
 
 **Canonical requirement detail:**
 
@@ -2654,9 +2654,9 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить ссылки из пользовательских данных и API: https/http согласно policy, относительные URL, mailto при разрешённом use case; открыть внешнюю ссылку в новой вкладке и проверить noopener/noreferrer.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Подать javascript:, data:, file:, protocol-relative host spoofing и URL с deceptive unicode/credentials. Навигация блокируется/безопасно нормализуется; opener недоступен при target=_blank.
 
 **Canonical requirement detail:**
 
@@ -2672,9 +2672,9 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Загрузить разрешённый файл предельного допустимого размера и корректного формата; проверить content validation, безопасное server-side имя, ACL, storage location, download headers, retention/deletion и аудит доступа.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Загрузить oversized, MIME-spoofed, malformed, path traversal и active-content файл; попытаться скачать чужой artifact. Upload/download отклоняется без записи вне storage root и без утечки содержимого.
 
 **Canonical requirement detail:**
 
@@ -2690,9 +2690,9 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** В CI выполнить dependency vulnerability scan по lockfile для production и development dependencies; проверить формирование отчёта, severity, policy SLA, owner и блокировку release для уязвимости выше установленного порога.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Добавить тестовую dependency с известной критической уязвимостью и изменить package manifest без lockfile consistency. CI gate обнаруживает проблему и блокирует release; integrity hash не считается заменой vulnerability scan.
 
 **Canonical requirement detail:**
 
@@ -2708,9 +2708,9 @@ Logout, expiry, login и impersonation switch атомарно сбрасыва�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** В production-like среде выполнить security acceptance suite: фактические TLS/proxy headers, cookie attrs, CSRF, logout/revocation, XSS payload rendering, URL policy, upload/download, session switch/reset; приложить окружение, build SHA и evidence.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Нарушить по одному обязательному security control (например, SameSite/Secure, CSRF, header, upload ACL или stale session response). Suite фиксирует FAIL и release gate блокирует promotion; нельзя принять по одному успешному локальному тесту.
 
 **Canonical requirement detail:**
 
@@ -2734,9 +2734,9 @@ CR-AUDIT описывает доверие к историческим audit eve
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать последовательность audit events E1–E3, сформировать подписанный/hash-chain batch или отправить в защищённый append-only sink; запустить независимую verifier utility и проверить целостность, порядок и trust boundary по сохранённым manifests.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Изменить payload E2, удалить E2, переставить E1/E3, вставить E2' и подменить manifest. Независимый verifier обязан обнаружить каждое изменение; при недоступном signing key/sink событие не маркируется tamper-verified.
 
 **Canonical requirement detail:**
 
@@ -2753,9 +2753,9 @@ Append-only на уровне application API является необходи�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать audit events разных классов, применить утверждённую retention policy и legal hold fixture; выполнить архивирование/restore и integrity verification, сохранив actor reference и document links согласно policy.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться удалить event до истечения retention, обойти legal hold, анонимизировать actor до завершения согласованного срока или восстановить архив без проверки целостности. Операция блокируется/помечается, причина и actor фиксируются.
 
 **Canonical requirement detail:**
 
@@ -2772,9 +2772,9 @@ Append-only на уровне application API является необходи�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Экспортировать журнал с фильтром и временным диапазоном, превышающим одну страницу. Пройти все страницы; сверить count, first/last event, ordering, filters, export ID, scope metadata и контрольный hash с исходной выборкой.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Смоделировать truncation, page timeout, лимит строк или повтор cursor. Экспорт явно помечен PARTIAL/FAILED с числом пропущенных записей и способом продолжения; файл не выдаётся как COMPLETE, скрытая усечённость запрещена.
 
 **Canonical requirement detail:**
 
