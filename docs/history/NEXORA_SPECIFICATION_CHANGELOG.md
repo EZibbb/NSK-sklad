@@ -287,3 +287,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Corrected the scorecard's historic calculation explanation: the former 70.60 published figure did not equal the weighted row sum; the earlier row sum was 72.10 and the current row sum is 72.85. Current display is 72.9% (73% whole-percent rounded).
 - No score components changed in this cleanup; no implementation or test status changed.
 - Post-write verified scorecard SHA 8865c2b404a7bcf773e7f7c6502b25e27644a28a; register SHA 020c3590866190aee2608963f665855aa5d74cda.
+
+
+## CHG-2026-12-04-025 — Consolidated role, object and field authorization baseline
+
+- Advanced SPEC-003 Role × Resource × Action Permission Matrix from draft 0.1 to v0.2.
+- Replaced ambiguous access TBDs with conservative deny-by-default baselines where existing approved decisions support them: Director-only product master writes and stock adjustments; Manager counterparty create/reuse and own/currently assigned quote scope; Warehousekeeper physical workflow only, with no quote/commercial access or reservation policy release/extension.
+- Added normative evaluation order, tenant/object/assignment/warehouse scoping, field classifications/projections, command-specific rules, export/audit boundaries and required negative-test dimensions.
+- Integrated the authorization contract into Master Specification section 27 and clarified section 3. Legal/jurisdictional/retention/expiry/impersonation parameters remain explicit TBDs and do not grant access.
+- Documentation only. No code changed, no tests run, and no implementation status was raised.
+- Post-write exact-content verification: SPEC-003 bd98cf53d3395830b46a64af741bcc37654c78f4; Master Specification fd8a68ab22b319cc82874ac61504f33fd6dc452b; Document Register 7e0b0f735427144278cda3e6794c60129c25947d.
