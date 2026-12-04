@@ -1606,3 +1606,8 @@ Implementation status всех десяти строк — NOT_VERIFIED. Это 
 Создан единый draft-реестр `NEXORA_OWNER_DECISION_REGISTER_PHASE4.md`. Он группирует 114 tracker rows со статусом OWNER_DECISION_REQUIRED в 49 тематических решений по доменам ACL/security, OPS, product/stock/inbound, CSV, finance, quotes/documents и registry/dashboard. Уже утверждённые продуктовые правила и технические инварианты вынесены отдельно, чтобы не задавать повторные вопросы и не превращать безопасные системные требования в опциональные бизнес-решения.
 
 Это draft для последовательного утверждения владельцем, не утверждённая политика и не Master Technical Specification. Tracker не менялся; исходные 114 статусов и provenance сохранены. Код, конфигурация, SQLite, каталог и складские данные не изменялись. Тесты/build/CI не запускались.
+
+
+## Owner decision A1 — employee reactivation — 2026-12-04
+
+Владелец утвердил: при реактивации сотрудник обязан пройти reset/invitation и установить новый пароль до входа. Старый пароль не должен авторизовать вход после реактивации. В tracker row NS-047 / review_no 004 решение записано; review_status переведён в REVIEW_COMPLETE, implementation_status оставлен NOT_VERIFIED. Политика отзыва сессий не подразумевается этим решением и остаётся отдельным вопросом общей session policy. Код и пользовательские данные не менялись; tests/build/CI не запускались.
