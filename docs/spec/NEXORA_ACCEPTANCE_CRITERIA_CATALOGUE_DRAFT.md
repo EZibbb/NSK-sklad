@@ -2891,144 +2891,168 @@ Bootstrap /api/state возвращает только минимальные д
 
 ## AC-CR-INB-FAMILY — Supplier inbound and transit
 
-**Scope:** Family-level traceability criterion for source rows mapped to the INB domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the INB domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to INB in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to INB in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-CSV-FAMILY — Safe catalog import and export
 
-**Scope:** Family-level traceability criterion for source rows mapped to the CSV domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the CSV domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to CSV in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to CSV in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-PRD-FAMILY — Product identity, taxonomy and lifecycle
 
-**Scope:** Family-level traceability criterion for source rows mapped to the PRD domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the PRD domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to PRD in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to PRD in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-FIN-FAMILY — Currency, FX and commercial calculations
 
-**Scope:** Family-level traceability criterion for source rows mapped to the FIN domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the FIN domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to FIN in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to FIN in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-QTE-FAMILY — Quotes, sellers and counterparties
 
-**Scope:** Family-level traceability criterion for source rows mapped to the QTE domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the QTE domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to QTE in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to QTE in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-DOC-FAMILY — Documents and revision-linked artifacts
 
-**Scope:** Family-level traceability criterion for source rows mapped to the DOC domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the DOC domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to DOC in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to DOC in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-ACL-FAMILY — Roles, ownership, tenant isolation and impersonation
 
-**Scope:** Family-level traceability criterion for source rows mapped to the ACL domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the ACL domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to ACL in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to ACL in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-REG-FAMILY — Quote registry, search and dashboard
 
-**Scope:** Family-level traceability criterion for source rows mapped to the REG domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the REG domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to REG in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to REG in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-OPS-FAMILY — SaaS deployment and operations
 
-**Scope:** Family-level traceability criterion for source rows mapped to the OPS domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the OPS domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to OPS in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to OPS in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-SYNC-FAMILY — Client synchronization and concurrency
 
-**Scope:** Family-level traceability criterion for source rows mapped to the SYNC domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the SYNC domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to SYNC in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to SYNC in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-SEC-FAMILY — Authentication and client security
 
-**Scope:** Family-level traceability criterion for source rows mapped to the SEC domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the SEC domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to SEC in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to SEC in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
 ## AC-CR-AUDIT-FAMILY — Audit integrity, retention and export
 
-**Scope:** Family-level traceability criterion for source rows mapped to the AUDIT domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the AUDIT domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to AUDIT in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to AUDIT in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
