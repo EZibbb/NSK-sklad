@@ -528,3 +528,5 @@ A final internal review of the normative body §§1–21 found stale wording in 
 - The owner-approved normative content SHA-1 remains: `75e2847947d9ec588c7e03269d10161bef052024`.
 - The current Master Spec file SHA-1 after this administrative status-only synchronization is: `4a89e8af32b919902ea67c3c7735d86506bdcd3c`.
 - No normative requirements, acceptance criteria, owner decisions, TBD items, or release gates were changed. The approval remains limited to the specification baseline; implementation and test execution are not approved or claimed.
+
+**Current controlling status (2026-12-05): OWNER APPROVED — NEXORA MASTER TECHNICAL SPECIFICATION v1.0 specification baseline.** The approved normative content SHA-1 is `75e2847947d9ec588c7e03269d10161bef052024`; the current Master Spec file SHA-1, including administrative approval-status notation, is `4a89e8af32b919902ea67c3c7735d86506bdcd3c`. Earlier entries describing the document as a candidate are historical records of its pre-approval state and are superseded by CHG-2026-12-05-004 and CHG-2026-12-05-005.
