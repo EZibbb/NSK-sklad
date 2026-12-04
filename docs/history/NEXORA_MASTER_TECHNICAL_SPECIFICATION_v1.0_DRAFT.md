@@ -271,7 +271,7 @@ Unresolved policy/operational values (NS-385, NS-258, NS-025, NS-048, NS-053, NS
 
 ## 16. Consolidated security, identity and session contract — 2026-12-05
 
-SPEC-008 v0.2 is the detailed target contract; SPEC-018 is the source-inspected reconciliation. The Master Specification incorporates these approved policies:
+SPEC-008 v0.3 is the detailed target contract; SPEC-018 is the source-inspected reconciliation. The Master Specification incorporates these approved policies:
 
 1. S1–S3: role-based read/export controls and personal-data minimization; username login with no unauthenticated account enumeration; multiple active Directors permitted and last active Director protected.
 2. S4 / NS-164: password minimum 12 characters, common/compromised-password screening, single-use temporary/recovery credentials, no arbitrary periodic rotation, legacy short-password sunset, and prevention of reuse of the last five passwords. Plaintext password history is prohibited.
@@ -349,7 +349,7 @@ These recommendations reduce technical ambiguity but do not close owner-decision
 
 ## 21. Acceptance test design and execution boundary — 2026-12-05
 
-SPEC-015 v0.2 now contains 148/148 primary acceptance tests mapped one-to-one to the 148 numbered criteria. Each row has a named SPEC-016 fixture bundle, deterministic scenario-overlay key, required test layer, family-specific persisted-state oracle and unique evidence-manifest destination. The existing criterion-specific positive and negative scenarios remain in the same row and are the scenario-level input/boundary definition.
+SPEC-015 v0.3 contains 148/148 primary acceptance tests mapped one-to-one to the 148 numbered criteria. Each row has a named SPEC-016 fixture bundle, deterministic scenario-overlay key, required test layer, family-specific persisted-state oracle and unique evidence-manifest destination. The existing criterion-specific positive and negative scenarios remain in the same row and are the scenario-level input/boundary definition.
 
 The 148 rows are classified DESIGN_COMPLETE_BLOCKED, not READY: design completeness does not authorize execution. The test harness and fixture loader are not implemented; test commands, CI environment and reviewers therefore remain unassigned. All execution is blocked until formal Master Spec v1.0 approval, harness implementation, deterministic fixture loading and any required external policy approval.
 
