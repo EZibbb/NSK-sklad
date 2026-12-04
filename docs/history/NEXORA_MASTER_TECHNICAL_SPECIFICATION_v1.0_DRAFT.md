@@ -182,12 +182,12 @@ CR-STK (stock/reservations/transfers); CR-INB (supplier inbound/transit); CR-CSV
 
 ## 12. Drafting progress — 2026-12-04
 
-The following companion artifacts have been created and verified after save:
+The following companion artifacts were created in the initial drafting phase; their current superseding state is recorded in sections 22–34:
 - `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` — 148 numbered canonical acceptance criteria plus 13 family-level criteria for legacy/family-only mappings. Criteria are NOT_VERIFIED and require detailed test execution.
-- `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` — all 568 source working keys mapped to one or more numbered or family-level acceptance criteria; no source row currently unmapped. Family-level mappings are intentionally flagged for refinement before final v1.0.
+- `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` — current verified crosswalk: all 568 source rows map to numbered criteria; zero family-only mappings, duplicate keys, unknown IDs or orphan criteria; 13 family fallback entries are deprecated/unused.
 - `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` — role/resource/action baseline for Director, Manager and Warehousekeeper, with explicit TBD field/endpoint refinements.
 
-This does not complete the specification. Next drafting work is to refine family-level source mappings, write state machines and API/data contracts, resolve or disposition the 20 remaining OWNER_DECISION_REQUIRED rows, and complete a consistency review. No implementation status is upgraded by these drafting artifacts.
+This initial snapshot is superseded by the integrated contracts and current backlog disposition in sections 22–34. No implementation status is upgraded by these drafting artifacts.
 
 
 ## 13. Domain and interface design artifacts — 2026-12-04
@@ -237,48 +237,37 @@ Key source-inspection findings:
 - Quote, seller and counterparty API routes were not present in the inspected server route set; those domains remain unimplemented/unverified in the current code.
 - Existing HTTP test assertions cover selected role denials and auth/session controls, but no tests were run during this source-inspection pass.
 
-These findings are documentation and implementation-gap evidence only. They do not authorize code changes or upgrade implementation status. The role/ownership/field authorization workstream score was updated to 50% in the completion scorecard because a route inventory and source-gap audit now exist; the policy matrix is still not complete.
+These findings are documentation and implementation-gap evidence only. They do not authorize code changes or upgrade implementation status. At this historical source-audit snapshot, the role/ownership/field authorization workstream was initially assessed at 50%. The current scorecard row is 65%; the normative policy and route-to-policy crosswalk are now in SPEC-004 v0.3. Current-source enforcement gaps remain NOT_VERIFIED.
 
 
 ## 19. Current SQLite data-model reconciliation
 
 The source-to-target comparison is recorded in docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md (SPEC-011). It inspects the current migrations and store paths without changing code or data. The report documents ten gap groups, including absent tenant keys, incomplete product/reference constraints, reservation and transfer ownership/lifecycle gaps, missing supplier shipment and commercial quote entities, missing DB-level ledger immutability, incomplete session/MFA persistence, REAL money/FX storage and missing general business idempotency persistence.
 
-The logical data model remains a target design, not a description of the current schema. No implementation or migration conformance is claimed. Current scorecard data-model workstream is 65%; the latest overall specification drafting/readiness estimate is 67.90/100 (rounded 68%).
+The logical data model remains a target design, not a description of the current schema. No implementation or migration conformance is claimed. At the time of this source-reconciliation snapshot, the data-model workstream was 65%; the current scorecard assessment is 75%. The historical overall score quoted in this section is superseded by section 26 and SPEC-009.
 
 
 ## 20. Current HTTP API source reconciliation
 
 The current-route comparison is recorded in docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md (SPEC-012). It compares the logical API contract with Express route declarations and the browser API client. Ten gap groups are documented: tenant/object scope, cursor pagination, idempotency/concurrency, request validation, normalized errors/correlation, auth transport, export scope, missing commercial/session/MFA domains, explicit state transitions and route/client contract drift.
 
-The target API contract remains a specification, not a description of current implemented routes. No tests or runtime API verification were performed. Current API-contract workstream is 65%; overall specification drafting/readiness estimate is 68.25/100 (rounded 68%).
+The target API contract remains a specification, not a description of current implemented routes. No tests or runtime API verification were performed. At the time of this source-reconciliation snapshot, the API-contract workstream was 65%; the current scorecard assessment is 75%. The historical overall score quoted in this section is superseded by section 26 and SPEC-009.
 
 
 ## 21. Domain state-machine source reconciliation
 
 The source comparison is recorded in docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md (SPEC-013). It inspects reservation, transfer, stock adjustment, supplier inbound review, CSV import and product lifecycle routes/store methods/DTOs. Material conflicts include transfer cancellation automatically restoring source physical stock despite approved P1 semantics, quantity Math.round rather than strict integer rejection, and MAX(0,...) bucket clamping that can conceal reconciliation mismatches. Partial reservation/transfer/receipt, supplier shipment lifecycle, durable CSV confirmation, operation idempotency and expected-version transitions are absent from the inspected current route/model set.
 
-The target state machines remain normative draft requirements, not current implementation claims. No tests were run. The domain state-machine score is 70%; the weighted overall specification drafting/readiness estimate is 67.15/100 (rounded 67%).
+The target state machines remain normative draft requirements, not current implementation claims. No tests were run. The domain state-machine workstream score at this source-reconciliation snapshot was 70%; the current overall score is maintained in section 26 and SPEC-009.
 
 
 ## 22. Acceptance criteria quality audit and criterion-specific scenarios
 
-The quality review is recorded in `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md` (SPEC-014). The catalogue contains 148 numbered criteria and 13 family-level traceability criteria. **All 148 numbered criteria** now have criterion-specific positive and negative scenarios across all 13 families: STK 19, INB 12, CSV 10, PRD 12, FIN 10, QTE 9, DOC 14, ACL 12, REG 12, OPS 12, SYNC 13, SEC 10 and AUDIT 3. The 13 family-level entries are deprecated compatibility fallbacks and unused; all 30 former family-only rows have been remapped to numbered criteria.
+The quality review is recorded in `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md` (SPEC-014). The current catalogue contains 148 numbered criteria across 13 canonical families; every numbered criterion has criterion-specific positive and negative scenarios. The 13 family-level entries are deprecated compatibility fallbacks and are not used for traceability.
 
-The structural and semantic mapping audit found 568 unique tracker source keys and 568 crosswalk rows; no duplicate keys, unknown IDs, unmapped rows, family-only mappings or orphan numbered criteria remain. The crosswalk is normalized as `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`; the mislabeled `.csv` path has been removed. All 148 scenarios are test specifications only; no tests were executed and all remain NOT_VERIFIED. Acceptance workstream remains at 88% pending executable test inventory and final cross-domain reconciliation; overall weighted specification drafting/readiness remains **70.60/100 (rounded 71%)**.
+The normalized crosswalk is `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` (SPEC-003), not a CSV file. Its verified integrity state is 568 tracker source rows / 568 unique source keys; 568 crosswalk rows / 568 unique source keys; all 148 numbered criteria referenced; zero family-only mappings; zero duplicate keys; zero unknown/missing criterion IDs; zero orphan numbered criteria. The old `.csv` path was removed after the Markdown replacement was verified.
 
-The quality review is recorded in `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md` (SPEC-014). The catalogue contains 148 numbered criteria and 13 family-level traceability criteria. **All 148 numbered criteria** now have criterion-specific positive and negative scenarios across all 13 families: STK 19, INB 12, CSV 10, PRD 12, FIN 10, QTE 9, DOC 14, ACL 12, REG 12, OPS 12, SYNC 13, SEC 10 and AUDIT 3. The 13 family-level criteria remain generic fallbacks; 30 source rows currently map only to family-level criteria and require semantic disposition.
-
-The structural mapping audit found 568 unique tracker source keys and 568 crosswalk rows, with no duplicate keys, unknown acceptance IDs or unmapped rows. However, `NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` contains a Markdown pipe table rather than CSV; this extension/content mismatch must be normalized before final closure. All 148 scenarios are test specifications only; no tests were executed and all remain NOT_VERIFIED. Acceptance workstream remains at 88% pending family-only mapping reconciliation; overall weighted specification drafting/readiness remains **70.60/100 (rounded 71%)**.
-
-The quality review is recorded in docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md (SPEC-014). The catalogue contains 148 numbered criteria and 13 family-level traceability criteria. **135 numbered criteria** now have criterion-specific positive and negative scenarios: STK 19, INB 12, CSV 10, PRD 12, FIN 10, QTE 9, DOC 14, ACL 12, REG 12, OPS 12 and SYNC 13. **13 numbered criteria and 13 family-level criteria remain** for refinement. The full parser-based integrity audit of the 568-row source crosswalk remains open.
-
-The scenarios are test specifications only; no tests were executed and no implementation is certified. Acceptance-criteria workstream is assessed at 88%; weighted overall specification drafting/readiness estimate is **70.60/100 (rounded 71%)**. This is a documentation-quality estimate, not implementation progress. All 135 criteria remain NOT_VERIFIED.
-
-The quality review is recorded in docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md (SPEC-014). It found that the 148 numbered acceptance criteria previously used generic positive/negative templates. Ninety-eight criteria now contain criterion-specific positive and negative scenarios: AC-CR-STK-001–019 (stock), AC-CR-INB-001–012 (supplier inbound), AC-CR-CSV-001–010 (catalog import/export), AC-CR-PRD-001–012 (product identity/lifecycle), AC-CR-FIN-001–010 (finance), AC-CR-QTE-001–009 (quotes), AC-CR-DOC-001–014 (documents) and AC-CR-ACL-001–012 (access control). The remaining 50 numbered criteria and 13 family-level criteria still require refinement. The 568-row crosswalk has not yet received its full parser-based integrity audit in this pass.
-
-The scenarios are test specifications only; no tests were executed and no implementation is certified. Acceptance-criteria workstream is now assessed at 78%: 98 of 148 numbered criteria have criterion-specific positive and negative scenarios. Weighted overall specification drafting/readiness estimate is 69.10/100 (rounded 69%). This is an 8-point increase in the acceptance workstream, contributing +1.20 points to the overall score; 50 numbered criteria, 13 family-level criteria and full 568-row crosswalk validation remain open.
-
+These are traceability and scenario-design results only. All 148 criteria remain NOT_VERIFIED; no application tests were executed and no implementation conformance is claimed. Test execution planning is separately indexed in SPEC-015–017. The current weighted score is maintained only in SPEC-009 and Master Spec section 26; historical score transitions below/elsewhere are not current status.
 
 ## 23. Executable acceptance test inventory
 
