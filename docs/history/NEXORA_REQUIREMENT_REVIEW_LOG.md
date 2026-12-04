@@ -1824,3 +1824,8 @@ Three source rows were fully covered by existing approved owner policies and mov
 ## Phase 5 row-level reconciliation batch 6 — 2026-12-04
 
 Two backup/recovery source rows were fully covered by approved decisions B6–B10 and moved to `SEMANTIC_REVIEWED`: NS-145 (SQLite-consistent backup/restore gate, RPO/RTO, restore drill and operator accountability) and NS-242 (backup cadence, retention, off-site copies, encryption, access controls and process ownership). SQLite/WAL mechanics, automation and implementation evidence remain technical follow-up. `implementation_status` was not changed.
+
+
+## Owner approval S1–S6 — security package — 2026-12-04
+
+Owner approved S1–S6. Seven tracker rows were reconciled: NS-160, NS-161, NS-162, NS-165, NS-166 and NS-171 moved to `SEMANTIC_REVIEWED`; NS-164 records the approved password lifecycle portions but remains `OWNER_DECISION_REQUIRED` solely for the unselected password reuse/history policy. Closed rows were set to `NOT_VERIFIED`, not marked implemented. Full decisions and residual boundaries are recorded in `NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` and Phase 5 reconciliation.
