@@ -53,3 +53,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - No tracker statuses were changed and no implementation status was promoted.
 - Backlog blob SHA: `307ac289841a35b1b2a949aa661a4c92e9a0b2da`.
 - Document register blob SHA after update: `ba189ea020560ee2d2bdd6555d93a6554ebcaef5`.
+
+## CHG-2026-12-04-003 — Security and session architecture source reconciliation
+
+- Added `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` after read-only inspection of current `server.ts`, `server/store.ts`, `src/api.ts` and `server/auth.integration.test.ts`.
+- Verified source findings include dual cookie/Bearer transport, raw token in auth JSON, cookie CSRF behavior, SHA-256 session-token storage, 7-day absolute expiry, session revocation hooks, and absence of observed 30-minute idle enforcement in the inspected session path.
+- Recorded a cookie-only same-origin architecture as a recommendation, not an approved implementation decision. NS-233 remains open pending owner decision; deployment/proxy and impersonation-return dependencies remain open.
+- Added explicit acceptance test matrix and source-to-target gap table. No application code, schema, credentials or tests were changed/run.
+- Draft blob SHA: `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e`; post-write exact content verified.
+- Document register blob SHA after update: `4fddc133684b6941479cb333be3db0421dccb6b8`; post-write exact content verified.
