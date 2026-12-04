@@ -1804,3 +1804,8 @@ The following source rows were reconciled against already-approved owner decisio
 ## Phase 5 row-level reconciliation batch 2 — 2026-12-04
 
 Already-approved decisions fully cover the source-level owner-policy questions for: NS-154, NS-155, NS-245, NS-341, NS-342, NS-355, NS-369. Mapped respectively to B6–B9, B8, C1, C2, C7, C24 and C28. These rows are now `SEMANTIC_REVIEWED`; no `implementation_status` was raised. Remaining technical detail and implementation evidence are separate work.
+
+
+## Phase 5 row-level reconciliation batch 3 — 2026-12-04
+
+Already-approved owner decisions fully cover the source-level policy questions for: NS-052 (B6–B10: backup, protection, recovery objectives, restore tests and operator monitoring), NS-054 and NS-100 (C1: strict product archive blocking without exception or quantity mutation), NS-431 and NS-499 (C21: seller/jurisdiction-specific tax policy without assumed universal rates, with immutable issued-quote snapshots), and NS-459 (C24: free-stock/quote-line bounds, partial fulfilment/release and multi-warehouse allocation). These six rows were moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`. Remaining technical specification, legal configuration and implementation evidence are explicitly retained as follow-up work; `implementation_status` was not changed.
