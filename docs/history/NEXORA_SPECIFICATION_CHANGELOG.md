@@ -422,3 +422,10 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Consolidated Master Spec §§2–11 with the current `/api/v1` contract, exact acceptance ID format, seller selection guard, 10 hard completion gates and explicit definition of done. Historical sections are marked non-normative where superseded by current sections. The overall score remains 76.35/100; no score increase claimed.
 - Post-write blob SHAs: Master Spec `8f2b269bdaec566e44761331bd89ff60be7ffc85`; crosswalk `30de89d9ed7482b20769f5c19917e236af4ca880`; Phase 5 `da380ccf07ed9ede2344a59ad3552c3b85902419`; Owner Decision Register `b15744fcde089b8ddc2d6642a9a72ef81c97cee1`.
 - No application code, database, migrations, tests, build or deployment were changed/run. Implementation remains `NOT_VERIFIED`; test execution remains prohibited pending formal v1.0 approval.
+## CHG-2026-12-05-042 — Final acceptance traceability and test-inventory cross-check
+
+- Cross-checked the 148 catalogue criteria against SPEC-015: 148 unique criterion IDs in the catalogue, 148 unique primary test rows, exact one-to-one coverage, no missing or unknown criterion IDs. Each numbered criterion has both a positive and negative scenario.
+- Confirmed all 148 primary test rows remain `NOT_DESIGNED`; no PASS/FAIL implementation claim was inferred. Fixture blueprint defines 10/10 fixture families; harness remains not implemented and test execution remains not run.
+- Aligned Master Spec sections 27 and 28 dates with the current SPEC-004 v0.3 and SPEC-006 v0.3 contracts. No score increase claimed; total remains 76.35/100.
+- Post-write verification: Master Spec blob SHA `53ea3c329e627d5b24f6911beb5fa1e7510ee22e`.
+- No code, DB, migrations, tests, build or deployment were changed/run.
