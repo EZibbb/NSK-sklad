@@ -26,7 +26,7 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Source audit and requirement inventory | 15 | 100% | 15.00 | 63/63 historical audits complete; 568/568 tracker rows semantically reviewed/mapped. |
 | Owner decisions and reconciliation | 10 | 75% | 7.50 | A/B/C/S/T/P decision sets recorded; 20 tracker rows still retain OWNER_DECISION_REQUIRED for residual details/disposition. |
 | Functional domain specification | 15 | 80% | 12.00 | Main functional families consolidated; edge cases, field rules and remaining backlog still require closure. |
-| Acceptance criteria and source crosswalk | 15 | 60% | 9.00 | Quality audit found 148 numbered criteria had generic positive/negative templates; 19 stock criteria now have concrete scenarios. Remaining 129 numbered and 13 family criteria, plus 568-row mapping validation, still need refinement. |
+| Acceptance criteria and source crosswalk | 15 | 60% | 9.00 | Quality audit found 148 numbered criteria had generic positive/negative templates; 31 stock/inbound criteria now have concrete scenarios. Remaining 117 numbered and 13 family criteria, plus 568-row mapping validation, still need refinement. |
 | Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
 | Domain state machines | 8 | 70% | 5.60 | Core lifecycle draft reconciled with current reservation, transfer, stock, inbound, CSV and product source paths; critical conflicts and gaps documented. Detailed design and negative acceptance tests remain. |
 | API contract | 8 | 65% | 5.20 | Logical API contract compared with current Express routes and browser client; 10 source-to-target gap groups documented. Endpoint schemas, tenant/ownership scope, idempotency, errors and missing target domains remain. |
@@ -38,7 +38,7 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 19 stock criteria now have concrete scenarios, while 129 numbered criteria and 13 family-level criteria remain. The 66% figure is a planning estimate, not a claim that 66% of the application is built or that 66% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 31 stock/inbound criteria now have concrete scenarios, while 117 numbered criteria and 13 family-level criteria remain. The 66% figure is a planning estimate, not a claim that 66% of the application is built or that 66% of requirements are implemented.
 
 ## 3. Hard completion gates
 
