@@ -222,3 +222,31 @@ These approvals close the owner-policy questions represented by NS-118, NS-336, 
 - Do not invent a universal attribute set or activate category-specific fields without assortment evidence and a separately approved attribute schema. This decision approves the extensible model, not an unspecified catalogue of attributes.
 
 These decisions resolve the owner-policy portions of NS-060, NS-349, NS-350 and NS-356. Legacy value inventory/mapping, migration compatibility, detailed taxonomy lifecycle and concrete attribute schemas remain specification/verification tasks. NS-368 (product role/action matrix) and NS-371 (cross-domain reference retention) are not resolved by T1–T3. No implementation is claimed.
+
+
+## P1 — physical return after dispatch — APPROVED (2026-12-04)
+
+- A cancellation or status change is not proof of physical return.
+- After dispatch, restore stock only for the quantity explicitly confirmed as physically received back.
+- Record the actual received quantity; partial return, damage and loss are distinct outcomes and require separate auditable stock movements.
+- Every return event records actor, timestamp and the originating transfer/document reference.
+- The confirming role and acceptable evidence types are specified in the workflow/ACL matrix; no automatic stock restoration is permitted.
+
+## P2 — manual stock adjustment — APPROVED (2026-12-04)
+
+- Every manual adjustment requires a reason code from a controlled dictionary administered by the director.
+- Record before/after quantity, actor, timestamp, reason code and comment.
+- Write-off, damage, loss and surplus discovery are distinct operation types.
+- Free text alone cannot replace the controlled reason code.
+- The exact reason-code catalogue and any threshold-based approvals/evidence rules are specification details and must not be invented.
+
+## P3 — product deletion and historical reference integrity — APPROVED (2026-12-04)
+
+- Archive is the normal product removal action.
+- Physical deletion is prohibited while any stock, reservation, transit, transfer, inbound shipment, ledger, quote, document or other historical reference exists.
+- An exceptional hard delete may be considered only with director authorization and documented integrity evidence proving that no operational or historical references exist.
+- Historical audit events and actor identity are not deleted; applicable legal retention obligations remain in force.
+- SKU is never reused.
+- Cross-domain references must never be cascade-deleted or left orphaned; exact FK/RESTRICT and retention mechanics are engineering/specification work.
+
+These approvals reconcile the owner-policy portions of tracker source rows NS-089 (physical return), NS-091 (physical transfer return), NS-093 (manual adjustment), NS-056 (product deletion) and NS-371 (cross-domain reference integrity). Exact confirming roles/evidence types, reason-code catalogue, legal retention controls and implementation verification remain follow-up. No code or business data was changed.
