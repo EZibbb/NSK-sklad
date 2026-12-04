@@ -19,14 +19,14 @@ This means the catalogue had broad requirement text and traceability, but the te
 | Measure | Before this pass | After this pass |
 |---|---:|---:|
 | Numbered criteria | 148 | 148 |
-| Numbered criteria with generic positive/negative templates | 148 | 117 |
-| Numbered criteria with criterion-specific positive and negative scenarios | 0 | 31 |
+| Numbered criteria with generic positive/negative templates | 148 | 95 |
+| Numbered criteria with criterion-specific positive and negative scenarios | 0 | 53 |
 | Family-level criteria | 13 | 13 |
 | Source rows in crosswalk | 568 | 568 |
 
-The first 19 stock criteria (AC-CR-STK-001 through AC-CR-STK-019) and 12 inbound criteria (AC-CR-INB-001 through AC-CR-INB-012) now have criterion-specific positive and negative scenarios. The stock scenarios cover bucket semantics, strict quantity validation, transaction rollback, underflow, reservation reconciliation and partial fulfilment, idempotency, concurrency, transfer approval/dispatch/receipt/return, typed movements, correction/reversal, inventory approval, append-only ledger, reconciliation, DB migration safeguards, warehouse archive/restore and paginated search. The inbound scenarios cover distinct review/order/shipment entities, review-item lifecycle, supplier/product identity snapshots, dispatch confirmation, partial receipts, atomic receipt, idempotency/concurrency, discrepancies, source traceability, duplicate-source handling, role separation and supplier returns.
+The first 19 stock criteria (AC-CR-STK-001 through AC-CR-STK-019), 12 inbound criteria (AC-CR-INB-001 through AC-CR-INB-012), 10 CSV criteria (AC-CR-CSV-001 through AC-CR-CSV-010) and 12 product criteria (AC-CR-PRD-001 through AC-CR-PRD-012) now have criterion-specific positive and negative scenarios. The stock scenarios cover bucket semantics, strict quantity validation, transaction rollback, underflow, reservation reconciliation and partial fulfilment, idempotency, concurrency, transfer approval/dispatch/receipt/return, typed movements, correction/reversal, inventory approval, append-only ledger, reconciliation, DB migration safeguards, warehouse archive/restore and paginated search. The inbound scenarios cover distinct review/order/shipment entities, review-item lifecycle, supplier/product identity snapshots, dispatch confirmation, partial receipts, atomic receipt, idempotency/concurrency, discrepancies, source traceability, duplicate-source handling, role separation and supplier returns. The CSV scenarios cover import modes, deterministic matching, duplicates/conflicts, warehouse-field semantics, strict parsing, preview/confirm integrity, atomic/idempotent batches, row-level audit, complete export/round-trip and formula/resource safety. The product scenarios cover stable identity, archive/restore, referential integrity, immutable document snapshots, atomic version history, historical reconstruction, audit immutability, bulk operations, regression coverage, deterministic tree performance, server pagination and classification preservation.
 
-The remaining 117 numbered criteria and 13 family-level criteria still require a criterion-by-criterion quality pass. No test has been marked passed.
+The remaining 95 numbered criteria and 13 family-level criteria still require a criterion-by-criterion quality pass. No test has been marked passed.
 
 ## 3. Quality rules for every acceptance criterion
 
@@ -58,12 +58,12 @@ The 13 family-level criteria are traceability fallbacks for legacy/family-only s
 
 - This pass is a content review and drafting update, not test execution.
 - No API, UI, database or multi-process tests were run.
-- The 31 stock and supplier-inbound scenarios are test specifications; they are not evidence that the current application passes. Existing source reconciliation reports document known implementation gaps and conflicts.
+- The 53 stock, inbound, CSV and product scenarios are test specifications; they are not evidence that the current application passes. Existing source reconciliation reports document known implementation gaps and conflicts.
 - Criteria outside the stock family remain generic in this version and are not ready to be used as a complete executable test plan.
 
 ## 7. Next sequence
 
-1. Continue with CSV and product lifecycle criteria; inbound scenarios have been drafted and should be checked for cross-family consistency during final reconciliation.
+1. Continue with finance and quote-domain criteria; CSV and product lifecycle scenarios have now been drafted and should be checked for cross-family consistency during final reconciliation.
 2. Refine CSV and product lifecycle criteria.
 3. Refine finance, quotes, documents, counterparties and registry criteria.
 4. Complete ACL/security/session and operations/sync/audit criteria.
