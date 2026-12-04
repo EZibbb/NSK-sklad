@@ -308,7 +308,7 @@ The current weighted specification drafting/readiness score is **76.35/100 (76.4
 The prior published 70.60 total was inconsistent with the sum of the scorecard's weighted rows. The prior-row arithmetic sum is 72.10; after the documented +0.75 weighted-point changes, the corrected current score is 72.85/100 (72.9%). See CHG-2026-12-04-023 and the authoritative scorecard.
 
 
-## 27. Consolidated role, object and field authorization contract — 2026-12-04
+## 27. Consolidated role, object and field authorization contract — 2026-12-05
 
 The detailed normative authorization baseline is maintained in `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` (SPEC-004, v0.3). This section makes its governing rules part of the Master Specification:
 
@@ -324,7 +324,7 @@ The detailed normative authorization baseline is maintained in `docs/spec/NEXORA
 This is a target specification, not evidence that current source code enforces the rules. The source audit in section 18 records current enforcement gaps. Implementation remains prohibited until v1.0 approval.
 
 
-## 28. Consolidated API contract — 2026-12-04
+## 28. Consolidated API contract — 2026-12-05
 
 The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` (SPEC-006, v0.3); current-source findings remain separately recorded in SPEC-012. The governing requirements are:
 
