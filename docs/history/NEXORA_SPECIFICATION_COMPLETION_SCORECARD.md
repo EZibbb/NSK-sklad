@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
-**Overall drafting/readiness estimate:** **72.85% (72.9% to one decimal)**  
+**Overall drafting/readiness estimate:** **75.15% (75.2% to one decimal)**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 72.85 / 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The current assessment credits verified closure of all 568 source mappings, deprecation of unused family fallbacks, a 148-row test inventory linked to family-specific fixture sets, and a source-inspected harness gap analysis. It does not credit unimplemented harness capabilities or unexecuted tests.
+The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 75.15 / 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The current assessment credits verified closure of all 568 source mappings, deprecation of unused family fallbacks, a 148-row test inventory linked to family-specific fixture sets, and a source-inspected harness gap analysis. It does not credit unimplemented harness capabilities or unexecuted tests.
 
 ## 2. Baseline score
 
@@ -29,16 +29,16 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Acceptance criteria and source crosswalk | 15 | 92% | 13.80 | All 568 source rows map to numbered criteria; zero family-only mappings, unknown IDs or orphan criteria. All 148 numbered criteria have specific positive/negative scenarios; 13 family fallbacks are deprecated. SPEC-015 indexes all 148 tests and links family-specific SPEC-016 fixtures. Remaining gap: scenario-level overlays, exact assertions, runner/evidence assignment and harness execution readiness. |
 | Role, ownership and field authorization | 10 | 65% | 6.50 | Normative role/object/warehouse/field authorization baseline consolidated in SPEC-003 v0.2 and Master Spec section 27; endpoint-by-endpoint enforcement reconciliation, legal field parameters and test evidence remain open. |
 | Domain state machines | 8 | 70% | 5.60 | Core lifecycle draft reconciled with current reservation, transfer, stock, inbound, CSV and product source paths; critical conflicts and gaps documented. Detailed design and negative acceptance tests remain. |
-| API contract | 8 | 65% | 5.20 | Logical API contract compared with current Express routes and browser client; 10 source-to-target gap groups documented. Endpoint schemas, tenant/ownership scope, idempotency, errors and missing target domains remain. |
+| API contract | 8 | 75% | 6.00 | SPEC-006 v0.2 defines target versioning/representations, domain endpoint catalogue, standard errors, ACL-bound cursors, durable idempotency/concurrency, CSV jobs, export/artifact grants and OpenAPI/parity gates; SPEC-012 maps all ten current-source gap groups. Exact field schemas, NS-233 and operational parameters remain. |
 | Data model and persistence | 7 | 65% | 4.55 | Logical entities/invariants compared with all current SQLite migrations and store paths; 10 source-to-target gap groups documented. Tenant model, schema design, migration/data-preservation plan and physical constraints remain unresolved. |
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 15% | 0.45 | Control package now includes crosswalk closure, test inventory, fixture blueprint and harness gap analysis; however full cross-domain contradiction review, residual owner/TBD disposition and approval package remain open. |
-| **Total** | **100** |  | **74.35 / 100** | **Planning estimate: 74.4% (74% rounded to whole percent).** |
+| **Total** | **100** |  | **75.15 / 100** | **Planning estimate: 75.2% (75% rounded to whole percent).** |
 
 ### Interpretation
 
-The project has completed broad source discovery and requirements consolidation. Source-to-target SQLite, API and state-machine reconciliations are documented. All 568 source rows map to numbered criteria; zero family-only mappings, duplicate keys, missing mappings, unknown IDs or orphan criteria remain. The 13 family-level fallback entries are deprecated and unused. SPEC-015 indexes all 148 tests; SPEC-016 defines family fixture sets; SPEC-017 documents current harness foundations and 12 gaps. Per-scenario overlays, exact assertions, runner/environment and evidence ownership remain open. The 72.85% figure is a planning estimate, not implementation progress or a claim that this percentage of requirements is implemented.
+The project has completed broad source discovery and requirements consolidation. Source-to-target SQLite, API and state-machine reconciliations are documented. All 568 source rows map to numbered criteria; zero family-only mappings, duplicate keys, missing mappings, unknown IDs or orphan criteria remain. The 13 family-level fallback entries are deprecated and unused. SPEC-015 indexes all 148 tests; SPEC-016 defines family fixture sets; SPEC-017 documents current harness foundations and 12 gaps. Per-scenario overlays, exact assertions, runner/environment and evidence ownership remain open. The 75.15% figure is a planning estimate, not implementation progress or a claim that this percentage of requirements is implemented.
 
 ## 3. Hard completion gates
 
@@ -50,7 +50,7 @@ The specification cannot be declared ready for owner approval until every gate b
 | G2 — Owner policy | All required owner decisions recorded consistently in register, review log, Phase 5 reconciliation and master spec; residual rows dispositioned. | PARTIAL — approved decision sets recorded; 20 residual rows remain in backlog and require final row-by-row disposition. |
 | G3 — Functional contract | Each canonical family specifies actors, preconditions, permitted/forbidden actions, validations, state effects, errors and audit requirements. | PARTIAL |
 | G4 — Acceptance contract | Every source requirement maps to sufficiently specific positive and negative acceptance criteria; no family-level placeholder remains where a detailed criterion is required. | PARTIAL |
-| G5 — Authorization | Route/command × role × tenant × ownership × field × export matrix is complete and reconciled with actual server enforcement. | NOT STARTED / IN PROGRESS |
+| G5 — Authorization | Route/command × role × tenant × ownership × field × export matrix is complete and reconciled with actual server enforcement. | PARTIAL — normative baseline exists; endpoint enforcement and tests remain. |
 | G6 — Technical contracts | State machines, API schemas, data model, transaction boundaries, concurrency, idempotency and error contracts agree with each other and current source. | PARTIAL |
 | G7 — Security and privacy | Threat model, auth/session/CSRF, MFA, audit integrity, retention, impersonation and data minimization decisions are resolved or formally dispositioned. | PARTIAL |
 | G8 — Operations | Deployment topology, TLS/proxy trust, backup/restore, monitoring, incident response, capacity/performance budgets and runbooks are specified. | PARTIAL |
@@ -71,7 +71,7 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 
 ## 5. Next work sequence
 
-1. Complete route × role × tenant/object/warehouse authorization reconciliation and update the permission matrix.
+1. Complete endpoint-level route × role × tenant/object/warehouse authorization reconciliation and negative-test evidence.
 2. Reconcile the 20 residual owner-decision rows, distinguishing already settled policy from genuinely open legal/technical parameters.
 3. Complete scenario-level test overlays, exact API/UI/database assertions, runner/environment and evidence ownership for SPEC-015.
 4. Design remaining state-machine, tenant/data migration, API error/idempotency and security details against source-reconciliation findings.
@@ -111,3 +111,10 @@ A final independent sum of all 11 weighted workstream rows found that the former
 ### Authorization baseline reassessment — CHG-2026-12-04-026
 
 The Role, ownership and field authorization workstream increases from 50% to 65% (+15 percentage points × 10% weight = +1.50 weighted points). Evidence: SPEC-003 v0.2 now defines normative evaluation order, Director/Manager/Warehousekeeper object scopes, field classifications, command-specific restrictions, export/audit rules and negative-test dimensions; Master Specification section 27 incorporates the contract. Endpoint-by-endpoint route enforcement mapping, unresolved legal/retention/expiry parameters and executable tests remain open. All other workstream scores are unchanged. Corrected total: **74.35/100 (74.4%; 74% whole-percent rounded)**. Documentation readiness only; no code changed, no tests run and implementation status remains NOT_VERIFIED.
+
+
+### API contract reassessment — CHG-2026-12-04-027
+
+SPEC-006 increases from 65% to 75% (+10 percentage points × 8% weight = +0.80 weighted points). Evidence: v0.2 now contains the target versioning and canonical representation rules, domain endpoint catalogue, standard request/error envelope, ACL-bound cursor/snapshot rules, durable idempotency and optimistic concurrency, durable CSV/job/export/artifact behavior, and OpenAPI/route-client parity acceptance gates. SPEC-012 v0.2 maps all ten source gap groups to the new target provisions.
+
+The remaining 25% reflects absent field-level schemas and generated OpenAPI, unresolved NS-233 transport/CSRF, operational limit/retention values, endpoint-by-endpoint authorization implementation mapping, and executable contract tests. Other workstream scores and weights are unchanged. Overall score increases by 0.80: 74.35 → **75.15/100 (75.2%; 75% rounded)**. Documentation readiness only; no code changed, no tests run and implementation remains NOT_VERIFIED.
