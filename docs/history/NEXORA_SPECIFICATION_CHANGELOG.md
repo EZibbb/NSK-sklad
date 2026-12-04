@@ -234,3 +234,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Post-write verified SHAs: crosswalk f32f9cdfdd1e9d3a5f8bf99f7ab0d01c0c6c4865; catalogue b43fe2b848db44ca5771b83e90b18291625699fe; audit bacd985fe3eea762782e93c16b9ca92f203c6f60; master 3a06aacf70057b6a9fd1e1652a1bbc66dc4a2461; register 7e4975aae2d0abf53fa4a01001ba1a7894c3c8ef.
 
 - CHG-018 follow-up: all 13 family-level fallback entries are now explicitly marked DEPRECATED_FOR_TRACEABILITY / NOT_APPLICABLE (no active crosswalk rows reference them); acceptance audit next steps updated. Final catalogue SHA 7b9ecec64f7f4f43e95f629d46013531b713d9ee; audit SHA 1c1e49e297dc99c19b27cb7ce13f04b15cc28865; register SHA f3d847ed255e140094adfbac75b76cd9174325ab. No score or implementation status changed.
+
+
+## CHG-2026-12-04-019 — Executable acceptance test inventory created
+
+- Created `docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md` with 148 primary test IDs (NEXORA-AT-001–148), one per numbered acceptance criterion.
+- Each row carries family, criterion title, criterion-specific positive/negative scenario, and explicit TBD fixture, runner/environment and evidence fields.
+- All 148 statuses are NOT_DESIGNED; no tests were executed and no PASS/FAIL evidence is claimed. Child tests remain required for role/action matrices, endpoints, concurrency and fault-injection where applicable.
+- Master Specification section 23 and Document Register SPEC-015 updated. No application code changed; implementation statuses remain NOT_VERIFIED; overall score remains 70.60/100 (71% rounded).
+- Post-write verified SHAs: inventory 27cbe4c87dca8d20fe1cb56f6ec11caf2c6cc441; master 3edea9c8f17958b3237b1a4f8c639b06740d5c7e; register 3e352938bd1c1c4bcb470d58ddc2a72fa2ce0c32.
