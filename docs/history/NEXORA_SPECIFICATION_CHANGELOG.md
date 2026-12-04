@@ -164,3 +164,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Acceptance catalogue now has 53/148 numbered criteria with concrete positive/negative scenarios: 19 stock, 12 inbound, 10 CSV and 12 product. Remaining: 95 numbered criteria and 13 family-level criteria.
 - Updated SPEC-014, scorecard, Master Specification section 22 and SPEC-014 Document Register entry. Overall weighted estimate remains 66.40/100 (66%); no score increase was applied.
 - Post-write exact-content fetch verification: catalogue a6e255faf18a7ad96a53a3be4c8d77f72661c452; quality audit f194ffec0fd92b1339430814dd3e4a5cad21c723; scorecard b13e3c42f7cdfdc5f26c458620d302494c5f9501; master specification 19768272f406842a2efd0c7cf4d9c07134733f54; register 6c6cc81033540f2f5637ab9aa894bf43b3c29492; changelog entry fetched and confirmed at prior blob 2a1ec0862ad5a59e9410ee62754a05071f620718 before this verification line was added. Documentation only; no code or tests changed/run.
+
+
+## CHG-2026-12-04-013 — Finance and quote acceptance scenarios
+
+- Replaced generic positive/negative templates for AC-CR-FIN-001 through AC-CR-FIN-010 and AC-CR-QTE-001 through AC-CR-QTE-009 with concrete criterion-specific scenarios.
+- Finance coverage: currency separation, decimal-safe arithmetic, common rounding policy, immutable FX revision snapshot, stale/fallback/history and refresh controls, override/approval, tax policy snapshots, discount policy, complete financial snapshot and regression vectors. Scenarios deliberately use approved policy fixtures; they do not invent tax rates, currency scales, FX freshness thresholds or override authority.
+- Quote coverage: independent quote domain entity, seller registry, counterparty identity/history, structured product/custom lines, atomic numbering, server-side lifecycle and immutable revisions, transactional draft save/concurrency, explicit reservation command and document audit.
+- Acceptance catalogue now has 72/148 numbered criteria with concrete positive/negative scenarios: 19 stock, 12 inbound, 10 CSV, 12 product, 10 finance and 9 quote. Remaining: 76 numbered criteria and 13 family-level criteria.
+- Updated SPEC-014, scorecard, Master Specification section 22 and SPEC-014 Document Register entry. Overall weighted estimate remains 66.40/100 (66%); no score increase applied.
+- Post-write exact-content verification to be recorded after fetching all changed files. Documentation only; no code or tests changed/run.
