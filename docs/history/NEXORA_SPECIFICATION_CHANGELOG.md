@@ -512,3 +512,13 @@ A final internal review of the normative body §§1–21 found stale wording in 
 **Verified Master Spec blob:** `75e2847947d9ec588c7e03269d10161bef052024`.
 
 **Not performed:** No application code, database, migrations, tests, build, CI or deployment were changed or run.
+
+## CHG-2026-12-05-004 — Owner approval of Master Spec v1.0 baseline
+
+- Owner decision: APPROVED.
+- Approved artifact: `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md`.
+- Exact approved content SHA-1: `75e2847947d9ec588c7e03269d10161bef052024`.
+- Approval scope: the exact Master Spec content identified by that SHA, including its explicitly retained TBD items, external review requirements, and release gates.
+- This approval establishes the v1.0 specification baseline only. It does not assert implementation completion, test execution, operational readiness, or closure of any external/legal/accounting/operations release gate.
+- No Master Spec content was changed as part of recording this approval.
+
