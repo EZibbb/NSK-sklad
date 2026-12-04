@@ -7,7 +7,7 @@
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Single normative v1.0 approval candidate; §§1–21; 148 acceptance criteria, 20 explicit residual tracker rows, SPEC-015 v0.3 test-design boundary; final internal consistency wording verified. | APPROVAL CANDIDATE / OWNER SIGN-OFF REQUIRED | 75e2847947d9ec588c7e03269d10161bef052024 |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Single normative v1.0 baseline; owner approved exact content SHA; §§1–21; 148 acceptance criteria; 20 explicit residual tracker rows; SPEC-015 v0.3 test-design boundary; TBDs and external release gates retained. | OWNER APPROVED / v1.0 SPECIFICATION BASELINE (IMPLEMENTATION NOT APPROVED) | 75e2847947d9ec588c7e03269d10161bef052024 |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria across 13 families with criterion-specific positive/negative scenarios; 13 deprecated family-level fallbacks unused; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | 7b9ecec64f7f4f43e95f629d46013531b713d9ee |
 | SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` | 568/568 source rows mapped to 148 numbered criteria; zero family-only mappings, unknown IDs, orphan criteria or duplicate keys; row 262 implementation status explicitly NOT_VERIFIED. | WORKING DRAFT / REGISTERED | 2830a231e5975913218873db4702f5b5ff4f5957 |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director/Manager/Warehousekeeper role × resource × action × field × scope baseline; v0.3 route-to-policy enforcement crosswalk and negative test dimensions. | WORKING DRAFT / REGISTERED | be62b6e35b5942ddb56565e584b14d64a4a0eeb5 |
@@ -47,3 +47,5 @@
 
 ## Update rule
 Any new document or material edit must update this register and the Specification Change Log in the same work session, with post-write exact-content verification. Update the Master Specification as well when the artifact is part of the v1.0 package.
+
+Owner approval record: Master Spec v1.0 was approved for the exact content SHA-1 `75e2847947d9ec588c7e03269d10161bef052024` on 2026-12-05. Approval covers the specification baseline with all explicit TBD items and external/legal/accounting/operations release gates retained. It does not approve implementation, claim tests were executed, or close those gates. See CHG-2026-12-05-004 in `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md`.
