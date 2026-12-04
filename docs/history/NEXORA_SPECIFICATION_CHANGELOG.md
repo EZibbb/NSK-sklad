@@ -43,3 +43,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Added `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` to hold chronological change entries.
 - Added `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md` as the specification artifact index.
 - Both files were fetched after creation and matched their complete authored content exactly.
+
+## CHG-2026-12-04-002 — Consolidated remaining owner-decision backlog
+
+- Added `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` from a fresh CSV parse of the tracker.
+- Exact tracker population at snapshot: 568 rows total; 20 rows with `OWNER_DECISION_REQUIRED`.
+- The backlog separates already approved/partially approved policy from unresolved legal, technical, field-level and operational detail.
+- Registered as CTRL-003; both backlog and updated register were fetched after write and matched exact authored content.
+- No tracker statuses were changed and no implementation status was promoted.
+- Backlog blob SHA: `307ac289841a35b1b2a949aa661a4c92e9a0b2da`.
+- Document register blob SHA after update: `ba189ea020560ee2d2bdd6555d93a6554ebcaef5`.
