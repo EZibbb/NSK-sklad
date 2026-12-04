@@ -193,3 +193,34 @@ Line references are relative to these snapshots and must be refreshed before fut
 - Read-only source inspection only. No test suites, builds, type checks, migrations or runtime workflows were executed.
 - Transaction wrappers were observed in relevant store methods, but atomicity under actual DB failure/concurrency is not certified without tests.
 - This report does not change implementation status. All target lifecycle behavior remains NOT_VERIFIED until supported by test and runtime evidence.
+
+
+## 7. Target contract v0.2 reconciliation and disposition
+
+The target state-machine contract has been expanded in SPEC-005 v0.2. This section supersedes only the earlier target-contract summaries; all current-source observations in sections 1–6 remain the read-only findings from the recorded source snapshots.
+
+| Gap group | Normative target provision | Required negative/positive evidence | Current source status |
+|---|---|---|---|
+| SM-01 Reservation | SPEC-005 §§3,10; line-level quantity conservation, explicit derived states, expiry disabled pending NS-385 | Partial fulfill/release permutations; aggregate reserve mismatch rollback; unauthorized policy action denied | GAP; current one-line/all-or-nothing behavior remains |
+| SM-02 Transfer | SPEC-005 §§4,10; approval, dispatch, receipt, discrepancy and return are separate events | Self-approval denied; cancellation does not restore stock; measured return receipt required; quantity conservation | CONFLICT; current cancel restores source stock and instantReceive collapses events |
+| SM-03 Adjustment/stocktake | SPEC-005 §6; controlled reason IDs, before/after, stocktake approval and linked corrections | Reserved-stock outflow denied; missing reason denied; correction preserves original event | GAP; current free-text in/out only |
+| SM-04 Supplier inbound | SPEC-005 §5; order/dispatch/receipt distinct; transit only after dispatch | Order creates no transit; partial receipt/discrepancy reconciles exactly | GAP; no shipment/physical receipt command found |
+| SM-05 CSV | SPEC-005 §8; immutable version-bound preview, single-use token, durable job/checkpoint semantics | stale/reused token denied; chunk retry does not duplicate; partial result explicit | GAP; current synchronous preview/import |
+| SM-06 Product | SPEC-005 §2; lifecycle/archive guards, stable identity, no reference cascade | each open dependency blocks archive; restore preserves identity/history | GAP; boolean archive and incomplete product restore evidence |
+
+### 7.1 Approved policy carried into target
+
+- P1: cancellation after dispatch is not physical return; only separately confirmed and measured return quantities restore source physical stock. Loss, damage and receipt remain distinct.
+- P2: stock adjustments require Director-administered controlled reason codes and immutable before/after, actor, timestamp, reason and comment; write-off, damage, loss and surplus remain distinct.
+- P3: archive is normal product removal; hard delete is prohibited while references/history exist; exceptional deletion requires Director authorization and proof of no references; preserve audit/actor history, prohibit SKU reuse and cascade orphaning.
+- C24: reservation states and partial fulfill/release semantics are explicit; expiry/extension policy remains gated; no automatic release without configured policy.
+- C25–C29 and S7–S9: quote issue/revision/assignment and reservation responsibility/access semantics are reflected in SPEC-005 §§3 and 7, with authorization inherited from SPEC-003.
+- Unresolved policy values remain TBD; the target does not convert proposals into owner-approved decisions.
+
+### 7.2 Additional state consistency rules
+
+For transfer and supplier shipment lines, every dispatched unit must be exactly one of received, returned, lost, damaged or remaining in transit. For reservation lines, every reserved unit must be fulfilled, released or remain reserved. A state is derived from line totals and cannot be independently set by a client. Any mismatch between document totals and aggregate stock buckets is a hard conflict requiring reconciliation, not a clamp or automatic repair.
+
+### 7.3 Verification boundary
+
+This is a specification refinement only. Current implementation remains NOT_VERIFIED. No tests, builds, migrations, runtime flows or source code changes were performed as part of this package. Existing source findings must be refreshed against new source SHAs before implementation begins.
