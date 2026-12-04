@@ -1,7 +1,7 @@
 # NEXORA — Specification Completion Scorecard
 
 **Baseline date:** 2026-12-04  
-**Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
+**Specification:** NEXORA Master Technical Specification v1.0 (working draft)  
 **Overall drafting/readiness estimate:** **75.15% (75.2% to one decimal)**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
