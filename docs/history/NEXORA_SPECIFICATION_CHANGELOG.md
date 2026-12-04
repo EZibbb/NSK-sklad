@@ -455,3 +455,11 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Extended SPEC-015 with the exact shared HTTP status/error-code mapping from SPEC-006 v0.3, including safe 404 concealment, 409 conflict classes, 422 domain violations, 429 Retry-After and 500/503 safe envelopes.
 - Added a rule that every negative subcase asserts its own status/code and zero forbidden persisted side effects. Endpoint-specific classifications not yet defined remain BLOCKED rather than guessed.
 - Bound this response oracle into Master Spec §36.1. No test was run and no code/harness was changed.
+
+
+## CHG-2026-12-05-046 — Fixture namespace integrity and machine-readable evidence contract
+
+- Reconciled SPEC-016 fixture references: defined the previously referenced F-FINANCE and F-DOCUMENT groups, normalized the invalid F-CSV alias to canonical F-IMPORT, and corrected the fixture catalogue count to 13 groups. Added deterministic synthetic finance input vectors without inventing tax/rounding/FX outputs, plus revision-bound document fixtures with hash/ACL/tenant metadata.
+- Upgraded SPEC-015 to v0.3: added a canonical JSON evidence-manifest schema, mandatory assertion categories for preconditions/request/response/persisted deltas/side effects/replay-race-fault/evidence, and strict status transition rules. Tests with unresolved endpoint mappings or policy inputs remain BLOCKED.
+- Updated Master Spec §36.2 to bind the fixture and evidence contracts. The 148 primary test rows remain DESIGN_COMPLETE_BLOCKED; no tests or harness were executed/implemented.
+- No application code, DDL, migrations, build or deployment were changed. All modified files were fetched after writing and exact content was compared.
