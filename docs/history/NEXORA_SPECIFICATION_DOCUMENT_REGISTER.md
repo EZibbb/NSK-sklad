@@ -43,3 +43,5 @@ Any new document or material edit must update this register and the Specificatio
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 | SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
+
+| SPEC-012 | docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target API contract with Express routes and browser client; ten gap groups; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | POST-WRITE VERIFICATION PENDING |
