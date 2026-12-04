@@ -246,3 +246,10 @@ Key source-inspection findings:
 - Existing HTTP test assertions cover selected role denials and auth/session controls, but no tests were run during this source-inspection pass.
 
 These findings are documentation and implementation-gap evidence only. They do not authorize code changes or upgrade implementation status. The role/ownership/field authorization workstream score was updated to 50% in the completion scorecard because a route inventory and source-gap audit now exist; the policy matrix is still not complete.
+
+
+## 19. Current SQLite data-model reconciliation
+
+The source-to-target comparison is recorded in docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md (SPEC-011). It inspects the current migrations and store paths without changing code or data. The report documents ten gap groups, including absent tenant keys, incomplete product/reference constraints, reservation and transfer ownership/lifecycle gaps, missing supplier shipment and commercial quote entities, missing DB-level ledger immutability, incomplete session/MFA persistence, REAL money/FX storage and missing general business idempotency persistence.
+
+The logical data model remains a target design, not a description of the current schema. No implementation or migration conformance is claimed. Current scorecard data-model workstream is 65%; overall specification drafting/readiness estimate is 67.45/100 (rounded 67%).
