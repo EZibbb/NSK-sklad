@@ -1849,3 +1849,14 @@ Owner approved T1–T3. Tracker rows NS-060, NS-349, NS-350 and NS-356 moved to 
 - T3: category-dependent typed attributes are allowed as a conditional extensible model. Each activated attribute needs assortment evidence and a separately approved schema; optional empty values do not block save; quote visibility is separately governed.
 
 This closes owner-policy portions only. Legacy taxonomy inventory/mapping, CSV migration compatibility, detailed lifecycle, and concrete attribute schemas remain follow-up. NS-368 role/action matrix and NS-371 cross-domain reference retention remain open and were not changed. No code or data migration was performed; approval is not implementation evidence.
+
+
+## Owner approval P1–P3 — physical stock controls and product retention — 2026-12-04
+
+Owner approved P1–P3. Exact tracker source rows 052 (NS-089 physical return), 065 (NS-091 physical transfer return), 056 (NS-093 manual adjustment), 019 (NS-056 product deletion) and 345 (NS-371 cross-domain product references) moved to `SEMANTIC_REVIEWED`. Their `implementation_status` is `NOT_VERIFIED`.
+
+- P1: cancellation is not physical return; restore only confirmed received quantity; partial return, damage and loss are separate auditable outcomes; record actor/time/source reference.
+- P2: mandatory controlled reason code, director-administered dictionary, before/after quantity, actor/time/comment; write-off, damage, loss and surplus discovery are distinct operation types.
+- P3: archive is normal removal; no hard delete with any operational/historical references; exceptional director-authorized deletion only after documented no-reference check; preserve audit/actor history and never reuse SKU.
+
+Remaining technical work: define confirming role/evidence types, reason-code catalogue, legal retention controls and DB/reference integrity tests. Other rows sharing legacy IDs were not altered because their source definitions are different. No code or business data was changed; approval is not implementation evidence.
