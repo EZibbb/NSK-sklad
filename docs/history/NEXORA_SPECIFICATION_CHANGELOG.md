@@ -184,3 +184,14 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Corrected stale scorecard narrative (19/129) and next-sequence count (129 remaining) to 72/76; aligned Master Specification current score statements and refreshed Document Register.
 - Post-write verification: scorecard fe09698b4c68150bde98269f92ac492079c2211b; master specification 7a9d16fcf855e48c30f4ae372644181216e9a501; register 0bfd7bed110ef255e82113a73c3773c1791ce9cd. This changelog entry is being finalized; exact final blob SHA will be recorded in the Document Register.
 - No application code changed and no implementation tests were run.
+
+
+## CHG-2026-12-04-015 — Document and access-control acceptance scenarios
+
+- Replaced generic positive/negative templates for AC-CR-DOC-001 through AC-CR-DOC-014 and AC-CR-ACL-001 through AC-CR-ACL-012 with 26 criterion-specific positive and negative scenarios.
+- Document coverage includes structured quote print form, immutable canonical PDF, checksums/metadata, template versioning/publication, deterministic rendering/localization/pagination, seller-owned branding assets, secure image upload, DOCX/XLSX derivatives, private storage and per-object authorization, atomic artifact publication, preview/download vs send events, concurrent configuration changes, backup/restore integrity and regression tests.
+- ACL coverage includes stable actor/owner IDs, server-side authorization/IDOR, manager portfolio isolation, director oversight, seller allowlists, counterparty data minimization, warehouse least privilege, actor attribution, impersonation scope/exit, revision/artifact access, offboarding/reassignment and direct-API regression matrix.
+- Acceptance catalogue now has 98/148 numbered criteria with concrete positive/negative scenarios: 19 stock, 12 inbound, 10 CSV, 12 product, 10 finance, 9 quote, 14 document and 12 ACL. Remaining: 50 numbered criteria and 13 family-level criteria.
+- Raised acceptance-criteria workstream from 70% to 78% (+8 points); weighted overall estimate from 67.90 to 69.10/100, rounded 69% (+1.20 points). The 568-row crosswalk integrity audit remains pending.
+- Updated SPEC-014, scorecard, Master Specification section 22 and Document Register. Documentation only; no application code changed and no implementation tests were run.
+- Post-write exact-content verification to be recorded after fetching all changed files.
