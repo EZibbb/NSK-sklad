@@ -1,7 +1,7 @@
 # NEXORA — Role × Resource × Action Permission Matrix
 ## Working draft 0.1 — 2026-12-04
 
-**Status:** Draft derived from approved owner decisions and canonical requirements. NOT implementation evidence. Server-side enforcement is mandatory. Exact endpoint/field-level exceptions remain linked TBDs.
+**Status:** Draft v0.2 — authorization baseline consolidated from approved owner decisions. NOT implementation evidence. Server-side enforcement is mandatory. Conservative deny-by-default rules below apply wherever a more specific grant is not explicitly listed.
 
 Legend: **A** = allowed within tenant and ownership scope; **L** = limited to explicitly assigned/linked records; **D** = Director-only; **N** = prohibited; **TBD** = detailed action/field matrix must be finalized before implementation/security sign-off.
 
@@ -13,23 +13,23 @@ Legend: **A** = allowed within tenant and ownership scope; **L** = limited to ex
 | Seller organization registry | D | L | N | Manager selects only assigned seller allowlist |
 | Seller allowlist assignment | D | N | N | Server-side validation on every quote action |
 | Shared counterparty create/reuse | A | A | N | Manager may add/reuse; shared master |
-| Counterparty requisites correction/archive | D | TBD | N | Manager field editing and PII scope require NS-344/391/435 |
-| Counterparty bank requisites | A | L/TBD | N | Manager access only as required for authorized quote; field-level matrix TBD |
+| Counterparty requisites correction/archive | D | N (until field grant is approved) | N | Manager may create/reuse and maintain quote-linked contact selection, but cannot alter shared legal identity, registration or archive records |
+| Counterparty bank requisites | A | L (masked/minimum necessary) | N | Manager may select an approved bank profile for an accessible quote; full values are exposed only to authorized quote/document workflow; no general bank-directory export |
 | Product catalogue read | A | A | L | Warehousekeeper sees operationally necessary fields only |
-| Product create/edit | D | TBD | N | Product role/field matrix NS-368 |
-| Product archive/restore | D | TBD | N | Restore preserves identity/history; exact Manager scope TBD |
+| Product create/edit | D | N pending explicit field grant | N | Director-only baseline for product master writes; Manager may use existing catalogue values but cannot alter shared master data in MVP baseline |
+| Product archive/restore | D | N | N | Director-only; archive is reversible and preserves references/history; hard delete prohibited except P3 exception |
 | Product taxonomy administration | D | L | N | Manager may select valid taxonomy values; dictionary admin Director |
 | Warehouse directory administration | D | N | N | Operational visibility limited by assignment where relevant |
 | Stock read | A | L | L | Manager and Warehousekeeper scoped to authorized operations |
 | Physical stock receipt/put-away | A | N | L | Inbound permissions and transition matrix apply |
 | Physical transfer execution/receipt | A | N | L | Approval and self-approval restrictions apply |
 | Transfer approval/rejection | D | N | N | Separate permission; no self-approval |
-| Manual stock adjustment | D | N | TBD | Controlled reason, before/after, actor/time; Warehousekeeper scope requires explicit operation grant |
+| Manual stock adjustment | D | N | N | Director-only under P2; Warehousekeeper may execute approved physical count/receipt/transfer workflows but cannot create free-form stock adjustments |
 | Inventory count execution | A | N | L | Director approves and applies |
 | Inventory count approval | D | N | N | Stale snapshot blocked |
 | Reservation create/manage | A | L | L | Manager only for quotes currently accessible; warehouse limited to physical actions |
-| Reservation extend | D | TBD | N | Exact manager extension authority/expiry TBD |
-| Reservation release | A | L | L | Separate action, mandatory reason and audit; Warehousekeeper only permitted physical workflow |
+| Reservation extend | D | N pending expiry policy | N | No extension until explicit expiry/extension policy is configured; Director is the only eligible approver after policy exists |
+| Reservation release | A | L (own/currently assigned quote only) | N for policy release | Manager/Director release is explicit, quantity-specific, reasoned and audited; Warehousekeeper cannot release or change reservation policy |
 | Quote list/view | A | L | N | ACL before search, suggestions, filters, aggregates and errors |
 | Quote draft create/edit | A | L | N | Manager only own/currently assigned quotes |
 | Quote issue/send | A | L | N | Manager only own/currently assigned quotes |
@@ -40,13 +40,13 @@ Legend: **A** = allowed within tenant and ownership scope; **L** = limited to ex
 | Quote registry export | A | L | N | Server-side ACL; manager no company-wide admin export |
 | Warehouse operational export | A | L | L | Warehousekeeper only necessary warehouse fields |
 | Company audit ledger | A | L | L | Director full; Manager own authorized operations; Warehousekeeper relevant operational events |
-| Audit ledger export | A | L | L/TBD | Exact event/field/export matrix NS-160/266 |
+| Audit ledger export | A | L (own authorized scope, minimized fields) | L (assigned warehouse operational events, minimized fields) | No global ledger export for Manager/Warehousekeeper; Director export remains tenant-scoped and audited |
 | Own session inventory/revoke | A | A | A | Employee can inspect/revoke own sessions |
 | Other employee session inventory/revoke | D | N | N | Director can terminate any employee session |
 | MFA configuration | D | A | A | Mandatory Director; voluntary Manager/Warehousekeeper MVP |
 | Impersonation | D | N | N | Explicit entry/exit; real + represented actor recorded |
 | Tenant backup/restore infrastructure | Operator | N | N | SaaS operator owns platform backup/DR; customer-level export/config only within supported capabilities |
-| Customer business data export | D | L | L | Role-scoped export; termination retrieval window 30 days |
+| Customer business data export | D | L (assigned/owned business records only) | L (warehouse operational data only) | Export is a separate permission, ACL-scoped before serialization and audited; 30-day termination retrieval window per approved policy |
 
 ## Mandatory cross-cutting rules
 
@@ -67,3 +67,57 @@ Legend: **A** = allowed within tenant and ownership scope; **L** = limited to ex
 - Artifact access/retention by revision, role and legal hold (NS-462).
 - Impersonation return grant/re-auth, expiry and replay protection (NS-473).
 - Manager reservation extension and expiry authority (NS-385).
+
+
+## Authorization contract v0.2 — normative baseline
+
+### 1. Evaluation order and deny-by-default
+
+For every request the server MUST evaluate, in order: (1) authenticated session and active employee; (2) server-derived tenant; (3) role capability; (4) resource tenant ownership; (5) object ownership/current assignment; (6) warehouse grant for every source and destination warehouse touched; (7) field projection; (8) resource state and transition preconditions; (9) export/artifact-specific grant. A failure at any layer denies the operation before data mutation. Client-supplied tenant, actor, owner, role or warehouse scope is never authoritative.
+
+A successful list/read permission does not imply write, export, artifact download, audit export, bank-field reveal or administrative permission. A parent record grant does not automatically grant access to every linked record: linked reservations, artifacts, seller records and counterparty fields must be checked against their own policy.
+
+### 2. Role and object scope
+
+- **Director:** tenant-wide access to authorized business records and administration. Director access is still tenant-scoped; platform-operator access is a separate control plane and is not inherited from the customer Director role.
+- **Manager:** quote access is limited to quotes created by that Manager or currently assigned to that Manager. Creator identity is immutable provenance and does not preserve access after reassignment. Reassignment transfers current access to the new assignee and removes the former assignee's access unless the Director explicitly reassigns it back. Linked quote revisions, PDFs, reservations, counterparty snapshots and seller snapshots follow the current quote ACL.
+- **Warehousekeeper:** no quote or commercial-domain access. Operational access is limited to warehouses explicitly assigned to the employee and to the minimum stock, product, reservation and transfer fields required for an assigned physical workflow. No price, discount, margin, bank, seller, quote, or unnecessary personal/contact fields.
+- **Warehouse scope:** for a transfer, both source and destination warehouse grants are required. For a reservation fulfillment, the grant must cover the reservation's allocated warehouse. A multi-warehouse operation is denied if any affected warehouse is outside the actor's grants.
+- **No implicit elevation:** multiple roles are not combined from client payloads; role changes take effect from the authoritative employee record and invalidate/re-evaluate existing sessions according to the account/session policy.
+
+### 3. Field classification and projections
+
+| Classification | Director | Manager | Warehousekeeper |
+|---|---|---|---|
+| Operational product identity (SKU, name, taxonomy, unit, active/archive state) | Read/write per product administration | Read; no master write in MVP baseline | Read minimum fields for assigned operations |
+| Physical quantities, warehouse, stock bucket, transfer/reservation operational state | Tenant-wide read; authorized transitions | Read only within authorized quote/operation scope; no physical warehouse execution unless separately granted | Read/write only for assigned physical workflow and assigned warehouses |
+| Commercial prices, discounts, margins, price tiers, quote totals | Read/write under finance policy | Read only for own/currently assigned quote and permitted catalogue fields | Never |
+| Quote content, seller/counterparty identity, quote revisions | Tenant-wide | Own/currently assigned quotes only | Never |
+| Counterparty legal identity and registration fields | Read/write/administer | Minimum read/use for accessible quote; no shared-master correction/archive | Never |
+| Counterparty contact details | Read/write/administer | Minimum contact details for accessible quote; no global contact directory export | Never unless a narrowly defined physical delivery instruction requires a single non-sensitive field |
+| Bank requisites and payment account identifiers | Read/write; sensitive access audited | Select/use only for accessible quote; mask by default in general profile views; full reveal only in quote issue/document workflow where required | Never |
+| Seller legal requisites | Read/write/administer | Select only from assigned seller allowlist; read snapshot for accessible quote | Never |
+| Audit/security metadata | Tenant-wide business audit; sensitive security events per security policy | Own/currently assigned business events and actions | Assigned warehouse operational events only |
+| Password hashes, MFA secrets, recovery codes, session tokens | Never readable as ordinary profile data; controlled security operations only | Never | Never |
+
+Field projections MUST be applied in the repository/service layer before serialization, not merely hidden in the UI. Unknown/new fields are denied by default until classified. Search terms, autocomplete, validation errors, facets, counts, aggregates, exports and timing must not reveal hidden values or record existence.
+
+### 4. Command-specific baseline
+
+- **Shared counterparties:** Manager may create a new typed counterparty or reuse an existing one. Duplicate identity match produces a review warning; it never silently merges records. Director alone corrects shared legal identity, changes registration identifiers, merges records, archives/restores and administers global directory rules. Manager may edit only quote-local contact/communication details that do not mutate the shared legal master; the exact editable field allowlist is an implementation gate.
+- **Products:** Director owns product master create/edit/archive/restore and bulk master changes in the MVP baseline. Manager and Warehousekeeper may consume permitted read projections only. A later Manager write grant requires a separately approved NS-368 field/action policy; no implicit write permission is inferred.
+- **Stock:** Director administers adjustments and reason codes. P2 requires controlled reason codes and immutable before/after, actor, timestamp, reason and comment. Warehousekeeper may perform only explicitly assigned physical receipt, put-away, count execution, transfer dispatch/receipt and reservation fulfillment actions; these do not confer free-form adjustment or approval rights.
+- **Transfers:** Warehousekeeper may execute physical dispatch/receipt only for assigned source/destination warehouses. Director approves/rejects. Initiator cannot approve own transfer. Post-dispatch cancellation never restores stock; only physically confirmed receipt changes stock (P1).
+- **Reservations:** Manager may create/manage a reservation only through an own/currently assigned quote and may release an explicitly specified quantity with reason and audit. Director may administer all tenant reservations. Warehousekeeper may view/fulfill the assigned physical allocation only; no expiry, extension, policy-release or commercial authority (S9). Expiry/extension is disabled until NS-385 policy parameters are formally configured; no silent auto-release.
+- **Quotes and artifacts:** Manager may draft/edit/issue/send own/currently assigned quotes and access only their current revisions/artifacts. Cancellation is a request to Director. Director may cancel/reassign. Warehousekeeper is denied. Every artifact URL is independently authorized at download time and bound to immutable quote revision.
+- **Exports:** export is a distinct capability, never inferred from list/read. Apply tenant/object/warehouse/field projection before file generation. Record requester, scope/filter, format, result count, timestamp and outcome. Warehousekeeper export is limited to operational warehouse fields. Manager export is limited to own/currently assigned business records.
+- **Audit:** filters supplied by clients can narrow an already-authorized scope but can never broaden it. Counts, actor directories, export and search all use the same server-derived visibility predicate.
+- **Sessions and impersonation:** own-session list/revoke is allowed to all roles; Director may administer employee sessions. Impersonation is Director-only, requires explicit entry and exit, records real and represented actors on every action, and must not turn the represented identity into an authentication principal. A secure return grant/reauthentication, expiry and replay protection remain release-blocking design details under NS-473.
+
+### 5. Explicitly unresolved parameters (not permission ambiguity)
+
+The following remain controlled TBDs because approved policy does not supply exact legal, jurisdictional or operational values: counterparty/seller mandatory fields by legal form and jurisdiction (NS-344/424/425); exact shared-counterparty contact-field edit allowlist (NS-391/435); bank account cardinality/format and document display rules (NS-430); artifact deletion/retention schedule and legal hold (NS-462/B14); reservation expiry duration and start event (NS-385); impersonation return-grant mechanism and lifetime (NS-473); audit event retention/tamper-evidence (NS-025/048/266). These TBDs do not grant permissive access: deny-by-default rules above apply until their respective policy is completed.
+
+### 6. Required authorization test dimensions
+
+For each endpoint/command and each resource family, the test matrix must include: unauthenticated; disabled employee; wrong tenant; wrong role; wrong object owner; former assignee after reassignment; unassigned warehouse; source allowed/destination denied; hidden field requested directly; hidden field in nested response; autocomplete/search/facet/count leakage; export bypass; artifact URL replay; stale session; concurrent reassignment during mutation; denied request leaves database and audit/business state unchanged. Verify both HTTP response and persisted state.
