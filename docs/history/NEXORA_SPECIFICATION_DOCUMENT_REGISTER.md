@@ -7,7 +7,7 @@
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | `7a9d16fcf855e48c30f4ae372644181216e9a501` |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | `13dc5812bd183870596b92dac3f5a75e8b73caf2` |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
 | SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source working keys mapped; family-level mappings require refinement. | WORKING DRAFT / REGISTERED | `7c0ccfeff15932ca4a88dc599817ae760a2b1575` |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | WORKING DRAFT / REGISTERED | `68d9e9a14ed460c1e9d2f48b52bd559ce572a76a` |
@@ -39,7 +39,7 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (68%), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `fe09698b4c68150bde98269f92ac492079c2211b` |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (68%), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `2e089a57478f7d63f160599acf9a3dc600e23f30` |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 | SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
@@ -48,4 +48,4 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-013 | docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected reconciliation of target lifecycles with reservation, transfer, stock, inbound, CSV and product source paths; conflicts/gaps documented; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 802a0bd5e13abc483e4b5775686c2d3dc10ca82f |
 
-| SPEC-014 | docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md | Quantified acceptance-catalogue quality audit; 72 stock/inbound/CSV/product/finance/quote criteria given concrete positive/negative scenarios; 76 numbered criteria and crosswalk checks remain | TECHNICAL REVIEW / NOT APPROVED FOR IMPLEMENTATION | audit SHA dd26c8382918a95c185e745c04d45a0215c267b4; catalogue SHA 6061c755008ec80a14a02be71069de9a79cc8824; scorecard SHA fe09698b4c68150bde98269f92ac492079c2211b |
+| SPEC-014 | docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md | Quantified acceptance-catalogue quality audit; 98 stock/inbound/CSV/product/finance/quote/document/ACL criteria given concrete positive/negative scenarios; 50 numbered criteria and crosswalk checks remain | TECHNICAL REVIEW / NOT APPROVED FOR IMPLEMENTATION | audit SHA ad4456e0cae8cad9711c37ee372ff85dbb4ab958; catalogue SHA f9348e04768d7f33974acb3e4d1b269dd40a77ab; scorecard SHA 1f4d1094c589e6ef51e83a104839bf7f03ee3a16 |
