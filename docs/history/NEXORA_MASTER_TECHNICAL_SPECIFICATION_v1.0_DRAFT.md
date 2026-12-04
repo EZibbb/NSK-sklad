@@ -343,3 +343,18 @@ The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md
 8. NS-233 transport/CSRF, MFA policy, impersonation return grant, rate/size limits, idempotency/job retention and legal/audit retention remain explicit linked TBDs; SPEC-008 and owner-decision records remain authoritative.
 
 SPEC-012 v0.2 maps the ten source-to-target API gap groups to these contract provisions. Current routes remain materially incomplete; no code changed, no tests were run, and implementation status remains NOT_VERIFIED. Implementation work remains prohibited until explicit Master Specification v1.0 approval.
+
+
+## 29. Consolidated logical data model — 2026-12-05
+
+The target logical persistence contract is maintained in `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` (SPEC-007 v0.2); current SQLite source findings remain separately recorded in SPEC-011. The normative model includes:
+
+1. Tenant-owned aggregate roots with tenant-consistent composite references and scoped uniqueness; User identity is separated conceptually from tenant Membership. Tenant context is server-derived and cross-tenant references must be structurally impossible.
+2. Stable product/taxonomy identities and append-only product versions; warehouse stock buckets with physical/reserved invariants; explicit reservation and transfer headers/lines; separate supplier order/shipment/receipt operations.
+3. Immutable quote root identity/creator, current assignee, seller and counterparty master data, separately protected bank requisites, quote revisions/lines/events and immutable revision-bound document artifacts.
+4. Exact decimal-safe quantities, money and FX; immutable quote calculation snapshots. No authoritative financial arithmetic in binary floating-point. Currency scales and rounding remain governed by finance decisions.
+5. Separate append-only stock ledger and audit events; real and represented actors; transactionally linked domain events, audit, idempotency and stock changes.
+6. Explicit foreign-key, CHECK, uniqueness, index, trigger, RESTRICT/archive and no-cascade-history rules; migration ledger and reconciliation requirements.
+7. Physical schema acceptance requires table dictionary, DDL review, source-to-target data map, backup/restore gate, disposable-copy rehearsal, failure injection, invariant queries and exact evidence SHA.
+
+SPEC-011 v0.2 maps DATA-01–DATA-10 to the expanded target model. This remains logical design only. No DDL, migration, application code or tests were changed/run; implementation status remains NOT_VERIFIED. Migration work remains blocked until Master Specification v1.0 is formally approved.
