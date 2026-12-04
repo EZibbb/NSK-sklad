@@ -243,3 +243,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - All 148 statuses are NOT_DESIGNED; no tests were executed and no PASS/FAIL evidence is claimed. Child tests remain required for role/action matrices, endpoints, concurrency and fault-injection where applicable.
 - Master Specification section 23 and Document Register SPEC-015 updated. No application code changed; implementation statuses remain NOT_VERIFIED; overall score remains 70.60/100 (71% rounded).
 - Post-write verified SHAs: inventory 27cbe4c87dca8d20fe1cb56f6ec11caf2c6cc441; master 3edea9c8f17958b3237b1a4f8c639b06740d5c7e; register 3e352938bd1c1c4bcb470d58ddc2a72fa2ce0c32.
+
+
+## CHG-2026-12-04-020 — Deterministic test fixture blueprint
+
+- Created `docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md` (SPEC-016): synthetic identity/tenant, role, warehouse, product, stock, reservation, transfer, inbound, commercial, import, security and operations fixtures.
+- Defined fixed-clock/stable-ID/isolated-database execution contract, current-source aliases versus target-only entities, quantity invariants and finance oracle requirements; unresolved tax/rounding/legal/retention/operations values remain explicit TBD.
+- Updated all 148 SPEC-015 inventory rows with family-relevant SPEC-016 fixture set references. Scenario-specific overlays, harness, runner/environment and evidence remain TBD; all statuses remain NOT_DESIGNED.
+- Master Specification section 24 and Document Register SPEC-016 updated. No code changed; no tests run; overall score remains 70.60/100 (71% rounded).
+- Post-write verified SHAs: fixture blueprint d5280c54a9a0556e5a12a3d45ed4fac2481d8282; inventory c014dc9dbdc35510e6d5b028ba5205376de351ae; master 255e7d041d80db7a49a028ebaac89312a7676757; register 4dd8394b50f595f682897ed85c6073680cef1dee.
