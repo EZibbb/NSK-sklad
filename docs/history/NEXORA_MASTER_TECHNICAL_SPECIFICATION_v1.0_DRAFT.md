@@ -44,7 +44,7 @@ Multiple active Directors are allowed. An existing active Director authorizes ad
 
 Quote creator identity is immutable provenance; current responsible Manager is separate. Director reassignment transfers working access to the new assignee and removes the former assignee's access unless explicitly re-authorized. Director retains full access and reassignment history. Reservation responsibility follows the linked quote's current assignee.
 
-Impersonation requires explicit entry and exit. Every action records both the real Director identity and represented employee identity. The represented identity is never an authentication principal. Secure return grant/reauthentication, expiry and replay protection remain TBD. See the normative role and field authorization baseline in SPEC-003.
+Impersonation requires explicit entry and exit. Every action records both the real Director identity and represented employee identity. The represented identity is never an authentication principal. Secure return grant/reauthentication, expiry and replay protection remain TBD. See the normative role and field authorization baseline in SPEC-004, v0.3.
 
 ## 4. Functional domain requirements
 
@@ -316,7 +316,7 @@ The detailed normative authorization baseline is maintained in `docs/spec/NEXORA
 5. Director-only baseline applies to product master writes, stock adjustments, shared counterparty legal-master correction/archive, seller administration, transfer approval and reservation policy administration. Manager may create/reuse counterparties and work on own/currently assigned quotes. Warehousekeeper may execute only explicitly assigned physical stock workflows; it cannot access quotes, prices, bank data or perform policy release/extension.
 6. Manager reservation release is limited to an explicitly specified quantity on an own/currently assigned quote, with reason and audit. Warehousekeeper may fulfill physical allocation but cannot release or change reservation policy. Reservation expiry/extension remains disabled until the exact approved policy is configured.
 7. Exports are separately authorized and projected before serialization. Manager export is restricted to own/currently assigned business scope; Warehousekeeper export to assigned warehouse operational fields. All exports are audited.
-8. Legal/operational parameters that remain open are explicitly listed in SPEC-003 and the open-decision backlog. Their unresolved state does not weaken the deny-by-default access baseline.
+8. Legal/operational parameters that remain open are explicitly listed in SPEC-004 and the open-decision backlog. Their unresolved state does not weaken the deny-by-default access baseline.
 
 This is a target specification, not evidence that current source code enforces the rules. The source audit in section 18 records current enforcement gaps. Implementation remains prohibited until v1.0 approval.
 
@@ -326,7 +326,7 @@ This is a target specification, not evidence that current source code enforces t
 The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` (SPEC-006, v0.3); current-source findings remain separately recorded in SPEC-012. The governing requirements are:
 
 1. Target API version root is `/api/v1`; legacy unversioned routes are not silently treated as conformant. Canonical IDs, UTC instants, business dates, decimal quantities, money and FX representations are explicit; no implicit coercion or financial binary floating-point.
-2. All API request context is server-derived. Tenant, actor, role, owner, assignment and warehouse scope cannot be supplied authoritatively by clients. SPEC-003 authorization applies before every read, query, aggregate, pagination, mutation, export and artifact access.
+2. All API request context is server-derived. Tenant, actor, role, owner, assignment and warehouse scope cannot be supplied authoritatively by clients. SPEC-004 authorization applies before every read, query, aggregate, pagination, mutation, export and artifact access.
 3. Target resource coverage includes authentication/session, employees/roles, warehouses, products/taxonomy, stock/counts, reservations, transfers, supplier inbound, counterparties/sellers, quotes/revisions, documents/artifacts, CSV jobs, exports, audit and operations. The catalogue is a target, not a claim of current route availability.
 4. Every route uses explicit request/response DTO schemas, stable error codes, requestId and safe field errors. Unknown fields and generic unrestricted state setters are rejected. OpenAPI 3.1 or equivalent schema source and server/client parity checks are required.
 5. Lists use bounded, stable, ACL-bound cursors; cursor scope includes principal/session, tenant, filters, sort and expiry. Broad legacy state snapshot is excluded from target v1 in favor of bounded resources.
