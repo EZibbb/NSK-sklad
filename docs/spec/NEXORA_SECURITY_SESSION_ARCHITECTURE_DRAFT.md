@@ -257,3 +257,42 @@ These open items do not invalidate S1–S6. They gate affected production behavi
 ### 17. Implementation and evidence boundary
 
 Current source observations remain those in v0.1 §2. Known gaps include dual cookie/Bearer transport and raw token JSON exposure, missing-Origin acceptance in current CSRF helper, no observed idle timeout, and password minimum below approved policy. Existing test source is not execution evidence. No source code, DB schema, migrations, builds or tests were changed/run for v0.2. Implementation remains NOT_VERIFIED.
+
+
+## Version 0.3 — proposed closure mechanics for impersonation and audit integrity
+**Date:** 2026-12-05  
+**Status:** Technical recommendations for owner disposition; NOT OWNER-APPROVED and NOT APPROVED FOR IMPLEMENTATION.
+
+### 18. NS-473 — recommended impersonation exit contract
+
+The recommended MVP choice is **fresh Director reauthentication**, rather than a return grant. This avoids introducing a second bearer-like secret and makes the exit event depend on fresh proof of the real Director identity.
+
+1. The real Director principal and represented employee principal remain separate server-side identities for the entire impersonation instance. The represented principal never replaces or overwrites the real principal.
+2. Entry requires an active Director membership, recent password verification and successful TOTP challenge. The Director supplies a mandatory reason; entry and denial are audited.
+3. Every request in the impersonation context is authorized using the represented employee's role and tenant membership, while privileged audit fields retain the real Director actor, represented subject, impersonation instance ID and reason.
+4. Exit is an explicit state-changing endpoint. It requires fresh Director password verification plus TOTP; the request is bound to the active session and impersonation instance. The server atomically closes the impersonation instance, records the exit event and rotates the session credential before returning to the Director context.
+5. No implicit exit on client-side role switch, no reusable return token, no restoration after logout/revocation, and no represented-user action may invoke or forge Director exit.
+6. If the real Director membership is disabled, revoked or loses Director authority, the impersonation context is terminated and the session is revoked; it is not restored.
+7. The exit event records success/failure, actor, represented subject, instance, timestamp, reason/result and correlation ID without secrets.
+
+**Owner disposition required:** confirm fresh password + TOTP reauthentication as the MVP exit mechanism. If a one-time return grant is preferred instead, it must be separately specified with cryptographic randomness, hash-only storage, one-use atomic consumption, binding to the initiating Director session and impersonation instance, short expiry, replay denial and invalidation on session revocation. No TTL is proposed as an approved value.
+
+### 19. NS-025 — recommended tamper-evident audit contract
+
+The recommended MVP design is append-only application events plus an independently verifiable hash chain and externally controlled checkpoints. An application database constraint alone is not sufficient evidence of tamper resistance.
+
+1. Each audit event has a canonical, versioned serialization and includes tenant, event ID, event type, actor membership, represented actor where applicable, resource reference, UTC timestamp, outcome, reason, correlation ID and minimized before/after data.
+2. Events are ordered within a clearly defined chain scope. The preferred initial scope is one chain per tenant, with a separate platform-security chain for cross-tenant/operator events. Chain scope and ordering semantics must be confirmed against expected write volume.
+3. Each event stores the previous event hash and its own cryptographic digest over the canonical event plus previous hash. Updates/deletes are prohibited through application authorization and database-level controls where available.
+4. Periodic signed checkpoints cover the latest chain position and are exported to separately administered immutable/WORM storage. The application database administrator must not be able to silently rewrite both the event history and its trusted checkpoint.
+5. Verification tooling must detect missing, reordered, modified and truncated events, identify the last verified checkpoint and produce an auditable verification report. Restore procedures must re-verify the chain before the system resumes writes.
+6. Signing-key custody, rotation, checkpoint cadence, archive provider, legal retention, event taxonomy and access/export policy remain explicit NS-025/048/053/218/266 decisions. No provider, cadence or retention period is invented here.
+7. Hash chaining does not prevent a privileged attacker from deleting an uncheckpointed tail; the external checkpoint interval and independent custody are therefore security-critical.
+
+**Owner/operations disposition required:** approve the integrity model and nominate the independent checkpoint custodian; legal/operations owners must set retention and checkpoint cadence before production release.
+
+### 20. Proposed acceptance overlays for NS-473 and NS-025
+
+- Impersonation: entry without Director MFA denied; represented identity cannot elevate; all writes preserve both identities; exit requires fresh password and TOTP; wrong/replayed exit denied; session revocation terminates the instance; audit records entry, exit and failures.
+- Audit integrity: modifying, deleting, reordering or truncating an event is detected; a forged checkpoint is rejected; checkpoint custody is independent of application DB administration; restore is blocked until verification passes; secrets and prohibited personal data are absent from event payloads.
+- These are target scenarios, not executable tests or implementation evidence. SPEC-015 must receive exact fixtures/assertions/evidence paths after v1.0 approval.
