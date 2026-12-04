@@ -1,6 +1,6 @@
 # NEXORA — Executable Acceptance Test Inventory (Draft)
 
-**Version:** 0.2  
+**Version:** 0.3  
 **Date:** 2026-12-05  
 **Status:** TEST DESIGN v0.2 — NOT APPROVED FOR IMPLEMENTATION  
 **Purpose:** Turn the 148 numbered acceptance criteria into a controlled execution register. This inventory is a test-planning index, not evidence of passing tests.  
@@ -48,7 +48,7 @@
 | NEXORA-AT-027 | AC-CR-INB-010 — Защита от повторного источника и семантических дублей | INB | Повторно импортировать тот же файл/hash/row и проверить точное распознавание дубля. Импортировать переставленные/переотформатированные строки с тем же внешним shipment ID: показать предупреждение/ручную проверку, не объединяя автоматически. | Импортировать отдельную реальную поставку с теми же SKU и количеством, но другим business identity. Не объединять её по совпадению товара/количества; попытка перепривязать уже оформленный shipment или его receipts отклоняется. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-INBOUND, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-027; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + store/DB + filesystem for source imports; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-027/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
 | NEXORA-AT-028 | AC-CR-INB-011 — Раздельные права supplier workflow | INB | Для каждой supplier-команды выполнить матрицу Director/Manager/Warehousekeeper: import, review, create shipment, confirm dispatch, receive, close/reopen, view. Проверить разрешённые комбинации и серверное enforcement на прямом HTTP endpoint. | Попытаться Warehousekeeper подтвердить dispatch или Manager принять товар только на основании права CSV import; проверить прямой вызов endpoint в обход UI. Запрещённая команда возвращает 403/стандартизованную ошибку и не меняет данные. До утверждения конкретной матрицы это сценарий для проверки утверждённых ролей, не новая политика. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-INBOUND, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-028; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + store/DB + filesystem for source imports; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-028/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
 | NEXORA-AT-029 | AC-CR-INB-012 — Возврат поставщику и отмена после отправки | INB | Отменить supplier shipment до dispatch без stock движения. Для отправленной поставки оформить supplier return и отдельное подтверждение физической отправки возврата; уменьшить physical stock только на подтверждённое количество, сохранив исходный shipment. | Отменить dispatched shipment и проверить, что stock автоматически не увеличивается/не уменьшается. Попытаться провести возврат без документа/физического подтверждения или повторно отправить сверх доступного количества — отклонить без движения. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-INBOUND, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-029; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + store/DB + filesystem for source imports; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-029/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
-| NEXORA-AT-030 | AC-CR-CSV-001 — Раздельные режимы и неразрушающий импорт | CSV | На пустой установке выполнить initial import один раз; затем изменить цену/описание через non-destructive update. Сверить, что product IDs, physical/reserve/transit buckets, reservations, transfers и document links до/после совпадают, а изменились только разрешённые поля каталога. | Вызвать replace_all через обычный API/UI на непустом каталоге. Операция недоступна; товары, остатки, резервы, транзиты и документы остаются неизменными. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-CSV, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-030; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + DB + filesystem + multi-process for durable jobs; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-030/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
+| NEXORA-AT-030 | AC-CR-CSV-001 — Раздельные режимы и неразрушающий импорт | CSV | На пустой установке выполнить initial import один раз; затем изменить цену/описание через non-destructive update. Сверить, что product IDs, physical/reserve/transit buckets, reservations, transfers и document links до/после совпадают, а изменились только разрешённые поля каталога. | Вызвать replace_all через обычный API/UI на непустом каталоге. Операция недоступна; товары, остатки, резервы, транзиты и документы остаются неизменными. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-IMPORT, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-030; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + DB + filesystem + multi-process for durable jobs; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-030/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
 | NEXORA-AT-031 | AC-CR-CSV-002 — Детерминированное сопоставление товара | CSV | Загрузить строки с однозначным productId mapping и подтверждённой политикой SKU/name; проверить обновление именно соответствующих product IDs и сохранение связей. | Загрузить строку с неоднозначным SKU, конфликтующим name или двумя кандидатами. Preview помечает её как ambiguous и требует ручного выбора; автоматическое первое/последнее совпадение и изменение identity без отдельного подтверждения не происходят. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-CSV, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-031; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + DB + filesystem + multi-process for durable jobs; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-031/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
 | NEXORA-AT-032 | AC-CR-CSV-003 — Дубли и конфликты до подтверждения | CSV | Загрузить файл с повторным SKU, повторной парой SKU+name и конфликтом с существующим каталогом. Preview показывает номера исходных строк, значения и кандидатов; после явного исправления остаются только подтверждённые операции. | Попытаться подтвердить файл с неразрешёнными дублями/конфликтами или применить last-write-wins. Confirm блокируется с построчной диагностикой; каталог не меняется. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-CSV, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-032; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + DB + filesystem + multi-process for durable jobs; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-032/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
 | NEXORA-AT-033 | AC-CR-CSV-004 — Явная семантика полей и складских колонок | CSV | Импортировать файл с явно заданными warehouse columns и пустыми/заполненными полями по утверждённой preserve/clear/invalid матрице. Сверить каждое поле и bucket для каждого склада, включая фиксированную MVP интерпретацию «Склад»/Ростов, Москва, Санкт-Петербург, «Резерв» и «Транзит». | Передать пустую ячейку цены/описания и проверить, что значение не обнуляется вне разрешённой clear-политики; передать reserve больше physical stock или попытаться записать incoming transit как physical stock. Строка отклоняется без автоматической коррекции buckets. |SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-CSV, F-STOCK; deterministic scenario overlay keyed by NEXORA-AT-033; isolated tenant/database; fixed clock and stable IDs where applicable|HTTP integration + DB + filesystem + multi-process for durable jobs; execution command/environment assigned after v1.0 approval and harness implementation|artifacts/acceptance/NEXORA-AT-033/manifest.json + request-response.log + before-after-db.json + assertions.json + reviewer.txt|DESIGN_COMPLETE_BLOCKED|
@@ -209,3 +209,105 @@ For every direct-HTTP case, assertions must validate both HTTP status and stable
 | Dependency unavailable / maintenance | 503 | SERVICE_UNAVAILABLE; retry only safe reads or idempotent commands |
 
 The API contract's concealment rule takes precedence over a generic 403: unauthorized object existence must not be disclosed and therefore uses the safe 404 response where specified. A single scenario may contain multiple negative subcases; each subcase must assert its own mapped status/code. This table does not invent endpoint-specific response codes where the endpoint contract has not yet assigned the error class; such a route remains BLOCKED until that mapping is explicit. API response status is not a substitute for the zero-side-effect database assertions.
+
+
+## 8. Executable evidence manifest and fixture namespace contract — v0.3
+
+### 8.1 Canonical fixture names
+
+All fixture references are case-sensitive and must resolve to SPEC-016 v0.2. The canonical groups are: F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-IMPORT, F-SECURITY, F-OPERATIONS, F-FINANCE and F-DOCUMENT. The former overlay alias F-CSV is invalid and has been normalized to F-IMPORT. FIN tests require F-FINANCE; DOC tests require F-DOCUMENT. A fixture reference that cannot be resolved is a design defect and blocks the affected test.
+
+### 8.2 Required per-test evidence manifest
+
+Each run must emit one machine-readable JSON manifest. The following is the minimum schema/example; values in angle-bracket notation are populated by the runner, never copied literally.
+
+```json
+{
+  "schemaVersion": "nexora.acceptance-evidence/1",
+  "testId": "NEXORA-AT-001",
+  "criterionId": "AC-CR-STK-001",
+  "specification": {
+    "masterSpecVersion": "<approved-version>",
+    "testInventoryVersion": "0.3",
+    "fixtureBlueprintVersion": "0.2",
+    "apiContractVersion": "<contract-version>"
+  },
+  "source": {
+    "repository": "EZibbb/NSK-sklad",
+    "commitSha": "<40-hex-build-commit>",
+    "buildSha256": "<64-hex-build-digest>",
+    "migrationChecksums": ["<ordered-checksum>"]
+  },
+  "execution": {
+    "runner": "<runner-and-version>",
+    "command": "<exact-command>",
+    "environmentId": "<ephemeral-environment-id>",
+    "startedAt": "<RFC3339-UTC>",
+    "finishedAt": "<RFC3339-UTC>",
+    "fixedClock": "<RFC3339-UTC>",
+    "seedId": "<stable-seed-id>",
+    "fixtureOverlay": "NEXORA-AT-001"
+  },
+  "result": {
+    "status": "PASS|FAIL|BLOCKED",
+    "assertionsTotal": 0,
+    "assertionsPassed": 0,
+    "assertionsFailed": 0,
+    "blockedReason": null
+  },
+  "evidence": {
+    "requestResponseLogSha256": "<64-hex>",
+    "beforeStateSha256": "<64-hex>",
+    "afterStateSha256": "<64-hex>",
+    "assertionsSha256": "<64-hex>",
+    "browserTraceSha256": null,
+    "artifactSha256": [],
+    "independentVerifierSha256": null
+  },
+  "review": {
+    "reviewerId": "<authenticated-reviewer-id>",
+    "reviewedAt": "<RFC3339-UTC>",
+    "deviations": []
+  }
+}
+```
+
+The manifest itself must be canonicalized before hashing; evidence files are immutable once referenced. Secret values, raw session tokens, passwords, recovery codes and real personal/customer data must never be included. A manifest with missing mandatory fields, invalid hashes, mismatched test/criterion IDs or unreviewed deviations cannot support PASS.
+
+### 8.3 Assertion contract for every test row
+
+For each primary test, the runner must materialize an assertion list with stable assertion IDs. At minimum:
+1. **PRE:** fixture identity, tenant, actor/membership, role, grants, fixed clock, source versions and exact before-state snapshot match the declared overlay.
+2. **REQUEST:** HTTP method/path, request schema, operationId, payload hash, expectedVersion and relevant Origin/CSRF context match the scenario.
+3. **RESPONSE:** exact status, stable error code/envelope, requestId and response field projection match the route contract; a generic assertion that the request merely failed is insufficient.
+4. **POST:** exact persisted row inserts/updates/deletes and version increments match the family oracle; all unrelated rows remain byte-for-byte/logically unchanged.
+5. **SIDE_EFFECT:** stock, reservation, transfer, ledger, audit, idempotency, import job, artifact and notification effects are either exactly expected or absent. A denied/invalid command must not create forbidden business effects.
+6. **REPLAY/RACE/FAULT:** where applicable, replay produces one committed result; concurrency preserves invariants; injected failure rolls back every participating table.
+7. **EVIDENCE:** request/response, before/after state, assertion output and relevant browser/file/verifier evidence hashes are present and independently readable.
+
+A test row is not executable merely because these assertion categories exist: its route-specific method/path, body, expected field deltas and stable error code must be taken from the approved endpoint contract. If the endpoint contract does not specify them, that test remains BLOCKED and the missing contract item is recorded; the runner must not guess.
+
+### 8.4 Status transition rules
+
+- `DESIGN_COMPLETE_BLOCKED → READY` only after Master Spec approval, required policy parameters resolved, fixture namespaces resolved, route-specific request/response and persisted-state assertions authored, and the required runner/harness capability exists.
+- `READY → RUNNING` only in a named isolated environment with approved build and seed manifest.
+- `RUNNING → PASS` only when all positive and negative subcases pass, evidence hashes validate, no forbidden side effects exist and reviewer sign-off is recorded.
+- `RUNNING → FAIL` on any reproducible assertion mismatch, security leak, invariant violation or missing required side effect.
+- Any unresolved policy, unsupported target capability or unavailable evidence source yields `BLOCKED`; it must not be converted to PASS or silently skipped.
+
+### 8.5 Known blockers that cannot be resolved by fixture invention
+
+- FIN: rounding mode, scale, tax treatment, discount semantics and FX source/freshness require approved finance policy; no guessed totals.
+- DOC/AUDIT: retention period, legal hold authority and actor anonymization schedule require legal disposition.
+- SEC: cookie/Origin deployment allowlist and production ingress topology require owner/operations approval.
+- OPS: topology, RPO/RTO, performance budgets, backup retention and volume thresholds require measured/approved values.
+- CSV: maximum file size/row count and processing-time budgets require operational limits.
+- Endpoint-specific HTTP error mapping remains BLOCKED where SPEC-006 has not assigned a stable code.
+
+### 8.6 Coverage status after v0.3 design correction
+
+- Primary tests mapped: 148/148; criterion mapping remains one-to-one.
+- Fixture references: canonical namespace normalized; missing FIN/DOC groups now defined in SPEC-016 v0.2.
+- Evidence manifest: machine-readable minimum schema specified.
+- Execution: 0 tests run; all primary rows remain DESIGN_COMPLETE_BLOCKED.
+- This design update does not change any criterion's NOT_VERIFIED implementation status.
