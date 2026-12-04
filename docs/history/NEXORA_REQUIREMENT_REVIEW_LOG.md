@@ -1635,3 +1635,18 @@ Implementation status всех десяти строк — NOT_VERIFIED. Это 
 ## Process adjustment — batch owner decisions
 
 По просьбе владельца дальнейшие owner decisions группируются блоками по 4–5 коротких пунктов в одном сообщении; ответы владельца фиксируются совместно, без повторных аудитов и без потери row-level traceability.
+
+
+## Owner decisions A6–A10 — consolidated batch — 2026-12-04
+
+**A6 Seller organizations:** director administers the seller-organization directory and assigns each manager an explicit allowlist; managers can select only assigned sellers and cannot create/self-authorize seller entities. MVP seller count, multiple sellers per manager, default and exception process remain open.
+
+**A7 Counterparties:** one shared corporate directory. Managers may add and reuse counterparties; director administers the directory and controls shared-record correction/archive. Counterparty quote history follows quote ACL; managers see only accessible quote history, director sees all. Exact field-edit rights and personal/contact data protections remain to be detailed.
+
+**A8 Storekeeper fields:** minimum warehouse-operational data only (product, quantity, warehouse, reserve and operation status); no quote access, prices, discounts, commercial terms or unnecessary counterparty details. Separate inbound workflow permissions are not decided by A8.
+
+**A9 Audit ledger:** director has full ledger visibility and export; storekeeper sees only warehouse events/data required for work; manager sees only data within authorized own scope, with no administrative full-company audit export. Exact event/field/filter/export matrix remains open; catalog CSV export is separate.
+
+**A10 Impersonation:** explicit separate exit returns director to own account/context; all impersonated actions record both real director and represented employee. Technical return mechanism, expiry and replay protection remain open.
+
+These are partial decisions where technical sub-policies remain unresolved. No implementation status was promoted; code, database and business data were not changed; tests/build/CI were not run.
