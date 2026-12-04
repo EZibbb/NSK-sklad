@@ -2877,13 +2877,15 @@ Bootstrap /api/state возвращает только минимальные д
 
 ## AC-CR-STK-FAMILY — Stock, reservations and movements
 
-**Scope:** Family-level traceability criterion for source rows mapped to the STK domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
+**Status:** DEPRECATED_FOR_TRACEABILITY — retained for backward compatibility only; current crosswalk maps every source row to numbered criteria.
 
-**Verification status:** NOT_VERIFIED.
+**Scope:** Legacy family-level traceability fallback for the STK domain where the tracker has a legacy or family-only canonical key rather than a numbered CR key. This criterion supplements, and does not replace, the detailed numbered criteria.
 
-**Positive test:** Verify the end-to-end business workflow and all domain invariants assigned to STK in the canonical register using authorized roles, valid data and persisted history.
+**Verification status:** NOT_APPLICABLE — no active source rows map to this fallback; numbered criteria are authoritative.
 
-**Negative test:** Verify forbidden transitions, unauthorized role/tenant access, invalid values, duplicate/replayed requests and stale-state mutations are rejected without partial writes or data leakage, as applicable to the source row.
+**Positive test:** Legacy fallback only; do not use for acceptance sign-off. Verify the end-to-end business workflow and all domain invariants assigned to STK in the canonical register using authorized roles, valid data and persisted history.
+
+**Negative test:** Not an executable criterion. Map any new source behavior to a numbered criterion before acceptance sign-off.
 
 ---
 
