@@ -1,0 +1,40 @@
+# NEXORA — Specification Change Log
+
+**Purpose:** Durable chronological record of every specification artifact added or materially updated.  
+**Repository:** `EZibbb/NSK-sklad`  
+**Date of this register entry:** 2026-12-04  
+**Rule:** An item is recorded as saved only after a fresh fetch confirms exact post-write content. Blob SHA below identifies the fetched file content at registration time; it is not a test or implementation status.
+
+## CHG-2026-12-04-001 — Start of traceable technical specification package
+
+**Change type:** New draft artifacts and master specification index update.  
+**Scope:** Convert the previously reviewed canonical requirements into a structured, traceable technical specification package.  
+**Implementation impact:** Documentation only. No application code, production database, or customer data changed.  
+**Approval:** Drafts are not approved for implementation. Owner decisions remain governed by the Owner Decision Register and Phase 5 reconciliation.
+
+### Files added / registered
+| Artifact ID | Path | What was added | Verified blob SHA |
+|---|---|---|---|
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, TBDs, approval gates and subordinate artifact index. | `3d1e05ba93e8545955a8113f8c9e9e6a55d3541a` |
+| SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
+| SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source working keys mapped; family-level mappings require refinement. | `7c0ccfeff15932ca4a88dc599817ae760a2b1575` |
+| SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | `68d9e9a14ed460c1e9d2f48b52bd559ce572a76a` |
+| SPEC-005 | `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` | Product, reservation, transfer, inbound, quote, CSV and audit lifecycles. | `55cfbe033ed807c6aa2ad5f4497806bd02224042` |
+| SPEC-006 | `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` | Logical commands, auth, errors, idempotency, concurrency and exports. | `2815cb9a27624266e03ba5f435961b57223880a7` |
+| SPEC-007 | `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` | Entities, relationships and persistence invariants; not a migration. | `a04992be92ab8358e4a8ca322a9bb7037f566441` |
+
+### Validation performed
+- Each of the seven paths was fetched from the repository immediately before registration.
+- File sizes and blob SHAs were captured from those fetches.
+- Previous writes to the three state/API/data drafts and master index were separately post-write exact-content checked.
+- No claim is made that application behavior, tests, database schema or deployment satisfy these drafts.
+
+### Outstanding follow-up
+- Refine family-level mappings into numbered requirement-level criteria where possible.
+- Reconcile logical data model and API contract against actual source code, migrations and tests.
+- Add detailed field-level authorization matrix and legal/security retention decisions.
+- Add executable acceptance tests and evidence references; criteria remain NOT_VERIFIED.
+- Maintain a new change-log entry for every subsequent document addition or material revision.
+
+## Change control convention
+Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must state paths, exact change summary, decision/source links, verification method, resulting blob SHA, implementation impact and remaining work. Never silently overwrite a draft or imply that a document revision constitutes owner approval.
