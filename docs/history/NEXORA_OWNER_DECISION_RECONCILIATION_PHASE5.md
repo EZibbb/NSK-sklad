@@ -1,0 +1,127 @@
+# NEXORA — OWNER DECISION RECONCILIATION (PHASE 5)
+
+Дата: 2026-12-04  
+Статус: WORKING RECONCILIATION — не Master Specification и не подтверждение реализации.
+
+## 1. Назначение
+
+Сверить утверждённые владельцем решения A1–A10, B1–B15, C1–C35 с row-level Tracker и рабочими canonical/unified registers до подготовки NEXORA MASTER TECHNICAL SPECIFICATION v1.0. Документ фиксирует границы согласованного и остаточные вопросы; он не создаёт новых продуктовых решений.
+
+## 2. Источники, проверенные на 2026-12-04
+
+- `NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` — owner decision register.
+- `NEXORA_REQUIREMENT_REVIEW_TRACKER.csv` — 568 исходных строк.
+- `NEXORA_REQUIREMENT_REVIEW_LOG.md` — история решений.
+- `NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` — canonical requirement families.
+- `NEXORA_REQUIREMENTS_VERIFICATION_PHASE2.md` — initial code/evidence crosswalk.
+- `NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md` — consolidation map.
+- `NEXORA_REQUIREMENTS_SOURCE_INVENTORY.csv` — source inventory.
+- `NEXORA_AUDIT_REVIEW_LEDGER.md` — 63/63 historical audits.
+
+## 3. Состояние row-level Tracker
+
+Проверено 568 строк.
+
+| Поле | Текущее значение | Интерпретация |
+|---|---:|---|
+| review_status = SEMANTIC_REVIEWED | 477 | Семантический разбор выполнен |
+| review_status = REVIEW_COMPLETE | 1 | Строка завершена |
+| review_status = OWNER_DECISION_REQUIRED | 90 | Требует row-level reconciliation, не автоматически 90 новых вопросов владельцу |
+| owner_decision заполнено среди этих 90 | 89 | Есть зафиксированный текст решения/частичного решения, но требуется сверить остаточные части |
+| owner_decision пусто среди этих 90 | 1 | NS-384 — права на создание, просмотр, изменение и освобождение резервов |
+| implementation_status = NOT_VERIFIED | 471 | Реализация не подтверждена адресной проверкой |
+| implementation_status = NEEDS_OWNER_DECISION | 96 | Текущий маркер решения/политики; не доказательство отсутствия реализации |
+
+**Правило:** не менять implementation_status на VERIFIED/IMPLEMENTED по факту утверждения требований. Не снимать OWNER_DECISION_REQUIRED механически: сначала проверить, покрывает ли owner decision весь исходный вопрос или только его часть. Обновлять row-level status только после сверки каждого источника и сохранения provenance.
+
+## 4. Утверждённые группы решений
+
+- A1–A10: безопасность, роли, владение и аудит; часть решений утверждена частично и содержит открытые технические/политические детали.
+- B1–B15: SaaS-направление, capacity target 3 tenants × 10 concurrent users, backup/restore, RPO ≤ 1h, RTO ≤ 4h, backup retention target 30 days, monthly restore test, availability target 99.5%, maintenance/incident targets, export and termination, scalability. Целевые параметры не являются evidence текущей инфраструктуры.
+- C1–C35: товарная идентичность/архивирование, UOM, склад и inventory, supplier inbound, CSV, валюты/округление/скидки/налоги, reservations, quote numbering, sellers/counterparties, commercial terms, document formats/retention, quote register/search/filter/pagination/dashboard.
+- C31–C35 закрыли согласование search, filter set, bounded pagination/sorting, KPI set и разграничение quote/reservation/fulfilment/actual sale.
+
+## 5. Подтверждённые остаточные вопросы владельца / уточнения
+
+Следующие вопросы явно остаются открытыми в owner register или не полностью покрыты решениями пакетов. Они должны быть либо вынесены владельцу отдельным коротким вопросом, либо зафиксированы как параметр/решение для Master Spec только если это чисто техническая детализация и не меняет бизнес-политику.
+
+### 5.1 Access, ownership and reservations
+- NS-384: роль/права менеджера на просмотр, создание, изменение и освобождение собственных и чужих резервов; права кладовщика на физическое исполнение. C24 задаёт lifecycle, но не закрывает полную role × action × ownership matrix.
+- A5: creator vs current assignee semantics после reassignment; отдельные quote lifecycle permissions.
+- A9: полная role × event × field × filter × export matrix для ledger.
+- A10: impersonation return mechanism, expiry and replay protection.
+- Offboarding/reassignment policy and active quote/portfolio transfer.
+
+### 5.2 Security, identity and audit
+- A2: legal basis, exact retention periods, exceptions and anonymization schedule for employee/actor personal data.
+- A3: concrete tamper-evidence mechanism, trust boundary, event classes and audit retention/archive.
+- A4: absolute session TTL, session inventory/revoke UX, cleanup/clock skew, MFA and cookie/Bearer/CSRF architecture.
+- Sensitive counterparty/bank/contact field-level ACL and detailed edit authority (C27).
+- Seller legal-form and mandatory-requisite validation by jurisdiction; qualified legal/accounting review (C26).
+
+### 5.3 Commercial and document policy
+- C18: FX source, validity/staleness thresholds and no-rate behavior.
+- C19: currency scales, rounding mode/tie-break and exact calculation stages.
+- C20: discount limits, approval thresholds, allocation/distribution order and tax interaction.
+- C21/C26: jurisdiction-specific tax and seller requisite validation; never assume universal tax/legal fields.
+- C28: actual standard payment/delivery catalogue values and requiredness by quote type.
+- C30: exact retention schedule and deletion/legal-hold procedure, reconciled with B14 and backup lifecycle.
+- CR-DOC: canonical document composition, mandatory legal wording/fields, template baseline and publication workflow, branding asset formats/limits/retention, preview/download/print audit events, and reproducibility expectations. C29 confirms PDF canonical and DOCX/XLSX not mandatory MVP; it does not approve every template/branding detail.
+
+### 5.4 SaaS operations and API
+- B1/B5: provider/topology, tenant isolation enforcement, DB/storage partitioning, API contract/versioning/auth/idempotency and compatibility.
+- B2/B6–B10: business backup destinations, technical backup cadence/consistency, encryption/key management, monitoring thresholds, runbooks, restore evidence and accountable roles.
+- B11–B13: SLA calculation window/exclusions, maintenance exception details, severity definitions/coverage/escalation measurement.
+- B14: export formats/completeness, deletion evidence, legal hold and backup expiry coordination.
+- B15: capacity thresholds, growth triggers, migration/rollback plan.
+- CR-OPS: deployment/runtime/release contract, ingress/TLS/proxy, persistent storage, bootstrap/network boundaries, operational monitoring and release gates.
+
+### 5.5 Registry and dashboard beyond C31–C35
+- CR-REG columns/actions per role, compact list row model, ACL-scoped totals/facets, currency aggregation rules, empty/loading/error states, stale request handling and regression matrix.
+- C33 requires bounded server pagination and stable sorting; exact API contract and numeric maximum page size remain technical specification parameters.
+- C34 requires documented formulas and FX presentation; exact date boundary/timezone rules and FX aggregation method must be specified without inventing business policy.
+
+## 6. Canonical family coverage and Master Spec outline
+
+The canonical register currently includes at least these families:
+- CR-PRD — product identity/catalogue lifecycle.
+- CR-STK — stock, reservations, transfers, inventory and ledger.
+- CR-INB — supplier inbound and transit.
+- CR-CSV — safe import/export.
+- CR-FIN — currency, FX, decimal arithmetic, discounts and tax.
+- CR-QTE — quote domain model and lifecycle.
+- CR-DOC — quote artifacts/templates/files.
+- CR-ACL — role, ownership, tenant and record access.
+- CR-REG — quote registry and dashboard.
+- CR-OPS — deployment, backup, restore and operations.
+- CR-SYNC — client freshness/concurrency.
+- CR-SEC — browser/client security.
+- CR-AUDIT — audit integrity, retention and export.
+
+Master Spec must preserve family boundaries and cross-family invariants; it must not flatten distinct domains into generic CRUD requirements.
+
+## 7. Evidence status and implementation verification
+
+The current verification document is explicitly an initial/sample crosswalk, not complete certification. The canonical register itself states that several families have not had address-specific code/test crosswalks. Therefore:
+- No implementation claim may be inferred from semantic review or owner approval.
+- Each canonical requirement needs evidence: code location, API/DB enforcement, tests, runtime behavior where relevant, and negative/role-boundary tests.
+- Evidence must be tied to the current default branch/main commit and recorded with commit SHA.
+- Where no evidence exists, retain NOT_VERIFIED; distinguish NOT_IMPLEMENTED, NOT_FOUND and NOT_VERIFIED only after repository inspection.
+- Tests/build/CI are not claimed as run unless actually executed and their results recorded.
+
+## 8. Required next sequence
+
+1. Row-level owner-decision reconciliation: all 90 OWNER_DECISION_REQUIRED rows, beginning with NS-384; split fully decided, partially decided and still open.
+2. Refresh unified requirements register and canonical open-decision sections so superseded questions are not presented as unresolved, while retaining genuinely open details.
+3. Build Master Spec v1.0 from approved policies + canonical families + explicit TBD decisions.
+4. Build requirement-to-acceptance-criteria matrix with stable IDs and source provenance.
+5. Conduct repository-wide implementation/evidence verification family by family.
+6. Publish gap register and Master Spec review draft; do not modify product code until Master Spec approval.
+
+## 9. Non-goals / safety rails
+
+- No code, database, SQLite, catalogue, stock or customer data changes during this reconciliation.
+- No implementation status upgrades without direct evidence.
+- No invented legal/tax rules, FX providers, retention periods or operational capabilities.
+- No deletion or collapse of source provenance.
+- The Master Spec remains a proposed design contract until owner approval.
