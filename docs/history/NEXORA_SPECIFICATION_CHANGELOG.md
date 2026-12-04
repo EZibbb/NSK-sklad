@@ -438,3 +438,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Added corresponding non-normative proposal dispositions to the existing open-decision backlog and Master Spec §35. Owner approval, legal retention, independent checkpoint custody, key management, deployment topology and operational cadence remain open; source tracker statuses were not changed.
 - No score increase claimed. No code, DDL, migrations, tests, build or deployment were changed/run. Master Spec remains WORKING DRAFT / NOT APPROVED FOR IMPLEMENTATION.
 - Exact post-write content verification and SHA refresh are recorded in the Document Register.
+
+
+## CHG-2026-12-05-044 — Full acceptance test design mapping (148/148)
+
+- Upgraded SPEC-015 to v0.2. Every one of the 148 primary test rows now has a named fixture bundle, deterministic scenario-overlay key, required test layer, family-specific persisted-state oracle and unique evidence-manifest path. Existing criterion-specific positive/negative scenarios remain authoritative.
+- Added a complete per-family oracle matrix covering stock conservation, inbound reconciliation, CSV preview/job idempotency, product lifecycle, decimal finance, quote/revision snapshots, document artifact integrity, ACL zero-side-effect denial, master-data controls, operational recovery, client synchronization, security and audit verification.
+- Added a per-run evidence manifest contract and strict PASS/FAIL/BLOCKED rules. All 148 rows are now DESIGN_COMPLETE_BLOCKED; no test is marked READY/PASS and no test was run.
+- Updated SPEC-016 with concrete per-family fixture overlays and isolation/concurrency/fault-injection/privacy invariants.
+- Updated Master Spec §36 to make design completeness and execution prohibition explicit.
+- Verified post-write content and refreshed Document Register. No source code, DB, migrations, harness, tests, build or deployment were changed/run. No score increase claimed; total remains 76.35/100.
