@@ -39,7 +39,7 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (67%), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `1866a3bc69654d3ee02618784d096c3ffc7ddb81` |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (67%), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `71c4bf653a9b6e5e284f2d02bf1a4b876e5ea615` |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 | SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
@@ -48,4 +48,4 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-013 | docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected reconciliation of target lifecycles with reservation, transfer, stock, inbound, CSV and product source paths; conflicts/gaps documented; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 802a0bd5e13abc483e4b5775686c2d3dc10ca82f |
 
-| SPEC-014 | docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md | Quantified acceptance-catalogue quality audit; 19 stock criteria given concrete positive/negative scenarios; remaining placeholders and crosswalk checks tracked | TECHNICAL REVIEW / NOT APPROVED FOR IMPLEMENTATION | POST-WRITE VERIFICATION PENDING |
+| SPEC-014 | docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md | Quantified acceptance-catalogue quality audit; 19 stock criteria given concrete positive/negative scenarios; remaining placeholders and crosswalk checks tracked | TECHNICAL REVIEW / NOT APPROVED FOR IMPLEMENTATION | verified audit SHA 29c83517f88fbe29daeb2a351c1b548908ea6c54; catalogue SHA e14f78cc7f01b80df49903eb0d2794f29ccdf5d4; scorecard SHA 71c4bf653a9b6e5e284f2d02bf1a4b876e5ea615 |
