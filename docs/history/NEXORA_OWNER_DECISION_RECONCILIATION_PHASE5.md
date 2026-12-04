@@ -185,3 +185,13 @@ Approved policies:
 - S9: reservations retain immutable creator identity and separate current responsible manager; responsibility follows linked quote reassignment; manager scope follows accessible quotes; director administers all; warehousekeeper has necessary warehouse-only access and no commercial/expiry/release-policy authority; release is a separate reasoned/audited action.
 
 Rows NS-118, NS-336, NS-388, NS-393 and NS-467 moved to `SEMANTIC_REVIEWED`, all with `implementation_status=NOT_VERIFIED`. NS-384 had already been closed at policy level and is not recounted. Exact role × action × ownership × field/API/artifact matrices, warehouse transitions and direct HTTP negative tests remain specification/evidence work. Approval is not implementation evidence.
+
+
+## Owner approval T1–T3 — taxonomy and product attributes — 2026-12-04
+
+Approved decisions:
+- T1: controlled category→subcategory→subgroup hierarchy, stable IDs and parent-child integrity; referenced taxonomy values cannot be physically deleted without controlled reassignment/archive; renames do not rewrite historical documents; legacy values are preserved pending reviewed mapping.
+- T2: normalize case and extra whitespace for matching; explicit reviewed alias mappings only; no automatic merge of similar strings; retain raw CSV values for traceability.
+- T3: permit category-dependent typed attributes with explicit units/validation and separately controlled catalog/quote visibility. This is conditional: concrete attributes require assortment evidence and a separate approved schema; empty optional attributes do not block save.
+
+Rows NS-060, NS-349, NS-350 and NS-356 moved to `SEMANTIC_REVIEWED` with `implementation_status=NOT_VERIFIED`. Legacy mapping/migration, CSV compatibility, detailed taxonomy lifecycle and concrete attribute schema remain technical/specification work. NS-368 and NS-371 remain `OWNER_DECISION_REQUIRED`; they are not covered by T1–T3. No code or data migration was performed. Approval is not implementation evidence.
