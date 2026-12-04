@@ -1799,3 +1799,8 @@ Tracker provenance: NS-480, NS-481, NS-482, NS-485. Owner approval does not prov
 ## Phase 5 row-level reconciliation batch 1 — 2026-12-04
 
 The following source rows were reconciled against already-approved owner decisions and moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`; this closes only the owner-policy question for those source rows, not implementation verification: NS-108, NS-109, NS-294, NS-313, NS-319, NS-320, NS-339, NS-340, NS-357, NS-365, NS-366, NS-372, NS-439, NS-440, NS-460, NS-480, NS-481, NS-482, NS-485, NS-495, NS-522. The applicable approved decisions are C2, C3, C5, C6, C7, C22, C23, C26, C29 and C31–C35 as recorded in the Owner Decision Register. `implementation_status` was deliberately not changed. Remaining technical detail is carried to canonical requirements/Master Spec.
+
+
+## Phase 5 row-level reconciliation batch 2 — 2026-12-04
+
+Already-approved decisions fully cover the source-level owner-policy questions for: NS-154, NS-155, NS-245, NS-341, NS-342, NS-355, NS-369. Mapped respectively to B6–B9, B8, C1, C2, C7, C24 and C28. These rows are now `SEMANTIC_REVIEWED`; no `implementation_status` was raised. Remaining technical detail and implementation evidence are separate work.
