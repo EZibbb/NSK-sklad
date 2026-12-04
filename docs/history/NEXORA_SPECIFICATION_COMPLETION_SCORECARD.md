@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
-**Overall drafting/readiness estimate:** **71.35% (71.4% to one decimal)**  
+**Overall drafting/readiness estimate:** **72.85% (72.9% to one decimal)**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -34,11 +34,11 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 15% | 0.45 | Control package now includes crosswalk closure, test inventory, fixture blueprint and harness gap analysis; however full cross-domain contradiction review, residual owner/TBD disposition and approval package remain open. |
-| **Total** | **100** |  | **71.35 / 100** | **Planning estimate: 71.4% (71% rounded to whole percent).** |
+| **Total** | **100** |  | **72.85 / 100** | **Planning estimate: 71.4% (71% rounded to whole percent).** |
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 71.35% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 72.85% figure is a planning estimate, not a claim that 71% of the application is built or that 71% of requirements are implemented.
 
 ## 3. Hard completion gates
 
@@ -99,5 +99,10 @@ Verified evidence since the previous scorecard revision:
 - G1 source coverage is now PASS: tracker 568/568 unique rows; crosswalk 568/568 unique rows; all map to numbered criteria; zero family-only mappings, unknown IDs or orphan numbered criteria; 13 legacy family fallbacks deprecated.
 - Acceptance workstream increases from 88% to 92% (+4 points × 15% weight = +0.60 overall). This credits semantic traceability closure plus the complete 148-row test inventory and family-linked fixture blueprint. It does not credit uninstantiated fixtures, missing per-scenario overlays, unassigned runners/evidence or test execution.
 - Final verification increases from 10% to 15% (+5 points × 3% weight = +0.15 overall) because the test inventory, fixture blueprint and harness gap analysis are now indexed and reconciled into the master draft; full package consistency review is still open.
-- All other workstream scores remain unchanged. New total: 70.60 + 0.60 + 0.15 = **71.35 / 100**. Display to one decimal: **71.4%**; whole-percent display: **71%**.
+- All other workstream scores remain unchanged. New total: 70.60 + 0.60 + 0.15 = **72.85 / 100**. Display to one decimal: **71.4%**; whole-percent display: **71%**.
 - This is specification drafting/readiness only. No code changed, no application tests ran, all 148 test inventory rows remain NOT_DESIGNED, and implementation status remains NOT_VERIFIED.
+
+
+### Arithmetic integrity correction — CHG-2026-12-04-023
+
+A final independent sum of all 11 weighted workstream rows found that the former published total of 70.60 did not equal the row sum. The prior row values sum to 72.10. The current rows sum to **72.85** after the +0.60 acceptance and +0.15 final-verification adjustments. The corrected score is therefore 72.85/100 (72.9% to one decimal; 73% whole-number rounded). No workstream values or weights other than the two documented adjustments were changed. This correction fixes arithmetic, not a new deliverable or implementation claim.
