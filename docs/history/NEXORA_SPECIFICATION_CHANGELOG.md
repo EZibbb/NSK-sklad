@@ -463,3 +463,20 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Upgraded SPEC-015 to v0.3: added a canonical JSON evidence-manifest schema, mandatory assertion categories for preconditions/request/response/persisted deltas/side effects/replay-race-fault/evidence, and strict status transition rules. Tests with unresolved endpoint mappings or policy inputs remain BLOCKED.
 - Updated Master Spec §36.2 to bind the fixture and evidence contracts. The 148 primary test rows remain DESIGN_COMPLETE_BLOCKED; no tests or harness were executed/implemented.
 - No application code, DDL, migrations, build or deployment were changed. All modified files were fetched after writing and exact content was compared.
+
+
+## CHG-2026-12-05-001 — Master Specification consolidated into one approval candidate
+
+**Date:** 2026-12-05
+
+**Changed:** `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md`
+
+- Rebuilt the normative document sequence as §§1–21 and removed superseded intermediate drafting snapshots and embedded scorecard arithmetic from the Master Spec body.
+- Reconciled the approval-package status with the current source artifacts: 568 tracker rows; 148 numbered criteria with positive/negative scenarios; 148 primary test rows mapped one-to-one and classified `DESIGN_COMPLETE_BLOCKED`; 13 fixture groups and a defined evidence-manifest contract.
+- Corrected stale statements that described the 148 test rows as `NOT_DESIGNED`, and corrected supporting-document version references to SPEC-008 v0.3 and SPEC-015 v0.3.
+- Preserved all 20 tracker rows still marked `OWNER_DECISION_REQUIRED`; no tracker status was changed. Security recommendations remain proposals, and legal/operational items remain explicit approval or release gates.
+- The Master Spec is now an **approval candidate**, not an approved implementation baseline. Individual A/B/C/S/T/P decisions do not constitute approval of this exact consolidated document.
+
+**Verification:** The Master Spec was fetched after write and its exact blob SHA verified as `76d01b2aa7f5c8b8479f63f4066fc11892ec3ba4`.
+
+**Not performed:** No application code, database, migration, test harness, tests, build, CI or deployment was changed or run. No implementation status was promoted.
