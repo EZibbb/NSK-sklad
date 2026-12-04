@@ -88,6 +88,6 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 - A score of 100% means the specification package is complete and ready for approval review; only explicit owner approval makes it the approved v1.0 baseline.
 
 
-### Acceptance criteria reassessment — Batch 016
+### Acceptance criteria reassessment — Batch 017
 
-135/148 numbered criteria (91.2%) now have criterion-specific positive and negative scenarios across STK, INB, CSV, PRD, FIN, QTE, DOC, ACL, REG, OPS and SYNC. The remaining 13 numbered criteria and 13 family-level criteria remain open; the 568-row crosswalk parser audit is pending. Acceptance workstream score raised from 78% to 88% (+10 points), contributing +1.50 weighted points (15% weight) and moving overall readiness from 69.10 to 70.60/100 (71% rounded). This is specification quality only: all criteria remain NOT_VERIFIED and no application tests were run.
+148/148 numbered criteria (100%) now have criterion-specific positive and negative scenarios across all 13 families. The 13 family-level fallback criteria and 30 family-only source mappings remain for semantic disposition. Structural audit: tracker 568/568 unique source keys; crosswalk 568 rows, no duplicate source keys, no missing mappings and no unknown acceptance IDs. The crosswalk file extension/content mismatch (.csv path containing Markdown table) must be normalized. Acceptance workstream remains 88% pending traceability closure; weighted overall readiness remains 70.60/100 (71% rounded). This is specification quality only: all criteria remain NOT_VERIFIED and no application tests were run.
