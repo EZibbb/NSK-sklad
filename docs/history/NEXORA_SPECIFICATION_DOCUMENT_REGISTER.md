@@ -7,7 +7,7 @@
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization, API, logical data model and state-machine contracts, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | ffbf459ce547a155e494d94a4c9f8b4dd6965cf6 |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization, API, logical data model, state-machine and security/session contracts, TBDs and approval gates. | WORKING DRAFT / REGISTERED | 93d01cc5163d3945ab500c8b4790b26f4e851696 |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
 | SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source rows mapped to numbered acceptance criteria; zero family-only mappings, unknown IDs or orphan criteria; 13 legacy family fallbacks deprecated. | WORKING DRAFT / REGISTERED | CURRENT SHA NOT REFETCHED IN THIS INDEX REPAIR |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | WORKING DRAFT / REGISTERED | `bd98cf53d3395830b46a64af741bcc37654c78f4` |
