@@ -247,3 +247,38 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 - Harness implementation: NOT_STARTED.
 - Test execution: NOT_RUN.
 - No code changed by this specification.
+
+
+## 8. SPEC-015 v0.2 execution overlays and fixture assignment
+
+SPEC-015 v0.2 assigns every primary acceptance test a deterministic fixture bundle. The family bundle is the minimum dataset; each test must add a scenario overlay keyed by its immutable test ID. The overlay must declare exact IDs, initial persisted rows, quantities, actor/session context, expected transitions, fault point (if any), and cleanup boundary. No test may depend on default startup seed data or wall-clock timestamps.
+
+| Test family | Required fixture bundles | Mandatory scenario overlay |
+|---|---|---|
+| STK | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER | Before-state bucket snapshot; exact integer quantities; source/destination grants; operation key; expected document, bucket, ledger and audit deltas. |
+| INB | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-INBOUND, F-STOCK | Supplier/order/shipment identity; ordered/dispatched/received quantities; partial receipts and discrepancy outcomes; immutable source snapshot. |
+| CSV | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-CSV, F-STOCK | Source file bytes + SHA-256; parser profile; preview token; catalog/source version; expiry; row-level validation outcomes; job/checkpoint state. |
+| PRD | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-COMMERCIAL | Product lifecycle state, linked operational references, role and tenant, archive blockers, page/filter/cursor values. |
+| FIN | F-IDENTITY, F-COMMERCIAL, F-FINANCE, F-DOCUMENT | Decimal input vector, currency, discount/tax/FX snapshots, explicit policy version and independent oracle output. Block until unresolved finance parameters are approved. |
+| QTE | F-IDENTITY, F-COMMERCIAL, F-FINANCE, F-DOCUMENT | Quote root/revision, creator/current assignee, seller allowlist, legal snapshot, issue state, generated PDF manifest. |
+| DOC | F-IDENTITY, F-COMMERCIAL, F-DOCUMENT, F-OPERATIONS | Revision-bound artifact, content hash, ACL principal, retention/legal-hold state, archive/restore event. |
+| ACL | F-IDENTITY plus every resource bundle touched by the route | Actor role, tenant, membership, object owner/assignee, warehouse grants, requested field projection and query/filter/export shape. |
+| REG | F-IDENTITY, F-COMMERCIAL, F-DOCUMENT | Legal entity type, synthetic identifiers, field sensitivity, duplicate candidates, seller assignment and immutable issued snapshot. |
+| OPS | F-IDENTITY, F-OPERATIONS, F-SECURITY | Deployment profile, migration checksums, backup/archive bytes, restore target, failure injection and monitoring time window. |
+| SYNC | F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION | Controlled response barrier, session generation, request order, mutation operation ID, version and expected client state. |
+| SEC | F-IDENTITY, F-SECURITY, F-COMMERCIAL, F-DOCUMENT | Synthetic attack payloads, cookie jar, Origin/CSRF variants, session/MFA state, browser storage snapshot, upload/download fixture. |
+| AUDIT | F-IDENTITY, F-STOCK, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-OPERATIONS | Ordered event stream, expected chain position/hash, checkpoint manifest, legal hold/retention class and independent verifier input. |
+
+### Fixture invariants
+
+1. Each test starts from a fresh isolated database or a documented immutable baseline plus deterministic reset; tests must not share mutable state.
+2. Tenant A and Tenant B have deliberately overlapping business identifiers where relevant, proving tenant scope is based on server-side tenant identity rather than globally unique-looking labels.
+3. Director, Manager and Warehousekeeper fixtures include positive and negative warehouse assignments, current and former quote assignees, active/inactive memberships, and separate real/represented identities for impersonation tests.
+4. Every quantity fixture includes a before-state snapshot and an independently calculated expected after-state. Transit, physical, reserve and free quantities are distinct fields.
+5. Concurrency fixtures use independent database connections/processes synchronized by a barrier. Sequentially replaying requests is not concurrency evidence.
+6. Fault injection names the exact transaction boundary and asserts rollback across every affected table, including operation/idempotency record, document, stock bucket, ledger and audit.
+7. File fixtures are synthetic and immutable; the manifest stores byte length and SHA-256. Never use real customer documents, personal identifiers, credentials or bank details.
+8. Finance tests cannot become READY until the rounding, tax and FX policy version is explicitly approved; a reference calculator must be independent from production code.
+9. Target-only entities remain NOT_APPLICABLE_TO_CURRENT_BASELINE for current-source characterization, but are mandatory acceptance fixtures for target implementation.
+10. Fixture cleanup must preserve exported evidence and must never erase a production-like audit archive being verified.
+
