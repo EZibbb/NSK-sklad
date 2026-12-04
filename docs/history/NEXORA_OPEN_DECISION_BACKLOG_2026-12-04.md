@@ -1,0 +1,43 @@
+# NEXORA — Open Decision / Specification Backlog
+
+**Snapshot:** 2026-12-04  
+**Source:** `docs/history/NEXORA_REQUIREMENT_REVIEW_TRACKER.csv`  
+**Scope:** Exact 20 rows whose current `review_status` is `OWNER_DECISION_REQUIRED`.  
+**Important:** This is a decision/specification backlog, not a claim that all 20 require a fresh owner vote. Several rows contain partial or full policy decisions but retain unresolved technical, legal, field-level or evidence details. Implementation status remains NOT_VERIFIED unless separately proven.
+
+| Review row | Legacy ID | Family | Settled / partially settled | Remaining work |
+|---:|---|---|---|---|
+| 005 | NS-048 | CR-ACL / CR-AUDIT | Preserve stable actor identity and immutable action history; restrict personal-data access; B14 governs customer export/deletion and legal hold boundaries. | Legal basis, exact retention duration, exceptions and anonymization schedule; reconcile actor identity with personal-data minimization. |
+| 012 | NS-025 | CR-AUDIT | Append-only history and detectable tampering/integrity verification required. | Select mechanism, trust boundary, event classes, archive and retention schedule; verify threat model. |
+| 016 | NS-053 | CR-OPS | Production gate and scalable 3×10 initial profile; B15 requires safe expansion/migration. | Choose hosting/topology; persistent storage, TLS/proxy, secrets/bootstrap, smoke/rollback, named operator and runbook. |
+| 155 | NS-181 | CR-OPS | Initial profile: 3 tenants × 10 concurrent users. | Benchmark realistic datasets and set measured p50/p95, memory, throughput and CI budgets; do not invent thresholds. |
+| 158 | NS-184 | CR-SYNC | Bounded snapshots/responses required for initial 3×10 profile. | Measure and set per-resource byte/serialization limits and monitoring thresholds. |
+| 192 | NS-218 | CR-OPS | Scale beyond 3×10 without data loss, tenant-isolation or history breach. | Select topology; define capacity triggers, DB/infrastructure migration, rollback and evidence. Consolidates NS-053 and backup/recovery decisions. |
+| 207 | NS-233 | CR-SEC / CR-ACL | Security/session lifecycle requirements exist. | Approve cookie-only, bearer-only or deliberate dual model; specify attributes, exposure, rotation/revocation, CSRF and proxy/TLS dependency. |
+| 232 | NS-258 | CR-OPS | 99.5% monthly availability target; maintenance notice, rollback and incident response-start targets B11–B13. | Define measurement/exclusions, alert thresholds, support coverage, severity, escalation, ownership and safe log retention. |
+| 240 | NS-266 | CR-ACL / CR-AUDIT | Director full audit visibility/export; manager limited to own authorized scope; warehousekeeper warehouse-operation scope. | Complete role × event × field × filter × export matrix; test alternate query parameters and impersonation metadata. |
+| 318 | NS-344 | CR-QTE / CR-ACL / CR-DOC | Counterparty types and shared profile concepts approved (C27). | Exact required fields by legal form/jurisdiction, field-level ACL and validation/legal review. |
+| 342 | NS-368 | CR-ACL / CR-PRD / CR-AUDIT | Product lifecycle permissions must be separated by action and field. | Approve/finalize role × action × field matrix for create/edit/archive/restore, prices, attributes, media, taxonomy and bulk actions. |
+| 359 | NS-385 | CR-STK | Reservation lifecycle states approved (C24). | Expiry duration/start event, extension authority, expiry transition, quote-status interaction and audit evidence. No unapproved auto-release. |
+| 365 | NS-391 | CR-ACL | Shared corporate counterparty directory; manager may add/reuse; director administers; quote history follows quote ACL (A7). | Field-level edit rights, personal/contact data visibility and exact read/update/archive boundaries. |
+| 398 | NS-424 | CR-QTE | Multiple seller organizations supported; legal details are type-dependent (C26). | Approve supported legal forms and conditional field rules with qualified legal/accounting review. |
+| 399 | NS-425 | CR-QTE / CR-FIN / CR-DOC / CR-ACL | Seller legal details and quote revision snapshots required. | Exact requisites and requiredness by legal form/document; sensitive-field ACL and legal validation. |
+| 400 | NS-426 | CR-QTE / CR-ACL | Multiple sellers; director-managed allowlists; manager cannot self-authorize; seller snapshot on issued quote. | Finalize default seller selection, exception and change workflow; archive dependency rules. |
+| 404 | NS-430 | CR-QTE / CR-ACL / CR-DOC | Bank requisites sensitive; warehousekeeper must not see them (C27). | Exact stored/displayed fields, role visibility, account cardinality and versioning; quote snapshot policy. |
+| 409 | NS-435 | CR-QTE / CR-ACL / CR-AUDIT | Server-side validation, role enforcement and negative tests required. | Finalize field × role × action matrix after seller/counterparty decisions; test duplicates, archive, snapshots and forbidden access. |
+| 436 | NS-462 | CR-DOC / CR-ACL / CR-OPS | Issued revisions and official PDFs preserved; cancellation does not delete history (C30). | Draft/cancelled artifact cleanup, archive and retention timing under B14, backup cycle and legal hold. |
+| 447 | NS-473 | CR-ACL / CR-SEC | Explicit impersonation exit and dual actor attribution required (A10). | Choose reauthentication vs short-lived scoped return grant; expiry, scope and replay protections. |
+
+## Work sequencing
+
+1. **Security foundations:** NS-233, NS-025, NS-266, NS-473, NS-048.
+2. **Role and master-data policy:** NS-368, NS-344, NS-391, NS-424, NS-425, NS-426, NS-430, NS-435.
+3. **Stock and document lifecycle:** NS-385, NS-462.
+4. **Production and capacity:** NS-053, NS-181, NS-184, NS-218, NS-258.
+
+## Control rules
+
+- Do not change tracker review status merely because this backlog was created.
+- Do not convert owner approval into implementation verification.
+- Legal retention, jurisdiction-specific seller fields and session architecture remain explicit decisions/TBD until properly resolved.
+- When a decision is settled, update the source tracker row, Owner Decision Register, review log, Phase 5 reconciliation and this backlog as applicable; verify all saved contents.
