@@ -144,3 +144,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - No completed audits, decisions, tracker rows or specification artifacts were removed or reverted.
 - Scorecard post-write verified blob SHA: 2ff98b301ebb4dcbb98ce141410e98a62b57191e.
 - No code or tests changed/run.
+
+
+## CHG-2026-12-04-011 — Supplier inbound acceptance scenarios
+
+- Replaced generic positive/negative templates for AC-CR-INB-001 through AC-CR-INB-012 with concrete supplier-inbound test scenarios.
+- Coverage includes review/order/shipment separation, review lifecycle, supplier/product snapshots, dispatch confirmation, partial receipt, atomic bucket/ledger changes, idempotency and concurrency, discrepancies, source traceability, duplicate-source handling, role separation and supplier returns.
+- Updated SPEC-014: 31 of 148 numbered criteria now have criterion-specific positive/negative scenarios (19 stock + 12 inbound); 117 numbered criteria and 13 family-level criteria remain. Corrected quantified audit table and coverage description.
+- Updated scorecard evidence and Master Specification section 22. Overall score remains 66.40/100 (66%); this increment is not sufficient to change the conservative acceptance-workstream rating while most criteria and crosswalk validation remain open.
+- Updated SPEC-014 register entry.
+- Post-write verification pending in this entry; no code or tests changed/run.
