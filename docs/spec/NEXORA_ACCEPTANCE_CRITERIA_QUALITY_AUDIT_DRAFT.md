@@ -64,10 +64,9 @@ The 13 family-level entries are retained solely for backward compatibility with 
 
 ## 7. Next sequence
 
-1. Mark the 13 family-level fallback entries as deprecated in the catalogue and ensure no active crosswalk uses them.
-2. Produce an executable test inventory with fixtures, test IDs, expected results, evidence owners and run environments.
-3. Reconcile remaining owner-decision items and close specification contradictions/TBDs.
-4. Complete final API/data/state/security/acceptance cross-domain consistency review.
+1. Produce an executable test inventory with fixtures, test IDs, expected results, evidence owners and run environments.
+2. Reconcile remaining owner-decision items and close specification contradictions/TBDs.
+3. Complete final API/data/state/security/acceptance cross-domain consistency review.
 
 
 ## 8. Batch 016 — Registry, operations and synchronization scenarios
