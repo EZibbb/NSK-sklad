@@ -1809,3 +1809,8 @@ Already-approved decisions fully cover the source-level owner-policy questions f
 ## Phase 5 row-level reconciliation batch 3 — 2026-12-04
 
 Already-approved owner decisions fully cover the source-level policy questions for: NS-052 (B6–B10: backup, protection, recovery objectives, restore tests and operator monitoring), NS-054 and NS-100 (C1: strict product archive blocking without exception or quantity mutation), NS-431 and NS-499 (C21: seller/jurisdiction-specific tax policy without assumed universal rates, with immutable issued-quote snapshots), and NS-459 (C24: free-stock/quote-line bounds, partial fulfilment/release and multi-warehouse allocation). These six rows were moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`. Remaining technical specification, legal configuration and implementation evidence are explicitly retained as follow-up work; `implementation_status` was not changed.
+
+
+## Phase 5 row-level reconciliation batch 4 — 2026-12-04
+
+Already-approved owner decisions fully cover the source-level policy questions for: NS-392 (A6/C26), NS-401 (C25), NS-415 (C21), NS-427 (C27), NS-428 (C27), NS-429 (C27), NS-469 (A6/C26), NS-470 (A7/C27), NS-475 (A8/C17). These nine rows were moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`. Remaining field-level specifications, configurable formats, legal validation and implementation evidence remain explicit follow-up work. `implementation_status` was not changed.
