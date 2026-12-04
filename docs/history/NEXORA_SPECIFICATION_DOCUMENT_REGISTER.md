@@ -37,9 +37,9 @@ Any new document or material edit must update this register and the Specificatio
 
 | CTRL-003 | `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` | Exact 20-row owner-decision/specification backlog, split into settled policy and remaining work | ACTIVE BACKLOG / VERIFIED | `307ac289841a35b1b2a949aa661a4c92e9a0b2da` |
 
-| SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
+| SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Security/session target v0.2: approved S1–S6 policy, password history, Director TOTP MFA, recovery, session lifecycle, CSRF target, impersonation and 12 acceptance cases | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | 4941f58ca517fc3ef982f5e9f0247dc9082873cf |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (75.85%; 75.9% to one decimal), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `47f7eef485c776328cbbeaa778dff798ba097cf0` |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion scorecard (76.35%; 76.4% to one decimal), ten approval gates, definition of done and evidence-based progress rules | ACTIVE CONTROL / BASELINE 2026-12-05 | 740c7c5a9d8d3fe9abf4456f8d88478b38194588 |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 
@@ -56,3 +56,5 @@ Any new document or material edit must update this register and the Specificatio
 | SPEC-017 | docs/spec/NEXORA_TEST_HARNESS_GAP_ANALYSIS_DRAFT.md | Source-inspected current test scripts and test harness foundations; target harness architecture H-01–H-09 and 12 closure gaps | TEST ARCHITECTURE / NOT APPROVED FOR IMPLEMENTATION | 40b13bf43eca6527e698b9fb0c84f589a59a33bc |
 
 | SPEC-011 | `docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md` | Source-inspected SQLite comparison; DATA-01–DATA-10 mapped to logical model v0.2; no migrations/tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `562e6b361017154547b3a5d6858b268f433727fa` |
+
+| SPEC-018 | `docs/spec/NEXORA_SECURITY_SOURCE_RECONCILIATION_DRAFT.md` | Source-to-target security reconciliation: 12 auth/session/MFA/CSRF/impersonation/rate-limit/ingress/audit gap groups mapped to SPEC-008 v0.2; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | c7f32f455be32c317159ca9bdec9b3c337ab6095 |
