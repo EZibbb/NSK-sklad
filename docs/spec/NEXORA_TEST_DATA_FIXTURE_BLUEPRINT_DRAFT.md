@@ -1,0 +1,249 @@
+# NEXORA — Deterministic Test Data and Fixture Blueprint
+
+**Document ID:** SPEC-016  
+**Version:** 0.1  
+**Date:** 2026-12-04  
+**Status:** TEST DESIGN DRAFT — NOT APPROVED FOR IMPLEMENTATION  
+**Purpose:** Define repeatable, synthetic, isolated fixtures for acceptance tests. This document is a test-data contract only; it does not create production seed data or change application code.
+
+## 1. Authority and separation of concerns
+
+This blueprint is derived from the target logical model in `NEXORA_DATA_MODEL_DRAFT.md`, the API/role/state-machine drafts, and a read-only inspection of the current repository.
+
+The current application baseline and the target NEXORA acceptance model must not be conflated:
+
+- Current source exposes roles `manager`, `storekeeper`, `admin`; default member IDs include `usr-director`, `usr-manager-1`, `usr-storekeeper`. Current default warehouse IDs are `msk`, `spb`, `rov`. The current source model does not contain a tenant entity, quote/seller/counterparty entities, supplier shipment aggregate, or the full target reservation/transfer line model.
+- Target acceptance fixtures include tenant isolation, commercial entities, richer reservations/transfers, import jobs and immutable artifacts. These are logical test fixtures for the specified target and must be marked `NOT_APPLICABLE_TO_CURRENT_BASELINE` until the relevant implementation exists.
+- Existing default seed data is not a deterministic test fixture: current team creation timestamps use wall-clock time and catalog seed reads a repository CSV. Acceptance tests must use isolated temporary databases and explicitly seeded records rather than relying on default startup seed contents.
+- Never use real customer, employee, supplier, password, bank or tax data. All names, identifiers and values below are synthetic.
+
+## 2. Fixture execution contract
+
+1. Create a fresh isolated database per test or per explicitly declared test scenario. Never share mutable database state between unrelated tests.
+2. Apply migrations in order, record migration checksums, and assert foreign-key enforcement before inserting fixture data.
+3. Seed using stable fixture IDs and fixed UTC timestamps (e.g. `2026-01-15T10:00:00.000Z`). Do not use `Date.now()`, random IDs, production seed CSV or implicit default rows.
+4. Seed in dependency order: tenant/company → users/roles → warehouses → taxonomy/products → stock buckets → business documents → ledger/audit → import/quote/artifact records.
+5. Use test-only password/session helpers. Do not store a shared plaintext password in fixture files. Session tokens are generated per test and only token hashes may be persisted.
+6. For every test, capture a before-state snapshot, execute one command, capture after-state, and assert both intended changes and absence of unintended changes.
+7. For rollback/fault-injection tests, inject failures at named transaction boundaries and verify all affected tables, not only the HTTP response.
+8. Concurrency tests require independent DB connections (and, where supported, separate processes) synchronized by an explicit barrier. A single connection or sequential requests are not concurrency evidence.
+9. Each test must clean up its temporary DB and generated files, while preserving exported evidence outside the DB before cleanup.
+10. Fixed clocks, deterministic ID generators and injectable fault points are test harness requirements; their implementation is a future engineering task, not assumed available today.
+
+## 3. Stable fixture catalogue
+
+### F-IDENTITY — Tenant, company and actors
+
+| Fixture ID | Stable key | Synthetic values / purpose |
+|---|---|---|
+| TEN-A | `tenant-a` | Primary synthetic company; active; profile complete |
+| TEN-B | `tenant-b` | Isolation control company; active; separate data boundary |
+| CO-A | `company-a` | Fictional legal entity “Nexora Demo LLC”; tax identifiers use reserved test patterns only |
+| U-DIR-A | `user-dir-a` | Director for TEN-A; active; MFA-enabled in target tests |
+| U-MGR-A | `user-mgr-a` | Manager for TEN-A; creator/assignee scenarios |
+| U-MGR-A2 | `user-mgr-a2` | Second manager for ownership/assignment and concurrency tests |
+| U-WH-A | `user-wh-a` | Warehousekeeper for TEN-A |
+| U-DIR-B | `user-dir-b` | Director for TEN-B; cross-tenant isolation control |
+| U-DISABLED-A | `user-disabled-a` | Disabled former employee; session revocation tests |
+| U-OUTSIDE | `user-no-tenant` | Authenticated identity with no active tenant membership, only if supported by the target model |
+
+Current-baseline mapping: `U-DIR-A → usr-director`, `U-MGR-A → usr-manager-1`, `U-WH-A → usr-storekeeper`; role value `admin` represents the current Director role. These mappings are characterization aliases, not proof of tenant support. U-MGR-A2, TEN-A/TEN-B, MFA and disabled-session cases require target capabilities.
+
+### F-WAREHOUSE — Warehouses
+
+| Fixture ID | Stable key | Current-source alias | Purpose |
+|---|---|---|---|
+| WH-MSK | `warehouse-msk` | `msk` | Primary source warehouse |
+| WH-SPB | `warehouse-spb` | `spb` | Destination / partial receipt |
+| WH-ROV | `warehouse-rov` | `rov` | Third location / isolation and aggregation |
+| WH-ARCH | `warehouse-archived` | None | Archived warehouse with no live quantities |
+| WH-BLOCK | `warehouse-blocked` | None | Warehouse with active stock/documents; archive must be blocked |
+
+The three current-source aliases match the current default warehouse IDs. Other fixture warehouses are target-only until created through supported test setup.
+
+### F-PRODUCT — Products and taxonomy
+
+| Fixture ID | Stable key | SKU | Name | Category | State | Min stock |
+|---|---|---|---|---|---|---:|
+| PRD-A | `product-a` | `NX-DEMO-001` | Demo pump | Equipment | ACTIVE | 5 |
+| PRD-B | `product-b` | `NX-DEMO-002` | Demo valve | Components | ACTIVE | 2 |
+| PRD-C | `product-c` | `NX-DEMO-003` | Demo sensor | Components | ACTIVE | 0 |
+| PRD-ARCH | `product-archived` | `NX-DEMO-004` | Archived demo part | Components | ARCHIVED | 0 |
+| PRD-DUP | `product-duplicate-sku` | `NX-DEMO-001` | Duplicate SKU candidate | Equipment | CANDIDATE | 0 |
+
+PRD-DUP is a negative-fixture candidate and must not coexist with PRD-A in a valid committed catalogue if SKU uniqueness is tenant-scoped. Tests that require it must seed it in a separate transaction expected to fail or in a deliberately corrupted database copy.
+
+Suggested PRD-A USD price tiers: stop=80.00, partner=90.00, wholesale=100.00, retail=125.00, site=130.00. PRD-B: 12.50 / 14.00 / 15.00 / 18.00 / 19.00. PRD-C has nullable tiers for missing-price and validation cases. These values are synthetic and are not a commercial price policy.
+
+### F-STOCK — Stock baseline
+
+The following is the clean baseline snapshot before a test executes. All quantities are integer units.
+
+| Product | Warehouse | Physical | Reserved | Free |
+|---|---|---:|---:|---:|
+| PRD-A | WH-MSK | 20 | 5 | 15 |
+| PRD-A | WH-SPB | 8 | 2 | 6 |
+| PRD-A | WH-ROV | 0 | 0 | 0 |
+| PRD-B | WH-MSK | 3 | 0 | 3 |
+| PRD-B | WH-SPB | 10 | 0 | 10 |
+| PRD-C | WH-MSK | 0 | 0 | 0 |
+
+Baseline PRD-A totals: physical=28, reserve=7, free=21. Internal transit and supplier incoming transit are separate dimensions and are not included in physical/free. The baseline contains no in-flight documents; tests add them explicitly and assert the related transit buckets.
+
+### F-RESERVATION — Reservation lifecycle
+
+| Fixture ID | Product / warehouse | Quantity | Owner | Initial state | Scenario |
+|---|---|---:|---|---|---|
+| RSV-ACT-01 | PRD-A / WH-MSK | 5 | U-MGR-A | ACTIVE | Partial fulfil/release and ownership |
+| RSV-ACT-02 | PRD-A / WH-MSK | 3 | U-MGR-A2 | ACTIVE | Aggregate reserve and concurrent operations |
+| RSV-ACT-03 | PRD-A / WH-SPB | 2 | U-MGR-A | ACTIVE | Warehouse scoping |
+| RSV-EXP-01 | PRD-B / WH-MSK | 1 | U-MGR-A | ACTIVE, expiry in past under fixed clock | Expiry worker/transition |
+| RSV-TERM-01 | PRD-B / WH-SPB | 2 | U-MGR-A | FULFILLED | Terminal-state mutation rejection |
+
+For clean stock arithmetic, seed RSV-ACT-01 and RSV-ACT-02 together only in a dedicated reservation fixture snapshot whose PRD-A/WH-MSK reserve bucket is 8; do not overlay them on the baseline reserve=5 without adjusting the fixture declaration. The canonical baseline and scenario overlays must each reconcile exactly.
+
+### F-TRANSFER — Internal transfer lifecycle
+
+| Fixture ID | Product | From → To | Quantity | State | Purpose |
+|---|---|---|---:|---|---|
+| TR-DRAFT-01 | PRD-A | WH-MSK → WH-SPB | 4 | DRAFT / REQUESTED | Approval and no movement before dispatch |
+| TR-TRANSIT-01 | PRD-A | WH-MSK → WH-SPB | 4 | IN_TRANSIT | Partial receipt and loss/damage accounting |
+| TR-RECEIVED-01 | PRD-B | WH-SPB → WH-ROV | 3 | RECEIVED | Terminal-state protection |
+| TR-CANCEL-01 | PRD-A | WH-MSK → WH-ROV | 2 | CANCELLED before dispatch | Cancellation without physical movement |
+| TR-SELF-APPROVE-01 | PRD-B | WH-MSK → WH-SPB | 1 | PENDING_APPROVAL | Self-approval negative case |
+
+TR-TRANSIT-01 scenario overlay: subtract 4 from source physical and add 4 to internal transit at destination; receiving 2, then 1, leaves 1 in transit. Received quantity cannot exceed dispatched quantity. A dispatched transfer cancellation must not silently restore source stock; physical return requires a separate measured return receipt.
+
+### F-INBOUND — Supplier review, order, shipment and receipt
+
+| Fixture ID | Stable key | State / quantities | Purpose |
+|---|---|---|---|
+| SUP-A | `supplier-a` | Active synthetic supplier “Northwind Parts Demo” | Supplier reference |
+| REV-01 | `review-01` | REQUIRES_DETAILS; no shipment | CSV review lifecycle |
+| REV-02 | `review-02` | CLOSED_WITHOUT_SHIPMENT; reason supplied | Terminal review state |
+| ORD-01 | `supplier-order-01` | ORDERED 15 units PRD-A; DISPATCHED 12 | Ordered vs dispatched distinction |
+| SHP-01 | `supplier-shipment-01` | IN_TRANSIT; dispatched 12, received 0 | Incoming transit |
+| SHP-LINE-01 | `shipment-line-01` | PRD-A dispatched 12, received 0 | Partial receipt |
+| SHP-LINE-02 | `shipment-line-02` | PRD-B dispatched 5, received 2 | Receipt cap and remaining transit |
+
+Supplier transit overlay is 12 units of PRD-A and 3 units of PRD-B. Receiving 5 units of PRD-A moves exactly 5 from incoming transit to physical stock; it does not affect internal transfer transit.
+
+### F-COMMERCIAL — Seller, counterparty, quote and artifact
+
+| Fixture ID | Stable key | Synthetic content / purpose |
+|---|---|---|
+| SELL-A | `seller-a` | Fictional seller entity “Nexora Demo LLC”; valid test-only legal profile |
+| SELL-B | `seller-b` | Second fictional seller; used for seller assignment and snapshot changes |
+| CP-COMPANY | `counterparty-company-a` | Fictional buyer “Contoso Demo Ltd.” |
+| CP-PERSON | `counterparty-person-a` | Fictional contact “Alex Example”; non-real contact details under reserved example domains |
+| QTE-DRAFT-01 | `quote-draft-01` | Created by U-MGR-A, assigned to U-MGR-A; editable draft |
+| QTE-ASSIGNED-01 | `quote-assigned-01` | Created by U-MGR-A, currently assigned to U-MGR-A2; tests creator ≠ assignee |
+| QTE-ISSUED-01 | `quote-issued-01` | Issued revision 1; immutable seller/buyer/terms/totals snapshots |
+| QTE-CUSTOM-01 | `quote-custom-line-01` | Custom line with null product_id and immutable product description snapshot |
+| ART-PDF-01 | `artifact-pdf-rev1` | Synthetic PDF bound to QTE-ISSUED-01 revision 1; fixed content hash |
+| ART-OLD-01 | `artifact-old-rev` | Prior revision artifact; retention and access tests |
+
+Quote fixture totals must be computed by the finance test oracle using the approved rounding/discount/tax policy. Until those owner decisions are finalized, expected monetary totals remain parameterized and must not be hard-coded from an assumed policy.
+
+### F-IMPORT — CSV/import fixtures
+
+| Fixture ID | Source file / job | Rows and purpose |
+|---|---|---|
+| CSV-VALID-01 | UTF-8 CSV | New product, existing product update, warehouse stock columns; expected preview only |
+| CSV-DUPSKU-01 | UTF-8 CSV | Two rows normalize to same SKU; reject or explicit conflict, never arbitrary merge |
+| CSV-MALFORMED-01 | CSV | Broken quote/column count/invalid encoding; parser diagnostic |
+| CSV-FORMULA-01 | CSV | Cells beginning `=`, `+`, `-`, `@`, tab or CR; export must neutralize spreadsheet formulas |
+| CSV-STALE-01 | Import job | Catalog version changes after preview; confirmation rejected as stale |
+| CSV-REPLAY-01 | Import job | Same confirmation token submitted twice; second request replay-safe/no duplicate mutation |
+| CSV-LARGE-01 | Generated deterministic dataset | Approved volume/performance boundary; exact row count parameter TBD |
+
+The original bytes and SHA-256 of each fixture file must be stored with the test evidence. CSV fixtures must exercise quoted commas, embedded newlines, escaped quotes, BOM policy, duplicate normalized headers, locale-specific decimals and empty optional fields.
+
+### F-SECURITY — Authentication and authorization
+
+| Fixture ID | Actor/session | Purpose |
+|---|---|---|
+| SEC-ANON | No cookie/token | 401 and no side effects |
+| SEC-MGR | U-MGR-A valid session | Manager allow/deny matrix |
+| SEC-WH | U-WH-A valid session | Warehousekeeper allow/deny matrix |
+| SEC-DIR | U-DIR-A valid session + MFA | Director-only controls |
+| SEC-REVOKED | Previously valid, revoked session | Reject after revocation |
+| SEC-EXPIRED | Session expired under fixed clock | Reject after absolute/idle expiry |
+| SEC-IMPERSONATED | Real Director + represented Manager | Dual actor attribution and safe exit |
+| SEC-CROSS-TENANT | TEN-A actor requests TEN-B object | Deny without revealing object existence |
+| SEC-DISABLED | U-DISABLED-A with previously issued session | Revoke/deny after deactivation |
+
+For each protected resource/action, assert HTTP status, response shape, database unchanged, no ledger/audit side effects unless a denied-access event is explicitly required by policy, and no data leakage in response/body/export.
+
+### F-OPERATIONS — Migration, backup, readiness and failure cases
+
+| Fixture ID | State | Purpose |
+|---|---|---|
+| OPS-CLEAN-DB | Empty supported schema | Fresh migration path |
+| OPS-LEGACY-DB | Copy of anonymized legacy schema with valid data | Forward migration preservation |
+| OPS-CORRUPT-DB | Copy with negative/fractional/orphan/inconsistent rows | Migration stop/report; never silent repair |
+| OPS-BACKUP-01 | Known DB + attachment set + checksum manifest | Backup/restore round trip |
+| OPS-BACKUP-BAD | Modified backup byte | Checksum rejection |
+| OPS-STARTUP-FAIL | DB unavailable or migration failure | Readiness false, no business data leak |
+| OPS-SHUTDOWN | In-flight request + SIGTERM | Drain, close DB, bounded shutdown |
+
+Production topology, backup retention, recovery objectives, performance budgets and exact scale thresholds remain TBD and must be supplied by the owner/operations decision; this blueprint does not invent them.
+
+## 4. Family-to-fixture mapping
+
+| Acceptance family | Primary fixture sets | Additional dimensions |
+|---|---|---|
+| STK | F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER | Atomicity, underflow, idempotency, concurrent connections, reconciliation |
+| INB | F-INBOUND, F-PRODUCT, F-WAREHOUSE, F-STOCK | Partial receipt, duplicate review mapping, source file hash |
+| CSV | F-IMPORT, F-PRODUCT, F-WAREHOUSE, F-IDENTITY | Encoding, malformed input, stale catalog, replay, rollback |
+| PRD | F-PRODUCT, F-WAREHOUSE, F-STOCK | Version snapshots, aliases, duplicate SKU, archive blockers |
+| FIN | F-PRODUCT, F-COMMERCIAL | Fixed decimal oracle, currency, FX snapshot, discount/tax boundary matrices |
+| QTE | F-COMMERCIAL, F-IDENTITY, F-SECURITY | Creator/assignee, seller assignment, revision, status, ACL |
+| DOC | F-COMMERCIAL, F-SECURITY, F-OPERATIONS | Artifact hash, exact revision, access, retention/legal hold |
+| ACL | F-IDENTITY, F-SECURITY, F-COMMERCIAL, F-STOCK | Role × resource × action, tenant/object/warehouse scope, field projection |
+| REG | F-COMMERCIAL, F-IDENTITY, F-SECURITY | Pagination, filters, saved filters, scope leakage |
+| OPS | F-OPERATIONS, F-IDENTITY | Migrations, readiness, shutdown, backup/restore, performance |
+| SYNC | F-IDENTITY, F-STOCK, F-RESERVATION, F-TRANSFER, F-COMMERCIAL | Version conflicts, retries, idempotency, multi-client race |
+| SEC | F-SECURITY, F-IDENTITY | Cookie/CSRF, session lifecycle, XSS/CSP, upload/download |
+| AUDIT | F-IDENTITY, F-STOCK, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-OPERATIONS | Append-only, attribution, retention, tamper evidence, complete export |
+
+## 5. Quantity and finance test oracles
+
+### Quantity oracle
+
+For each product/warehouse:
+- `free_qty = physical_qty - reserve_qty`.
+- `physical_qty >= 0`, `reserve_qty >= 0`, `reserve_qty <= physical_qty`.
+- Internal transit and supplier incoming transit are separately named and never counted as physical/free stock.
+- Reservation bucket equals the sum of active reserved quantities under the approved reservation lifecycle.
+- Transfer line: `received + lost + damaged <= dispatched`.
+- Supplier shipment line: `received <= dispatched`.
+- Every operation is checked against before/after bucket snapshots and its linked document/ledger rows.
+
+### Finance oracle
+
+A single deterministic decimal-safe reference calculator is required for tests. It must receive explicit currency, quantity, unit price, discount type/value, tax policy, FX rate/snapshot and rounding stage. It must return line net, discount, taxable base, tax, gross, currency conversion and rounded display values. The exact rounding mode, decimal scale, FX source/freshness and tax treatment remain governed by approved owner decisions; unresolved policies are parameters/TBD, not invented fixture expectations.
+
+## 6. Required harness capabilities (not yet implemented)
+
+- Temporary database path per test and guaranteed cleanup.
+- Fixed clock with advance-to/advance-by controls.
+- Stable ID generator or fixture-provided IDs.
+- Explicit fixture loader with dependency validation.
+- Independent DB connection factory and concurrency barrier.
+- Transaction fault-injection hooks at named write boundaries.
+- HTTP test client with isolated cookie jar and origin/header controls.
+- File fixture loader and SHA-256 manifest.
+- Decimal reference oracle independent of production calculation code.
+- Snapshot/assertion helpers for rows, stock buckets, documents, ledger and audit.
+- Evidence collector that records test ID, build SHA, migration checksums, environment, command, stdout/stderr, DB snapshots and reviewer.
+
+## 7. Readiness status
+
+- Fixture families defined: 10/10.
+- Stable synthetic actor, warehouse, product, quantity and lifecycle identifiers defined.
+- Current-source aliases documented separately from target-only entities.
+- Exact legal identifiers, operational thresholds, finance rounding/tax policy and retention periods remain TBD where not already approved.
+- Harness implementation: NOT_STARTED.
+- Test execution: NOT_RUN.
+- No code changed by this specification.
