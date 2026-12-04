@@ -1860,3 +1860,8 @@ Owner approved P1–P3. Exact tracker source rows 052 (NS-089 physical return), 
 - P3: archive is normal removal; no hard delete with any operational/historical references; exceptional director-authorized deletion only after documented no-reference check; preserve audit/actor history and never reuse SKU.
 
 Remaining technical work: define confirming role/evidence types, reason-code catalogue, legal retention controls and DB/reference integrity tests. Other rows sharing legacy IDs were not altered because their source definitions are different. No code or business data was changed; approval is not implementation evidence.
+
+
+## Owner approval — NS-164 password reuse history — 2026-12-04
+
+Owner approved the proposed rule: prevent reuse of the last five passwords for each employee account. Password history must be stored/handled securely; plaintext passwords must never be stored. NS-164 moved to SEMANTIC_REVIEWED with implementation_status=NOT_VERIFIED. This closes the final policy gap in S4, not implementation verification.
