@@ -381,3 +381,10 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Remaining deliverables are now final consistency/control-record reconciliation, exact test overlays/evidence planning, explicit owner/legal/operational gates and final v1.0 approval. Tests and implementation remain prohibited until formal approval.
 - Post-write verification: Master Spec blob SHA 71cea23274a450a325a29563813c375f9a831ea0; scorecard blob SHA c5022f8746ae72dc6c8ca3f69bfc3aa6907ab471. Both were fetched after update.
 - No code, DDL, migrations, tests, build or deployment were changed/run. Score remains specification readiness only; implementation remains NOT_VERIFIED.
+## CHG-2026-12-05-036 — Crosswalk path and superseded acceptance-history cleanup
+
+- Confirmed the canonical crosswalk is `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` (Markdown pipe table); the old `.csv` path is absent. Refreshed SPEC-003 in the Document Register to the actual Markdown path and current blob SHA.
+- Replaced duplicated and contradictory historical acceptance-quality paragraphs in Master Spec section 22 with one current verified statement: 568/568 source rows mapped to numbered criteria; zero family-only mappings, duplicate keys, unknown/missing IDs or orphan criteria; 13 family fallbacks deprecated/unused; all 148 criteria remain NOT_VERIFIED and no tests were run.
+- Corrected stale historical source-audit score language by explicitly marking earlier API/data-model/authorization/state-machine scores as historical snapshots superseded by the current scorecard. Master Spec references now distinguish current status from history.
+- Post-write verification: Master Spec blob SHA 3c3c1f6700d50c9c8abbe4595611b9d63c3b0234; crosswalk blob SHA f32f9cdfdd1e9d3a5f8bf99f7ab0d01c0c6c4865; Document Register blob SHA 378790ea27adb6da0d1ccb21962e2ce5e7abe158. All were fetched after the corresponding update/read.
+- No source code, data, migrations, tests, build or deployment were changed/run. Traceability closure remains distinct from implementation verification.
