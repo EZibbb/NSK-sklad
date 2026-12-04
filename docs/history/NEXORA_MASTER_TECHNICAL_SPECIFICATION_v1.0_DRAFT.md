@@ -1,8 +1,8 @@
 # NEXORA MASTER TECHNICAL SPECIFICATION v1.0
-## Consolidation candidate — 2026-12-05
+## Approval candidate — 2026-12-05
 
-**Status:** WORKING DRAFT — NOT APPROVED FOR IMPLEMENTATION  
-**Purpose:** Consolidate approved product, security, operational and technical requirements into one implementation contract.  
+**Status:** APPROVAL CANDIDATE — OWNER SIGN-OFF REQUIRED; NOT APPROVED FOR IMPLEMENTATION  
+**Purpose:** Single normative implementation contract for owner review. Supporting registers, source crosswalks and technical audits remain evidence/provenance artifacts, not competing specifications.  
 **Authority:** Source provenance remains in the 568-row tracker and canonical requirements register.
 
 ## 1. Document control
@@ -149,16 +149,25 @@ MVP policy baselines already specified: NS-266 authorization scope; NS-368 Direc
 
 Every remaining TBD must retain an owner/evidence class, affected CR/AC IDs, target release gate and closure evidence. Legal/accounting matters require qualified review; hosting/performance values require environment decisions or measurements, not assumptions.
 
-## 10. Remaining deliverables before v1.0 approval
-The following foundations are complete at the documentation/traceability level: 63/63 historical audits; 568/568 source rows mapped to numbered criteria; 148 numbered criteria with positive/negative scenarios; approved A1–A10, B1–B15, C1–C35, S1–S9, T1–T3 and P1–P3 decisions; consolidated authorization, API, logical data model, state-machine and security/session contracts; 148-row test inventory, fixture blueprint and test-harness gap analysis. This does not mean tests are executable or passed.
+## 10. Approval-package status and remaining gates
 
-Remaining approval-package work:
-1. Complete final cross-document contradiction review across Master Spec, criteria/crosswalk, SPEC-004–018, owner register, tracker, review log and Phase 5 reconciliation.
-2. Final-verify the exact 20 residual rows against the 2026-12-05 Phase 5 snapshot and backlog. Do not change tracker review_status without source-row closure evidence and provenance.
-3. Complete SPEC-015 test design: exact API/UI/database assertions, runner/environment, fixture wiring and evidence ownership. The 148 test inventory rows remain NOT_DESIGNED; no tests may run before formal v1.0 approval.
-4. Obtain explicit owner/security disposition for NS-233 and NS-473; qualified legal/accounting review for NS-344/424/425/430 and NS-048/025 retention/integrity; operational decisions for NS-053/218/258 and benchmark evidence for NS-181/184.
-5. Record hosting/operator choices and benchmark-derived performance/payload/rate-limit values; do not invent numeric thresholds.
-6. Finalize versioned v1.0 package, document register, changelog, unresolved-gate table and explicit owner approval record with exact commit SHA.
+### Completed specification work
+- 63/63 historical audits reviewed.
+- 568/568 source tracker rows mapped to numbered acceptance criteria; no family-only mappings, unknown IDs, orphan criteria or duplicate source working keys.
+- 148/148 numbered acceptance criteria have criterion-specific positive and negative scenarios across 13 canonical families.
+- Approved owner decisions are recorded for A1–A10, B1–B15, C1–C35, S1–S9, T1–T3 and P1–P3.
+- Target role/field authorization, API, logical data model, state machines and security/session contracts are consolidated in this specification and their referenced supporting artifacts.
+- SPEC-015 contains 148/148 primary test rows mapped one-to-one to the 148 criteria. All are `DESIGN_COMPLETE_BLOCKED`; SPEC-016 defines 13 fixture groups and the evidence-manifest contract. This is test-design progress, not executable readiness or a test pass.
+
+### Remaining items before formal v1.0 approval
+1. Complete the final contradiction review of this normative body against SPEC-002–018, owner decisions, Phase 5 reconciliation, tracker, review log and backlog. Resolve every actual contradiction; preserve legitimate source/target differences as explicit implementation gaps.
+2. Retain the exact 20 tracker rows still marked `OWNER_DECISION_REQUIRED` with their current safe defaults, evidence class and release consequence. Do not alter tracker statuses without source-row closure evidence.
+3. Obtain explicit owner disposition for the proposed NS-233 browser transport/CSRF architecture and NS-473 impersonation exit. These proposals are not approvals.
+4. Obtain qualified legal/accounting disposition for NS-048/025 retention and integrity boundaries and NS-344/424/425/430 legal master-data requirements.
+5. Obtain operational choices/evidence for NS-053/218 topology and ownership, NS-258 monitoring/rate-limit thresholds, and benchmark-derived NS-181/184 limits. Do not invent values.
+6. Record the owner's approval of the exact Master Spec content SHA. Approval of individual decisions A/B/C/S/T/P does not by itself approve this consolidated document.
+
+The approval candidate is complete enough to review as one normative specification with explicit TBD/release gates. It is not implementation-ready, and the open external decisions must not be silently treated as approved.
 
 ## 11. Hard completion and approval gates
 
@@ -169,12 +178,12 @@ The following ten gates are the authoritative readiness checklist and must stay 
 | G1 — Source coverage | All 568 source rows have numbered acceptance mapping and row-level disposition. | PASS — 568/568 mapped; zero family-only mappings, unknown IDs or orphan criteria. |
 | G2 — Owner policy | Approved decisions consistent across register, tracker, review log, Phase 5 and Master Spec; all residual rows dispositioned. | PARTIAL — approved decision sets recorded; 20 residual rows classified, with formal security/legal/operational closure still open. |
 | G3 — Functional contract | Every family specifies actors, preconditions, allowed/forbidden actions, validation, state effects, errors and audit. | PARTIAL — integrated domain contracts exist; detailed closure and source parity remain. |
-| G4 — Acceptance contract | Every source requirement maps to sufficiently specific positive/negative acceptance criteria; no required family placeholder remains. | PARTIAL — 148 numbered criteria and scenarios exist; final exact assertions and executable test design remain. |
+| G4 — Acceptance contract | Every source requirement maps to sufficiently specific positive/negative acceptance criteria; no required family placeholder remains. | PASS — 568/568 source rows map to 148 numbered criteria; all 148 criteria have criterion-specific positive/negative scenarios; no orphan or family-only mappings. Test execution is a separate gate. |
 | G5 — Authorization | Route/command × role × tenant × ownership × warehouse × field × export policy is complete and reconciled with server enforcement. | PARTIAL — normative SPEC-004 v0.3 exists; current enforcement and tests remain NOT_VERIFIED. |
 | G6 — Technical contracts | State machines, API, data model, transactions, concurrency, idempotency and errors are mutually consistent and source-reconciled. | PARTIAL — target contracts v0.2/v0.3 reconciled; physical DDL and implementation parity remain. |
 | G7 — Security and privacy | Auth/session/CSRF/MFA, audit integrity, retention, impersonation and minimization decisions resolved or formally dispositioned. | PARTIAL — S1–S6 and security target recorded; NS-233/473/025/048 remain gates. |
 | G8 — Operations | Deployment, TLS/proxy trust, backup/restore, monitoring, incidents, performance and runbooks specified. | PARTIAL — B1–B15 policy recorded; hosting, measured budgets and operator evidence remain. |
-| G9 — Verification plan | Every criterion has test method, expected result, role/tenant negative cases, evidence owner and status. | PARTIAL — 148-row inventory and fixtures exist; detailed assertions, harness and evidence manifest remain. |
+| G9 — Verification plan | Every criterion has test method, expected result, role/tenant negative cases, evidence owner and status. | PARTIAL — 148 primary rows map one-to-one to criteria and have scenario/fixture/evidence contracts; route-specific persisted-state assertions, runner/harness and evidence ownership remain BLOCKED. Zero tests executed. |
 | G10 — Final consistency and approval | Cross-document contradiction review complete; all changes verified/registered; owner explicitly approves v1.0. | IN PROGRESS — current reconciliation and final approval package remain. |
 
 **Definition of done:** all ten gates PASS or a specific exception is explicitly approved by the owner, the complete v1.0 artifact set is registered with exact SHAs, and the owner approves the exact Master Spec commit. Software implementation and test pass are separate subsequent activities.
@@ -192,123 +201,11 @@ CR-STK (stock/reservations/transfers); CR-INB (supplier inbound/transit); CR-CSV
 - `docs/history/NEXORA_REQUIREMENTS_VERIFICATION_PHASE2.md` — initial evidence crosswalk, not full certification.
 
 
-## 12. Historical drafting snapshot — 2026-12-04 (NON-NORMATIVE; superseded by §§26–34)
+## Appendix C. Superseded drafting snapshots
 
-This section is retained as a dated drafting-history snapshot only. Its counts, scores, and unfinished-work statements are not current status; §§22–34 and SPEC-009 supersede them.
+Superseded intermediate scorecards and drafting snapshots have been removed from this normative document to prevent stale statuses and contradictory completion claims. Their historical evidence remains in the dated changelog and supporting audit artifacts listed in Appendix B and the Document Register.
 
-The following companion artifacts were created in the initial drafting phase; their current superseding state is recorded in sections 22–34:
-- `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` — 148 numbered canonical acceptance criteria plus 13 family-level criteria for legacy/family-only mappings. Criteria are NOT_VERIFIED and require detailed test execution.
-- `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` — current verified crosswalk: all 568 source rows map to numbered criteria; zero family-only mappings, duplicate keys, unknown IDs or orphan criteria; 13 family fallback entries are deprecated/unused.
-- `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` — role/resource/action baseline for Director, Manager and Warehousekeeper, with explicit TBD field/endpoint refinements.
-
-This initial snapshot is superseded by the integrated contracts and current backlog disposition in sections 22–34. No implementation status is upgraded by these drafting artifacts.
-
-
-## 13. Domain and interface design artifacts — 2026-12-04
-
-Created and post-write verified:
-- `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` — product, reservation, internal transfer, supplier inbound, quote, CSV import and audit lifecycles, with transition guards and cross-domain invariants.
-- `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` — logical command groups, mutation envelope, authorization order, error contract, pagination/export, idempotency and concurrency behavior. Route names are illustrative, not assertions about existing endpoints.
-- `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` — logical entities, relationships and persistence invariants. It is not a migration script and must be reconciled with the current schema.
-
-The three artifacts are subordinate working drafts. Their presence does not mean the live code, schema, API or tests conform. Before v1.0 approval, the logical contracts must be reconciled against actual repository code, migrations, tests and deployment evidence. Open numeric/legal/security parameters remain TBD rather than guessed.
-
-
-## 14. Document control and change history
-
-- Document register: `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md`.
-- Specification change log: `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md`.
-- All new or materially revised specification artifacts must be added to both records and verified after saving.
-- Change entry `CHG-2026-12-04-001` registers the initial detailed specification package. Its artifacts are drafts and do not imply implementation conformance.
-
-## 15. Open decision backlog — 2026-12-04
-
-The exact remaining 20 tracker rows currently marked `OWNER_DECISION_REQUIRED` are consolidated in `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md`. That backlog distinguishes policy already approved or partially approved from unresolved technical/legal/operational details. It is a planning index only: it does not change source tracker statuses or implementation verification. Maintain it together with the Specification Change Log and Document Register.
-
-## 16. Security and session architecture — source reconciliation
-
-See `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` for the current-source findings, recommended cookie-only same-origin target, CSRF/session lifecycle contract, acceptance matrix and open decisions. This is a subordinate technical proposal; NS-233 remains open and no implementation is authorized by this draft. Current implementation observations are source-inspection findings only; no tests were run as part of this documentation pass.
-
-## 17. Specification completion scorecard — 2026-12-04
-
-The weighted completion baseline and hard approval gates are maintained in `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md`.
-
-- Baseline drafting/readiness estimate: **67%** (weighted planning estimate; not implementation progress, test coverage or compliance certification).
-- Source audit and 568-row inventory are complete; detailed authorization, acceptance refinement, code/schema reconciliation, security/operations closure and final consistency review remain.
-- The scorecard defines ten hard completion gates and the evidence required for each. Master Specification v1.0 is not ready for approval until all gates are PASS or have an explicitly approved exception.
-- A 100% score means the specification package is ready for owner approval review. It does not mean the software is implemented or verified. Only explicit owner approval creates the approved v1.0 baseline.
-- Every future score change must be evidence-based and recorded in the Specification Change Log and Document Register.
-
-## 18. Server-side authorization audit — source reconciliation
-
-See `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` for the current route × role inventory, source evidence, direct-HTTP access review, ownership/warehouse-scope gaps and negative acceptance-test requirements.
-
-Key source-inspection findings:
-- Current code has coarse role permission middleware, but does not implement the tenant, object-owner, current-assignee, warehouse-assignment or field-level predicates required by the NEXORA target.
-- No tenant identifier was found in the inspected `server.ts`, `server/store.ts` or `shared/types.ts` snapshot; multi-tenant isolation is therefore a P0 architecture blocker before SaaS production.
-- Warehousekeeper and Manager read routes include broader product/pricing, state, CSV export, FX and audit data than the NEXORA least-privilege policy allows.
-- Reservation release, fulfilment, transfers and stock adjustments do not enforce per-object ownership or warehouse assignment in the inspected paths.
-- Quote, seller and counterparty API routes were not present in the inspected server route set; those domains remain unimplemented/unverified in the current code.
-- Existing HTTP test assertions cover selected role denials and auth/session controls, but no tests were run during this source-inspection pass.
-
-These findings are documentation and implementation-gap evidence only. They do not authorize code changes or upgrade implementation status. At this historical source-audit snapshot, the role/ownership/field authorization workstream was initially assessed at 50%. The current scorecard row is 65%; the normative policy and route-to-policy crosswalk are now in SPEC-004 v0.3. Current-source enforcement gaps remain NOT_VERIFIED.
-
-
-## 19. Current SQLite data-model reconciliation
-
-The source-to-target comparison is recorded in docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md (SPEC-011). It inspects the current migrations and store paths without changing code or data. The report documents ten gap groups, including absent tenant keys, incomplete product/reference constraints, reservation and transfer ownership/lifecycle gaps, missing supplier shipment and commercial quote entities, missing DB-level ledger immutability, incomplete session/MFA persistence, REAL money/FX storage and missing general business idempotency persistence.
-
-The logical data model remains a target design, not a description of the current schema. No implementation or migration conformance is claimed. At the time of this source-reconciliation snapshot, the data-model workstream was 65%; the current scorecard assessment is 75%. The historical overall score quoted in this section is superseded by section 26 and SPEC-009.
-
-
-## 20. Current HTTP API source reconciliation
-
-The current-route comparison is recorded in docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md (SPEC-012). It compares the logical API contract with Express route declarations and the browser API client. Ten gap groups are documented: tenant/object scope, cursor pagination, idempotency/concurrency, request validation, normalized errors/correlation, auth transport, export scope, missing commercial/session/MFA domains, explicit state transitions and route/client contract drift.
-
-The target API contract remains a specification, not a description of current implemented routes. No tests or runtime API verification were performed. At the time of this source-reconciliation snapshot, the API-contract workstream was 65%; the current scorecard assessment is 75%. The historical overall score quoted in this section is superseded by section 26 and SPEC-009.
-
-
-## 21. Domain state-machine source reconciliation
-
-The source comparison is recorded in docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md (SPEC-013). It inspects reservation, transfer, stock adjustment, supplier inbound review, CSV import and product lifecycle routes/store methods/DTOs. Material conflicts include transfer cancellation automatically restoring source physical stock despite approved P1 semantics, quantity Math.round rather than strict integer rejection, and MAX(0,...) bucket clamping that can conceal reconciliation mismatches. Partial reservation/transfer/receipt, supplier shipment lifecycle, durable CSV confirmation, operation idempotency and expected-version transitions are absent from the inspected current route/model set.
-
-The target state machines remain normative draft requirements, not current implementation claims. No tests were run. The domain state-machine workstream score at this source-reconciliation snapshot was 70%; the current overall score is maintained in section 26 and SPEC-009.
-
-
-## 22. Acceptance criteria quality audit and criterion-specific scenarios
-
-The quality review is recorded in `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md` (SPEC-014). The current catalogue contains 148 numbered criteria across 13 canonical families; every numbered criterion has criterion-specific positive and negative scenarios. The 13 family-level entries are deprecated compatibility fallbacks and are not used for traceability.
-
-The normalized crosswalk is `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` (SPEC-003), not a CSV file. Its verified integrity state is 568 tracker source rows / 568 unique source keys; 568 crosswalk rows / 568 unique source keys; all 148 numbered criteria referenced; zero family-only mappings; zero duplicate keys; zero unknown/missing criterion IDs; zero orphan numbered criteria. The old `.csv` path was removed after the Markdown replacement was verified.
-
-These are traceability and scenario-design results only. All 148 criteria remain NOT_VERIFIED; no application tests were executed and no implementation conformance is claimed. Test execution planning is separately indexed in SPEC-015–017. The current weighted score is maintained only in SPEC-009 and Master Spec section 26; historical score transitions below/elsewhere are not current status.
-
-## 23. Executable acceptance test inventory
-
-The 148 numbered acceptance criteria are indexed in `docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md` (SPEC-015), one primary test ID per criterion (`NEXORA-AT-001` through `NEXORA-AT-148`). Each row links the criterion title and its positive/negative scenario to fixture, runner/environment and evidence placeholders. All 148 rows are `NOT_DESIGNED`; no tests were executed and no PASS/FAIL result is claimed. Before execution, each row requires deterministic fixtures, exact expected persisted/UI/API outcomes, runner and environment, evidence location, build SHA and reviewer. Child tests must be added for role/action matrices, endpoint variants, concurrency and fault-injection dimensions as applicable. This inventory does not change any implementation status or authorize code changes.
-
-
-## 24. Deterministic test data and fixture blueprint
-
-`docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md` (SPEC-016) defines stable synthetic fixtures for identity/tenants, roles, warehouses, products, stock buckets, reservations, transfers, supplier inbound, commercial quotes/artifacts, CSV import, security and operations. It explicitly separates current-source aliases from target-only entities and prohibits reliance on wall-clock/default CSV seed data. The 148 primary test rows in SPEC-015 now reference the relevant fixture sets. Fixture instantiation, test harness capabilities, per-scenario overlays, runner/environment and evidence paths remain open; no tests were executed and no code was changed.
-
-
-## 25. Test harness architecture and gaps
-
-`docs/spec/NEXORA_TEST_HARNESS_GAP_ANALYSIS_DRAFT.md` (SPEC-017) records source-inspected current test foundations and target gaps. Current `npm test` runs `server/store.test.ts` followed by `server/auth.integration.test.ts`; store tests use temporary SQLite databases, and HTTP auth tests spawn an API-only server with a temporary DB. Existing coverage is useful but incomplete: no identified common fixed clock/stable ID loader, full role × route × tenant/object/warehouse matrix, general multi-process business concurrency, named transaction fault injection, independent finance oracle, browser suite or evidence manifest. Existing store initialization may consume the repository seed CSV. No tests were run during this review. Harness implementation remains prohibited until formal Master Specification v1.0 approval.
-
-
-## 26. Current completion score and superseding status (2026-12-05)
-
-The current weighted specification drafting/readiness score is **76.35/100 (76.4% to one decimal)**, as recorded in the authoritative scorecard. The latest +0.50 weighted points reflect the security/session architecture reassessment in CHG-031; no additional score increase is claimed for the subsequent consistency and backlog-classification packages. This is not implementation progress: all 148 test rows remain NOT_DESIGNED, no tests were run, no code was changed, and implementation status remains NOT_VERIFIED. The authoritative calculation and remaining gates are in `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` (SPEC-009).
-
-
-### Score arithmetic correction
-
-The prior published 70.60 total was inconsistent with the sum of the scorecard's weighted rows. The prior-row arithmetic sum is 72.10; after the documented +0.75 weighted-point changes, the corrected current score is 72.85/100 (72.9%). See CHG-2026-12-04-023 and the authoritative scorecard.
-
-
-## 27. Consolidated role, object and field authorization contract — 2026-12-05
+## 12. Consolidated role, object and field authorization contract — 2026-12-05
 
 The detailed normative authorization baseline is maintained in `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` (SPEC-004, v0.3). This section makes its governing rules part of the Master Specification:
 
@@ -321,10 +218,10 @@ The detailed normative authorization baseline is maintained in `docs/spec/NEXORA
 7. Exports are separately authorized and projected before serialization. Manager export is restricted to own/currently assigned business scope; Warehousekeeper export to assigned warehouse operational fields. All exports are audited.
 8. Legal/operational parameters that remain open are explicitly listed in SPEC-004 and the open-decision backlog. Their unresolved state does not weaken the deny-by-default access baseline.
 
-This is a target specification, not evidence that current source code enforces the rules. The source audit in section 18 records current enforcement gaps. Implementation remains prohibited until v1.0 approval.
+This is a target specification, not evidence that current source code enforces the rules. The source audit in SPEC-010 records current enforcement gaps. Implementation remains prohibited until v1.0 approval.
 
 
-## 28. Consolidated API contract — 2026-12-05
+## 13. Consolidated API contract — 2026-12-05
 
 The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` (SPEC-006, v0.3); current-source findings remain separately recorded in SPEC-012. The governing requirements are:
 
@@ -340,7 +237,7 @@ The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md
 SPEC-012 v0.3 maps the ten source-to-target API gap groups to these contract provisions. Current routes remain materially incomplete; no code changed, no tests were run, and implementation status remains NOT_VERIFIED. Implementation work remains prohibited until explicit Master Specification v1.0 approval.
 
 
-## 29. Consolidated logical data model — 2026-12-05
+## 14. Consolidated logical data model — 2026-12-05
 
 The target logical persistence contract is maintained in `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` (SPEC-007 v0.3); current SQLite source findings remain separately recorded in SPEC-011. The normative model includes:
 
@@ -355,7 +252,7 @@ The target logical persistence contract is maintained in `docs/spec/NEXORA_DATA_
 SPEC-011 v0.3 maps DATA-01–DATA-10 to the expanded target model. This remains logical design only. No DDL, migration, application code or tests were changed/run; implementation status remains NOT_VERIFIED. Migration work remains blocked until Master Specification v1.0 is formally approved.
 
 
-## 30. Consolidated domain state-machine contract — 2026-12-05
+## 15. Consolidated domain state-machine contract — 2026-12-05
 
 The normative target lifecycle contract is maintained in `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` (SPEC-005 v0.2). Current-source observations remain separately documented in SPEC-013. The Master Specification adopts these mandatory rules:
 
@@ -372,7 +269,7 @@ The normative target lifecycle contract is maintained in `docs/spec/NEXORA_DOMAI
 Unresolved policy/operational values (NS-385, NS-258, NS-025, NS-048, NS-053, NS-218, NS-266, NS-462, finance and CSV limits) remain explicit TBDs and do not weaken the invariants above. SPEC-013 v0.2 maps all six source gap groups to these target provisions. This is a target specification only: no source code, DB, migrations or tests were changed/run; implementation remains NOT_VERIFIED and blocked until Master Specification v1.0 approval.
 
 
-## 31. Consolidated security, identity and session contract — 2026-12-05
+## 16. Consolidated security, identity and session contract — 2026-12-05
 
 SPEC-008 v0.2 is the detailed target contract; SPEC-018 is the source-inspected reconciliation. The Master Specification incorporates these approved policies:
 
@@ -387,7 +284,7 @@ Explicit gates remain: NS-233 browser cookie-only vs alternative transport; NS-4
 
 Current source remains NOT_VERIFIED. Known gaps include dual cookie/Bearer transport and raw token JSON exposure, missing-Origin acceptance in current CSRF helper, no observed idle timeout, and password minimum below approved policy. No implementation, tests, migrations or deployment changes were performed. The approval gate remains unchanged.
 
-## 32. Consolidated authorization enforcement and source-gap disposition — 2026-12-05
+## 17. Consolidated authorization enforcement and source-gap disposition — 2026-12-05
 
 SPEC-004 v0.3 is the normative role × resource × action × field × scope baseline. SPEC-010 remains the source-inspected audit of the current legacy routes. These documents serve different purposes: SPEC-004 defines required target behavior; SPEC-010 records what the inspected code currently does and does not enforce.
 
@@ -403,7 +300,7 @@ The Master Specification adopts the following non-bypassable rules:
 8. Read does not imply export, artifact download, audit export or sensitive-field reveal. Each is separately authorized, projected before output and rechecked at execution/download. All exports and sensitive reveals are audited.
 9. Impersonation remains Director-only and must preserve real and represented actor identities. NS-473 return-grant/reauthentication, expiry and replay protection remain a release-blocking TBD; no acceptance may infer a safe exit flow from the existing entry route.
 
-### 32.1 Current-source enforcement gaps and release disposition
+### 17.1 Current-source enforcement gaps and release disposition
 
 SPEC-010 records the inspected legacy-source gaps: tenant isolation absent from the inspected route/store/type model; Warehousekeeper commercial-field exposure through broad state/product/FX reads; authenticated-only full catalogue CSV export; shared ledger reads without actor/warehouse visibility predicates; Manager reservation release without owner/current-assignee checks; physical operations without warehouse assignment checks; no explicit impersonation exit route; and no current quote/seller/counterparty/artifact routes.
 
@@ -411,7 +308,7 @@ These are NOT_VERIFIED implementation requirements and release blockers for the 
 
 **Verification boundary:** This update changes specification documents only. No application code, database schema, migrations, test harness, tests, build or deployment were changed or run. No implementation status is promoted. Master Specification v1.0 remains a working draft and implementation remains prohibited until formal owner approval.
 
-## 33. API and persistence contract consistency closure — 2026-12-05
+## 18. API and persistence contract consistency closure — 2026-12-05
 
 SPEC-006 v0.3 and SPEC-007 v0.3 have been reconciled against each other and against the authorization/state-machine baseline. The following decisions now govern both contracts:
 
@@ -426,7 +323,7 @@ SPEC-006 v0.3 and SPEC-007 v0.3 have been reconciled against each other and agai
 
 The changes close identified drafting inconsistencies in SPEC-006 §1/§4/§11/§15 and SPEC-007 §1/§2/§4/§7/§9/§11/§14. They do not establish implementation conformance. Current source reconciliations SPEC-011 and SPEC-012 remain authoritative for implementation gaps. No code, DDL, migration, tests, build or deployment were changed or run. Master Spec remains a draft pending formal approval.
 
-## 34. Residual decision closure and external evidence classification — 2026-12-05
+## 19. Residual decision closure and external evidence classification — 2026-12-05
 
 The 20 source rows still marked OWNER_DECISION_REQUIRED are not 20 unanswered product questions. Following the consolidated authorization/API/data-model review, the backlog now distinguishes three outcomes:
 
@@ -438,7 +335,7 @@ The detailed row-level disposition is maintained in the existing open-decision b
 
 **Phase 2 boundary:** no unresolved legal, hosting, performance or security decision is silently guessed. Every remaining item has a safe default where possible, a named evidence class and a release consequence. No code, DDL, migration, tests, build or deployment were changed/run.
 
-## 35. Proposed security architecture dispositions — 2026-12-05
+## 20. Proposed security architecture dispositions — 2026-12-05
 
 SPEC-008 v0.3 and SPEC-018 v0.2 record concrete technical recommendations for four residual security/privacy items. They are intentionally marked as proposals, not owner approvals:
 
@@ -450,7 +347,7 @@ SPEC-008 v0.3 and SPEC-018 v0.2 record concrete technical recommendations for fo
 These recommendations reduce technical ambiguity but do not close owner-decision tracker rows, establish implementation conformance or authorize code changes. The corresponding acceptance overlays are target scenarios only. SPEC-015 exact assertions, fixtures and evidence paths remain to be completed after formal approval. No scorecard increase is claimed. No code, DDL, migrations, tests, build or deployment were changed/run.
 
 
-## 36. Acceptance test design and execution boundary — 2026-12-05
+## 21. Acceptance test design and execution boundary — 2026-12-05
 
 SPEC-015 v0.2 now contains 148/148 primary acceptance tests mapped one-to-one to the 148 numbered criteria. Each row has a named SPEC-016 fixture bundle, deterministic scenario-overlay key, required test layer, family-specific persisted-state oracle and unique evidence-manifest destination. The existing criterion-specific positive and negative scenarios remain in the same row and are the scenario-level input/boundary definition.
 
@@ -461,12 +358,12 @@ The evidence contract requires a per-test manifest with criterion/test IDs, sour
 A test is PASS only when positive and negative assertions pass, forbidden side effects are absent, evidence is complete and a reviewer signs. Missing evidence, unresolved policy or unavailable target capability is BLOCKED; a reproducible assertion mismatch is FAIL. No test execution or implementation conformance is claimed by this design update. SPEC-016 v0.2 defines family fixture overlays and isolation invariants. No application code, DB, migrations, harness, tests, build or deployment were changed/run.
 
 
-### 36.1 HTTP status and error-code oracle
+### 21.1 HTTP status and error-code oracle
 
 SPEC-015 also adopts the SPEC-006 v0.3 response contract as a mandatory test oracle: 200/201/202/204 success semantics; 400 VALIDATION_ERROR; 401 AUTH_REQUIRED; 403 FORBIDDEN; 404 NOT_FOUND for absent or intentionally concealed resources; 409 STATE_CONFLICT/VERSION_CONFLICT/IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 422 BUSINESS_RULE_VIOLATION; 429 RATE_LIMITED with Retry-After; 500 INTERNAL_ERROR; and 503 SERVICE_UNAVAILABLE. Every negative subcase must assert its own status and stable code, plus zero forbidden persisted side effects. Endpoint-specific error classification remains a prerequisite to READY where not yet explicit.
 
 
-### 36.2 Deterministic fixture namespace and evidence-manifest contract — 2026-12-05
+### 21.2 Deterministic fixture namespace and evidence-manifest contract — 2026-12-05
 
 SPEC-016 v0.2 now defines all 13 canonical fixture groups used by SPEC-015: F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-IMPORT, F-SECURITY, F-OPERATIONS, F-FINANCE and F-DOCUMENT. The previously referenced but undefined F-FINANCE and F-DOCUMENT groups are now specified; the inconsistent F-CSV alias is replaced with canonical F-IMPORT. Finance inputs are synthetic and deterministic, but final expected values remain parameterized until rounding/tax/discount/FX policy is approved. Document fixtures bind exact bytes/hash to tenant, quote revision and ACL.
 
