@@ -407,3 +407,9 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Updated SPEC-006, SPEC-011 and SPEC-012 register rows to their current reconciled versions. Governing source review records remain listed separately and are not misrepresented as specification artifacts.
 - Post-write exact-content verification of the normalized register succeeded; blob SHA at that verification: f3306407643b122eee8fcf632ad12f90ce6ca8cf.
 - No application code, data, migrations, tests, build or deployment were changed/run.
+## CHG-2026-12-05-040 — Tenant-scoped actor identity made explicit in logical model
+
+- Refined SPEC-007 actor-reference fields so reservation creator, transfer requester/approver, product version actor, supplier shipment/receipt actor, stock ledger actor, counterparty version actor, quote revision/event actor, artifact creator, import actor and transfer-return actor explicitly reference tenant Membership rather than ambiguous bare actor IDs.
+- This makes the entity dictionary consistent with the global User / tenant Membership separation and the Master Spec authorization predicate. No lifecycle or owner policy changed.
+- Post-write verification: SPEC-007 blob SHA 93cacd669a4e2ba5e68ba151073cfbf4666c6fb4.
+- Documentation-only. No DDL, code, data, migrations, tests, build or deployment were changed/run.
