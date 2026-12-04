@@ -135,3 +135,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Indexed work in Master Specification section 22 and registered SPEC-014.
 - Post-write exact-content fetch verification: catalogue e14f78cc7f01b80df49903eb0d2794f29ccdf5d4; quality audit 29c83517f88fbe29daeb2a351c1b548908ea6c54; scorecard 71c4bf653a9b6e5e284f2d02bf1a4b876e5ea615; master specification a0e1ceb98a2bc5b31a0f8cf7b1a74968e54caec3. Register refreshed with verified artifact hashes.
 - No code or database changed; no tests executed; all acceptance criteria remain NOT_VERIFIED.
+
+
+## CHG-2026-12-04-010 — Clarify acceptance-readiness score reassessment
+
+- Corrected the scorecard headline from 67% to 66% so it agrees with the weighted row total of 66.40/100.
+- Explicitly documented that the movement from 67.15 to 66.40 is a quality reassessment, not lost work or a rollback: the acceptance-criteria workstream was reassessed from 65% to 60% after inspection found generic test templates across all 148 numbered criteria. Nineteen now have concrete scenarios; 129 remain.
+- No completed audits, decisions, tracker rows or specification artifacts were removed or reverted.
+- Scorecard post-write verified blob SHA: 2ff98b301ebb4dcbb98ce141410e98a62b57191e.
+- No code or tests changed/run.
