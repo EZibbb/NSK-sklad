@@ -448,3 +448,10 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Updated SPEC-016 with concrete per-family fixture overlays and isolation/concurrency/fault-injection/privacy invariants.
 - Updated Master Spec §36 to make design completeness and execution prohibition explicit.
 - Verified post-write content and refreshed Document Register. No source code, DB, migrations, harness, tests, build or deployment were changed/run. No score increase claimed; total remains 76.35/100.
+
+
+## CHG-2026-12-05-045 — HTTP status and stable error-code oracle
+
+- Extended SPEC-015 with the exact shared HTTP status/error-code mapping from SPEC-006 v0.3, including safe 404 concealment, 409 conflict classes, 422 domain violations, 429 Retry-After and 500/503 safe envelopes.
+- Added a rule that every negative subcase asserts its own status/code and zero forbidden persisted side effects. Endpoint-specific classifications not yet defined remain BLOCKED rather than guessed.
+- Bound this response oracle into Master Spec §36.1. No test was run and no code/harness was changed.
