@@ -413,3 +413,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - This makes the entity dictionary consistent with the global User / tenant Membership separation and the Master Spec authorization predicate. No lifecycle or owner policy changed.
 - Post-write verification: SPEC-007 blob SHA 93cacd669a4e2ba5e68ba151073cfbf4666c6fb4.
 - Documentation-only. No DDL, code, data, migrations, tests, build or deployment were changed/run.
+## CHG-2026-12-05-041 — Primary-source reconciliation and Master Spec approval-gate consolidation
+
+- Revalidated the 568-row tracker with an RFC4180 CSV parser: 547 `SEMANTIC_REVIEWED`, 1 `REVIEW_COMPLETE`, 20 `OWNER_DECISION_REQUIRED`. The 20 open rows match the backlog exactly by review number and legacy NS ID; no tracker status was changed.
+- Reconciled Phase 5 with the current tracker snapshot and appended exact 20-row residual classification. Updated the owner decision register header so it no longer presents the approved decision sets as a draft awaiting blanket approval; historic introductory counts remain explicitly historical.
+- Corrected the crosswalk integrity summary: 568/568 source rows map to numbered criteria; all 148 numbered criteria are mapped; zero family-only mappings, unknown IDs, orphan criteria or duplicate source keys; 13 family-level compatibility fallbacks are deprecated/unused.
+- Independently counted 148 unique numbered criteria, each with positive and negative scenarios; SPEC-015 has 148 unique primary test rows and all 148 remain `NOT_DESIGNED`.
+- Consolidated Master Spec §§2–11 with the current `/api/v1` contract, exact acceptance ID format, seller selection guard, 10 hard completion gates and explicit definition of done. Historical sections are marked non-normative where superseded by current sections. The overall score remains 76.35/100; no score increase claimed.
+- Post-write blob SHAs: Master Spec `8f2b269bdaec566e44761331bd89ff60be7ffc85`; crosswalk `30de89d9ed7482b20769f5c19917e236af4ca880`; Phase 5 `da380ccf07ed9ede2344a59ad3552c3b85902419`; Owner Decision Register `b15744fcde089b8ddc2d6642a9a72ef81c97cee1`.
+- No application code, database, migrations, tests, build or deployment were changed/run. Implementation remains `NOT_VERIFIED`; test execution remains prohibited pending formal v1.0 approval.
