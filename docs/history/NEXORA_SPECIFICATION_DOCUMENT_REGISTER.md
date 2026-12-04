@@ -45,3 +45,5 @@ Any new document or material edit must update this register and the Specificatio
 | SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
 
 | SPEC-012 | docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target API contract with Express routes and browser client; ten gap groups; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 92bddd697d9316f7f38154d61bccce3e1b477220 |
+
+| SPEC-013 | docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected reconciliation of target lifecycles with reservation, transfer, stock, inbound, CSV and product source paths; conflicts/gaps documented; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | POST-WRITE VERIFICATION PENDING |
