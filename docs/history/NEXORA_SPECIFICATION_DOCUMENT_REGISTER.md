@@ -1,17 +1,17 @@
 # NEXORA — Specification Document Register
 
 **Repository:** `EZibbb/NSK-sklad`  
-**Snapshot date:** 2026-12-04  
+**Snapshot date:** 2026-12-05  
 **Purpose:** Single index of specification documents and their current role/status.  
 **Authority:** This register records document existence and verification, not implementation compliance.
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization and API contracts, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | `0d62b97cdda32288c8af2e3ef02f2d4580a000db` |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization, API and logical data model contracts, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | `076cc68137f9df1c59c02f4ff8acbb98605b4971` |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
-| SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` | All 568 source working keys mapped; family-level mappings require refinement. | WORKING DRAFT / REGISTERED | `7c0ccfeff15932ca4a88dc599817ae760a2b1575` |
+| SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source rows mapped to numbered acceptance criteria; zero family-only mappings, unknown IDs or orphan criteria; 13 legacy family fallbacks deprecated. | WORKING DRAFT / REGISTERED | CURRENT SHA NOT REFETCHED IN THIS INDEX REPAIR |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | WORKING DRAFT / REGISTERED | `bd98cf53d3395830b46a64af741bcc37654c78f4` |
-| SPEC-005 | `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` | Product, reservation, transfer, inbound, quote, CSV and audit lifecycles. | WORKING DRAFT / REGISTERED | `55cfbe033ed807c6aa2ad5f4497806bd02224042` |
+| SPEC-005 | `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` | Product, reservation, transfer, supplier inbound, quote, CSV and audit target lifecycles; source reconciliation is SPEC-013. | WORKING DRAFT / REGISTERED | `55cfbe033ed807c6aa2ad5f4497806bd02224042` |
 | SPEC-006 | `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` | Target API v0.2: versioning, canonical representations, domain endpoint catalogue, standard errors, ACL-bound cursors, idempotency/concurrency, durable CSV/jobs, exports/artifacts and OpenAPI gates. | WORKING DRAFT / REGISTERED | `9262ca0780712f53f20f7806d42727de89e6776d` |
 | SPEC-007 | `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` | Target logical data model v0.2: tenant/composite references, normalized commercial domain, stock/reservation/transfer/inbound aggregates, exact finance, append-only ledger/audit, transactions and physical-schema acceptance checklist. | WORKING DRAFT / REGISTERED | `b539a0244d6e261f3d75c906dd46f93e8a9f005e` |
 
