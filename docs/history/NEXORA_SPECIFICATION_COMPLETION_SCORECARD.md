@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
-**Overall drafting/readiness estimate:** **67%**  
+**Overall drafting/readiness estimate:** **66%**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows before this update: 67.15 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages.
+The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 66.40 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The change from 67.15 is a reassessment of documentation quality, not a loss or rollback of completed project work: the acceptance-criteria workstream was reduced from 65% to 60% after inspection showed generic templates across all 148 numbered criteria; 19 have since been replaced with concrete scenarios, while 129 remain.
 
 ## 2. Baseline score
 
