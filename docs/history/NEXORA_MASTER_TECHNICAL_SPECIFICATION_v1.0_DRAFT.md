@@ -437,3 +437,14 @@ The 20 source rows still marked OWNER_DECISION_REQUIRED are not 20 unanswered pr
 The detailed row-level disposition is maintained in the existing open-decision backlog. The source tracker statuses remain unchanged; this classification is not an owner vote and does not claim implementation. The Master Spec can proceed to final assembly with these items shown as explicit approval/release gates rather than blocking the completeness of the normative requirements.
 
 **Phase 2 boundary:** no unresolved legal, hosting, performance or security decision is silently guessed. Every remaining item has a safe default where possible, a named evidence class and a release consequence. No code, DDL, migration, tests, build or deployment were changed/run.
+
+## 35. Proposed security architecture dispositions — 2026-12-05
+
+SPEC-008 v0.3 and SPEC-018 v0.2 record concrete technical recommendations for four residual security/privacy items. They are intentionally marked as proposals, not owner approvals:
+
+1. **NS-233 browser transport:** recommended cookie-only same-origin browser authentication, no raw token in JSON/JavaScript, exact Origin allowlist and CSRF/Fetch Metadata enforcement; machine-client authentication is a separate contract. Owner approval and deployed-origin/trusted-ingress evidence remain required.
+2. **NS-473 impersonation exit:** recommended explicit exit requiring fresh Director password and TOTP, preserving real/represented identities, atomically closing the impersonation instance and rotating the session. A reusable implicit return token is prohibited. Owner disposition remains required.
+3. **NS-025 audit integrity:** recommended canonical append-only events, tenant/platform hash chains and signed checkpoints in independently administered immutable storage, with a verifier for tampering and truncation. Custody, key management, cadence, event taxonomy and retention remain open.
+4. **NS-048 actor privacy:** preserve stable actor attribution while minimizing personal profile data. Legal basis, retention, exceptions and anonymization schedule require qualified legal review.
+
+These recommendations reduce technical ambiguity but do not close owner-decision tracker rows, establish implementation conformance or authorize code changes. The corresponding acceptance overlays are target scenarios only. SPEC-015 exact assertions, fixtures and evidence paths remain to be completed after formal approval. No scorecard increase is claimed. No code, DDL, migrations, tests, build or deployment were changed/run.
