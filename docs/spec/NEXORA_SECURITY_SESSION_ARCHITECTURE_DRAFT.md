@@ -133,3 +133,127 @@ The recommendation is based on the product's first-party web application model a
 ## 7. Implementation gate
 
 This document is a technical proposal only. No production code, schema, tests, credentials, sessions or operational data were changed. Do not implement this architecture until the Master Technical Specification v1.0 is formally approved and the hosting/proxy assumptions are resolved. When approved, implement on a dedicated branch with schema migration, compatibility plan, HTTP/browser tests, CI evidence and rollback path.
+
+
+## Version 0.2 — normative security, identity and session contract
+**Date:** 2026-12-05  
+**Status:** Expanded target contract; approved policies are distinguished from technical proposals. NOT APPROVED FOR IMPLEMENTATION.
+
+### 8. Approved security policy
+
+The following owner decisions are approved and are not open choices:
+- S1 / NS-160: role-based read/export access and personal-data minimization.
+- S2 / NS-161: no unauthenticated employee/account enumeration; username-based login.
+- S3 / NS-162: multiple active Directors permitted; last active Director protected.
+- S4 / NS-164: password minimum 12 characters; common/compromised-password checks; single-use temporary/recovery credentials; no arbitrary periodic rotation; legacy short-password sunset; prevent reuse of the last five passwords per employee. Plaintext password history is prohibited.
+- S5 / NS-165: TOTP MFA mandatory for Directors and optional for other roles; recovery codes single-use; WebAuthn future option.
+- S6 / NS-166/171: 30-minute idle timeout and seven-day absolute session lifetime; own-session inventory/revocation; Director session administration; automatic cleanup and boundary tests.
+
+Approval of policy is not implementation evidence. Implementation remains NOT_VERIFIED until source, tests and runtime evidence establish compliance.
+
+### 9. Authentication and password lifecycle
+
+- Login identifier is username. Public login failures MUST be indistinguishable for unknown username, inactive account and wrong password. No unauthenticated endpoint may reveal account existence, employee ID, role, display name or tenant membership.
+- Login throttling applies by normalized account identifier and source network signal. Exact thresholds, windows, progressive delay and distributed storage remain NS-258 TBD; no numeric limits are invented here.
+- Unknown-user login performs dummy password verification to reduce timing-based enumeration.
+- Password minimum is 12 Unicode code points; maximum 128 unless a reviewed hash implementation imposes a lower safe limit.
+- Reject common/compromised passwords using an approved local or privacy-preserving screening source. Provider and update cadence remain TBD; passwords must not be sent to an unapproved third party.
+- Compare new passwords against the last five successful password hashes. Store only secure password hashes and algorithm metadata, never plaintext or reversible password material.
+- Password reset/recovery credentials are random, single-use, purpose-bound and time-bounded. Exact validity and delivery channel remain TBD.
+- No arbitrary periodic rotation. Force reset only for compromise, administrative recovery or explicit security event.
+- Password change/reset revokes all other active sessions atomically. Until current-session rotation semantics are explicitly approved, safest target is revoke all sessions and require fresh login.
+- Audit password lifecycle events without recording passwords, reset secrets or tokens.
+
+### 10. MFA and recovery
+
+- Every Director MUST enroll and use TOTP MFA before protected application access. Enrollment remains pending until successful proof of possession.
+- Non-Director MFA is optional; once enrolled, it is required at login.
+- TOTP secrets are encrypted at rest; key custody, rotation and recovery are deployment TBDs. Secret values never appear in API responses, logs or audit.
+- TOTP accepts only a narrow configured clock-drift window; exact window and rate limits are TBD.
+- Recovery codes are high-entropy, displayed once, stored only as one-way hashes, individually single-use and invalidated on use or regeneration. Regeneration invalidates all prior codes.
+- Director MFA reset requires a separate high-assurance recovery procedure and audited authorized action; ordinary profile editing cannot bypass MFA.
+- Enrollment, challenge failure, recovery-code use, reset and factor removal generate security audit events. WebAuthn remains future scope.
+
+### 11. Session data model and lifecycle
+
+A session record MUST include opaque session ID, token hash, user/member and tenant membership reference, created-at, last-activity-at, absolute-expiry-at, revoked-at/reason, authentication assurance/MFA timestamp, minimized device metadata, minimized network metadata, impersonation real actor/represented subject and row version.
+
+Raw session token exists only at issuance and in the HttpOnly cookie. It is never persisted, logged, returned in API JSON or copied to client storage.
+
+Session lifecycle: CREATED → ACTIVE → EXPIRED_IDLE / EXPIRED_ABSOLUTE / REVOKED_LOGOUT / REVOKED_SECURITY / REVOKED_ADMIN / REVOKED_MEMBERSHIP / REVOKED_PASSWORD_CHANGE.
+
+- Every authenticated request validates token hash, session state, absolute expiry, idle expiry, active user and active tenant membership.
+- Idle expiry is 30 minutes since qualifying authenticated activity. Absolute expiry is seven days from creation and cannot be extended by activity.
+- Activity writes may be throttled to reduce SQLite contention, but effective validity must never extend beyond the 30-minute idle policy.
+- Concurrent activity cannot revive revoked/expired sessions; revocation wins over activity updates.
+- Multiple active sessions are supported. Session inventory exposes only the user's own sessions; Directors have separately authorized employee-session administration.
+- Logout revokes only current session and clears its cookie. Password reset/security compromise may revoke all sessions.
+- Employee deactivation/termination and membership removal revoke all sessions for affected membership. Role/permission changes take effect immediately; revocation of existing sessions is preferred for sensitive changes.
+- Cleanup may purge expired metadata only after approved retention; delayed cleanup cannot preserve effective session validity.
+- Inventory never exposes raw tokens, full IP history or unnecessary fingerprinting data.
+
+### 12. CSRF, browser transport and origin boundary
+
+Cookie-only same-origin browser authentication remains the recommended target under NS-233, but is NOT yet owner-approved.
+If approved:
+- Browser credential is HttpOnly cookie only; no JSON token, JS-memory bearer, localStorage or sessionStorage credential.
+- Production cookie is Secure, HttpOnly, SameSite=Lax, Path=/, host-only, no Domain, absolute lifetime at most seven days. Use __Host- prefix only when all supported production ingress paths guarantee Secure/host-only semantics.
+- State-changing requests require exact allowlisted Origin, non-simple custom header and rejection of cross-site Fetch Metadata where present. Missing/malformed Origin is rejected.
+- No permissive credentialed CORS. GET/HEAD/OPTIONS are side-effect free.
+- Login, setup, logout, password change/reset and impersonation entry/exit receive appropriate source/CSRF protections.
+- Any machine-client bearer support is a separately documented client class with separate credentials, scopes, rotation and audit; it is not a browser fallback.
+- Current Bearer-first ambiguity (invalid Bearer suppresses valid-cookie fallback) must be removed or made an explicit client-class rule.
+
+### 13. Impersonation security — NS-473 open
+
+- Impersonation is a distinct elevated session context, not a change to the real authentication principal.
+- Every request/audit event carries real Director actor and represented employee, plus authorization to enter and a reason.
+- Entry requires recent Director authentication and MFA; represented identity cannot elevate beyond its own role.
+- Exit terminates represented context and restores Director context only through an explicit bounded return mechanism.
+- Candidate mechanisms: fresh Director reauthentication (preferred) or a one-time hash-stored, audience/session-bound return grant. If selected, grant is single-use, short-lived, bound to initiating Director session and invalidated on logout/revocation. Exact TTL remains owner decision.
+- NS-473 remains OPEN until mechanism, expiry and replay rules are approved. No implicit return token or unbounded admin-session restoration is permitted.
+
+### 14. Audit, secrets and privacy
+
+Never log passwords, password history, raw session tokens, cookies, Authorization values, TOTP secrets, recovery codes, CSRF values or reset grants.
+Security events include actor, tenant, event type, session/resource reference, timestamp, result, reason, correlation ID and represented identity where applicable. Secret material is excluded from before/after payloads.
+Counterparty bank requisites, personal contacts, audit exports and session inventory follow field/role ACL. Warehousekeeper receives no bank requisites or quote/commercial data.
+Security logs and business audit events have distinct access/retention. Retention, anonymization and tamper-evidence remain NS-025/048/266 TBDs. Device/IP metadata is minimized and retention-governed.
+
+### 15. Security acceptance matrix additions
+
+| ID | Positive case | Negative/boundary case |
+|---|---|---|
+| SEC-001 | username login establishes authenticated session | unknown/inactive/wrong-password responses do not reveal account existence |
+| SEC-002 | compliant password accepted | 11-character, common/compromised and last-five reused passwords rejected |
+| SEC-003 | Director enrolls TOTP and completes challenge | Director cannot access protected functions without enrolled MFA |
+| SEC-004 | unused recovery code restores access through approved flow | reused, invalidated or guessed recovery code rejected |
+| SEC-005 | own session inventory and revocation work | another user's inventory/revocation denied |
+| SEC-006 | idle expiry at 30 minutes; absolute expiry at seven days | activity cannot extend absolute expiry; concurrency cannot revive revoked session |
+| SEC-007 | logout revokes current session | replay of logged-out token denied |
+| SEC-008 | membership deactivation/role change invalidates stale access | stale session cannot retain old role or tenant scope |
+| SEC-009 | approved Origin + CSRF marker permits mutation | missing/malformed/foreign Origin or missing marker rejected |
+| SEC-010 | impersonated action records real and represented identities | represented identity cannot elevate; exit grant cannot replay or outlive bound session |
+| SEC-011 | login throttling applies to account/network signals | distributed attempts cannot bypass configured limiter or reveal account existence |
+| SEC-012 | authorized auditor can query security events | logs/API/audit contain no credential or MFA secret material |
+
+All cases require applicable role, tenant, session-state and direct-HTTP negative coverage, including exact expiry boundaries, concurrency, clock drift, replay, membership revocation and key rotation.
+
+### 16. Open decisions and release gates
+
+| Item | Status | Required disposition |
+|---|---|---|
+| NS-233 cookie-only vs alternative transport | OPEN OWNER DECISION | Select browser credential architecture and machine-client separation |
+| NS-473 impersonation exit/return grant | OPEN OWNER DECISION | Select reauthentication or one-time scoped grant, TTL and replay rules |
+| NS-258 rate-limit thresholds/storage | OPEN PARAMETER | Define account/network limits, windows, lockout/backoff and distributed storage |
+| NS-053/218 TLS, ingress and proxy trust | OPEN OPERATIONS | Record hosting topology, trusted hops/CIDRs, external origin and TLS termination |
+| NS-025/048/266 audit/privacy | OPEN LEGAL/OWNER | Retention, tamper evidence, access/export and anonymization |
+| Password reset validity/delivery | OPEN SECURITY PARAMETER | Approve TTL, delivery and recovery assurance |
+| TOTP drift/key management | OPEN SECURITY/OPERATIONS | Approve drift window, key custody, rotation and backup recovery |
+| Device/IP metadata retention | OPEN PRIVACY/LEGAL | Minimize and approve exact retention/access |
+
+These open items do not invalidate S1–S6. They gate affected production behavior.
+
+### 17. Implementation and evidence boundary
+
+Current source observations remain those in v0.1 §2. Known gaps include dual cookie/Bearer transport and raw token JSON exposure, missing-Origin acceptance in current CSRF helper, no observed idle timeout, and password minimum below approved policy. Existing test source is not execution evidence. No source code, DB schema, migrations, builds or tests were changed/run for v0.2. Implementation remains NOT_VERIFIED.
