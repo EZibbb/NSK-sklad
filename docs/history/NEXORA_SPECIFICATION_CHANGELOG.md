@@ -87,5 +87,6 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Audit draft blob SHA: `620a60807da228fd3ff35fbbd8ac1de976434954`; post-write exact content verified.
 - Scorecard blob SHA: `d6fb17fa3a0260a5537753a82520b2292f19a300`; post-write exact content verified.
 - Master specification blob SHA: `4351663c1d8db88d96748fb250737aabae67799c`; post-write exact content verified.
-- Document register blob SHA: `7e92dfd977ba4c4d85d5dd2923c0c289043e7d3d`; post-write exact content verified.
+- Document register blob SHA after final 67% status refresh: `4386d03127376522357cb9ad5bbe5a50d17d41ed`; post-write exact content verified.
 - No application code, schema, production data or tests were changed/run. Implementation status remains NOT_VERIFIED and Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
+- Final document register status refresh commit: `9bcb1d94f2860fe1e76ecbc07574ded3e8abf0d4`.
