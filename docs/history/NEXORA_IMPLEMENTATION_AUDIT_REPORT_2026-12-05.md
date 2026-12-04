@@ -231,3 +231,50 @@ Scope: AC-CR-OPS-001–012. Read-only source inspection; no code, DB, CI, deploy
 ### Pass 5 disposition
 
 This pass distinguishes source-supported controls from external operational dependencies. OPS-005 is BLOCKED because production topology and hosting are not evidenced in the repository; OPS-006/008/011 are PARTIAL for specific implemented controls with material missing requirements; the remaining criteria are GAP based on absent backup, monitoring, health/shutdown, smoke-test and recovery-drill mechanisms. No code or tests were changed or run; no new audit file was created.
+
+
+## Detailed source trace — authorization boundaries, sessions, browser security and audit evidence (pass 6, 2026-12-05)
+
+Scope: AC-CR-ACL-004–012, AC-CR-SEC-001–010, AC-CR-AUDIT-002–003. Static source inspection only; no code, DB, CI or test changes and no tests executed. Fresh source SHAs:
+- `server.ts`: `86818ec2f210874361c64f55048c19b3d833da6e`
+- `server/store.ts`: `600328ee5460f9e4b2f28efbacb556a3bb6accb8`
+- `server/db.ts`: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`
+- `server/auth.integration.test.ts`: `edfaf794402a9f5170dad85af76f3565e8d1fc2e`
+- `src/App.tsx`: `af64eff69e08f2410ba3ad663b19965c44fc48fa`
+- `src/api.ts`: `580367bc22b72976ca1f50526fb64acbb5416811`
+- `src/components/AuthGate.tsx`: `af64eff69e08f2410ba3ad663b19965c44fc48fa` (same source snapshot family; exact path was separately fetched)
+- `src/components/AuditView.tsx`: current source inspected in this pass.
+
+### ACL criteria
+
+1. **AC-CR-ACL-004 — PARTIAL: managerial oversight/delegation.** Admin-only impersonation exists and checks target is active, non-self and non-admin; it logs `auth_impersonate` and replaces the current session (`server.ts:346–385`; `store.ts:1504–1547`). This is supervised profile entry, not a complete delegation model: no delegated scope, expiry/reason/approval workflow or return-to-origin session is established.
+2. **AC-CR-ACL-005 — GAP: seller organization scope.** The inspected data model has no seller-organization entity or seller scope on users, products, counterparties or commercial records (`db.ts:57–339`; `shared/types.ts:1–220`). There is no row-level seller authorization predicate to enforce.
+3. **AC-CR-ACL-006 — PARTIAL: counterparty data minimization.** The application has no counterparty domain, so there is no demonstrated field-level minimization policy for counterparty personal/contact data. Adjacent minimization is present: non-admin state snapshots omit full team members, and account switch hints expose only id/name (`server.ts:514–519`; `store.ts:1199–1215`; auth test `396–408`). This adjacent control does not satisfy the missing counterparty scope.
+4. **AC-CR-ACL-007 — PARTIAL: minimum warehouse permissions.** Server-side permission middleware and role definitions are used on write routes (`server.ts:176–190`; `shared/types.ts:20–100`), and auth tests cover manager denial for selected admin endpoints (`auth.integration.test.ts:364–368, 446–457`). No complete role × warehouse × operation matrix or warehouse-level row scope is proven; warehouse IDs are accepted as request/resource identifiers without tenant ownership constraints.
+5. **AC-CR-ACL-008 — PARTIAL: trustworthy actor attribution.** Authenticated route context passes member ID, name, role and impersonator into many writes (`server.ts:45–55`); ledger stores actor and impersonation columns (`db.ts:261–270`); `addLedger` persists them (`store.ts:455–486`). However several system/import operations write synthetic actor labels, team deletion removes the member row while historical attribution remains string/ID-based, and ledger is not immutable (see pass 1); complete non-repudiation is not established.
+8. **AC-CR-ACL-009 — PARTIAL: safe impersonation.** Admin-only route, active-target check, actor attribution and session replacement are implemented (`server.ts:346–385`; `store.ts:1504–1547`); UI visibly identifies impersonated profile and requires logout to return (`App.tsx:432–447`). Missing: explicit reason/approval, bounded impersonation duration, separate immutable start/end events, and safe return to the original admin session without re-authentication.
+9. **AC-CR-ACL-010 — GAP: revision/artifact access.** There are no quote revisions or document artifacts in the application schema/routes, so per-revision/per-artifact authorization cannot be enforced. Generic `requireAuth` does not create a missing object-level ACL (`server.ts:151–190, 893–1196`; `db.ts:57–339`).
+10. **AC-CR-ACL-011 — PARTIAL: offboarding/portfolio transfer.** Deactivation and deletion revoke active sessions; tests verify both (`store.ts:1749–1788`; `auth.integration.test.ts:550–589`). There is no portfolio/ownership model or reassignment workflow; deletion removes the team row and does not transfer assigned records or preserve a dedicated offboarding package.
+11. **AC-CR-ACL-012 — PARTIAL: ACL regression matrix.** Integration tests cover selected admin-only endpoints, CSRF, logout, role changes, deactivation/deletion and login throttling (`auth.integration.test.ts:364–590, 591–684`). No exhaustive matrix spans every route, each role, object ownership, warehouse boundary, impersonation state and seller boundary.
+
+### Security criteria
+
+1. **AC-CR-SEC-001 — PARTIAL: safe rendering of user/imported content.** UI renders data through React components (which escape text by default), and audit/catalog CSV serializers use cell escaping helpers (catalog serializer in `csvParser.ts:558–613`; audit serializer in `store.ts:2166–2238`). But no explicit untrusted-HTML sanitizer or security test suite for all user/imported fields is present; formula neutralization is not consistently established for catalog CSV export (pass 2).
+2. **AC-CR-SEC-002 — PARTIAL: browser storage allowlist.** Session token is held in module memory, not localStorage/sessionStorage (`src/api.ts:20–37)); cookie is HttpOnly (`server.ts:93–103`). This is a strong baseline, but no automated browser-storage inventory/allowlist test is present, and cookies use SameSite=None/Secure only when HTTPS is detected; deployment proxy/TLS correctness is external.
+3. **AC-CR-SEC-003 — PARTIAL: session token and CSRF architecture.** Tokens are 32 random bytes, only SHA-256 hashes are stored, sessions expire and can be revoked (`store.ts:1795–1884)); cookie-authenticated unsafe requests require custom marker and same-origin check (`server.ts:132–149`); integration tests exercise missing marker and foreign Origin rejection (`auth.integration.test.ts:459–504`). No explicit session rotation/absolute-vs-idle policy or production proxy-origin hardening is proven.
+4. **AC-CR-SEC-004 — PARTIAL: complete session-scoped client reset.** Unauthorized/logout flow clears in-memory token, authenticated flag, data snapshot and open modals (`App.tsx:110–127`; `api.ts:69–72`). It does not explicitly reset every session-derived state field (e.g. member ID, role, user name, permissions, currency mode and warehouse filter) in the reset callback, so complete cross-session state isolation is not proven.
+5. **AC-CR-SEC-005 — GAP: security response headers.** No security-header middleware or explicit CSP/HSTS/X-Content-Type-Options/frame/referrer policy header setup was found in the inspected server bootstrap (`server.ts:1–15, 211–216, 1150–1196`); no such middleware dependency is declared in `package.json`.
+6. **AC-CR-SEC-006 — GAP: CSP and external-origin inventory.** No Content-Security-Policy header, nonce/hash strategy or maintained external-origin allowlist was found in server bootstrap or application source. A same-origin API/CSRF check is not a CSP.
+7. **AC-CR-SEC-007 — PARTIAL: safe URLs and new windows.** The inspected application does not expose a broad URL/open-window workflow; no general URL allowlist/centralized safe navigation helper was found. Absence of a feature reduces exposure but does not prove the required URL policy or negative tests.
+8. **AC-CR-SEC-008 — PARTIAL: safe files and exported content.** CSV cell escaping is present for audit and catalog export, and import parser validates structured rows (pass 2; `store.ts:2166–2238`; `csvParser.ts:558–613`). Formula-leading values are not consistently neutralized on catalog export, and no file-upload validation subsystem exists. Therefore export safety is incomplete.
+9. **AC-CR-SEC-009 — GAP: dependency vulnerability management.** CI installs dependencies and runs typecheck/tests/build (`.github/workflows/ci.yml:18–43`), but no automated dependency audit, Dependabot/Renovate policy, SBOM, lockfile vulnerability gate or scheduled security scan was found in the inspected CI/repository config.
+10. **AC-CR-SEC-010 — GAP: production-like security acceptance.** Auth integration tests cover meaningful login/session/CSRF/role controls, but no production-like TLS/proxy/header/CSP/browser-storage/object-scope test suite or deployment security gate is present.
+
+### Audit evidence criteria
+
+1. **AC-CR-AUDIT-002 — GAP: evidence retention and verifiable lifecycle.** Ledger rows are persisted with unique IDs, actor, timestamp and optional change JSON (`db.ts:143–158, 261–270`; `store.ts:455–486`), but there is no retention policy, evidence archive, integrity chain/signature, immutable storage control or controlled evidence lifecycle. Unique `entry_uid` is not tamper protection.
+2. **AC-CR-AUDIT-003 — GAP: complete unambiguous audit export.** Admin-only CSV export exists (`server.ts:693–730`), but it caps output at 10,000 rows (`store.ts:2166–2184`) with no cursor/continuation or explicit truncation metadata. Export schema omits stable event UID, actor ID, product ID and explicit before/after machine-readable structure; therefore it is not a complete unambiguous evidence export.
+
+### Pass 6 disposition
+
+This pass records implemented security foundations without overstating completeness. No criterion in this pass is classified IMPLEMENTED_VERIFIED. No code/tests/build/deployment were changed or executed. Existing audit report and 148-row matrix remain the only audit artifacts.
