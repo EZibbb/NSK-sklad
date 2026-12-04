@@ -41,3 +41,40 @@
 - Do not convert owner approval into implementation verification.
 - Legal retention, jurisdiction-specific seller fields and session architecture remain explicit decisions/TBD until properly resolved.
 - When a decision is settled, update the source tracker row, Owner Decision Register, review log, Phase 5 reconciliation and this backlog as applicable; verify all saved contents.
+
+## Disposition after SPEC-004 / SPEC-006 / SPEC-007 reconciliation — 2026-12-05
+
+This disposition separates specification closure from external decisions and implementation evidence. It does not rewrite source tracker review_status or manufacture owner approval.
+
+### Closed at MVP specification level (no additional owner vote needed for the baseline)
+
+| Legacy ID | Disposition now governing the MVP specification | Residual boundary |
+|---|---|---|
+| NS-266 | Role/event/field/filter/export visibility follows SPEC-004 deny-by-default scope: Director tenant scope, Manager own/current assignment, Warehousekeeper assigned warehouse operations; ACL precedes search/count/facets/export. | Exact event taxonomy, retention and tamper-evidence remain under NS-025/048. |
+| NS-368 | Director-only product master create/edit/archive/restore/bulk writes. Manager and Warehousekeeper read-only for product master in MVP; any future write grant needs explicit approval. | Future role expansion is out of MVP. |
+| NS-391 | Manager may create/reuse counterparties but shared legal/contact master edits, merge and archive are denied; Director administers shared master. | A non-sensitive quote-local contact edit allowlist may be added only when required and approved. |
+| NS-435 | Server-side field allowlists and deny-by-default apply to every route; hidden fields cannot leak through query, errors, aggregates or exports. | Jurisdiction-specific legal fields remain under NS-344/424/425. |
+| NS-426 | Manager explicitly selects a currently assigned active seller; no automatic default seller is inferred. Director administers seller records and allowlists; issued quote snapshots the selected seller. | Exception workflow and seller archive dependencies remain subject to explicit Director action; no self-authorization. |
+| NS-430 | Bank requisites are separate sensitive records, absent from ordinary DTOs and entirely unavailable to Warehousekeeper; reveal/use requires a separate audited grant in the authorized quote issue/document workflow. | Exact fields, account cardinality, jurisdictional format and legal display rules require qualified review. |
+| NS-462 | Issued revision-bound artifacts and history are immutable; no artifact purge is permitted until retention/legal-hold rules are approved. | Draft/cancelled artifact cleanup and retention duration remain open. |
+
+### Safe deny/hold defaults fixed; values still require explicit closure
+
+| Legacy ID | Safe default now specified | What remains genuinely open |
+|---|---|---|
+| NS-385 | Reservation expiry and extension remain disabled; no automatic release. Existing approved partial fulfil/release states remain valid. | Expiry duration/start event, extension authority and quote-status interaction. |
+| NS-473 | Impersonation is not release-acceptable without a separately specified secure exit; real and represented actors remain distinct in every event. | Select reauthentication or scoped one-time return grant, with expiry and replay protection. |
+| NS-233 | Current SPEC-008 proposal is cookie-only with strict CSRF/origin controls; do not treat the proposal as approved or implement dual transport by assumption. | Explicit owner approval of transport and final cookie/CSRF/proxy attributes. |
+| NS-025 | Append-only audit plus independently verifiable tamper evidence is mandatory; application-level append-only alone is insufficient. | Mechanism, trust boundary, archive, event classes and retention. |
+| NS-048 | Preserve stable actor identity; anonymization/purge cannot silently destroy audit attribution. | Legal basis, retention duration, exceptions and anonymization schedule. |
+
+### Requires external/legal/operational evidence; do not invent values
+
+| Legacy ID(s) | Required evidence before numeric/configuration closure |
+|---|---|
+| NS-344, NS-424, NS-425 | Qualified legal/accounting review of supported counterparty/seller legal forms and conditional required fields by jurisdiction and document. |
+| NS-053, NS-218 | Hosting/deployment environment decision, trusted ingress/TLS/proxy, persistent storage, secrets/bootstrap, backup/restore and rollback ownership. |
+| NS-181, NS-184 | Reproducible benchmark against approved representative datasets and the 3-tenant × 10-user initial profile; derive p50/p95, memory, throughput and payload budgets from measurements. |
+| NS-258 | Operations owner must define alert thresholds, support coverage, escalation, rate-limit storage and log/retention controls against the 99.5% availability target. |
+
+**Accounting:** the original 20 tracker rows remain visible and retain their source review status. Seven rows are closed at MVP policy/design level; several more have safe deny/hold defaults; the remaining values require owner, legal, hosting or measured evidence. None of these entries proves implementation.
