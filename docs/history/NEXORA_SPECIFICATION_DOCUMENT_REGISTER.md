@@ -38,3 +38,5 @@ Any new document or material edit must update this register and the Specificatio
 | CTRL-003 | `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` | Exact 20-row owner-decision/specification backlog, split into settled policy and remaining work | ACTIVE BACKLOG / VERIFIED | `307ac289841a35b1b2a949aa661a4c92e9a0b2da` |
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
+
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (65%), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `78850a48263a9b0d83d6f405cdb99d3bb80e2ff2` |
