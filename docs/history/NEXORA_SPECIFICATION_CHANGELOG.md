@@ -305,3 +305,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Weighted contribution: +1.50 points (15 percentage points × 10% weight). Other workstream scores unchanged. Overall drafting/readiness score: 72.85 → **74.35/100 (74.4%; 74% rounded)**.
 - Endpoint-by-endpoint enforcement mapping, remaining legal/operational TBDs and executable tests remain open. No code changed; no tests run; implementation status remains NOT_VERIFIED.
 - Post-write exact-content verification: scorecard 44d2aecca770264bcb37be06e2497fc46f62fc89; Master Specification 71568ed72a50db30400961d679a9cf4ff0867ab3; Document Register e0d1df7925801caeeaa3ce2c67c234ce9ee5920b.
+
+
+## CHG-2026-12-04-027 — API contract v0.2 and score reassessment
+
+- Advanced SPEC-006 from logical draft 0.1 to target contract v0.2: target API versioning/canonical representations; endpoint catalogue across core domains; standard request/response/error contract; ACL-bound cursor and snapshot rules; durable operation identity, payload hashing, idempotency and optimistic concurrency; durable CSV preview/jobs; scoped export/artifact grants; OpenAPI 3.1 and server/client parity gates.
+- Updated SPEC-012 to map API-01–API-10 source gaps to the new target provisions. Current-source findings remain unchanged; no claim of implementation was added.
+- Integrated the target API contract into Master Specification section 28. Updated Document Register and scorecard.
+- API contract score: 65% → 75% (+0.80 weighted points). Overall: 74.35 → **75.15/100 (75.2%; 75% rounded)**. Remaining gaps include exact schemas/OpenAPI, NS-233, operational limits/retention, endpoint enforcement mapping and executable tests.
+- Documentation only. No code changed, no tests run, implementation status remains NOT_VERIFIED.
+- Post-write exact-content verification will be recorded below after all dependent register/control documents are refreshed.
