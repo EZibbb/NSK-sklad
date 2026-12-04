@@ -1,6 +1,6 @@
 # NEXORA — Data Model / SQLite Source Reconciliation
 
-**Version:** 0.1  
+**Version:** 0.2  
 **Date:** 2026-12-04  
 **Status:** SOURCE-INSPECTED DRAFT — NOT APPROVED FOR IMPLEMENTATION  
 **Scope:** Read-only comparison of the logical NEXORA data model with the current SQLite migrations and store access patterns.  
@@ -126,3 +126,27 @@ Some indexes exist for status, product, warehouse, actor and timestamps. No tena
 - Before implementation, create a migration-by-migration schema inventory and data-preservation plan using a disposable copy of the current DB.
 - Add acceptance tests for tenant cross-read/write denial, FK/constraint enforcement, concurrent stock operations, idempotent replay, partial fulfilment/receipt, immutable audit, archive/restore and migration rollback.
 - Do not mark any target entity or invariant IMPLEMENTED from this document. Current implementation status remains NOT_VERIFIED.
+
+
+## 8. Target model v0.2 reconciliation addendum — 2026-12-05
+
+SPEC-007 v0.2 expands the logical model and closes the target-design definition for the ten source gap groups without claiming implementation:
+
+| Source gap | Target model v0.2 response | Remaining closure evidence |
+|---|---|---|
+| DATA-01 Tenant isolation | Tenant-owned aggregate roots, tenant-consistent composite FK pattern, tenant-scoped uniqueness, separate User/Membership concept, server-derived tenant context | Choose final MVP account/membership policy; table DDL; cross-tenant migration and negative tests |
+| DATA-02 Product identity/lifecycle | Stable product IDs, append-only Product Version, typed taxonomy/attributes, archive/restore, RESTRICT history references | SKU normalization/uniqueness owner policy; exact taxonomy/attribute schema; safe migration away from cascade |
+| DATA-03 Stock constraints | Physical/reserved bucket invariant, separate transit domains, exact integer/fractional UOM policy, ledger-linked atomic operations | SQLite CHECK/trigger DDL; current bucket reconciliation; concurrency and invariant tests |
+| DATA-04 Reservation | Header + lines, immutable creator/current responsible manager, optional quote link, expiry snapshot, partial fulfil/release operation history | NS-385 expiry/extension policy; source row conversion; quantity reconciliation and concurrency evidence |
+| DATA-05 Transfer/inbound | Transfer header/lines with received/lost/damaged; post-dispatch cancellation/return distinction; supplier order/shipment/receipt decomposition | Physical migration map, state-machine schema and partial receipt/return tests |
+| DATA-06 Audit/ledger | Separate append-only audit and stock ledger, actor/represented actor, before/after references, trigger/application controls and retention process | NS-025 tamper-evidence and retention; privileged DB threat model and tamper tests |
+| DATA-07 Commercial domain | Seller organizations/assignments, typed counterparties/addresses/contacts/bank requisites, quote root/revisions/lines/events, immutable artifacts/templates | NS-344/391/424/425/426/430/462 legal field and retention disposition; full field dictionary |
+| DATA-08 Session/MFA | Session identity/idle state, encrypted MFA credentials/recovery, impersonation session and return-grant hash | NS-233 transport/CSRF; NS-473 return grant; MFA/recovery policy; security DDL |
+| DATA-09 Exact finance | Minor-unit or exact-decimal strategy; immutable FX and quote calculation snapshots; no authoritative REAL | Currency/scale matrix, finance rounding/tax/discount policy and qualified review |
+| DATA-10 Integrity/migration | Explicit FK/unique/CHECK/index/trigger strategy, transaction/idempotency boundaries, migration ledger and 10-point physical design acceptance checklist | Actual SQLite capability matrix, data mapping, disposable-copy rehearsal, failure/restore proof |
+
+### Clarifications and constraints
+- SPEC-007 v0.2 is a logical contract. It intentionally does not choose a final account-to-tenant cardinality, exact legal-field schema, currency precision/rounding, retention period or SQLite DDL before the relevant owner/legal/finance/operations inputs exist.
+- The target uses tenant-consistent composite references as the preferred relational defense. Application authorization remains mandatory; database constraints do not replace SPEC-003.
+- The conceptual ER diagram is not a complete schema. All entities and cardinalities must be expanded into the physical schema dictionary before migration approval.
+- Existing source facts in sections 1–7 are unchanged. No runtime DB was inspected, no migration was rehearsed, no code or data changed, and no tests were run. Implementation remains NOT_VERIFIED.
