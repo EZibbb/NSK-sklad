@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 70.60 / 100. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The current assessment reflects successive evidence-based refinements, not loss or rollback of completed work: 148 of 148 numbered criteria now have criterion-specific scenarios; 13 family-level fallbacks and 30 family-only mappings remain for semantic disposition. Structural audit of all 568 tracker/crosswalk rows is complete with no duplicate source keys, missing mappings or unknown criterion IDs; the crosswalk filename/content mismatch and family-only mappings remain open.
+The overall percentage is the weighted sum of workstream scores. Current total recalculated from the weighted rows: 72.85 / 100. Scores are deliberately conservative and are not inferred from the number of files or pages. The current assessment credits verified closure of all 568 source mappings, deprecation of unused family fallbacks, a 148-row test inventory linked to family-specific fixture sets, and a source-inspected harness gap analysis. It does not credit unimplemented harness capabilities or unexecuted tests.
 
 ## 2. Baseline score
 
@@ -38,7 +38,7 @@ The overall percentage is the weighted sum of workstream scores. Current total r
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite, API and state-machine reconciliations are documented. Acceptance criteria quality audit identified generic test templates; 148 of 148 numbered criteria now have concrete scenarios; 13 family-level fallbacks and 30 family-only source mappings remain. The 568-row structural integrity audit is complete; semantic disposition of 30 family-only mappings and normalization of the crosswalk file format remain open. The 72.85% figure is a planning estimate, not a claim that 72.85% of the application is built or that 72.85% of requirements are implemented.
+The project has completed broad source discovery and requirements consolidation. Source-to-target SQLite, API and state-machine reconciliations are documented. All 568 source rows map to numbered criteria; zero family-only mappings, duplicate keys, missing mappings, unknown IDs or orphan criteria remain. The 13 family-level fallback entries are deprecated and unused. SPEC-015 indexes all 148 tests; SPEC-016 defines family fixture sets; SPEC-017 documents current harness foundations and 12 gaps. Per-scenario overlays, exact assertions, runner/environment and evidence ownership remain open. The 72.85% figure is a planning estimate, not implementation progress or a claim that this percentage of requirements is implemented.
 
 ## 3. Hard completion gates
 
@@ -99,7 +99,7 @@ Verified evidence since the previous scorecard revision:
 - G1 source coverage is now PASS: tracker 568/568 unique rows; crosswalk 568/568 unique rows; all map to numbered criteria; zero family-only mappings, unknown IDs or orphan numbered criteria; 13 legacy family fallbacks deprecated.
 - Acceptance workstream increases from 88% to 92% (+4 points × 15% weight = +0.60 overall). This credits semantic traceability closure plus the complete 148-row test inventory and family-linked fixture blueprint. It does not credit uninstantiated fixtures, missing per-scenario overlays, unassigned runners/evidence or test execution.
 - Final verification increases from 10% to 15% (+5 points × 3% weight = +0.15 overall) because the test inventory, fixture blueprint and harness gap analysis are now indexed and reconciled into the master draft; full package consistency review is still open.
-- All other workstream scores remain unchanged. New total: 70.60 + 0.60 + 0.15 = **72.85 / 100**. Display to one decimal: **71.4%**; whole-percent display: **71%**.
+- All other workstream scores remain unchanged. The current row sum is **72.85 / 100**. The previously published 70.60 total was arithmetically inconsistent with the earlier row values; see CHG-023 for the correction. Display to one decimal: **72.9%**; whole-percent display: **73%**.
 - This is specification drafting/readiness only. No code changed, no application tests ran, all 148 test inventory rows remain NOT_DESIGNED, and implementation status remains NOT_VERIFIED.
 
 
