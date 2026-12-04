@@ -222,3 +222,13 @@ The exact remaining 20 tracker rows currently marked `OWNER_DECISION_REQUIRED` a
 ## 16. Security and session architecture — source reconciliation
 
 See `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` for the current-source findings, recommended cookie-only same-origin target, CSRF/session lifecycle contract, acceptance matrix and open decisions. This is a subordinate technical proposal; NS-233 remains open and no implementation is authorized by this draft. Current implementation observations are source-inspection findings only; no tests were run as part of this documentation pass.
+
+## 17. Specification completion scorecard — 2026-12-04
+
+The weighted completion baseline and hard approval gates are maintained in `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md`.
+
+- Baseline drafting/readiness estimate: **65%** (weighted planning estimate; not implementation progress, test coverage or compliance certification).
+- Source audit and 568-row inventory are complete; detailed authorization, acceptance refinement, code/schema reconciliation, security/operations closure and final consistency review remain.
+- The scorecard defines ten hard completion gates and the evidence required for each. Master Specification v1.0 is not ready for approval until all gates are PASS or have an explicitly approved exception.
+- A 100% score means the specification package is ready for owner approval review. It does not mean the software is implemented or verified. Only explicit owner approval creates the approved v1.0 baseline.
+- Every future score change must be evidence-based and recorded in the Specification Change Log and Document Register.
