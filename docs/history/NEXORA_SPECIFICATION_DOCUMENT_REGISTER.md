@@ -54,3 +54,5 @@ Any new document or material edit must update this register and the Specificatio
 | SPEC-016 | docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md | Deterministic synthetic fixture catalogue, quantity/finance oracles, isolation rules and family-to-fixture mapping; test harness not implemented | TEST DATA DESIGN / NOT APPROVED FOR IMPLEMENTATION | d5280c54a9a0556e5a12a3d45ed4fac2481d8282 |
 
 | SPEC-017 | docs/spec/NEXORA_TEST_HARNESS_GAP_ANALYSIS_DRAFT.md | Source-inspected current test scripts and test harness foundations; target harness architecture H-01–H-09 and 12 closure gaps | TEST ARCHITECTURE / NOT APPROVED FOR IMPLEMENTATION | 40b13bf43eca6527e698b9fb0c84f589a59a33bc |
+
+| SPEC-011 | `docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md` | Source-inspected SQLite comparison; DATA-01–DATA-10 mapped to logical model v0.2; no migrations/tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `562e6b361017154547b3a5d6858b268f433727fa` |
