@@ -430,3 +430,15 @@ SPEC-006 v0.3 and SPEC-007 v0.3 have been reconciled against each other and agai
 8. **Explicit unresolved policy:** finance precision/rounding, legal-form-specific seller/counterparty fields, retention, physical SQLite DDL and operational limits remain TBD. These do not weaken tenant isolation, exact arithmetic, immutable history, authorization or transaction invariants.
 
 The changes close identified drafting inconsistencies in SPEC-006 §1/§4/§11/§15 and SPEC-007 §1/§2/§4/§7/§9/§11/§14. They do not establish implementation conformance. Current source reconciliations SPEC-011 and SPEC-012 remain authoritative for implementation gaps. No code, DDL, migration, tests, build or deployment were changed or run. Master Spec remains a draft pending formal approval.
+
+## 34. Residual decision closure and external evidence classification — 2026-12-05
+
+The 20 source rows still marked OWNER_DECISION_REQUIRED are not 20 unanswered product questions. Following the consolidated authorization/API/data-model review, the backlog now distinguishes three outcomes:
+
+1. **MVP policy baseline closed:** NS-266, NS-368, NS-391, NS-435, NS-426, NS-430 and NS-462 have safe, enforceable target behavior recorded in SPEC-004/006/007. Their remaining legal or retention detail is separately identified; no permissive behavior is inferred.
+2. **Safe deny/hold default fixed, explicit value still open:** NS-385 expiry/extension stays disabled; NS-473 impersonation is not release-acceptable without secure exit; NS-233 cookie-only remains a proposal pending owner approval; NS-025 requires independently verifiable audit integrity; NS-048 preserves stable actor attribution pending legal retention rules.
+3. **External evidence required:** NS-344/424/425 need qualified legal/accounting review; NS-053/218 need hosting/topology and named operational ownership; NS-181/184 need measured benchmarks; NS-258 needs operations-owned thresholds and escalation.
+
+The detailed row-level disposition is maintained in the existing open-decision backlog. The source tracker statuses remain unchanged; this classification is not an owner vote and does not claim implementation. The Master Spec can proceed to final assembly with these items shown as explicit approval/release gates rather than blocking the completeness of the normative requirements.
+
+**Phase 2 boundary:** no unresolved legal, hosting, performance or security decision is silently guessed. Every remaining item has a safe default where possible, a named evidence class and a release consequence. No code, DDL, migration, tests, build or deployment were changed/run.
