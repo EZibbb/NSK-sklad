@@ -1839,3 +1839,13 @@ Owner approved S7–S9. The tracker rows NS-118, NS-336, NS-388, NS-393 and NS-4
 - S9 defines immutable reservation creator identity, current responsibility following linked quote assignment, manager scope, director oversight and warehousekeeper least privilege. Release remains a separate reasoned/audited action.
 
 NS-384 was already reconciled under its approved reservation policy and is not counted again. Exact endpoint/field/artifact ACL, warehouse transitions and positive/negative HTTP tests remain Master Spec and evidence tasks. No implementation status was upgraded and no code was changed.
+
+
+## Owner approval T1–T3 — taxonomy and product attributes — 2026-12-04
+
+Owner approved T1–T3. Tracker rows NS-060, NS-349, NS-350 and NS-356 moved to `SEMANTIC_REVIEWED`; their `implementation_status` is `NOT_VERIFIED`.
+- T1: managed category→subcategory→subgroup hierarchy, stable IDs, parent-child integrity, controlled lifecycle, historical labels preserved, and no silent legacy migration.
+- T2: case/whitespace normalization for matching; aliases only through reviewed explicit mappings; no automatic similarity merge; raw CSV values retained until mapping approval.
+- T3: category-dependent typed attributes are allowed as a conditional extensible model. Each activated attribute needs assortment evidence and a separately approved schema; optional empty values do not block save; quote visibility is separately governed.
+
+This closes owner-policy portions only. Legacy taxonomy inventory/mapping, CSV migration compatibility, detailed lifecycle, and concrete attribute schemas remain follow-up. NS-368 role/action matrix and NS-371 cross-domain reference retention remain open and were not changed. No code or data migration was performed; approval is not implementation evidence.
