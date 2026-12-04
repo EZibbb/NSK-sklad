@@ -253,3 +253,10 @@ These findings are documentation and implementation-gap evidence only. They do n
 The source-to-target comparison is recorded in docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md (SPEC-011). It inspects the current migrations and store paths without changing code or data. The report documents ten gap groups, including absent tenant keys, incomplete product/reference constraints, reservation and transfer ownership/lifecycle gaps, missing supplier shipment and commercial quote entities, missing DB-level ledger immutability, incomplete session/MFA persistence, REAL money/FX storage and missing general business idempotency persistence.
 
 The logical data model remains a target design, not a description of the current schema. No implementation or migration conformance is claimed. Current scorecard data-model workstream is 65%; overall specification drafting/readiness estimate is 67.45/100 (rounded 67%).
+
+
+## 20. Current HTTP API source reconciliation
+
+The current-route comparison is recorded in docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md (SPEC-012). It compares the logical API contract with Express route declarations and the browser API client. Ten gap groups are documented: tenant/object scope, cursor pagination, idempotency/concurrency, request validation, normalized errors/correlation, auth transport, export scope, missing commercial/session/MFA domains, explicit state transitions and route/client contract drift.
+
+The target API contract remains a specification, not a description of current implemented routes. No tests or runtime API verification were performed. Current API-contract workstream is 65%; overall specification drafting/readiness estimate is 68.25/100 (rounded 68%).
