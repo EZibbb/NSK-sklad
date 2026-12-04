@@ -400,3 +400,10 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Updated SPEC-012 to reference API contract v0.3 and SPEC-004 authorization; updated SPEC-011 to reference data model v0.3 and SPEC-004 as the authorization baseline.
 - Post-write verification: SPEC-006 blob SHA 1f673fa68cb628087ec7a05d52dda2fb32bee897; SPEC-012 blob SHA d5c5ec6c053ab76fd60557826dfa734a72218a42; SPEC-011 blob SHA 59cd28ad80ce23397e27e3909750e1f315b3e3a6.
 - Documentation-only correction. No code, database, migrations, tests, build or deployment changed/run.
+## CHG-2026-12-05-039 — Document Register normalization and complete artifact inventory
+
+- Rebuilt the Document Register as one normalized 21-row table (SPEC-001–018 and CTRL-001–003), removing duplicated entries and malformed row fragments introduced during the prior incremental SHA refresh.
+- Re-fetched all 18 specification artifacts and both external control files before rebuilding. All registered artifact paths exist. The register now carries current verified SHAs, including refreshed SPEC-002 and SPEC-015; CTRL-002 is explicitly identified as a self-reference.
+- Updated SPEC-006, SPEC-011 and SPEC-012 register rows to their current reconciled versions. Governing source review records remain listed separately and are not misrepresented as specification artifacts.
+- Post-write exact-content verification of the normalized register succeeded; blob SHA at that verification: f3306407643b122eee8fcf632ad12f90ce6ca8cf.
+- No application code, data, migrations, tests, build or deployment were changed/run.
