@@ -186,3 +186,13 @@ CR-STK (stock/reservations/transfers); CR-INB (supplier inbound/transit); CR-CSV
 - `docs/history/NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` — canonical requirements by family.
 - `docs/history/NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md` — consolidated register.
 - `docs/history/NEXORA_REQUIREMENTS_VERIFICATION_PHASE2.md` — initial evidence crosswalk, not full certification.
+
+
+## 12. Drafting progress — 2026-12-04
+
+The following companion artifacts have been created and verified after save:
+- `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` — 148 numbered canonical acceptance criteria plus 13 family-level criteria for legacy/family-only mappings. Criteria are NOT_VERIFIED and require detailed test execution.
+- `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` — all 568 source working keys mapped to one or more numbered or family-level acceptance criteria; no source row currently unmapped. Family-level mappings are intentionally flagged for refinement before final v1.0.
+- `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` — role/resource/action baseline for Director, Manager and Warehousekeeper, with explicit TBD field/endpoint refinements.
+
+This does not complete the specification. Next drafting work is to refine family-level source mappings, write state machines and API/data contracts, resolve or disposition the 20 remaining OWNER_DECISION_REQUIRED rows, and complete a consistency review. No implementation status is upgraded by these drafting artifacts.
