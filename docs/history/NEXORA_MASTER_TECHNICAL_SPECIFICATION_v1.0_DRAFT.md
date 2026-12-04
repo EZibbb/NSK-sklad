@@ -260,3 +260,10 @@ The logical data model remains a target design, not a description of the current
 The current-route comparison is recorded in docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md (SPEC-012). It compares the logical API contract with Express route declarations and the browser API client. Ten gap groups are documented: tenant/object scope, cursor pagination, idempotency/concurrency, request validation, normalized errors/correlation, auth transport, export scope, missing commercial/session/MFA domains, explicit state transitions and route/client contract drift.
 
 The target API contract remains a specification, not a description of current implemented routes. No tests or runtime API verification were performed. Current API-contract workstream is 65%; overall specification drafting/readiness estimate is 68.25/100 (rounded 68%).
+
+
+## 21. Domain state-machine source reconciliation
+
+The source comparison is recorded in docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md (SPEC-013). It inspects reservation, transfer, stock adjustment, supplier inbound review, CSV import and product lifecycle routes/store methods/DTOs. Material conflicts include transfer cancellation automatically restoring source physical stock despite approved P1 semantics, quantity Math.round rather than strict integer rejection, and MAX(0,...) bucket clamping that can conceal reconciliation mismatches. Partial reservation/transfer/receipt, supplier shipment lifecycle, durable CSV confirmation, operation idempotency and expected-version transitions are absent from the inspected current route/model set.
+
+The target state machines remain normative draft requirements, not current implementation claims. No tests were run. The domain state-machine score is 70%; the weighted overall specification drafting/readiness estimate is 67.15/100 (rounded 67%).
