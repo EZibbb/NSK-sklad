@@ -62,3 +62,17 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Added explicit acceptance test matrix and source-to-target gap table. No application code, schema, credentials or tests were changed/run.
 - Draft blob SHA: `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e`; post-write exact content verified.
 - Document register blob SHA after update: `4fddc133684b6941479cb333be3db0421dccb6b8`; post-write exact content verified.
+
+## CHG-2026-12-04-004 — Specification completion scorecard and definition of done
+
+- Added `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` with a weighted baseline estimate of 65%, workstream weights/scores, ten hard approval gates, a definition of “finished” and evidence-based update rules.
+- The 65% is a planning estimate of specification drafting/readiness only; it is not implementation progress, test coverage or compliance certification. The scorecard explains the scoring method and remaining work.
+- Linked the scorecard from Master Specification section 17 and registered it as SPEC-009.
+- No application code, database schema, production data or tests were changed/run.
+- Scorecard blob SHA: `78850a48263a9b0d83d6f405cdb99d3bb80e2ff2`; post-write exact content verified.
+- Master specification blob SHA after section 17: `263a99485ddc016efb74393a9d65352ca9f737e2`; post-write exact content verified.
+- Document register blob SHA after SPEC-009: `b8b5bfaaded8ea1b30bbeab1018233c1b4734ea9`; post-write exact content verified.
+- Scorecard creation commit: `1c556d5e6debc741554f7475fae49e023799a6b1`.
+- Master index update commit: `e5d6e854c2ff95c20e07505e4ccdbdad6bbc2620`.
+- Document register update commit: `8720ffbbaacbbf415462c298527b58e2e54ebe75`.
+- Implementation status remains NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
