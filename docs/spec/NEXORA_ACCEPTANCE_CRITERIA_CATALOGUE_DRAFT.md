@@ -9,9 +9,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать два товара и три склада; выполнить supplier dispatch, internal dispatch и partial receipt на разные количества. Проверить отдельно physical stock, reserve, free, internal transit и incoming supplier transit на каждом складе, затем сверить all-warehouses totals: транзиты не попадают в physical/free, а reserve ≤ stock.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться записать reserve больше physical stock, отрицательный free или включить transit в физический остаток через API. Ожидается отказ/корректное раздельное представление; ни один bucket не меняется и агрегат не маскирует типы количеств.
 
 **Canonical requirement detail:**
 
@@ -34,9 +34,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Отправить через прямой HTTP валидные целые положительные количества в reserve, dispatch, receive и adjustment; проверить точное сохранение переданного числа без преобразования.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Для каждого количественного endpoint отправить 0, -1, 1.5, NaN, Infinity, строку и отсутствующее значение. Каждый запрос должен быть отклонён сервером; bucket, документ и ledger остаются неизменными.
 
 **Canonical requirement detail:**
 
@@ -53,9 +53,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить успешное резервирование и перемещение; проверить, что bucket, бизнес-документ, operation record и ledger event созданы в одной транзакции и согласованы.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Имитировать ошибку после изменения bucket, но до вставки документа или ledger. Ожидается полный rollback: ни bucket, ни документ, ни operation record, ни ledger не содержат частичного результата.
 
 **Canonical requirement detail:**
 
@@ -71,9 +71,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** При достаточном количестве выполнить reserve, dispatch, receipt и release; проверить affected rows и точные before/after значения каждого затронутого bucket.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Создать документ/состояние с недостаточным bucket либо нулевым affected-row update и выполнить операцию. Ожидается диагностируемая ошибка и rollback; значение не clamp-ится к нулю и документ не закрывается.
 
 **Canonical requirement detail:**
 
@@ -89,9 +89,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать несколько активных резервов на один товар/склад, частично исполнить один и сверить сумму оставшихся quantities с reserve bucket до и после каждой операции.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** В тестовой БД создать расхождение между суммой активных резервов и reserve bucket; fulfill/release/change должны блокироваться, а read-only reconciliation report — показать точную разницу без автоисправления.
 
 **Canonical requirement detail:**
 
@@ -107,9 +107,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать резерв на 10 единиц, исполнить 4, освободить 3; проверить fulfilled=4, released=3, remaining=3 и соответствующее уменьшение physical/reserve. Все события содержат actor/time и причину release.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Повторить исполнение/освобождение сверх оставшихся 3, без причины release или параллельно двумя запросами. Запросы сверх остатка/без причины отклоняются; одни и те же единицы не списываются и не освобождаются дважды.
 
 **Canonical requirement detail:**
 
@@ -126,9 +126,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить количественную команду с operation key K и payload P, затем повторить тот же K/P. Второй ответ совпадает с сохранённым результатом, а bucket/document/ledger изменены ровно один раз.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Повторить ключ K с другим payload P2. Ожидается конфликт ключа; никаких дополнительных движений или событий не создаётся. Проверить также replay после перезапуска процесса.
 
 **Canonical requirement detail:**
 
@@ -144,9 +144,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить через независимые DB connections/processes конкурирующие резервы на последние свободные единицы; проверить, что успешная сумма не превышает free, а проигравшая команда получает конфликт/недостаток остатка.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Параллельно отправить fulfill/release одного резерва и receive/cancel одного перемещения. Ровно один допустимый переход фиксируется; нет двойного списания, отрицательного bucket или дублирующего ledger event.
 
 **Canonical requirement detail:**
 
@@ -162,9 +162,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать transfer request: проверить отсутствие складских движений; одобрить другим пользователем с ролью Director; dispatch должен уменьшить source physical и создать transit; выполнить два частичных receive и сверить остаток transit.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить self-approval, approval менеджером, dispatch без approval, receive сверх transit, нулевой/дробный receive и instantReceive bypass. Каждый запрещённый запрос отклоняется без изменения bucket/состояния.
 
 **Canonical requirement detail:**
 
@@ -181,9 +181,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Отменить transfer до dispatch: документ закрывается без складского движения. Для уже dispatched transfer оформить отдельный return receipt на фактически измеренное количество; на source stock возвращается только подтверждённое количество.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Отправить cancel для dispatched transfer и проверить, что source stock автоматически не увеличивается. Возврат без return document/измеренного количества и повторный возврат сверх фактического transit отклоняются.
 
 **Canonical requirement detail:**
 
@@ -200,9 +200,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для supplier receipt, customer return, supplier return, write-off и damage создать соответствующие типизированные операции с товаром, складом, signed quantity, source document, reason и actor; проверить ожидаемое направление движения.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться оформить customer return без физической приёмки, supplier return без подтверждённой отправки или подменить тип операции свободным текстом. Stock не меняется, команда отклоняется.
 
 **Canonical requirement detail:**
 
@@ -218,9 +218,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить manual correction и write-off с допустимым reason code, пояснением и evidence reference; сверить before/after, actor, time и склад. Исправить ошибочную операцию отдельным reversal, связанным с исходной.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться выполнить adjustment без причины/обязательного комментария/evidence, изменить или удалить исходное движение либо повторно реверсировать его. Ожидается отказ; исходный ledger/document остаётся неизменным.
 
 **Canonical requirement detail:**
 
@@ -236,9 +236,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Открыть inventory session со snapshot, внести counted quantity и variance, отправить и утвердить уполномоченным лицом; до approve stock не меняется, после apply stock и ledger меняются атомарно.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться применить draft/unapproved session, утвердить собственной сессией без права или применить устаревший snapshot после параллельного движения. Запрос блокируется; stock не меняется.
 
 **Canonical requirement detail:**
 
@@ -254,9 +254,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить каждое движение и lifecycle transition; проверить наличие структурированного append-only event со ссылкой на документ/operation, product/warehouse, before/after, signed quantity, reason, actor ID/role/time и impersonation context.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Через штатные API/DB роли попытаться UPDATE/DELETE ledger event и выполнить движение без event. Изменение/удаление запрещено; отсутствие ledger event откатывает количественную транзакцию.
 
 **Canonical requirement detail:**
 
@@ -272,9 +272,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить reconciliation на согласованной тестовой БД; получить пустой отчёт по известным проверкам, затем внести контролируемое тестовое расхождение и проверить точную диагностику и ссылки на сущности.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Запустить reconciliation на данных с reserve>stock, orphan reference и transit mismatch; убедиться, что отчёт read-only и не меняет ни одного количества. Автоматическое исправление/обнуление недопустимо.
 
 **Canonical requirement detail:**
 
@@ -290,9 +290,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Архивировать склад с нулевыми buckets и без открытых связанных сущностей, затем восстановить его; проверить сохранение того же warehouse ID, bucket rows и связей.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться архивировать склад с stock/reserve/transit, активным резервом, transfer или supplier shipment. Сервер отклоняет операцию и возвращает список blockers; принудительное обнуление/перенос запрещено.
 
 **Canonical requirement detail:**
 
@@ -309,9 +309,9 @@ Status: draft for technical review; no criterion is marked passed. Each criterio
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** На копии БД выполнить read-only pre-migration audit и получить нулевой/объяснённый список нарушений; применить миграцию на тестовой копии и сверить ID, buckets, документы, ledger и контрольные суммы.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** При наличии legacy fractional/negative/orphan данных миграция должна остановиться или поместить строки в контролируемый exception report; запрещены округление, clamp, удаление или перепривязка без отдельного решения.
 
 **Canonical requirement detail:**
 
@@ -2840,9 +2840,9 @@ Bootstrap /api/state возвращает только минимальные д
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запросить список transfers с фильтрами status/warehouse/date/search и несколькими cursor pages; проверить стабильную сортировку, уникальный tie-breaker, ограничение page size и permissions.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать неизвестный фильтр, чрезмерный page size, подменённый cursor или запросить чужой tenant/warehouse scope. Сервер отклоняет или безопасно ограничивает запрос; не выдаёт полный неограниченный список.
 
 **Canonical requirement detail:**
 
@@ -2859,9 +2859,9 @@ Bootstrap /api/state возвращает только минимальные д
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запросить reservations с allowlisted filters status/warehouse/client/number/date и пройти несколько cursor pages; проверить стабильный порядок, page size и разрешённый объём данных для роли.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать недопустимый фильтр, cursor от другого scope, чрезмерный page size или запросить чужие резервы. Доступ отклоняется/ограничивается сервером без утечки данных.
 
 **Canonical requirement detail:**
 
