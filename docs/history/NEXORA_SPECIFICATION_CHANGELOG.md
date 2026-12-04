@@ -342,3 +342,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Carried approved P1/P2/P3, C24–C29 and S7–S9 policy into the lifecycle contract; left NS-385, retention, finance, topology and operational limits as explicit TBDs.
 - Updated SPEC-013 with a six-group source-to-target reconciliation matrix and acceptance evidence requirements. Updated Master Specification section 30 and Document Register. Post-write exact-content verified blob SHAs: SPEC-005 `12726b7c27c4678a2a29103bbc4dcc9ecbf5ac0a`; SPEC-013 `069333b26afd4e64367f9529a2afd852ecb13039`; Master Specification `ffbf459ce547a155e494d94a4c9f8b4dd6965cf6`; Document Register `9d7f45b9ac594fde29fa5470640889925730850c`.
 - This is documentation-only. No code, database, migration, build or test was changed/run. Implementation remains NOT_VERIFIED. No score increase is claimed.
+
+
+## CHG-2026-12-05-031 — Security and session architecture v0.2
+
+- Expanded SPEC-008 to cover approved S1–S6 policy, password minimum/history, compromised-password screening, mandatory Director TOTP MFA, single-use recovery codes, session inventory/revocation, 30-minute idle and seven-day absolute expiry, credential redaction, impersonation dual identity, CSRF/browser transport and security acceptance cases.
+- Kept NS-233 and NS-473 as owner decisions; NS-258, NS-053/218, NS-025/048/266, key custody and reset parameters remain open gates.
+- Created SPEC-018 with 12 source-to-target security gap groups based on the existing source-inspection baseline; test sources were not executed.
+- Added Master Specification section 31 and updated Document Register and scorecard. Security workstream 55%→65%, +0.50 weighted points; total 75.85→76.35.
+- Documentation only. No source code, DB, migration, build, test or deployment changed/run; implementation remains NOT_VERIFIED.
+- Exact post-write verified blob SHAs: SPEC-008 4941f58ca517fc3ef982f5e9f0247dc9082873cf; SPEC-018 c7f32f455be32c317159ca9bdec9b3c337ab6095; Master Specification 93d01cc5163d3945ab500c8b4790b26f4e851696; Scorecard 740c7c5a9d8d3fe9abf4456f8d88478b38194588; Document Register b2b9fd4148c52d6f993b7a9389fc21f4b7fc665c.
