@@ -210,3 +210,27 @@ Exact tracker source rows 019 (NS-056), 052 (NS-089), 056 (NS-093), 065 (NS-091)
 ## Phase 5 owner approval — NS-164 password history — 2026-12-04
 
 NS-164 was the sole remaining detail in S4. The owner approved prevention of reuse of the last five passwords per employee account. Password history must be protected and plaintext passwords must never be stored. Tracker row NS-164 moved from OWNER_DECISION_REQUIRED to SEMANTIC_REVIEWED; implementation_status remains NOT_VERIFIED. Secure history storage/checking, password lifecycle tests and evidence verification remain technical follow-up. No code or business data was changed.
+## Current reconciliation snapshot — 2026-12-05
+
+This section supersedes the historical 2026-12-04 row counts above; earlier counts are retained as a dated audit trail, not current status.
+
+- Tracker rows parsed with an RFC4180-compliant CSV parser: 568 data rows, 568 unique source working keys.
+- Current review_status: 547 `SEMANTIC_REVIEWED`, 1 `REVIEW_COMPLETE`, 20 `OWNER_DECISION_REQUIRED`.
+- The 20 currently open rows are exactly: NS-048, NS-025, NS-053, NS-181, NS-184, NS-218, NS-233, NS-258, NS-266, NS-344, NS-368, NS-385, NS-391, NS-424, NS-425, NS-426, NS-430, NS-435, NS-462, NS-473.
+- The 20-row list matches `NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` row-for-row by review number and legacy ID. The tracker remains authoritative; backlog classification does not change tracker statuses.
+- The crosswalk contains 568 source rows and maps every source row to one or more of 148 numbered acceptance criteria. All 148 numbered criteria are referenced; zero family-only mappings, unknown IDs, orphan criteria or duplicate source keys. Thirteen family-level catalogue fallbacks are deprecated/unused.
+- Approved owner policy remains A1–A10, B1–B15, C1–C35, S1–S9, T1–T3 and P1–P3, with NS-164 password-history detail approved. The approved register and dated approval records remain authoritative; this summary does not create new decisions.
+- Implementation status was not changed by this reconciliation. Owner approval, semantic review, crosswalk completeness and specification drafting are not implementation evidence.
+
+### Current residual-row disposition
+
+| Legacy ID | Current classification | Required closure / release consequence |
+|---|---|---|
+| NS-266, NS-368, NS-391, NS-435, NS-426, NS-430, NS-462 | MVP policy/design baseline specified; tracker status deliberately retained pending full source-row closure | Complete technical/legal field rules and evidence; do not infer implementation. |
+| NS-385, NS-473, NS-233, NS-025, NS-048 | Safe deny/hold or preservation rule specified; final policy/mechanism still open | Expiry remains disabled; impersonation blocked for release without secure exit; cookie-only proposal not approved; tamper evidence and retention require closure. |
+| NS-344, NS-424, NS-425 | Qualified legal/accounting review required | No invented jurisdictional legal forms or mandatory fields; affected quote/seller release gate remains open. |
+| NS-053, NS-218 | Hosting/operations owner decision required | Production deployment gate remains open until topology, ingress, storage, backup/restore and operator are evidenced. |
+| NS-181, NS-184 | Measurement required | Performance/payload budgets remain TBD until reproducible benchmark at 3 tenants × 10 concurrent users. |
+| NS-258 | Operations owner decision required | Rate-limit thresholds/storage, monitoring, support coverage and escalation remain TBD. |
+
+No source tracker status was changed in this snapshot. Any later closure must update tracker, owner register, review log, Phase 5 and backlog together, with exact post-save verification.
