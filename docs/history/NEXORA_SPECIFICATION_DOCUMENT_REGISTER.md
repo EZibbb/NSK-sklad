@@ -1,0 +1,33 @@
+# NEXORA — Specification Document Register
+
+**Repository:** `EZibbb/NSK-sklad`  
+**Snapshot date:** 2026-12-04  
+**Purpose:** Single index of specification documents and their current role/status.  
+**Authority:** This register records document existence and verification, not implementation compliance.
+
+| Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
+|---|---|---|---|---|
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | `3d1e05ba93e8545955a8113f8c9e9e6a55d3541a` |
+| SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
+| SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.csv` | All 568 source working keys mapped; family-level mappings require refinement. | WORKING DRAFT / REGISTERED | `7c0ccfeff15932ca4a88dc599817ae760a2b1575` |
+| SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | WORKING DRAFT / REGISTERED | `68d9e9a14ed460c1e9d2f48b52bd559ce572a76a` |
+| SPEC-005 | `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` | Product, reservation, transfer, inbound, quote, CSV and audit lifecycles. | WORKING DRAFT / REGISTERED | `55cfbe033ed807c6aa2ad5f4497806bd02224042` |
+| SPEC-006 | `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` | Logical commands, auth, errors, idempotency, concurrency and exports. | WORKING DRAFT / REGISTERED | `2815cb9a27624266e03ba5f435961b57223880a7` |
+| SPEC-007 | `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` | Entities, relationships and persistence invariants; not a migration. | WORKING DRAFT / REGISTERED | `a04992be92ab8358e4a8ca322a9bb7037f566441` |
+
+## Governing review records
+- `docs/history/NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` — owner decisions and approvals.
+- `docs/history/NEXORA_REQUIREMENT_REVIEW_TRACKER.csv` — source-row review status; 568 rows.
+- `docs/history/NEXORA_REQUIREMENT_REVIEW_LOG.md` — chronological semantic review record.
+- `docs/history/NEXORA_CANONICAL_REQUIREMENTS_PHASE2.md` — canonical requirement baseline.
+- `docs/history/NEXORA_UNIFIED_REQUIREMENTS_REGISTER_PHASE3.md` — unified requirements register.
+- `docs/history/NEXORA_OWNER_DECISION_RECONCILIATION_PHASE5.md` — approved decisions reconciled to source rows.
+
+## Status definitions
+- **WORKING DRAFT:** Content exists but is not approved as implementation baseline.
+- **REGISTERED:** Path and exact content were fetched and indexed.
+- **OWNER APPROVED:** Explicit owner approval is recorded in the governing decision records.
+- **IMPLEMENTATION VERIFIED:** Only after code/schema/runtime evidence and relevant tests are reviewed; document approval alone is insufficient.
+
+## Update rule
+Any new document or material edit must update this register and the Specification Change Log in the same work session, with post-write exact-content verification. Update the master specification index as well when the artifact is part of the v1.0 package.
