@@ -459,3 +459,8 @@ The 148 rows are classified DESIGN_COMPLETE_BLOCKED, not READY: design completen
 The evidence contract requires a per-test manifest with criterion/test IDs, source and spec versions, repository/build SHA, migration checksums, fixture seed, runner/command, environment, fixed clock, timestamps, outcome, assertion summary, hashes/links to request logs and before/after DB snapshots, applicable browser traces/files/verifier output, deviations and reviewer sign-off. Secrets and real personal data are prohibited in evidence.
 
 A test is PASS only when positive and negative assertions pass, forbidden side effects are absent, evidence is complete and a reviewer signs. Missing evidence, unresolved policy or unavailable target capability is BLOCKED; a reproducible assertion mismatch is FAIL. No test execution or implementation conformance is claimed by this design update. SPEC-016 v0.2 defines family fixture overlays and isolation invariants. No application code, DB, migrations, harness, tests, build or deployment were changed/run.
+
+
+### 36.1 HTTP status and error-code oracle
+
+SPEC-015 also adopts the SPEC-006 v0.3 response contract as a mandatory test oracle: 200/201/202/204 success semantics; 400 VALIDATION_ERROR; 401 AUTH_REQUIRED; 403 FORBIDDEN; 404 NOT_FOUND for absent or intentionally concealed resources; 409 STATE_CONFLICT/VERSION_CONFLICT/IDEMPOTENCY_CONFLICT; 413 PAYLOAD_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 422 BUSINESS_RULE_VIOLATION; 429 RATE_LIMITED with Retry-After; 500 INTERNAL_ERROR; and 503 SERVICE_UNAVAILABLE. Every negative subcase must assert its own status and stable code, plus zero forbidden persisted side effects. Endpoint-specific error classification remains a prerequisite to READY where not yet explicit.
