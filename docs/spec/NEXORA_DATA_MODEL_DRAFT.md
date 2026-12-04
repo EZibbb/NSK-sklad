@@ -9,14 +9,15 @@
 - Use UTC timestamps, explicit created/updated actor IDs, and optimistic `version` where concurrent edits are possible.
 - Use foreign keys with deliberate RESTRICT/CASCADE policy. Business history is not cascade-deleted.
 - Store money as integer minor units or exact decimal representation with explicit currency and scale; never binary float.
-- Quantity fields are integers with CHECK constraints appropriate to operation; no silent rounding.
+- Quantity fields use integer base units by default. A product/UOM may explicitly define fractional precision; such values use exact scaled-integer or canonical-decimal storage and arithmetic. No silent rounding, truncation or binary floating-point quantity storage.
 - Soft archive is distinct from deletion. Historical snapshots remain immutable.
 
 ## 2. Core identity and access
 | Entity | Key fields | Relationships / constraints |
 |---|---|---|
 | Tenant | tenant_id, name, status, profile_completed_at | Parent of tenant business data; no cross-tenant references |
-| User | user_id, tenant_id, status, role, display_name, login identifier | Unique normalized login within defined scope; protect last active Director |
+| User | user_id, global_status, authentication_identifier | Authentication identity only; no authoritative tenant role or tenant scope is stored on the global identity |
+| Membership | membership_id, tenant_id, user_id, status, role, display_name, normalized_login (if tenant-scoped) | Tenant-scoped access principal; unique (tenant_id, user_id) unless multiple memberships are explicitly supported; protect last active Director per tenant |
 | Session | session_id, user_id, token_hash, created_at, expires_at, revoked_at, session_generation | Store token hash, never raw token; revocation indexed by user |
 | MFA Credential | credential_id, user_id, secret_encrypted, enabled_at, revoked_at | Encrypted secret; mandatory Director policy |
 | Impersonation Session | id, real_actor_id, represented_user_id, started_at, ended_at, return_grant_hash, expires_at | Both identities immutable in event context; short-lived protected return TBD |
@@ -38,15 +39,16 @@
 |---|---|---|
 | Warehouse | warehouse_id, tenant_id, name, status | Stable warehouse identity |
 | Stock Bucket | tenant_id, product_id, warehouse_id, physical_qty, reserve_qty, version | Unique(tenant, product, warehouse); nonnegative; reserve ≤ physical |
-| Reservation | reservation_id, tenant_id, quote_id, owner_user_id, status, expires_at, version | Quote linkage optional; explicit owner/current quote ACL |
+| Reservation | reservation_id, tenant_id, quote_id, creator_id, current_responsible_membership_id, status, expires_at, version | Creator is immutable provenance; current responsible Manager is mutable with audited reassignment; quote linkage optional; ACL follows current quote assignment where linked |
 | Reservation Line | line_id, reservation_id, product_id, warehouse_id, requested_qty, reserved_qty, fulfilled_qty, released_qty | Immutable product/warehouse reference; quantity reconciliation |
 | Transfer | transfer_id, source_warehouse_id, destination_warehouse_id, requester_id, approver_id, status, version | Source != destination; no self-approval |
-| Transfer Line | line_id, transfer_id, product_id, requested_qty, dispatched_qty, received_qty, lost_qty, damaged_qty | received+lost+damaged cannot exceed dispatched; integer quantities |
+| Transfer Line | line_id, transfer_id, product_id, requested_qty, dispatched_qty, received_qty, returned_qty, lost_qty, damaged_qty | received+returned+lost+damaged cannot exceed dispatched; base-unit integer unless explicit product/UOM precision applies |
 | Supplier Review Item | review_id, source_file_id, source_row, status, close_reason, shipment_id | At most one shipment per review item |
 | Supplier Order | order_id, supplier_id, destination_warehouse_id, status, external_reference | Separate from shipment and review item |
 | Supplier Shipment | shipment_id, supplier_id, destination_warehouse_id, status, dispatched_at, actor_id | Dispatch is explicit; shipment lines track actual dispatched quantity |
 | Supplier Shipment Line | line_id, shipment_id, product_id, source_sku/name, dispatched_qty, received_qty | received ≤ dispatched; snapshots preserved |
 | Receipt Operation | receipt_id, shipment_line_id, operation_id, qty, actor_id, occurred_at | Unique operation ID; atomic transit decrease/physical increase |
+| Transfer Return Operation | return_id, transfer_line_id, operation_id, qty, source_warehouse_id, actor_id, occurred_at | Only physically confirmed return receipt restores source physical stock; unique operation ID and atomic ledger linkage |
 | Stock Ledger Event | event_id, tenant_id, product_id, warehouse_id, bucket, delta, before_qty, after_qty, source_type/id, operation_id, actor_id, occurred_at | Append-only; unique operation/event semantics; transactionally linked |
 
 ## 5. Commercial domain
@@ -56,7 +58,7 @@
 | Seller Assignment | seller_id, user_id, assigned_by, assigned_at, revoked_at | Manager can use only active assignments |
 | Counterparty | counterparty_id, tenant_id, subject_type, legal/contact fields, status, version | Shared directory; field-level privacy and type-specific validation |
 | Counterparty Version | version_id, counterparty_id, snapshot, actor_id, occurred_at | Immutable historic values |
-| Quote | quote_id, tenant_id, creator_id, current_assignee_id, seller_id, counterparty_id, status, validity, version | Creator immutable; assignee mutable with audit; ACL on every read |
+| Quote | quote_id, tenant_id, quote_number, creator_membership_id, current_assignee_membership_id, seller_id, counterparty_id, status, validity, version | Quote number is tenant-unique, assigned atomically at first issue and never reused; creator immutable; assignee mutable with audit; ACL on every read |
 | Quote Revision | revision_id, quote_id, revision_no, seller_snapshot, buyer_snapshot, terms_snapshot, totals_snapshot, created_at, created_by | Unique(quote_id, revision_no); immutable after issue/send |
 | Quote Line | line_id, revision_id, product_id nullable, product_snapshot, uom_snapshot, quantity, unit_price, discount, tax, total | Custom line explicitly has null product reference; money exact |
 | Quote Event | event_id, quote_id, from_status, to_status, actor_id, occurred_at, reason, operation_id | Append-only lifecycle evidence |
@@ -76,15 +78,15 @@
 
 ## 7. Required database invariants
 1. `physical_qty >= 0`, `reserve_qty >= 0`, `reserve_qty <= physical_qty`.
-2. All operation quantities are finite positive integers; no floating-point quantity columns.
+2. Quantities are finite, nonnegative exact values in the declared product/UOM precision; stock base-unit operations reject fractions unless that product/UOM explicitly permits them. No implicit rounding or floating-point quantity columns.
 3. Foreign keys enabled and checked; tenant consistency enforced by composite constraints or equivalent transaction guards.
 4. Product and warehouse references in historical records use RESTRICT semantics; archive is not physical deletion.
-5. Transfer received/lost/damaged totals cannot exceed dispatched quantity.
+5. Transfer received/returned/lost/damaged totals cannot exceed dispatched quantity; only confirmed physical return operations restore source stock.
 6. Supplier received quantity cannot exceed confirmed dispatched quantity.
-7. Reservation aggregate equals sum of active reserved line quantities; mismatch blocks dangerous writes and appears in read-only reconciliation.
+7. Reservation aggregate equals sum of active reserved line quantities; immutable creator and mutable current responsible membership are distinct; mismatch blocks dangerous writes and appears in read-only reconciliation.
 8. Every stock-changing operation commits bucket, domain document, idempotency record and ledger event atomically.
 9. Product versions, quote revisions, audit events and ledger events are append-only.
-10. Uniqueness protects operation IDs, revision numbers, product version numbers, review-to-shipment relation and normalized identifiers.
+10. Uniqueness protects tenant-scoped membership/login rules, quote root numbers, operation IDs, revision numbers, product version numbers, review-to-shipment relation and normalized identifiers.
 11. All list/search indexes support tenant and ACL predicates; query plans must be performance-tested at approved scale.
 12. No cascade delete may erase audit, ledger, quote revision, receipt, transfer or artifact history.
 
@@ -104,7 +106,7 @@
 
 - `tenant_id` is mandatory on every tenant-owned aggregate root. Child tables either carry `tenant_id` and use composite foreign keys, or reference a parent through a database-enforced tenant-consistent composite key. The preferred pattern is `UNIQUE(tenant_id, id)` on parent tables and `FOREIGN KEY(tenant_id, parent_id) REFERENCES parent(tenant_id, id)` on children.
 - Tenant-scoped uniqueness is explicit: normalized login, SKU where owner-approved uniqueness applies, quote number, normalized counterparty identifiers, seller identifiers and idempotency scope. Global uniqueness must not be inferred from opaque IDs.
-- User identity and tenant membership are separate concepts if one human may belong to multiple tenants. The membership record carries tenant, role/status and tenant-specific display/access properties; authentication identity is not itself a tenant authority. If one-account/one-tenant is retained for MVP, document it as a constrained model rather than silently conflating the concepts.
+- User is the global authentication identity; Membership is the tenant-scoped authorization principal and carries tenant, role/status, display/access properties and effective dates. A session resolves an active membership explicitly. The data model does not store a tenant role on the global User row; this separation prevents one human's identity from silently becoming authority in another tenant.
 - Every mutable business aggregate has `created_at`, `created_by`, `updated_at`, `updated_by` and integer `version` where concurrency applies. Creator provenance is immutable; current assignee/owner is a separate mutable field with append-only reassignment events.
 - Cross-tenant foreign keys are structurally impossible, not merely filtered in application code. Tenant context comes from the authenticated membership/session, never from a client-supplied tenant identifier.
 - Role/permission definitions may be global configuration, but role assignment, warehouse grants and seller assignments are tenant-scoped and effective-dated/revocable.
@@ -126,8 +128,8 @@ The commercial model must preserve typed legal identity and history without embe
 
 - Separate physical stock, reserved allocation and in-transit quantities by source domain. Internal transfer transit and supplier inbound transit must be distinguishable by document/line references; a single ambiguous transit scalar is not the authoritative business ledger.
 - A stock bucket is unique by tenant/product/warehouse and stores physical quantity plus derived or transactionally maintained reserved quantity. The invariant is `0 <= reserved_qty <= physical_qty`; available quantity is `physical_qty - reserved_qty`. Derived values are not independently editable.
-- Reservation header records immutable creator, current responsible manager, optional quote linkage, state, expiry policy snapshot and version. Reservation lines identify product and source warehouse and reconcile requested, allocated, fulfilled and released quantities. The sum of line allocations must match header/document totals. Every partial fulfil/release is a separate operation with operation ID and ledger linkage.
-- A transfer header records source/destination warehouse, requester, approver and lifecycle; transfer lines record product, requested, dispatched, received, lost and damaged quantities. `received + lost + damaged <= dispatched`; unresolved dispatched balance remains in transit/exception, not silently restored to source. Cancellation after dispatch never restores source stock; only physically confirmed returns create a return receipt.
+- Reservation header records immutable creator membership, current responsible membership, optional quote linkage, state, expiry policy snapshot and version. Reservation lines identify product and source warehouse and reconcile requested, allocated, fulfilled and released quantities. The sum of line allocations must match header/document totals. Every partial fulfil/release is a separate operation with operation ID and ledger linkage.
+- A transfer header records source/destination warehouse, requester, approver and lifecycle; transfer lines record product, requested, dispatched, received-at-destination, physically-returned-to-source, lost and damaged quantities. `received + returned + lost + damaged <= dispatched`; unresolved dispatched balance remains in transit/exception, not silently restored. Cancellation after dispatch never restores source stock; only a separate physically confirmed return operation creates a return receipt and restores source physical stock.
 - Supplier review/import rows are staging evidence, not stock receipts. Supplier order, shipment, shipment lines and receipt operations are separate records. Receipt operations increase physical stock only for confirmed quantities and reduce supplier transit atomically.
 - Every stock-changing operation has one immutable operation identity and links to one or more stock ledger events. Ledger event captures bucket type, signed delta, before/after, source document/line, actor, timestamp and operation ID. No direct stock bucket mutation without corresponding ledger event.
 - Reservation, transfer and inbound line quantities use exact integer units unless a product/UOM contract explicitly permits fractional precision. If fractional units are introduced, the precision and conversion rules are explicit and validated; no implicit rounding.
