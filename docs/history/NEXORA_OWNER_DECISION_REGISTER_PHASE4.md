@@ -250,3 +250,8 @@ These decisions resolve the owner-policy portions of NS-060, NS-349, NS-350 and 
 - Cross-domain references must never be cascade-deleted or left orphaned; exact FK/RESTRICT and retention mechanics are engineering/specification work.
 
 These approvals reconcile the owner-policy portions of tracker source rows NS-089 (physical return), NS-091 (physical transfer return), NS-093 (manual adjustment), NS-056 (product deletion) and NS-371 (cross-domain reference integrity). Exact confirming roles/evidence types, reason-code catalogue, legal retention controls and implementation verification remain follow-up. No code or business data was changed.
+
+
+## S4 supplementary owner approval — password reuse history — 2026-12-04
+
+The owner approved the remaining NS-164 policy detail: a user may not reuse any of their five most recently used passwords. Password history must be protected and plaintext passwords must never be stored. This supplements the S4 rules (minimum 12 characters, common/compromised-password checks, single-use temporary/recovery credentials, no arbitrary periodic rotation, legacy short-password sunset) and A4 session revocation on password change. NS-164 is now fully semantically reconciled. Implementation remains NOT_VERIFIED; secure password-history storage/checking and negative reuse tests are technical acceptance/evidence tasks.
