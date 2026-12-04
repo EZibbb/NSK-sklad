@@ -4,9 +4,9 @@
 **Status:** Target logical/API design contract, not a claim about existing routes or implemented behavior. Proposed paths and command groups are normative design targets; final field-level schemas and route parity must be generated/reviewed before implementation. Server-side validation and authorization are mandatory.
 
 ## 1. API conventions
-- Base path: `/api`; JSON request/response unless an endpoint explicitly streams a file.
+- Target base path: `/api/v1`. Existing unversioned `/api` routes are legacy compatibility surfaces only; they are not v1 endpoints. JSON request/response unless an endpoint explicitly streams a file.
 - UTF-8; timestamps are ISO 8601 UTC; IDs are opaque stable identifiers.
-- Quantities are integers. Money is represented as decimal strings plus ISO currency code; never binary floating-point JSON numbers.
+- Stock, reservation, transfer and inbound quantities use integer base units unless the product/UOM contract explicitly declares a fractional precision. Fractional values are exact decimal strings and are validated without rounding or Number coercion. Money and FX are decimal strings plus explicit currency/scale; never binary floating-point JSON numbers.
 - List endpoints use bounded cursor pagination: `limit` (server maximum), `cursor`, stable sort with unique ID tie-breaker.
 - Filters are allowlisted and validated; arbitrary SQL/order expressions are prohibited.
 - Every response includes or propagates a `requestId`/correlation ID. Errors never include secrets, SQL, stack traces or unauthorized resource details.
@@ -49,7 +49,7 @@ For state-changing commands:
   "payload": {}
 }
 ```
-Fields are operation-specific. `operationId` is mandatory for stock, reservation, transfer, supplier receipt, CSV confirm and other non-repeatable side effects. `expectedVersion` is mandatory where concurrent updates could invalidate the user's decision. Reason fields are mandatory only for operations whose policy requires them.
+Fields are operation-specific. `operationId` is mandatory for every externally retriable side-effect command and every stock, reservation, transfer, supplier receipt, quote issue/number allocation, CSV confirmation and export/job creation command. Read-only requests do not carry it. `expectedVersion` or `If-Match` is mandatory whenever the command acts on a mutable aggregate or its preconditions can become stale. Reason fields are mandatory only where policy requires them.
 
 Same operation ID and same canonical payload returns the original outcome. Same operation ID with a different payload returns conflict. Unique constraints in persistence enforce the guarantee; in-memory checks alone are insufficient.
 
