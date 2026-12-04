@@ -297,3 +297,11 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Integrated the authorization contract into Master Specification section 27 and clarified section 3. Legal/jurisdictional/retention/expiry/impersonation parameters remain explicit TBDs and do not grant access.
 - Documentation only. No code changed, no tests run, and no implementation status was raised.
 - Post-write exact-content verification: SPEC-003 bd98cf53d3395830b46a64af741bcc37654c78f4; Master Specification fd8a68ab22b319cc82874ac61504f33fd6dc452b; Document Register 7e0b0f735427144278cda3e6794c60129c25947d.
+
+
+## CHG-2026-12-04-026 — Authorization workstream score reassessment
+
+- Raised role/ownership/field authorization from 50% to 65% after SPEC-003 v0.2 and Master Specification section 27 established the normative role/object/warehouse/field contract, command restrictions, export/audit boundaries and test dimensions.
+- Weighted contribution: +1.50 points (15 percentage points × 10% weight). Other workstream scores unchanged. Overall drafting/readiness score: 72.85 → **74.35/100 (74.4%; 74% rounded)**.
+- Endpoint-by-endpoint enforcement mapping, remaining legal/operational TBDs and executable tests remain open. No code changed; no tests run; implementation status remains NOT_VERIFIED.
+- Post-write exact-content verification: scorecard 44d2aecca770264bcb37be06e2497fc46f62fc89; Master Specification 71568ed72a50db30400961d679a9cf4ff0867ab3; Document Register e0d1df7925801caeeaa3ce2c67c234ce9ee5920b.
