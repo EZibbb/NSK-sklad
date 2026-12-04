@@ -267,3 +267,10 @@ The target API contract remains a specification, not a description of current im
 The source comparison is recorded in docs/spec/NEXORA_STATE_MACHINE_SOURCE_RECONCILIATION_DRAFT.md (SPEC-013). It inspects reservation, transfer, stock adjustment, supplier inbound review, CSV import and product lifecycle routes/store methods/DTOs. Material conflicts include transfer cancellation automatically restoring source physical stock despite approved P1 semantics, quantity Math.round rather than strict integer rejection, and MAX(0,...) bucket clamping that can conceal reconciliation mismatches. Partial reservation/transfer/receipt, supplier shipment lifecycle, durable CSV confirmation, operation idempotency and expected-version transitions are absent from the inspected current route/model set.
 
 The target state machines remain normative draft requirements, not current implementation claims. No tests were run. The domain state-machine score is 70%; the weighted overall specification drafting/readiness estimate is 67.15/100 (rounded 67%).
+
+
+## 22. Acceptance criteria quality audit and stock test scenarios
+
+The quality review is recorded in docs/spec/NEXORA_ACCEPTANCE_CRITERIA_QUALITY_AUDIT_DRAFT.md (SPEC-014). It found that the 148 numbered acceptance criteria previously used generic positive/negative templates. Nineteen stock criteria AC-CR-STK-001 through AC-CR-STK-019 now contain criterion-specific positive and negative test scenarios. The remaining 129 numbered criteria and 13 family-level criteria still require refinement. The 568-row crosswalk has not yet received its full parser-based integrity audit in this pass.
+
+The scenarios are test specifications only; no tests were executed and no implementation is certified. Acceptance-criteria workstream is recalibrated to 60%; weighted overall specification drafting/readiness estimate is 66.40/100 (rounded 66%).
