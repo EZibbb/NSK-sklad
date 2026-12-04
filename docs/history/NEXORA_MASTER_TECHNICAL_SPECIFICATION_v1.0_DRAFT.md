@@ -44,7 +44,7 @@ Multiple active Directors are allowed. An existing active Director authorizes ad
 
 Quote creator identity is immutable provenance; current responsible Manager is separate. Director reassignment transfers working access to the new assignee and removes the former assignee's access unless explicitly re-authorized. Director retains full access and reassignment history. Reservation responsibility follows the linked quote's current assignee.
 
-Impersonation requires explicit entry and exit. Every action records both the real Director identity and represented employee identity. Secure return mechanism, expiry and replay protection remain TBD.
+Impersonation requires explicit entry and exit. Every action records both the real Director identity and represented employee identity. The represented identity is never an authentication principal. Secure return grant/reauthentication, expiry and replay protection remain TBD. See the normative role and field authorization baseline in SPEC-003.
 
 ## 4. Functional domain requirements
 
@@ -311,3 +311,19 @@ The current weighted specification drafting/readiness score is **72.85/100 (72.9
 ### Score arithmetic correction
 
 The prior published 70.60 total was inconsistent with the sum of the scorecard's weighted rows. The prior-row arithmetic sum is 72.10; after the documented +0.75 weighted-point changes, the corrected current score is 72.85/100 (72.9%). See CHG-2026-12-04-023 and the authoritative scorecard.
+
+
+## 27. Consolidated role, object and field authorization contract — 2026-12-04
+
+The detailed normative authorization baseline is maintained in `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` (SPEC-003, v0.2). This section makes its governing rules part of the Master Specification:
+
+1. Authorization is evaluated server-side in the order: session/active employee → server-derived tenant → role capability → tenant ownership → object owner/current assignment → warehouse grants → field projection → resource state → export/artifact grant.
+2. Director access is tenant-wide, not platform-wide. Manager access follows own/currently assigned quotes; reassignment transfers working access and removes the former assignee's access unless explicitly restored. Warehousekeeper has no quote/commercial access and is restricted to assigned warehouses and minimum operational fields.
+3. Read, write, export, artifact download, audit export and sensitive-field reveal are separate capabilities. ACL is applied before search, autocomplete, counts, facets, aggregates, pagination, error generation and serialization.
+4. Unknown fields and unlisted commands are denied by default. Client-supplied tenant, actor, role, owner or warehouse scope is never trusted. Denial must not mutate business state.
+5. Director-only baseline applies to product master writes, stock adjustments, shared counterparty legal-master correction/archive, seller administration, transfer approval and reservation policy administration. Manager may create/reuse counterparties and work on own/currently assigned quotes. Warehousekeeper may execute only explicitly assigned physical stock workflows; it cannot access quotes, prices, bank data or perform policy release/extension.
+6. Manager reservation release is limited to an explicitly specified quantity on an own/currently assigned quote, with reason and audit. Warehousekeeper may fulfill physical allocation but cannot release or change reservation policy. Reservation expiry/extension remains disabled until the exact approved policy is configured.
+7. Exports are separately authorized and projected before serialization. Manager export is restricted to own/currently assigned business scope; Warehousekeeper export to assigned warehouse operational fields. All exports are audited.
+8. Legal/operational parameters that remain open are explicitly listed in SPEC-003 and the open-decision backlog. Their unresolved state does not weaken the deny-by-default access baseline.
+
+This is a target specification, not evidence that current source code enforces the rules. The source audit in section 18 records current enforcement gaps. Implementation remains prohibited until v1.0 approval.
