@@ -1857,9 +1857,9 @@ CR-REG описывает пользовательский и серверный
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать КП A и B для двух менеджеров; выполнить list endpoint от имени каждого менеджера и Director. Проверить, что менеджер получает только свой/назначенный портфель, Director — разрешённый общий scope, а scope применяется до count и pagination.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Подменить managerId/ownerId, tenantId и query-параметры scope в URL/body. Ответ не расширяет выборку; чужие КП и их количество не раскрываются.
 
 **Canonical requirement detail:**
 
@@ -1875,9 +1875,9 @@ CR-REG описывает пользовательский и серверный
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запросить страницу из 20 КП и проверить QuoteListItem: идентификатор, номер, статус, дата, seller/counterparty labels, валюта/сумма и разрешённые summary-поля; детали и revisions загружаются отдельным endpoint.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить DTO на отсутствие полной quote entity, внутренних заметок, всех revisions, бинарных artifact payload и полей вне роли. Попытка получить details без ACL отклоняется.
 
 **Canonical requirement detail:**
 
@@ -1893,9 +1893,9 @@ CR-REG описывает пользовательский и серверный
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать доступные КП с номерами Q-100/Q-101 и различными разрешёнными названиями контрагентов; выполнить exact number и text search, проверить только совпадающие доступные записи и корректный пустой результат.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Искать номер/контрагента из чужого scope и использовать wildcard/подстроку для скрытой записи. Результат, подсказки и error text не подтверждают её существование.
 
 **Canonical requirement detail:**
 
@@ -1911,9 +1911,9 @@ CR-REG описывает пользовательский и серверный
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Применить каждый разрешённый фильтр отдельно и в комбинации: status, date range, assignee, seller, counterparty, currency, active reservation. Проверить AND/OR semantics по утверждённой конфигурации и корректное число результатов.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать неизвестный filter, недопустимое значение, чужой manager/seller ID и инвертированный date range. Сервер валидирует параметры и не возвращает данные за ACL scope.
 
 **Canonical requirement detail:**
 
@@ -1929,9 +1929,9 @@ CR-REG описывает пользовательский и серверный
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Загрузить несколько страниц с одинаковой датой/суммой и проверить стабильный secondary key; добавить новую запись между запросами и проверить отсутствие дубликатов/пропусков в рамках выбранного pagination contract.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать pageSize выше max, неизвестное sort field, направление или изменённый cursor. Сервер ограничивает/отклоняет запрос; SQL/order не строится из произвольного пользовательского поля.
 
 **Canonical requirement detail:**
 
@@ -1947,9 +1947,9 @@ CR-REG описывает пользовательский и серверный
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Подготовить 3 доступных и 2 скрытых КП с разными статусами; сверить total, countByStatus и facets с независимым подсчётом только доступных трёх записей.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Добавить скрытые КП с уникальным статусом/контрагентом и повторить агрегаты. Ни total, ни facets, ни диапазоны, ни подсказки не меняются из-за скрытых записей.
 
 **Canonical requirement detail:**
 
@@ -1965,9 +1965,9 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Подготовить КП в USD и EUR и проверить, что list totals возвращаются раздельно по валюте; при включённой конвертации использовать зафиксированный FX snapshot с timestamp/source/revision.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Отключить или сделать недоступным FX snapshot и запросить общий converted total. Система не суммирует номиналы и не подставляет молча текущий курс; возвращает разделённые суммы/явный статус.
 
 **Canonical requirement detail:**
 
@@ -1983,9 +1983,9 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать draft, prepared, sent и cancelled КП, отдельно связанные reservation/fulfilment/sale; проверить dashboard counts и подписи для каждого независимого бизнес-факта.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться интерпретировать sent quote amount как revenue или active reservation как completed sale. API/UI не объединяют показатели и не включают cancelled/draft в неподходящие метрики.
 
 **Canonical requirement detail:**
 
@@ -2001,9 +2001,9 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить loading, empty, no-results, error и retry при нормальном ответе, пустом наборе, фильтре без совпадений и временной ошибке сервера; после refresh сохранить поиск и фильтры.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** При ошибке/повторе убедиться, что предыдущие данные другого пользователя/scope не остаются видимыми как актуальные; очистка/сохранение контекста соответствует заданному состоянию.
 
 **Canonical requirement detail:**
 
@@ -2019,9 +2019,9 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Отправить медленный запрос поиска A, затем быстрый запрос B; завершить B раньше A и проверить, что отображается только B. Повторить при смене фильтра и страницы.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Вернуть поздний ответ старого запроса после logout/login или смены ACL scope. Он игнорируется и не перезаписывает новый результат/состояние.
 
 **Canonical requirement detail:**
 
@@ -2037,9 +2037,9 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для Manager и Director сравнить list, search, filters, facets, totals и dashboard на одинаковом наборе тестовых КП; каждый endpoint применяет серверный ACL до агрегации.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Вызвать напрямую endpoints с подменёнными owner/manager IDs и запросить чужие суммы/контрагентов/статусы через facets. Скрытые данные не раскрываются косвенно.
 
 **Canonical requirement detail:**
 
@@ -2055,9 +2055,9 @@ total, countByStatus, facets и dashboard aggregates вычисляются то
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить регрессионный набор по exact/text search, фильтрам и timezone boundaries, pagination/sort concurrency, stale responses, manager isolation, валютным totals и dashboard semantics; сохранить fixtures и результаты.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Негативный набор проверяет invalid filters/cursors, scope tampering, скрытые totals/facets, duplicate page rows и старые ответы; каждое нарушение имеет assertion на отсутствие утечки.
 
 **Canonical requirement detail:**
 
@@ -2086,9 +2086,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Во время активной SQLite WAL нагрузки создать backup через поддерживаемый online backup API; восстановить копию в отдельную среду и выполнить integrity_check плюс сверку контрольных бизнес-записей.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сымитировать копирование только основного .db файла при непустом WAL и аварийное прерывание backup. Артефакт не объявляется успешным; неполная копия не публикуется как последняя валидная.
 
 **Canonical requirement detail:**
 
@@ -2104,9 +2104,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить retention job на тестовом наборе backup: ежедневная копия, дополнительные дневные копии, offsite encrypted storage, отдельное управление ключами и сохранение в пределах утверждённого срока/hold.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться прочитать backup без ключа, удалить копию под legal hold или сохранить сверх утверждённого срока без основания. Доступ/удаление блокируются и журналируются.
 
 **Canonical requirement detail:**
 
@@ -2122,9 +2122,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать успешную и ошибочную backup job; проверить timestamp, size, checksum, duration, result и alert при пропуске расписания/нехватке диска; диагностические данные не содержат секретов.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сымитировать zero-byte/truncated backup с exit code 0 и потерю мониторинга. Копия не маркируется healthy только по exit code; создаётся alert и сохраняется предыдущая валидная копия.
 
 **Canonical requirement detail:**
 
@@ -2140,9 +2140,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Восстановить выбранную зашифрованную копию в чистой среде; измерить RPO/RTO, выполнить integrity_check, сверить users, stock, quotes и ledger consistency и оформить drill evidence.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Повредить checksum/ключ или подать копию с несовместимой схемой. Restore прекращается без подмены production data; инцидент и фактическое отклонение RPO/RTO фиксируются.
 
 **Canonical requirement detail:**
 
@@ -2158,9 +2158,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Развернуть систему в выбранной production topology с TLS, доверенными proxy hops, persistent storage, отдельными ключами и горизонтальными/резервными компонентами согласно утверждённому deployment record.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить неверный trust proxy, ephemeral DB volume, публичный admin/debug endpoint и отсутствие TLS. Release gate блокирует production deployment.
 
 **Canonical requirement detail:**
 
@@ -2176,9 +2176,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** На чистом build agent выполнить locked dependency install, typecheck, build и запуск по единому runtime contract; проверить версии Node/SQLite, переменные окружения и миграционный порядок.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Удалить обязательную env variable, подменить несовместимую runtime version или использовать dev server в production. Startup/release завершается контролируемой ошибкой без запуска с небезопасными defaults.
 
 **Canonical requirement detail:**
 
@@ -2194,9 +2194,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить liveness при работающем процессе, readiness при доступной БД и зависимостях, затем graceful shutdown с завершением активных запросов и закрытием DB connections.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Остановить БД/зависимость и послать SIGTERM во время запроса. Readiness становится unhealthy, новые запросы не принимаются, незавершённая операция не оставляет частичных данных.
 
 **Canonical requirement detail:**
 
@@ -2212,9 +2212,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** На копии production-like БД применить миграции последовательно; проверить schema version, constraints, row counts и rollback/forward recovery procedure.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Запустить миграцию с неизвестной исходной версией, нарушенным precondition или ошибкой посередине. Deployment останавливается, backup сохраняется, приложение не объявляет миграцию успешной.
 
 **Canonical requirement detail:**
 
@@ -2230,9 +2230,9 @@ CR-OPS фиксирует эксплуатационные гарантии ус
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Перед release выполнить автоматические smoke checks: login, role isolation, read/write критичной операции, stock invariant, quote read, backup health и health endpoints; приложить версию и результаты.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сломать один критичный smoke check или обнаружить P1 blocker. Release не продвигается; rollback/hold инициируется согласно runbook.
 
 **Canonical requirement detail:**
 
@@ -2248,9 +2248,9 @@ Release pipeline проверяет production build/start, SPA route, health/re
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Сгенерировать успешный запрос и ошибку с requestId; проверить структурированные логи, метрики latency/error rate/DB health и correlation across request, без записи токенов и паролей.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать секрет в query/body и вызвать исключение. Логи маскируют секреты/PII; stack trace и внутренние пути не возвращаются клиенту.
 
 **Canonical requirement detail:**
 
@@ -2266,9 +2266,9 @@ Release pipeline проверяет production build/start, SPA route, health/re
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить production ingress: HTTPS, допустимые origins, rate limits, body/file limits, security headers, health route exposure и ограниченный bootstrap; нагрузка в пределах согласованных budget.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Послать oversized body/file, burst login/API traffic, неизвестный Host/Origin и запрос debug endpoint. Система возвращает контролируемые 4xx/429 и не раскрывает внутренние детали.
 
 **Canonical requirement detail:**
 
@@ -2284,9 +2284,9 @@ Release pipeline проверяет production build/start, SPA route, health/re
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Провести запланированный recovery drill: восстановить backup, переключить сервис по runbook, проверить RPO≤1h/RTO≤4h, smoke tests, уведомления и подписанный post-drill report.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Пропустить обязательную проверку целостности, получить RPO/RTO выше цели или обнаружить несогласованность ledger/stock. Drill получает FAIL, corrective action назначается; нельзя закрыть его формальным успешным статусом.
 
 **Canonical requirement detail:**
 
@@ -2324,9 +2324,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить mutation, получить canonical result и применить его к локальному состоянию; проверить, что UI обновляет затронутый resource из результата/точечного refresh, не скачивая полный bootstrap.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сымитировать успешный mutation response с неполным payload и проверить, что UI не считает весь snapshot свежим и не затирает независимые ресурсы устаревшими значениями.
 
 **Canonical requirement detail:**
 
@@ -2342,9 +2342,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Перевести ресурс fresh→loading→fresh, затем вызвать network error; проверить lastSuccessfulSyncAt и маркировку stale/error при сохранении последнего достоверного snapshot.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** При повторном refresh с ошибкой убедиться, что последний валидный snapshot не очищается и не маркируется как fresh; UI не показывает неподтверждённые данные как актуальные.
 
 **Canonical requirement detail:**
 
@@ -2360,9 +2360,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Отправить два read запроса с generation 1 и 2; вернуть ответ 2, затем ответ 1 и проверить, что state остаётся равным ответу 2.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Вернуть устаревший response после смены search/filter/page. Старый ответ игнорируется и не меняет список, totals или выбранный ресурс.
 
 **Canonical requirement detail:**
 
@@ -2378,9 +2378,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Войти пользователем A, запустить запрос, выполнить logout/login пользователем B и завершить ответ A; проверить session generation guard и очистку приватных данных A.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** После logout или истечения сессии доставить отложенный response/mutation callback прежней сессии. Он не обновляет UI и не раскрывает прежний snapshot новому пользователю.
 
 **Canonical requirement detail:**
 
@@ -2396,9 +2396,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Открыть форму, отправить валидные данные и проверить единый submitting state: кнопка блокируется, повторный submit невозможен, результат/ошибка отображается и состояние снимается.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Двойной клик, Enter+click и повторный submit во время ожидания не создают несколько команд; после ошибки форма восстанавливается без потери введённых данных.
 
 **Canonical requirement detail:**
 
@@ -2414,9 +2414,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Сымитировать timeout после отправки write; UI показывает outcome unknown, сохраняет operation reference и предлагает проверить ресурс/статус до повторного действия.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Проверить, что клиент не выполняет автоматический повтор POST при сетевой ошибке и не сообщает пользователю об успешном/неуспешном результате без подтверждения сервера.
 
 **Canonical requirement detail:**
 
@@ -2432,9 +2432,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Получить conflict/insufficient stock с актуальным server snapshot; обновить карточку/форму, показать причину и запросить новое явное подтверждение изменённой операции.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** После conflict UI не повторяет исходную мутацию автоматически и не оставляет устаревшее количество как подтверждённое; пользователь не может подтвердить старую версию незаметно.
 
 **Canonical requirement detail:**
 
@@ -2450,9 +2450,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для каждого вспомогательного ресурса проверить loading/success/empty/error/retry и нормализованный API error DTO с requestId/code/message/fieldErrors где применимо.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Вернуть malformed response, неизвестный error code и 5xx с чувствительными деталями. Клиент использует безопасное fallback сообщение и не показывает stack trace/token.
 
 **Canonical requirement detail:**
 
@@ -2468,9 +2468,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить тесты с управляемым порядком response, сменой сессии, timeout, двойным submit и конфликтом version; проверить ожидаемое состояние UI и отсутствие дублирующих side effects.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Негативный harness доставляет ответы в обратном порядке, повторяет callback и прерывает сеть после commit; assertions выявляют stale overwrite, duplicate command и ложный success.
 
 **Canonical requirement detail:**
 
@@ -2486,9 +2486,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить keyboard-only: открытие modal фокусирует заголовок/первое поле, Tab удерживается внутри, Escape/close соблюдает policy, закрытие возвращает фокус к trigger; проверить accessible name.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Открыть modal без label, потерять фокус за overlay и закрыть его при недоступном trigger. Accessibility test фиксирует нарушение; нельзя считать визуальную доступность достаточной.
 
 **Canonical requirement detail:**
 
@@ -2505,9 +2505,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Скопировать номер/ссылку при разрешённом доступе; проверить success/failure feedback, доступное объявление результата и очистку временного notification; при отказе clipboard показать fallback.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Отключить clipboard permission/API и повторить действие. UI не сообщает ложный success и не раскрывает чувствительный текст в постоянном notification.
 
 **Canonical requirement detail:**
 
@@ -2524,9 +2524,9 @@ CR-SYNC фиксирует корректность клиентского со�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Для основных экранов пройти состояния initial loading, populated, empty, filtered no-results, recoverable error, retry и stale data; проверить единые labels/actions и сохранение доступного контекста.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сымитировать частичный отказ одного resource при успешной загрузке другого. Экран не зависает бесконечно, не маскирует ошибку пустым списком и не показывает чужой stale data.
 
 **Canonical requirement detail:**
 
@@ -2821,9 +2821,9 @@ Append-only на уровне application API является необходи�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить /api/state на минимальный bootstrap (profile/reference data, FX, warehouse metadata, role-scoped counts); отдельно загрузить paginated products/transfers/reservations/ledger и обновить ресурс после mutation.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сравнить bootstrap payload при большом количестве растущих записей: он не содержит полных каталогов, transfer/reservation histories или ledger; endpoint не позволяет запросить unbounded collections.
 
 **Canonical requirement detail:**
 
