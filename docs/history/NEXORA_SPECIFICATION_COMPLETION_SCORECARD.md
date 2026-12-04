@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-04  
 **Specification:** NEXORA Master Technical Specification v1.0 (working draft 0.1)  
-**Overall drafting/readiness estimate:** **65%**  
+**Overall drafting/readiness estimate:** **67%**  
 **Status:** IN PROGRESS — NOT READY FOR v1.0 APPROVAL  
 **Important:** This is a weighted assessment of specification work, not software implementation progress, test pass rate, or owner approval.
 
@@ -27,14 +27,14 @@ The overall percentage is the weighted sum of workstream scores. Weights total 1
 | Owner decisions and reconciliation | 10 | 75% | 7.50 | A/B/C/S/T/P decision sets recorded; 20 tracker rows still retain OWNER_DECISION_REQUIRED for residual details/disposition. |
 | Functional domain specification | 15 | 80% | 12.00 | Main functional families consolidated; edge cases, field rules and remaining backlog still require closure. |
 | Acceptance criteria and source crosswalk | 15 | 65% | 9.75 | 148 numbered criteria + 13 family criteria; all 568 rows mapped, but family-level mappings need refinement and criteria need review against final contracts. |
-| Role, ownership and field authorization | 10 | 35% | 3.50 | Role/resource draft exists; field-level, route-level and direct-HTTP enforcement reconciliation not complete. |
+| Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
 | Domain state machines | 8 | 65% | 5.20 | Core lifecycle drafts exist; full cross-domain and source-code reconciliation remains. |
 | API contract | 8 | 55% | 4.40 | Logical contract exists; concrete route/method/schema and current-code reconciliation remain. |
 | Data model and persistence | 7 | 55% | 3.85 | Logical entities/invariants drafted; physical schema, migrations, constraints and tenant strategy not reconciled. |
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
 | Final verification and consistency review | 3 | 10% | 0.30 | No full-package consistency/sign-off review yet; no implementation conformance is certified. |
-| **Total** | **100** |  | **65.25 / 100** | **Rounded planning estimate: 65%.** |
+| **Total** | **100** |  | **66.75 / 100** | **Rounded planning estimate: 67%.** |
 
 ### Interpretation
 
