@@ -391,3 +391,27 @@ SPEC-008 v0.2 is the detailed target contract; SPEC-018 is the source-inspected 
 Explicit gates remain: NS-233 browser cookie-only vs alternative transport; NS-473 impersonation exit/return mechanism; NS-258 rate-limit thresholds/storage; NS-053/218 trusted ingress/TLS/proxy topology; NS-025/048/266 audit integrity/retention/access; password-reset TTL, TOTP drift/key custody and device metadata retention.
 
 Current source remains NOT_VERIFIED. Known gaps include dual cookie/Bearer transport and raw token JSON exposure, missing-Origin acceptance in current CSRF helper, no observed idle timeout, and password minimum below approved policy. No implementation, tests, migrations or deployment changes were performed. The approval gate remains unchanged.
+
+## 32. Consolidated authorization enforcement and source-gap disposition — 2026-12-05
+
+SPEC-004 v0.3 is the normative role × resource × action × field × scope baseline. SPEC-010 remains the source-inspected audit of the current legacy routes. These documents serve different purposes: SPEC-004 defines required target behavior; SPEC-010 records what the inspected code currently does and does not enforce.
+
+The Master Specification adopts the following non-bypassable rules:
+
+1. Effective access is the intersection of authenticated active membership, server-derived tenant, role capability, resource tenant, current object/quote assignment, all affected warehouse grants, field allowlist, valid resource state and operation-specific export/artifact/sensitive-field grant. Missing scope is deny, never wildcard. Director access remains tenant-scoped and separate from platform-operator access.
+2. ACL must be applied before search, autocomplete, sort, counts, facets, aggregates, cursor generation, pagination, errors and serialization. DTO projections are enforced in service/repository boundaries; unknown fields are denied by default.
+3. For mutations, authorization is re-evaluated transactionally against current assignment and resource version. Concurrent quote reassignment, employee deactivation or warehouse-grant change cannot leave stale write authority. Denial produces no business, stock, reservation, transfer, idempotency or ledger mutation.
+4. Manager quote access follows immutable creator provenance plus current assignee access: reassignment transfers working access and removes the former assignee unless explicitly reassigned back. Linked revisions, artifacts and quote-linked reservations follow the current quote ACL.
+5. Manager may create/reuse counterparties but cannot change shared legal identity, registration identifiers, global archive/merge state or shared bank requisites. Until a non-sensitive quote-local contact edit allowlist is finalized, shared contact mutation is denied. Manager seller selection is limited to the assigned allowlist; seller administration is Director-only.
+6. Warehousekeeper access is restricted to assigned warehouses and enumerated physical workflows. It never implies quote, price, FX, seller, bank, margin, unrestricted ledger or policy-release access. Transfer commands require grants for both source and destination; approval is separate from physical execution.
+7. Product master writes, shared legal-master correction/archive, seller administration, transfer approval and stock adjustment remain Director-only in the MVP baseline. A future Manager write grant requires an explicit approved action/field policy; no implicit capability is inferred.
+8. Read does not imply export, artifact download, audit export or sensitive-field reveal. Each is separately authorized, projected before output and rechecked at execution/download. All exports and sensitive reveals are audited.
+9. Impersonation remains Director-only and must preserve real and represented actor identities. NS-473 return-grant/reauthentication, expiry and replay protection remain a release-blocking TBD; no acceptance may infer a safe exit flow from the existing entry route.
+
+### 32.1 Current-source enforcement gaps and release disposition
+
+SPEC-010 records the inspected legacy-source gaps: tenant isolation absent from the inspected route/store/type model; Warehousekeeper commercial-field exposure through broad state/product/FX reads; authenticated-only full catalogue CSV export; shared ledger reads without actor/warehouse visibility predicates; Manager reservation release without owner/current-assignee checks; physical operations without warehouse assignment checks; no explicit impersonation exit route; and no current quote/seller/counterparty/artifact routes.
+
+These are NOT_VERIFIED implementation requirements and release blockers for the corresponding NEXORA capabilities. They are not resolved by this specification update. The route-to-policy crosswalk in SPEC-004 §7 identifies the required disposition for each current route family and future domain endpoint. Every endpoint must have a method/schema/role/tenant/owner/warehouse/field/state/export/audit/test mapping before implementation acceptance.
+
+**Verification boundary:** This update changes specification documents only. No application code, database schema, migrations, test harness, tests, build or deployment were changed or run. No implementation status is promoted. Master Specification v1.0 remains a working draft and implementation remains prohibited until formal owner approval.
