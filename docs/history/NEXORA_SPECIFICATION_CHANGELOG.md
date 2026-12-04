@@ -429,3 +429,12 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Aligned Master Spec sections 27 and 28 dates with the current SPEC-004 v0.3 and SPEC-006 v0.3 contracts. No score increase claimed; total remains 76.35/100.
 - Post-write verification: Master Spec blob SHA `53ea3c329e627d5b24f6911beb5fa1e7510ee22e`.
 - No code, DB, migrations, tests, build or deployment were changed/run.
+
+
+## CHG-2026-12-05-043 — Security residuals translated into concrete technical proposals
+
+- Expanded SPEC-008 to v0.3 with a recommended explicit impersonation exit requiring fresh Director password + TOTP, atomic closure/session rotation, and a tamper-evident audit model using canonical events, hash chains and independently administered signed checkpoints.
+- Updated SPEC-018 to v0.2 with a proposal/approval/evidence matrix for NS-233, NS-473, NS-025 and NS-048. Added positive and negative target acceptance overlays without claiming executable tests.
+- Added corresponding non-normative proposal dispositions to the existing open-decision backlog and Master Spec §35. Owner approval, legal retention, independent checkpoint custody, key management, deployment topology and operational cadence remain open; source tracker statuses were not changed.
+- No score increase claimed. No code, DDL, migrations, tests, build or deployment were changed/run. Master Spec remains WORKING DRAFT / NOT APPROVED FOR IMPLEMENTATION.
+- Exact post-write content verification and SHA refresh are recorded in the Document Register.
