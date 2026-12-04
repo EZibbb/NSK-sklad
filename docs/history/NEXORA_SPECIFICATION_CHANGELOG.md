@@ -222,3 +222,13 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Batch 017 follow-up consistency correction: Master Specification section 22 and Scorecard now explicitly state 148/148 numbered criteria detailed, 13 family-level fallbacks and 30 family-only mappings open, and the .csv/Markdown crosswalk format mismatch. Scorecard remains 70.60/100; no implementation evidence or test status was changed. Final master SHA b13a9663243ba1eca1d93d93a00bd42e0970b880; scorecard SHA 7c2f3a6c96f30bbac14fd102a57e531576d9c20d; register SHA 4175986202ca8bccd92cd43e65f9fa4b8d647b1b.
 
 - Final scorecard consistency check: corrected stale Batch 016 narrative to reflect 148/148 detailed numbered criteria and completed structural 568-row audit; score remains 70.60/100. Updated Document Register scorecard SHA to 0189f7c1c76e8a4664bd957e1d9acf88681b1312; latest register SHA c44493c3c348641588bcb80201781f4343d0e231.
+
+
+## CHG-2026-12-04-018 — Semantic disposition of family-only source mappings
+
+- Reviewed all 30 rows previously mapped only to generic family criteria. Replaced those mappings with specific numbered acceptance criteria, preserving source working keys and implementation status.
+- Confirmed all 568 source rows now map to one or more numbered criteria; all 148 numbered criteria are referenced; zero family-only mappings and zero orphan numbered criteria remain.
+- Deprecated all 13 generic family-level fallback entries for traceability (retained only for backward compatibility); no active crosswalk row references them.
+- Normalized crosswalk filename/content: created and exact-content verified `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`, then deleted the mislabeled `.csv` file after verifying replacement.
+- No code changed and no application tests run. All implementation statuses remain NOT_VERIFIED. Acceptance workstream remains 88% pending executable test inventory and final cross-domain reconciliation; overall score remains 70.60/100 (71% rounded).
+- Post-write verified SHAs: crosswalk f32f9cdfdd1e9d3a5f8bf99f7ab0d01c0c6c4865; catalogue b43fe2b848db44ca5771b83e90b18291625699fe; audit bacd985fe3eea762782e93c16b9ca92f203c6f60; master 3a06aacf70057b6a9fd1e1652a1bbc66dc4a2461; register 7e4975aae2d0abf53fa4a01001ba1a7894c3c8ef.
