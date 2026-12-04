@@ -39,7 +39,7 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (71%), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `66cb7ab30f91e2430f95ebc716c055c3ebe1fdfe` |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (72.85%; 72.9% to one decimal), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `66cb7ab30f91e2430f95ebc716c055c3ebe1fdfe` |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 | SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
