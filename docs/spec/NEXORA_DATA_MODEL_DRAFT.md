@@ -28,7 +28,7 @@
 | Entity | Key fields | Relationships / constraints |
 |---|---|---|
 | Product | product_id, tenant_id, sku, name, status, sale_state, version | Stable product ID; SKU normalization/uniqueness policy; archive guarded by live references |
-| Product Version | version_id, product_id, version_no, snapshot_json, actor_id, occurred_at, source, reason | Unique(product_id, version_no); append-only |
+| Product Version | version_id, product_id, version_no, snapshot_json, actor_membership_id, occurred_at, source, reason | Unique(product_id, version_no); append-only |
 | Category | category_id, tenant_id, parent_id, name, status, sort_order | Stable IDs; parent-child integrity; prevent cycles; archive/reassign before removal |
 | Product Attribute Definition | attribute_id, category_id, key, type, unit, validation, quote_visible | Typed category-dependent fields; optional empty fields do not block save |
 | Product Attribute Value | product_id, attribute_id, typed value columns | Enforce declared type and one value per product/attribute |
@@ -39,17 +39,17 @@
 |---|---|---|
 | Warehouse | warehouse_id, tenant_id, name, status | Stable warehouse identity |
 | Stock Bucket | tenant_id, product_id, warehouse_id, physical_qty, reserve_qty, version | Unique(tenant, product, warehouse); nonnegative; reserve ≤ physical |
-| Reservation | reservation_id, tenant_id, quote_id, creator_id, current_responsible_membership_id, status, expires_at, version | Creator is immutable provenance; current responsible Manager is mutable with audited reassignment; quote linkage optional; ACL follows current quote assignment where linked |
+| Reservation | reservation_id, tenant_id, quote_id, creator_membership_id, current_responsible_membership_id, status, expires_at, version | Creator is immutable provenance; current responsible Manager is mutable with audited reassignment; quote linkage optional; ACL follows current quote assignment where linked |
 | Reservation Line | line_id, reservation_id, product_id, warehouse_id, requested_qty, reserved_qty, fulfilled_qty, released_qty | Immutable product/warehouse reference; quantity reconciliation |
-| Transfer | transfer_id, source_warehouse_id, destination_warehouse_id, requester_id, approver_id, status, version | Source != destination; no self-approval |
+| Transfer | transfer_id, source_warehouse_id, destination_warehouse_id, requester_membership_id, approver_membership_id, status, version | Source != destination; no self-approval |
 | Transfer Line | line_id, transfer_id, product_id, requested_qty, dispatched_qty, received_qty, returned_qty, lost_qty, damaged_qty | received+returned+lost+damaged cannot exceed dispatched; base-unit integer unless explicit product/UOM precision applies |
 | Supplier Review Item | review_id, source_file_id, source_row, status, close_reason, shipment_id | At most one shipment per review item |
 | Supplier Order | order_id, supplier_id, destination_warehouse_id, status, external_reference | Separate from shipment and review item |
-| Supplier Shipment | shipment_id, supplier_id, destination_warehouse_id, status, dispatched_at, actor_id | Dispatch is explicit; shipment lines track actual dispatched quantity |
+| Supplier Shipment | shipment_id, supplier_id, destination_warehouse_id, status, dispatched_at, actor_membership_id | Dispatch is explicit; shipment lines track actual dispatched quantity |
 | Supplier Shipment Line | line_id, shipment_id, product_id, source_sku/name, dispatched_qty, received_qty | received ≤ dispatched; snapshots preserved |
-| Receipt Operation | receipt_id, shipment_line_id, operation_id, qty, actor_id, occurred_at | Unique operation ID; atomic transit decrease/physical increase |
-| Transfer Return Operation | return_id, transfer_line_id, operation_id, qty, source_warehouse_id, actor_id, occurred_at | Only physically confirmed return receipt restores source physical stock; unique operation ID and atomic ledger linkage |
-| Stock Ledger Event | event_id, tenant_id, product_id, warehouse_id, bucket, delta, before_qty, after_qty, source_type/id, operation_id, actor_id, occurred_at | Append-only; unique operation/event semantics; transactionally linked |
+| Receipt Operation | receipt_id, shipment_line_id, operation_id, qty, actor_membership_id, occurred_at | Unique operation ID; atomic transit decrease/physical increase |
+| Transfer Return Operation | return_id, transfer_line_id, operation_id, qty, source_warehouse_id, actor_membership_id, occurred_at | Only physically confirmed return receipt restores source physical stock; unique operation ID and atomic ledger linkage |
+| Stock Ledger Event | event_id, tenant_id, product_id, warehouse_id, bucket, delta, before_qty, after_qty, source_type/id, operation_id, actor_membership_id, occurred_at | Append-only; unique operation/event semantics; transactionally linked |
 
 ## 5. Commercial domain
 | Entity | Key fields | Relationships / constraints |
@@ -57,18 +57,18 @@
 | Seller Organization | seller_id, tenant_id, legal_type, legal_name, tax identifiers, addresses, bank details, status | Conditional legal-field validation; multiple sellers; allowlist assignment |
 | Seller Assignment | seller_id, membership_id, assigned_by_membership_id, assigned_at, revoked_at | Manager can use only active assignments within the same tenant |
 | Counterparty | counterparty_id, tenant_id, subject_type, legal/contact fields, status, version | Shared directory; field-level privacy and type-specific validation |
-| Counterparty Version | version_id, counterparty_id, snapshot, actor_id, occurred_at | Immutable historic values |
+| Counterparty Version | version_id, counterparty_id, snapshot, actor_membership_id, occurred_at | Immutable historic values |
 | Quote | quote_id, tenant_id, quote_number, creator_membership_id, current_assignee_membership_id, seller_id, counterparty_id, status, validity, version | Quote number is tenant-unique, assigned atomically at first issue and never reused; creator immutable; assignee mutable with audit; ACL on every read |
-| Quote Revision | revision_id, quote_id, revision_no, seller_snapshot, buyer_snapshot, terms_snapshot, totals_snapshot, created_at, created_by | Unique(quote_id, revision_no); immutable after issue/send |
+| Quote Revision | revision_id, quote_id, revision_no, seller_snapshot, buyer_snapshot, terms_snapshot, totals_snapshot, created_at, created_by_membership_id | Unique(quote_id, revision_no); immutable after issue/send |
 | Quote Line | line_id, revision_id, product_id nullable, product_snapshot, uom_snapshot, quantity, unit_price, discount, tax, total | Custom line explicitly has null product reference; money exact |
-| Quote Event | event_id, quote_id, from_status, to_status, actor_id, occurred_at, reason, operation_id | Append-only lifecycle evidence |
-| Document Artifact | artifact_id, revision_id, artifact_type, storage_key, content_hash, created_at, created_by, retention_state | Exact revision link; access controlled; preserve historical artifact |
+| Quote Event | event_id, quote_id, from_status, to_status, actor_membership_id, occurred_at, reason, operation_id | Append-only lifecycle evidence |
+| Document Artifact | artifact_id, revision_id, artifact_type, storage_key, content_hash, created_at, created_by_membership_id, retention_state | Exact revision link; access controlled; preserve historical artifact |
 | Template / Brand Asset | template_id, seller_id, version, asset_key, active_from, archived_at | Versioned assets; generation reproducible |
 
 ## 6. Import, registry and operations
 | Entity | Key fields | Relationships / constraints |
 |---|---|---|
-| Import Job | job_id, tenant_id, actor_id, source_hash, schema_version, catalog_version, status, expires_at | Preview token single-use; binds immutable plan |
+| Import Job | job_id, tenant_id, actor_membership_id, source_hash, schema_version, catalog_version, status, expires_at | Preview token single-use; binds immutable plan |
 | Import Row Result | job_id, source_row, action, entity_id, before_snapshot, after_snapshot, diagnostics | Unique(job_id, source_row); preserves original row mapping |
 | Registry Saved Filter | filter_id, tenant_id, user_id, filter_json, created_at | Allowlisted filter schema; ACL applied on execution |
 | Export Job | export_id, tenant_id, requester_membership_id, scope_digest, status, storage_key, expires_at, content_hash | Scope-bound, audited, time-limited download; permission rechecked at download |
