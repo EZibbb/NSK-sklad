@@ -136,37 +136,29 @@ Every canonical requirement must map to one or more stable acceptance criteria. 
 
 Owner approval is not implementation evidence. No test/build/CI result is claimed unless actually run and recorded.
 
-## 9. Controlled TBD register
-These are work items to specify, not reasons to stop drafting:
-- NS-048 — legal basis, duration, exceptions and anonymization schedule for employee/actor personal data.
-- NS-025 — audit tamper-evidence mechanism, trust boundary, event classes and retention/archive.
-- NS-053 / NS-218 — deployment topology, hosting, persistent storage, TLS/proxy, bootstrap, release/rollback and operator runbooks.
-- NS-181 / NS-184 — benchmark-derived latency, memory, throughput and response/snapshot payload budgets.
-- NS-233 — cookie/Bearer/CSRF architecture.
-- NS-258 — security alert thresholds, escalation and retention.
-- NS-266 — detailed event/field/filter/export matrix by role.
-- NS-344 / NS-391 / NS-435 — counterparty required fields and field-level permissions by subject type.
-- NS-368 — product create/edit/archive/restore and field-level role matrix.
-- NS-385 — reservation expiry duration, start event, extension authority and expiry transitions; no opaque automatic release.
-- NS-424 / NS-425 — seller legal forms and legally validated required requisites.
-- NS-426 — default seller selection workflow and exceptions.
-- NS-430 — bank fields, visibility, versioning and quote inclusion.
-- NS-462 — artifact/draft retention and legal-hold lifecycle.
-- NS-473 — impersonation return mechanism, grant lifetime and replay protection.
+## 9. Controlled residual decision and evidence register
+The row-level disposition is maintained in `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md`. The remaining items are classified; settled MVP permission baselines are not listed as unresolved merely because future extensions remain possible.
 
-Each TBD must have owner, decision class, affected CR/AC IDs, target release gate and closure evidence. Legal/accounting matters require qualified review, not assumptions.
+- **Security/privacy decisions:** NS-233 transport/CSRF owner approval; NS-473 secure impersonation exit; NS-025 independently verifiable audit integrity/trust boundary; NS-048 legal retention and anonymization; NS-258 rate-limit and alert thresholds.
+- **Reservation policy:** NS-385 expiry duration/start event/extension authority. Expiry and extension remain disabled until approval; no automatic release.
+- **Legal master data:** NS-344/424/425 jurisdiction-specific counterparty/seller fields and validation; NS-430 exact bank-requisite field/cardinality/display rules. Qualified legal/accounting review is required.
+- **Operations and measured limits:** NS-053/218 hosting/topology, trusted ingress/TLS/proxy, operator/rollback and recovery evidence; NS-181/184 benchmark-derived performance and payload budgets.
+- **Artifact lifecycle:** NS-462 draft/cancelled artifact cleanup, retention and legal hold. Issued revision-bound artifacts remain immutable and are not purged before policy approval.
+
+MVP policy baselines already specified: NS-266 authorization scope; NS-368 Director-only product master writes; NS-391 shared counterparty master edit restrictions; NS-435 deny-by-default field enforcement; NS-426 explicit selection from active assigned sellers; NS-430 separate sensitive bank-requisite grants; NS-462 immutable issued artifact preservation. These are recorded as closed at policy/design level in the backlog, not as implementation verification.
+
+Every remaining TBD must retain an owner/evidence class, affected CR/AC IDs, target release gate and closure evidence. Legal/accounting matters require qualified review; hosting/performance values require environment decisions or measurements, not assumptions.
 
 ## 10. Remaining deliverables before v1.0 approval
-1. Full 568-row source → CR → AC crosswalk, preserving duplicate legacy-key collisions.
-2. Stable acceptance-criteria catalogue across all 13 canonical families.
-3. Role × resource × action × field × ownership × tenant matrix.
-4. API contract: commands/endpoints, schemas, errors, pagination, idempotency, concurrency and authorization.
-5. State machines for quotes, reservations, transfers, inbound shipments, inventory count, product lifecycle and artifacts.
-6. Data model and referential integrity constraints, including immutable snapshots and ledger linkage.
-7. Security architecture and threat model.
-8. Deployment/operations runbooks, backup/restore and incident/SLA evidence requirements.
-9. MVP/Future/Deferred classification and explicit non-goals.
-10. Consistency review against tracker, owner register and canonical register.
+The following foundations are complete and are not repeated as unfinished work: 63/63 historical audits; 568/568 source rows mapped to numbered acceptance criteria; 148 numbered criteria with positive/negative scenarios; approved A/B/C/S/T/P decisions; consolidated role/field authorization, API, logical data model, state-machine and security/session contracts; 148-row test inventory, fixture blueprint and test-harness gap analysis.
+
+Remaining approval-package work:
+1. Complete final cross-document contradiction review across Master Spec, criteria/crosswalk, SPEC-004–018, owner register, tracker, review log and Phase 5 reconciliation.
+2. Reconcile source tracker, owner decision register, review log and Phase 5 records for the 20 residual rows without changing review status absent closure evidence or owner approval.
+3. Complete scenario-level test overlays, exact API/UI/database assertions, runner/environment and evidence ownership for SPEC-015; tests remain NOT_DESIGNED and must not be run before approval.
+4. Obtain explicit owner disposition for NS-233/473 and any other security architecture choice; obtain qualified legal/accounting review for jurisdiction-specific fields and retention.
+5. Record hosting/operator choices and benchmark-derived performance/payload/rate-limit values; do not invent numeric thresholds.
+6. Finalize versioned v1.0 package, document register, changelog, unresolved-gate table and explicit owner approval record with exact commit SHA.
 
 ## 11. Approval gates
 - **Gate A — Requirements consolidation:** source mapping and acceptance catalogue complete.
@@ -303,9 +295,9 @@ The 148 numbered acceptance criteria are indexed in `docs/spec/NEXORA_EXECUTABLE
 `docs/spec/NEXORA_TEST_HARNESS_GAP_ANALYSIS_DRAFT.md` (SPEC-017) records source-inspected current test foundations and target gaps. Current `npm test` runs `server/store.test.ts` followed by `server/auth.integration.test.ts`; store tests use temporary SQLite databases, and HTTP auth tests spawn an API-only server with a temporary DB. Existing coverage is useful but incomplete: no identified common fixed clock/stable ID loader, full role × route × tenant/object/warehouse matrix, general multi-process business concurrency, named transaction fault injection, independent finance oracle, browser suite or evidence manifest. Existing store initialization may consume the repository seed CSV. No tests were run during this review. Harness implementation remains prohibited until formal Master Specification v1.0 approval.
 
 
-## 26. Current completion score and superseding status (2026-12-04)
+## 26. Current completion score and superseding status (2026-12-05)
 
-The current weighted specification drafting/readiness score is **75.85/100 (75.9% to one decimal)**. The current row sum reflects verified workstream changes: acceptance criteria/crosswalk 88% → 92% (+0.60 weighted points); final verification 10% → 15% (+0.15); role/ownership/field authorization 50% → 65% (+1.50); API contract 65% → 75% (+0.80); and data model/persistence 65% → 75% (+0.70). The current total is 75.85/100. This is not implementation progress: all 148 test rows remain NOT_DESIGNED, no tests were run, no code was changed, and implementation status remains NOT_VERIFIED. The authoritative calculation and remaining gates are in `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` (SPEC-009).
+The current weighted specification drafting/readiness score is **76.35/100 (76.4% to one decimal)**, as recorded in the authoritative scorecard. The latest +0.50 weighted points reflect the security/session architecture reassessment in CHG-031; no additional score increase is claimed for the subsequent consistency and backlog-classification packages. This is not implementation progress: all 148 test rows remain NOT_DESIGNED, no tests were run, no code was changed, and implementation status remains NOT_VERIFIED. The authoritative calculation and remaining gates are in `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` (SPEC-009).
 
 
 ### Score arithmetic correction
@@ -315,7 +307,7 @@ The prior published 70.60 total was inconsistent with the sum of the scorecard's
 
 ## 27. Consolidated role, object and field authorization contract — 2026-12-04
 
-The detailed normative authorization baseline is maintained in `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` (SPEC-003, v0.2). This section makes its governing rules part of the Master Specification:
+The detailed normative authorization baseline is maintained in `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` (SPEC-004, v0.3). This section makes its governing rules part of the Master Specification:
 
 1. Authorization is evaluated server-side in the order: session/active employee → server-derived tenant → role capability → tenant ownership → object owner/current assignment → warehouse grants → field projection → resource state → export/artifact grant.
 2. Director access is tenant-wide, not platform-wide. Manager access follows own/currently assigned quotes; reassignment transfers working access and removes the former assignee's access unless explicitly restored. Warehousekeeper has no quote/commercial access and is restricted to assigned warehouses and minimum operational fields.
@@ -331,7 +323,7 @@ This is a target specification, not evidence that current source code enforces t
 
 ## 28. Consolidated API contract — 2026-12-04
 
-The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` (SPEC-006, v0.2); current-source findings remain separately recorded in SPEC-012. The governing requirements are:
+The target API contract is maintained in `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` (SPEC-006, v0.3); current-source findings remain separately recorded in SPEC-012. The governing requirements are:
 
 1. Target API version root is `/api/v1`; legacy unversioned routes are not silently treated as conformant. Canonical IDs, UTC instants, business dates, decimal quantities, money and FX representations are explicit; no implicit coercion or financial binary floating-point.
 2. All API request context is server-derived. Tenant, actor, role, owner, assignment and warehouse scope cannot be supplied authoritatively by clients. SPEC-003 authorization applies before every read, query, aggregate, pagination, mutation, export and artifact access.
@@ -347,7 +339,7 @@ SPEC-012 v0.2 maps the ten source-to-target API gap groups to these contract pro
 
 ## 29. Consolidated logical data model — 2026-12-05
 
-The target logical persistence contract is maintained in `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` (SPEC-007 v0.2); current SQLite source findings remain separately recorded in SPEC-011. The normative model includes:
+The target logical persistence contract is maintained in `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` (SPEC-007 v0.3); current SQLite source findings remain separately recorded in SPEC-011. The normative model includes:
 
 1. Tenant-owned aggregate roots with tenant-consistent composite references and scoped uniqueness; User identity is separated conceptually from tenant Membership. Tenant context is server-derived and cross-tenant references must be structurally impossible.
 2. Stable product/taxonomy identities and append-only product versions; warehouse stock buckets with physical/reserved invariants; explicit reservation and transfer headers/lines; separate supplier order/shipment/receipt operations.
