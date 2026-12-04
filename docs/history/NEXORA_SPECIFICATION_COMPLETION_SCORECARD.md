@@ -17,7 +17,7 @@ For each workstream:
 - **25%** means the scope/backlog is identified, with little completed specification detail.
 - **0%** means work has not started.
 
-The overall percentage is the weighted sum of workstream scores. Current total after this reconciliation: 67.45 / 100, rounded to 67%. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages.
+The overall percentage is the weighted sum of workstream scores. Current total after API reconciliation: 68.25 / 100, rounded to 68%. Weights total 100. Scores are deliberately conservative and are not inferred from the number of files or pages.
 
 ## 2. Baseline score
 
@@ -29,7 +29,7 @@ The overall percentage is the weighted sum of workstream scores. Current total a
 | Acceptance criteria and source crosswalk | 15 | 65% | 9.75 | 148 numbered criteria + 13 family criteria; all 568 rows mapped, but family-level mappings need refinement and criteria need review against final contracts. |
 | Role, ownership and field authorization | 10 | 50% | 5.00 | Current route × role inventory and source-gap audit completed; tenant, object ownership, warehouse scope and field-level policy remain unresolved. |
 | Domain state machines | 8 | 65% | 5.20 | Core lifecycle drafts exist; full cross-domain and source-code reconciliation remains. |
-| API contract | 8 | 55% | 4.40 | Logical contract exists; concrete route/method/schema and current-code reconciliation remain. |
+| API contract | 8 | 65% | 5.20 | Logical API contract compared with current Express routes and browser client; 10 source-to-target gap groups documented. Endpoint schemas, tenant/ownership scope, idempotency, errors and missing target domains remain. |
 | Data model and persistence | 7 | 65% | 4.55 | Logical entities/invariants compared with all current SQLite migrations and store paths; 10 source-to-target gap groups documented. Tenant model, schema design, migration/data-preservation plan and physical constraints remain unresolved. |
 | Security and session architecture | 5 | 55% | 2.75 | Source-inspected draft and target proposal exist; NS-233, threat model, proxy/TLS and implementation reconciliation remain. |
 | Operations, deployment and performance | 4 | 25% | 1.00 | Targets/backlog captured; topology, measured budgets, runbooks and restore/deployment evidence remain. |
@@ -38,7 +38,7 @@ The overall percentage is the weighted sum of workstream scores. Current total a
 
 ### Interpretation
 
-The project has completed the broad source-discovery and requirements-consolidation phase. A first source-to-target SQLite data-model reconciliation is now documented, but the detailed technical-contract, remaining source-code reconciliation and final verification phases are incomplete. The 67% figure is a planning estimate, not a claim that 67% of the application is built or that 67% of requirements are implemented.
+The project has completed the broad source-discovery and requirements-consolidation phase. Source-to-target SQLite data-model and API reconciliations are now documented, but detailed technical-contract closure, remaining source-code reconciliation and final verification phases are incomplete. The 68% figure is a planning estimate, not a claim that 68% of the application is built or that 68% of requirements are implemented.
 
 ## 3. Hard completion gates
 
@@ -73,7 +73,7 @@ After owner approval, the document status may become **APPROVED BASELINE v1.0**.
 
 1. Server-side authorization audit: inspect actual routes and direct HTTP access, compare with role/ownership matrix and S1–S9/A6–A10.
 2. Reconcile the 148 detailed acceptance criteria and 13 family-level criteria against all source rows; replace placeholders with specific criteria where needed.
-3. Reconcile state machines and API contract against current code, tests and route behavior; complete tenant, migration and persistence design after the data-model gap report.
+3. Reconcile state machines against current code, tests and transition behavior; complete tenant, migration and persistence design after the data-model gap report.
 4. Resolve/disposition the 20 residual owner-decision rows, prioritizing security, authorization, legal data handling and operational blockers.
 5. Complete security threat model and deployment/operations contract.
 6. Run cross-document consistency review and prepare the v1.0 approval package.
