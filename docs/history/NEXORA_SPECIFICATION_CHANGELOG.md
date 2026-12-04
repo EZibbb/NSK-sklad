@@ -101,3 +101,14 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Source snapshots: server/db.ts b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1; server/store.ts 600328ee5460f9e4b2f28efbacb556a3bb6accb8; shared/types.ts 67e517ecda43b548b92925e7b2078eecf9bc6f86.
 - Post-write exact-content fetch verification: audit 41e34daa0087b40d83012da9ed852e360bfc714f; scorecard 608249945c2df6a42436944609a8a9b959995ed2; master specification 1fc55f9a559ae8c323ac15dfd85b6c56fe96deca. Register refreshed to include verified audit/scorecard blob SHAs.
 - No code, database, customer data, migrations or tests changed/run. All implementation states remain NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
+
+
+## CHG-2026-12-04-007 — Current HTTP API source reconciliation
+
+- Added docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md (SPEC-012), comparing logical API contract with current Express routes, browser client and called store paths.
+- Documented ten gap groups: tenant/object scope, cursor pagination, idempotency/concurrency, request validation, normalized errors/correlation, auth transport, export scope, missing commercial/session/MFA domains, state transitions and route/client contract drift.
+- Updated scorecard API workstream from 55% to 65% based on source inspection; weighted overall estimate is 68.25/100, rounded to 68%. This is specification drafting/readiness only.
+- Indexed the report in Master Specification section 20 and registered SPEC-012.
+- Source snapshots: server.ts 86818ec2f210874361c64f55048c19b3d833da6e; src/api.ts 580367bc22b72976ca1f50526fb64acbb5416811; server/store.ts 600328ee5460f9e4b2f28efbacb556a3bb6accb8.
+- Post-write exact-content fetch verification: API audit 92bddd697d9316f7f38154d61bccce3e1b477220; scorecard f054df59957fa587e7d2aaa581e432d6d96f83be; master specification f6735771a4971a5d890681322702c0ddceee3c57. Register refreshed to include verified audit/scorecard blob SHAs.
+- No code, database, customer data, migrations or tests changed/run. All implementation states remain NOT_VERIFIED; Master Specification v1.0 remains NOT APPROVED FOR IMPLEMENTATION.
