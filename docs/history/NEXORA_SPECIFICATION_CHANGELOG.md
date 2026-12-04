@@ -325,3 +325,11 @@ Use monotonically increasing `CHG-YYYY-MM-DD-NNN` identifiers. Each entry must s
 - Data model score: 65% → 75% (+0.70 weighted points). Overall: 75.15 → **75.85/100 (75.9%; 76% rounded)**. Remaining work: exact DDL, tenant cardinality, legal/finance/retention inputs, SQLite compatibility, source data map, migration rehearsal and executable integrity/concurrency evidence.
 - Documentation only. No code, DB, migration or tests changed/run; implementation remains NOT_VERIFIED.
 - Post-write exact-content verification: SPEC-007 v0.2 `b539a0244d6e261f3d75c906dd46f93e8a9f005e`; SPEC-011 v0.2 `562e6b361017154547b3a5d6858b268f433727fa`; Master Specification `076cc68137f9df1c59c02f4ff8acbb98605b4971`; scorecard `47f7eef485c776328cbbeaa778dff798ba097cf0`. Document Register refreshed after dependent writes.
+
+
+## CHG-2026-12-05-029 — Control-register integrity correction
+
+- Re-fetched the live Master Specification, state-machine draft, document register and changelog from the default branch after identifying stale register metadata.
+- Corrected the SPEC-001 Master Specification blob SHA and scope description; corrected SPEC-003 crosswalk path and its obsolete statement that family-only mappings still require refinement; corrected SPEC-005 path/description and refreshed the register snapshot date.
+- SPEC-003's current blob SHA was not re-fetched in this repair pass and is explicitly marked as not re-fetched rather than presenting an unverified SHA as current. It must be refreshed during the final register reconciliation.
+- This is a documentation-control correction only. No source code, database, migrations or tests were changed/run. No completion score increase is claimed.
