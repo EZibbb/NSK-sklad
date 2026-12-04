@@ -87,3 +87,38 @@ The CSV has been updated only for criteria with concrete evidence in this pass: 
 ### E. Next exact audit slice
 
 Continue in the same report and matrix; do not create another audit document. Next inspect supplier inbound review/import lifecycle, CSV preview/commit atomicity and parser edge cases, then product/pricing and financial semantics. For each criterion, capture exact source lines, existing tests, a conservative status, and the missing test or implementation requirement. Re-fetch the current file SHA before each subsequent update and verify the saved content afterward.
+## Detailed source trace — supplier inbound and CSV (pass 2, 2026-12-05)
+
+Maintained in this same report and the existing 148-row matrix. No new audit files were created.
+
+### F. Supplier inbound / incoming transit
+
+**Evidence inspected:** server.ts:1040–1084; server/store.ts:3086–3188; server/db.ts:312–339; server/store.test.ts:1533–1604.
+
+- What exists: preview parses a CSV and extracts nonzero transit rows with SKU/name/quantity/source row; import persists review items in a SQLite transaction (store.ts:3087–3161). The table has source_hash/source_row uniqueness, positive quantity CHECK, and a three-value status CHECK (db.ts:315–339). The API has list, preview and import routes guarded by canImportCsv (server.ts:1040–1084).
+- Existing tests prove preview does not change stock, imported rows do not create products/stock, exact same file import does not duplicate rows, fractional inbound quantity is rejected, and data persists after reopening SQLite (store.test.ts:1545–1602).
+- Critical boundary: only inbound_transit_review_items is present. Searches across store/schema/API found no supplier_order, supplier_shipment, dispatch-confirmation, receipt, remaining quantity, discrepancy outcome, return, or review-item transition method. Status values exist in the CHECK constraint, but the inspected code only inserts the default requires_details status and reads rows. Therefore a review registry is implemented; supplier shipment lifecycle is not evidenced.
+- Audit gap: importInboundTransitSource accepts actorName/actorRole but its INSERT stores neither; no actor/time action ledger event is emitted for those review-row imports. source hash, filename and row are retained, but not actor attribution.
+- Duplicate semantics: SHA-256 is computed from exact CSV bytes and UNIQUE(source_hash, source_row) protects exact content replay. Reformatting/renaming changes the hash; semantic duplicates across files are not compared by SKU/product/source identity.
+- Statuses: AC-CR-INB-001/003/004/005/006/008/011/012 = GAP; AC-CR-INB-002/007/009/010 = PARTIAL, as recorded in the CSV.
+
+### G. Catalog CSV parser and import
+
+**Evidence inspected:** server.ts:1086–1154; server/csvParser.ts:27–73, 76–81, 180–298, 300–494, 496–543, 558–613; server/store.ts:3191–3425; server/store.test.ts:862–998.
+
+- What exists: parseCsvRows is a stateful quoted-field parser handling commas inside quotes, doubled quotes, CRLF/LF and multiline field content (csvParser.ts:27–73). Warehouse columns can be validated for missing/duplicate columns, SKU/name presence and integer nonnegative stock values (496–543). Export→import round-trip and warehouse distribution strategies are tested (store.test.ts:862–995).
+- Destructive mode is exposed: POST /api/csv/import accepts mode=replace_all or defaults to update_prices; the route is available to any authenticated role with canImportCsv (server.ts:1123–1152). The catalogue criterion explicitly says destructive replace_all must not be available through ordinary API/UI (catalogue AC-CR-CSV-001). This is a direct requirement mismatch, not merely an unverified concern.
+- Preview/confirm is not a true confirmation protocol: preview returns aggregate counts, detected warehouses and sample SKUs (store.ts:3193–3247). Import reparses the submitted CSV and applies it directly; there is no server-side preview token/digest, bound mode/hash/catalog version, expiry or one-time confirmation record. AC-CR-CSV-006 = GAP.
+- Matching/duplicate risk: preview counts a row as matched if SKU+name or SKU exists (3217–3236). Commit first searches exact SKU+name, then falls back to any active product with that SKU (3381–3385). No within-file duplicate/ambiguous conflict list is built. Repeated SKU rows can target the same product in sequence. This conflicts with manual ambiguity resolution and no last-write-wins. AC-CR-CSV-002 = PARTIAL; AC-CR-CSV-003 = GAP.
+- Atomicity exists but idempotency does not: both replace_all and update_prices commit inside a DB transaction (3294 onward; 3423–3425). There is no batch ID, payload fingerprint, stored result or replay-safe idempotency key. AC-CR-CSV-007 = PARTIAL.
+- Import evidence is aggregate only: a single csv_import ledger row records aggregate counts (3339–3351, 3408–3420). No per-source-row result, source hash, match strategy, skip/conflict reason or typed before/after record is persisted. AC-CR-CSV-008 = GAP.
+- Parser caveats: parseCsvRows handles quoted syntax but does not signal an unclosed quote; parseRuNumber returns null for invalid values, while parser paths for summary stock/transit/reserve apply Math.round/Math.max rather than rejecting all invalid/fractional inputs (csvParser.ts:76–81, 396–424). The stricter warehouse-column validator catches fractional per-warehouse stock but does not validate all summary buckets/prices. AC-CR-CSV-004/005 = PARTIAL.
+- Export caveats: catalog serializer quotes comma/quote/newline but does not prefix formula-leading cells (csvParser.ts:558–613). It returns a single full catalogue export without an explicit scope/schema version/pagination completion contract (server.ts:1087–1093). A round-trip test exists, but this is not equivalent to the approved export contract. AC-CR-CSV-009/010 = PARTIAL.
+
+### H. Matrix update for this pass
+
+Updated only AC-CR-INB-001–012 and AC-CR-CSV-001–010, plus source requirement IDs across the matrix. The remaining criteria retain their prior statuses. All conclusions are static code findings; no application code or tests were changed or executed.
+
+### I. Next pass
+
+Continue in these same two files. Next trace product identity/lifecycle, pricing and FX calculations, ledger/reporting, and operational requirements. Check each criterion against exact code and tests before changing its matrix status. Re-fetch SHA before each update and read back after every write.
