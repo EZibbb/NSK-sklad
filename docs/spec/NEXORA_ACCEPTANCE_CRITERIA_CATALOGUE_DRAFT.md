@@ -986,9 +986,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать тестовый документ с каталоговой валютой A, валютой строки B и валютой документа C на поддерживаемых комбинациях из утверждённой конфигурации. Проверить явное направление FX, базу, отображение исходной/целевой суммы и валютные коды в API и сохранённой ревизии.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать сумму без currency code, неразрешённую пару или применить курс в обратном направлении. Сервер отклоняет неоднозначную комбинацию; UI, API и persistence не трактуют одно число как суммы разных валют.
 
 **Canonical requirement detail:**
 
@@ -1004,9 +1004,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Рассчитать fixture с дробными unit prices, quantity и скидкой, большими значениями и точностью из currency/quantity policy. Сверить exact persisted decimal/minor units и вычисленные line/document totals до и после повторного чтения, экспорта и PDF.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Подать NaN, Infinity, переполнение, лишнюю точность или сумму, не представимую по утверждённой scale. Валидация отклоняет запрос до сохранения; форматирование локали не меняет хранимое значение, SQLite REAL/JS float не используется как единственный источник итога.
 
 **Canonical requirement detail:**
 
@@ -1022,9 +1022,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** На наборе golden vectors выполнить порядок unit price → line discount → document discount allocation → tax → line/document totals согласно утверждённой политике. Проверить tie cases, промежуточную точность, одинаковые результаты API, повторного открытия, экспорта и PDF.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Передать альтернативный rounding mode/scale из клиента или сравнить два endpoint, использующих разные правила. Сервер применяет только зафиксированную версию политики; locale/browser не меняет расчёт, произвольное промежуточное округление выявляется тестом.
 
 **Canonical requirement detail:**
 
@@ -1040,9 +1040,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Зафиксировать quote revision с FX pair/direction, base и applied rate, source, rate timestamp, captured_at, override/markup и policy version. Обновить FX feed и каталог; повторно открыть revision и сравнить byte-for-byte финансовые snapshot fields.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться пересчитать выпущенную revision по текущему FX, изменить applied rate или удалить source metadata. Историческая revision остаётся неизменной; корректировка оформляется новой revision, а не update старой.
 
 **Canonical requirement detail:**
 
@@ -1058,9 +1058,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выполнить успешное автоматическое обновление, затем имитировать source timeout и stale rate. Проверить last_success, source/rate timestamps, error state, stale/fallback marker, paginated full history и export completeness; обычный GET не инициирует refresh.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться выдать последний успешный курс за свежий, обойти server-side cooldown или вызвать принудительный refresh без разрешения. API сохраняет stale status, rate limit/permission enforcement блокирует вызов и не затирает последний успешный курс.
 
 **Canonical requirement detail:**
 
@@ -1076,9 +1076,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Уполномоченный пользователь задаёт допустимый manual override/markup с reason; система сохраняет source rate и applied rate раздельно, actor/time, validity и approval. Применение к документу соответствует активной политике и журналируется.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Менеджер без разрешения меняет курс, override вне диапазона/срока или применяет stale rate при запрете. Сервер отклоняет действие; нельзя скрыть override под автоматическим курсом или менять ранее сохранённую revision.
 
 **Canonical requirement detail:**
 
@@ -1094,9 +1094,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Использовать только тестовую tax policy fixture, помеченную как утверждённая для сценария: tax treatment, rate, inclusive/exclusive и exemption. Проверить line/document net/tax/gross и неизменяемое сохранение применённой политики в revision.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться применить отсутствующую/неутверждённую ставку или поменять налоговую настройку после выпуска. До утверждения политики продуктом система не подставляет предполагаемую ставку/режим; исторический snapshot не пересчитывается.
 
 **Canonical requirement detail:**
 
@@ -1112,9 +1112,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить разрешённые policy fixture типы скидки: percentage/fixed, line/document scope, base, order, allocation, limits and override permissions. Сверить исходный параметр, распределение по строкам и итог с golden vectors.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Подать скидку выше лимита, отрицательную/невалидную сумму, неподдерживаемую комбинацию или override от неуполномоченной роли. Сервер отклоняет её без частичного сохранения; сумма документной скидки не теряется и не применяется дважды.
 
 **Canonical requirement detail:**
 
@@ -1130,9 +1130,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Выпустить quote revision и проверить snapshot всех строк: quantity/UOM, unit price, price tier/source/override, currency, FX metadata, discounts, tax treatment, line net/tax/gross, charges and document totals. Изменить product, price, FX, tax and discount config; повторное открытие показывает исходный snapshot.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться обновить финансовые поля исторической revision напрямую или сформировать документ из текущих карточек вместо сохранённых значений. API запрещает mutation; исправление создаёт новую revision с отдельной историей.
 
 **Canonical requirement detail:**
 
@@ -1148,9 +1148,9 @@ CR-PRD — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Запустить parameterized regression suite на fractional prices/quantities, max values, rounding ties, line/document discounts, approved tax fixtures, FX direction/stale/fallback/override, historical reopen, locale variants, rollback and idempotent save/issue. Сохранить expected/actual evidence для каждого vector.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Для каждого набора повторить граничные и некорректные входы, отключить FX source, изменить каталог после issue и повторить confirm. Проверить единый отказ/rollback, отсутствие двойного выпуска и неизменность ранее выпущенных сумм.
 
 **Canonical requirement detail:**
 
@@ -1180,9 +1180,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать quote через API с header, несколькими lines, продавцом, покупателем, ответственным, датами, сроком, условиями; получить его по устойчивому ID и проверить отдельные records, versions/events и ссылки.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться представить quote только как reservation comment, ledger row или набор файлов; создать line без quote/header либо quote без устойчивого ID. Серверная доменная модель отклоняет несвязанные/неполные сущности.
 
 **Canonical requirement detail:**
 
@@ -1198,9 +1198,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Director создаёт две seller entities с разными IDs/requisites/status/brand assets; выбрать одну в draft и зафиксировать seller snapshot. Изменение карточки продавца не меняет сохранённый snapshot; проверяется доступность по утверждённой manager allowlist.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться создать вторую организацию через singleton company profile, изменить реквизиты без права или выбрать неразрешённого продавца. Сервер отклоняет действие и не подменяет seller identity в quote.
 
 **Canonical requirement detail:**
 
@@ -1216,9 +1216,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Создать counterparty с устойчивым ID и валидированными реквизитами; использовать в нескольких quotes. Изменить карточку, затем открыть ранее prepared/sent revisions и проверить прежний buyer/seller snapshot и историю.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться переписать реквизиты стороны в исторической revision, создать дубль по повторному submit или получить чужую историю quote. Snapshot неизменен, дубли/доступ ограничиваются серверными правилами и ACL.
 
 **Canonical requirement detail:**
 
@@ -1234,9 +1234,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Добавить строку с productId, UOM code/name, quantity and product snapshot; добавить разрешённую custom line без product reference. При неоднозначном SKU выполнить ручной выбор, затем проверить стабильную ссылку после rename/SKU change.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Отправить строку только с неоднозначным SKU и без productId, подменить UOM либо связать custom line с фиктивным товаром. Сервер требует явного разрешения и валидирует структурированные поля; не создаёт ложную ссылку.
 
 **Canonical requirement detail:**
 
@@ -1252,9 +1252,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Параллельно создать/выпустить несколько quotes в одном утверждённом numbering scope. Проверить уникальные номера, формат/prefix/period/seller scope и атомарность; повтор того же operation ID возвращает прежний номер.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Смоделировать collision, retry и сбой между резервированием номера и выпуском. Не возникает дубликатов и ложного issued status; поведение пропусков/резервирования соответствует утверждённой numbering policy.
 
 **Canonical requirement detail:**
 
@@ -1270,9 +1270,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Проверить разрешённые draft→prepared→sent и draft/prepared→cancelled переходы по утверждённой state machine; сохранить actor/time/reason. Изменение prepared/sent выполняется новой revision; preview/download/print не переводят документ в sent.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Попытаться напрямую выставить status, изменить prepared/sent revision, отправить повторно без разрешённого перехода или отменить без обязательной причины. Сервер отклоняет переход; sent возникает только после отдельного подтверждения отправки.
 
 **Canonical requirement detail:**
 
@@ -1288,9 +1288,9 @@ CR-FIN — рабочая каноническая семья, не утверж
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Сохранить header и все lines одной транзакцией; выполнить idempotent повтор save и два параллельных изменения одной версии. Проверить сохранение одного согласованного draft и явный version conflict без потери обновлений.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Смоделировать ошибку вставки одной line, отправить stale version или повторить operation key с другим payload. Транзакция полностью откатывается либо возвращает conflict; orphan header/line и silent last-write-wins отсутствуют.
 
 **Canonical requirement detail:**
 
@@ -1306,9 +1306,9 @@ Header и все строки draft сохраняются согласован�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Из quote revision выбрать конкретную line, productId, warehouse и quantity и отдельно вызвать create reservation. Проверить ссылку на quote/revision/line и actor context; до отдельной команды stock/reserve не меняются.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Сохранить, отредактировать, preview, скачать или выпустить quote без reservation command и сверить stock ledger/buckets до/после. Попытаться создать резерв без line/warehouse/quantity или повторно — действие отсутствует/отклоняется без движения.
 
 **Canonical requirement detail:**
 
@@ -1324,9 +1324,9 @@ Header и все строки draft сохраняются согласован�
 
 **Acceptance condition:** The application MUST satisfy every normative rule and invariant in the canonical requirement below, consistently across UI, API and persistence wherever applicable. Authorization MUST be enforced server-side; state changes MUST be atomic and auditable where the requirement concerns business records.
 
-**Positive test:** Exercise the complete permitted workflow with valid data and authorized role(s); verify persisted state, returned representation, linked records and history match the canonical rule.
+**Positive test:** Пройти lifecycle и audit regression: draft create/edit, override reference, prepare, issue, send confirmation, cancel, reissue; проверить actor/time/before-after/revision/reason, numbering, permissions, snapshots и отсутствие stock movements.
 
-**Negative test:** Attempt each forbidden transition, unauthorized role/tenant access, invalid boundary value, duplicate/replayed mutation and stale/conflicting update applicable to this requirement; verify rejection without partial state change or information leakage.
+**Negative test:** Подделать audit actor, пропустить событие, изменить историю или вызвать lifecycle/stock mutation напрямую без прав. Сервер отклоняет действие/откатывает транзакцию; quote events остаются отдельными от warehouse ledger.
 
 **Canonical requirement detail:**
 
