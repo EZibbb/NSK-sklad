@@ -13,7 +13,7 @@
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | WORKING DRAFT / REGISTERED | `bd98cf53d3395830b46a64af741bcc37654c78f4` |
 | SPEC-005 | `docs/spec/NEXORA_DOMAIN_STATE_MACHINES_DRAFT.md` | Product, reservation, transfer, inbound, quote, CSV and audit lifecycles. | WORKING DRAFT / REGISTERED | `55cfbe033ed807c6aa2ad5f4497806bd02224042` |
 | SPEC-006 | `docs/spec/NEXORA_API_CONTRACT_DRAFT.md` | Target API v0.2: versioning, canonical representations, domain endpoint catalogue, standard errors, ACL-bound cursors, idempotency/concurrency, durable CSV/jobs, exports/artifacts and OpenAPI gates. | WORKING DRAFT / REGISTERED | `9262ca0780712f53f20f7806d42727de89e6776d` |
-| SPEC-007 | `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` | Entities, relationships and persistence invariants; not a migration. | WORKING DRAFT / REGISTERED | `a04992be92ab8358e4a8ca322a9bb7037f566441` |
+| SPEC-007 | `docs/spec/NEXORA_DATA_MODEL_DRAFT.md` | Target logical data model v0.2: tenant/composite references, normalized commercial domain, stock/reservation/transfer/inbound aggregates, exact finance, append-only ledger/audit, transactions and physical-schema acceptance checklist. | WORKING DRAFT / REGISTERED | `b539a0244d6e261f3d75c906dd46f93e8a9f005e` |
 
 ## Governing review records
 - `docs/history/NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` — owner decisions and approvals.
@@ -39,10 +39,9 @@ Any new document or material edit must update this register and the Specificatio
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (75.85%; 75.9% to one decimal), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `696aa14e3546943b57a55a8bee3c756778f60e89` |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (75.85%; 75.9% to one decimal), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `47f7eef485c776328cbbeaa778dff798ba097cf0` |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
-| SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
 
 | SPEC-012 | docs/spec/NEXORA_API_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target API contract v0.2 with Express routes and browser client; ten gap groups mapped to target provisions; no tests run | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 21d8f203a376e51ca3e865c124372054be7bbce7 |
 
