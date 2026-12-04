@@ -7,7 +7,7 @@
 
 | Artifact ID | Document path | Content / responsibility | Status | Latest verified blob SHA |
 |---|---|---|---|---|
-| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization and API contracts, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | pending post-write verification |
+| SPEC-001 | `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Master scope, 13 canonical families, integrated authorization and API contracts, TBDs, approval gates and subordinate artifact index. | WORKING DRAFT / REGISTERED | `0d62b97cdda32288c8af2e3ef02f2d4580a000db` |
 | SPEC-002 | `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | 148 numbered criteria plus 13 family-level criteria; all NOT_VERIFIED. | WORKING DRAFT / REGISTERED | `77d0bec6c78e81408dfa90dfdaa9e4d85acbd96f` |
 | SPEC-003 | `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md` | All 568 source working keys mapped; family-level mappings require refinement. | WORKING DRAFT / REGISTERED | `7c0ccfeff15932ca4a88dc599817ae760a2b1575` |
 | SPEC-004 | `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md` | Director, Manager and Warehousekeeper resource/action baseline. | WORKING DRAFT / REGISTERED | `bd98cf53d3395830b46a64af741bcc37654c78f4` |
@@ -32,14 +32,14 @@
 ## Update rule
 Any new document or material edit must update this register and the Specification Change Log in the same work session, with post-write exact-content verification. Update the master specification index as well when the artifact is part of the v1.0 package.
 
-| CTRL-001 | `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` | Chronological record of specification changes and verification evidence | ACTIVE CONTROL / VERIFIED | `357d237dd51d4ef3aebc58c3e740d2d2562a0fc4` |
+| CTRL-001 | `docs/history/NEXORA_SPECIFICATION_CHANGELOG.md` | Chronological record of specification changes and verification evidence | ACTIVE CONTROL / VERIFIED | `b9ee00658f8a6a0fd49404991e5ea18200db0abb` |
 | CTRL-002 | `docs/history/NEXORA_SPECIFICATION_DOCUMENT_REGISTER.md` | Index of specification artifacts and their status | ACTIVE CONTROL / VERIFIED | SELF-REFERENCE — see current GitHub blob |
 
 | CTRL-003 | `docs/history/NEXORA_OPEN_DECISION_BACKLOG_2026-12-04.md` | Exact 20-row owner-decision/specification backlog, split into settled policy and remaining work | ACTIVE BACKLOG / VERIFIED | `307ac289841a35b1b2a949aa661a4c92e9a0b2da` |
 
 | SPEC-008 | `docs/spec/NEXORA_SECURITY_SESSION_ARCHITECTURE_DRAFT.md` | Source-inspected security/session architecture proposal; cookie-only recommendation, CSRF, session lifecycle and acceptance matrix | TECHNICAL PROPOSAL / NOT APPROVED FOR IMPLEMENTATION | `c8ca013658b0a54ba6f682d94a9e694fe83a3b3e` |
 
-| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (75.15%; 75.2% to one decimal), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | pending post-write verification |
+| SPEC-009 | `docs/history/NEXORA_SPECIFICATION_COMPLETION_SCORECARD.md` | Weighted specification completion baseline (75.15%; 75.2% to one decimal), ten hard approval gates, definition of done and evidence-based progress update rules | ACTIVE CONTROL / BASELINE 2026-12-04 | `696aa14e3546943b57a55a8bee3c756778f60e89` |
 | SPEC-010 | `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md` | Source-inspected route × role inventory, direct-HTTP authorization gaps, tenant/object/warehouse scope findings and negative acceptance tests | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | `620a60807da228fd3ff35fbbd8ac1de976434954` |
 
 | SPEC-011 | docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md | Source-inspected comparison of target logical data model with SQLite migrations/store; ten gap groups; documentation-only, not implementation verification | TECHNICAL AUDIT / NOT APPROVED FOR IMPLEMENTATION | 41e34daa0087b40d83012da9ed852e360bfc714f |
