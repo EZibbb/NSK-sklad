@@ -129,7 +129,7 @@ Before v1.0 approval, attach for every implemented route: method/path, request s
 - Body, upload, query, cursor and response-size limits must be configured before production. Limit failures cause no partial mutation.
 
 ## 12. Normative resource and command endpoint catalogue
-All paths below are proposed v1 resources, not existing implementation. Each route requires SPEC-003 authorization and explicit request/response schemas before code is written.
+All paths below are proposed v1 resources, not existing implementation. Each route requires SPEC-004 authorization and explicit request/response schemas before code is written.
 
 | Resource | Read endpoints | Command endpoints |
 |---|---|---|
