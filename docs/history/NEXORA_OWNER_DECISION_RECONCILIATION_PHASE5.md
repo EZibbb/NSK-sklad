@@ -157,3 +157,8 @@ The following nine source rows were reconciled against approved owner decisions 
 ## Phase 5 row-level reconciliation batch 5 — 2026-12-04
 
 Moved three fully covered source rows to `SEMANTIC_REVIEWED`: NS-326 (C25), NS-450 (C25), NS-346 (approved company timezone/locale policy). This closes only the owner-level policy choice. Numbering format configuration, tenant timezone configuration, UTC persistence/display boundaries and DST verification remain technical specification/evidence work. `implementation_status` was deliberately not changed.
+
+
+## Phase 5 row-level reconciliation batch 6 — 2026-12-04
+
+Moved two source rows to `SEMANTIC_REVIEWED` based on B6–B10: NS-145 and NS-242. Owner policy now covers cadence, retention, off-site encrypted copies, key/access controls, RPO/RTO, restore testing, monitoring and SaaS operator accountability. SQLite/WAL consistency, automation, deletion and restore evidence remain technical/operational verification tasks. `implementation_status` was deliberately not changed.
