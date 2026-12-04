@@ -205,3 +205,8 @@ Approved:
 - P3: archive is the normal product removal action; hard delete is prohibited while any operational or historical reference exists. Exceptional deletion requires director authorization and documented proof of no references. Preserve audit/actor history, never reuse SKU, and prohibit cascade deletion/orphaning of cross-domain references.
 
 Exact tracker source rows 019 (NS-056), 052 (NS-089), 056 (NS-093), 065 (NS-091) and 345 (NS-371) moved to `SEMANTIC_REVIEWED`, all with `implementation_status=NOT_VERIFIED`. Confirming roles/evidence types, reason-code catalogue, legal retention controls and FK/RESTRICT/reference-integrity verification remain technical/specification work. Duplicate legacy IDs with different source definitions were deliberately not changed. No code or business data was changed. Approval is not implementation evidence.
+
+
+## Phase 5 owner approval — NS-164 password history — 2026-12-04
+
+NS-164 was the sole remaining detail in S4. The owner approved prevention of reuse of the last five passwords per employee account. Password history must be protected and plaintext passwords must never be stored. Tracker row NS-164 moved from OWNER_DECISION_REQUIRED to SEMANTIC_REVIEWED; implementation_status remains NOT_VERIFIED. Secure history storage/checking, password lifecycle tests and evidence verification remain technical follow-up. No code or business data was changed.
