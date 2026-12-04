@@ -1,6 +1,6 @@
-# NEXORA Owner Decision Register — Phase 4 (Draft)
+# NEXORA Owner Decision Register — Phase 4
 
-Дата: 2026-12-04. Статус: DRAFT — подготовка к утверждению владельцем продукта.
+Дата создания: 2026-12-04; последующие approvals добавлены датированными записями до 2026-12-05. Статус: REGISTER OF RECORDED OWNER DECISIONS — A1–A10, B1–B15, C1–C35, S1–S9, T1–T3 и P1–P3 утверждены в соответствующих approval entries; исторические частичные предложения и residual TBD не считаются утверждёнными автоматически.
 
 Источник: `NEXORA_REQUIREMENT_REVIEW_TRACKER.csv`. Исторический introductory count ниже отражает состояние на момент создания и superseded текущим snapshot в Phase 5. Tracker остаётся единственным построчным источником provenance и статусов; текущие review_status сверяются по нему.
 
