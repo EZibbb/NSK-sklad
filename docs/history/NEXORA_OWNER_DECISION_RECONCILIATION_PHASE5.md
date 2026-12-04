@@ -147,3 +147,8 @@ Rows reconciled against previously approved Owner Decisions and moved to `SEMANT
 ## Phase 5 row-level reconciliation batch 3 — 2026-12-04
 
 The following six source rows were reconciled against already-approved owner decisions and moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`: NS-052 (B6–B10), NS-054 (C1), NS-100 (C1), NS-431 (C21), NS-459 (C24), NS-499 (C21). This closes only the source-level owner-policy questions. SQLite-consistent backup/document consistency, archive blocker previews and transactional checks, jurisdiction-specific tax configuration, exact reservation transition mechanics and implementation evidence remain technical/legal follow-up. `implementation_status` was deliberately not changed.
+
+
+## Phase 5 row-level reconciliation batch 4 — 2026-12-04
+
+The following nine source rows were reconciled against approved owner decisions and moved from `OWNER_DECISION_REQUIRED` to `SEMANTIC_REVIEWED`: NS-415 (C21), NS-427 (C27), NS-428 (C27), NS-429 (C27), NS-392 (A6/C26), NS-401 (C25), NS-469 (A6/C26), NS-470 (A7/C27), NS-475 (A8/C17). This closes only the owner-policy question expressed by each source row. Field-level ACL, exact workflows/configuration and implementation evidence remain follow-up work. `implementation_status` was deliberately not changed.
