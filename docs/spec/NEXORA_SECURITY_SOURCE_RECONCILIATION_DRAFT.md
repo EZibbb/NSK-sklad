@@ -48,3 +48,17 @@ Before affected security features are implemented, dispositions must exist for N
 ## 5. Verification boundary
 
 This maps existing source observations to the expanded target; it does not claim fresh code inspection beyond the baseline recorded in SPEC-008 v0.1. No tests, build, runtime flows, migrations or code changes were performed. Implementation remains NOT_VERIFIED.
+
+
+## SPEC-018 v0.2 — proposed technical dispositions for residual security items
+**Date:** 2026-12-05  
+**Status:** Recommendations only; owner/operations disposition pending; NOT APPROVED FOR IMPLEMENTATION.
+
+| Item | Recommended MVP disposition | Approval/evidence still required |
+|---|---|---|
+| NS-233 | Cookie-only same-origin browser credential; no raw token in JSON or JS; exact allowlisted Origin + custom CSRF header + Fetch Metadata; machine clients are a separate contract. | Explicit owner approval; deployment origin and trusted ingress configuration. |
+| NS-473 | Prefer fresh Director password + TOTP reauthentication on explicit exit; atomically close impersonation instance and rotate session; no reusable return token. | Owner confirms mechanism; direct-HTTP, replay, revocation and dual-identity evidence. |
+| NS-025 | Canonical append-only events, per-tenant/platform chain, previous-hash digest, signed checkpoints in independently administered immutable storage, verifier for modification/deletion/reorder/truncation. | Owner/operations approves trust model and custodian; cadence, key custody, event taxonomy and retention remain TBD. |
+| NS-048 | Preserve actor attribution; separate identity reference from minimized/anonymized personal profile. | Qualified legal approval of basis, retention, exceptions and anonymization schedule. |
+
+These recommendations narrow the technical choices but do not close the tracker rows, create owner approval, or authorize implementation. NS-025/048 retention and legal requirements remain external gates. No test, build, migration or runtime evidence is claimed.
