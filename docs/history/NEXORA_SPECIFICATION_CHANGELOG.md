@@ -496,3 +496,19 @@ A final RFC4180 CSV audit found one reviewed source row with an empty `implement
 **Verified blobs:** tracker `f6715a0c9a6fa256b44196a7ba7fcd1f22552282`; crosswalk `2830a231e5975913218873db4702f5b5ff4f5957`.
 
 No code, database, migration, tests, build or deployment were changed or run.
+
+
+## CHG-2026-12-05-003 — Final internal consistency pass on Master Spec
+
+**Date:** 2026-12-05
+
+A final internal review of the normative body §§1–21 found stale wording in the historical source-gap and proposed-security sections: the document was still called a "working draft" in places despite being classified at the top as an approval candidate, and §20 described test fixtures/evidence paths as wholly unfinished despite SPEC-015 v0.3 and SPEC-016 v0.2 already defining the 148-row inventory, 13 fixture groups and evidence-manifest contract.
+
+**Corrections:**
+- Harmonized all remaining Master Spec status wording to **v1.0 approval candidate; owner sign-off required; not approved for implementation**.
+- Clarified the actual verification boundary: route-specific request/response and persisted-state assertions, harness implementation and execution evidence remain blocked; test inventory, fixture groups and evidence-manifest contract are already defined.
+- No owner decision was inferred and no implementation status was promoted.
+
+**Verified Master Spec blob:** `75e2847947d9ec588c7e03269d10161bef052024`.
+
+**Not performed:** No application code, database, migrations, tests, build, CI or deployment were changed or run.
