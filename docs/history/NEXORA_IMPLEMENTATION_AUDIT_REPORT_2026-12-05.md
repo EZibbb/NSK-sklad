@@ -160,3 +160,44 @@ Scope: CR-PRD-001–009 and CR-FIN-001–010. Static source trace only; no code,
 ### Pass 3 disposition
 
 The CSV matrix was updated only for the 19 criteria above. No implementation status is marked `IMPLEMENTED_VERIFIED`: this pass is static source evidence, not a runtime certification. Criteria outside this pass retain their prior status pending their own trace. No new audit document was created.
+
+
+## Detailed source trace — commercial documents, PDF artifacts and template assets (pass 4, 2026-12-05)
+
+Scope: AC-CR-DOC-001–014. No code, schema, tests, build or deployment changed or run. Freshly re-read source snapshot:
+- `server.ts`: `86818ec2f210874361c64f55048c19b3d833da6e`
+- `server/db.ts`: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`
+- `shared/types.ts`: `67e517ecda43b548b92925e7b2078eecf9bc6f86`
+- `src/App.tsx`: `af64eff69e08f2410ba3ad663b19965c44fc48fa`
+- `package.json`: `d10d8b411493c2d4ecaf53b09686388f9f938f08`
+
+### Cross-cutting evidence
+
+- The complete server route source was reviewed. The application exposes warehouse, FX, ledger, reservation, transfer, product, inbound-transit review and CSV endpoints; the product/CSV section is at `server.ts:893–1196`, FX/ledger at `601–730`, and reservations/transfers earlier in the route file. No quote, quote revision, seller/counterparty, document template, brand asset or generated artifact endpoint exists in this route set.
+- The inspected database migrations define warehouse/catalog, stock, reservation, transfer, ledger, team/session, FX and inbound-transit review tables (`db.ts:57–339)); no quote/revision, quote line, document artifact, template version, seller asset or export-job tables are defined.
+- Shared application types cover warehouse, product, team, reservation, transfer and ledger domains (`shared/types.ts:1–220)); no quote/revision/document/artifact/template types were found.
+- The UI navigation is limited to catalog, transfers, reserves, audit and administration (`src/App.tsx:20–26)); the export action is CSV (`226–236`). No commercial document workflow is represented in the current UI.
+- Runtime dependencies in `package.json:1–38` are React, Express, SQLite, Vite and tooling; no PDF, DOCX or XLSX generator dependency is declared. Repository code search for `pdf`, `docx`, `xlsx`, `quote`, `template`, `multer`, `upload` and `artifact` returned historical specification/audit references, not implementation modules. This corroborates the direct source inspection; historical documents are not implementation evidence.
+
+### Criterion dispositions
+
+All 14 criteria are **GAP**, not merely NOT_VERIFIED, because the prerequisite commercial-document domain and artifact subsystem are absent from the inspected application surface:
+
+1. **AC-CR-DOC-001 — GAP: print-document structure.** No quote entity, seller/buyer snapshot, quote-line model or print renderer is present in server routes, DB migrations or shared types (`server.ts:893–1196`; `db.ts:57–339`; `shared/types.ts:1–220`).
+2. **AC-CR-DOC-002 — GAP: canonical PDF per revision.** No quote revision or PDF generation/storage route, artifact table or PDF generator dependency exists (`server.ts:893–1196`; `db.ts:57–339`; `package.json:1–38`).
+3. **AC-CR-DOC-003 — GAP: artifact integrity metadata.** No artifact record exists to persist SHA-256, MIME, size, revision/template/renderer provenance; no artifact metadata schema or route was found (`db.ts:57–339`; `server.ts:893–1196`).
+4. **AC-CR-DOC-004 — GAP: immutable template versions/publication.** No template model, version table, publication route or immutable template pinning is present in the inspected schema/routes (`db.ts:57–339`; `server.ts:893–1196`).
+5. **AC-CR-DOC-005 — GAP: deterministic rendering, locale and pagination.** No renderer or document output path exists; no PDF/DOCX/XLSX rendering dependency is declared (`package.json:1–38`; `server.ts:893–1196`). No golden PDF/font/A4/pagination fixtures were found in the inspected test set.
+6. **AC-CR-DOC-006 — GAP: seller branding and immutable asset versions.** No seller organization/brand profile or asset-version model exists in the inspected shared types/schema/routes (`shared/types.ts:1–220`; `db.ts:57–339`; `server.ts:893–1196`).
+7. **AC-CR-DOC-007 — GAP: safe image asset upload.** No brand-asset upload route, upload parser, MIME/signature/dimension validation path or asset storage record was found (`server.ts:1–1196`; `db.ts:57–339`; `package.json:1–38`).
+8. **AC-CR-DOC-008 — GAP: DOCX/XLSX derivatives from one snapshot.** No DOCX/XLSX generator dependency, document snapshot model or derivative-export endpoint exists (`package.json:1–38`; `shared/types.ts:1–220`; `server.ts:893–1196`).
+9. **AC-CR-DOC-009 — GAP: private artifact storage and per-object authorization.** Generic authentication/permission middleware exists, but there are no artifact IDs, document access routes, private artifact storage keys or per-document ACL checks to apply it to (`server.ts:151–190, 893–1196`; `db.ts:57–339`).
+10. **AC-CR-DOC-010 — GAP: atomic document/artifact preparation.** There is no prepare/issue operation, quote revision state or artifact metadata transaction to coordinate. Existing warehouse transactions do not prove document preparation atomicity (`server.ts:893–1196`; `db.ts:57–339`).
+11. **AC-CR-DOC-011 — GAP: preview/download distinct from sending.** No document preview/download route, send confirmation workflow or delivery event exists in the inspected route/type/schema surfaces (`server.ts:893–1196`; `shared/types.ts:1–220`; `db.ts:57–339`).
+12. **AC-CR-DOC-012 — GAP: settings versioning/audit/concurrency.** No template/branding settings entity, version column/history, publication audit event or optimistic concurrency path is present (`db.ts:57–339`; `server.ts:893–1196`). Generic warehouse/product versioning does not satisfy document-settings versioning.
+13. **AC-CR-DOC-013 — GAP: coordinated backup/restore of files.** No document/asset storage subsystem or manifest linking binary artifacts with database metadata exists; the application DB opener configures SQLite WAL and migrations only (`db.ts:345–379`). This does not establish file+DB backup consistency.
+14. **AC-CR-DOC-014 — GAP: document generation/storage regression acceptance.** The current test suite is warehouse-store and auth integration oriented; no quote/PDF golden fixtures, document artifact storage, upload-validation, per-artifact ACL, renderer-failure rollback or binary backup/restore tests were found in the inspected test set (`server/store.test.ts`, `server/auth.integration.test.ts`; package test command `package.json:5–17`).
+
+### Pass 4 disposition
+
+The 14 DOC criteria are classified GAP because the necessary feature domain is absent, not because runtime tests failed. Existing authentication, SQLite transactions and CSV export are adjacent capabilities only; none is counted as document implementation. No criterion is marked IMPLEMENTED_VERIFIED. No code or tests were changed or executed, and no new audit file was created.
