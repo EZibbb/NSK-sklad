@@ -1,7 +1,7 @@
 # NEXORA — API Contract
-## Working draft 0.1 — 2026-12-04
+## Working draft 0.2 — 2026-12-04
 
-**Status:** Logical contract, not a claim about existing routes. Concrete paths, HTTP methods and schemas must be aligned to the codebase during implementation planning. All examples are illustrative. Server-side validation and authorization are mandatory.
+**Status:** Target logical/API design contract, not a claim about existing routes or implemented behavior. Proposed paths and command groups are normative design targets; final field-level schemas and route parity must be generated/reviewed before implementation. Server-side validation and authorization are mandatory.
 
 ## 1. API conventions
 - Base path: `/api`; JSON request/response unless an endpoint explicitly streams a file.
@@ -117,3 +117,75 @@ Apply limits by account, session, IP/network boundary and operation risk as appr
 
 ## 10. Contract completion gates
 Before v1.0 approval, attach for every implemented route: method/path, request schema, response schema, auth policy, tenant/ownership predicate, field allowlist, state transition, transaction boundary, idempotency scope, error codes, audit event, rate limit, tests and evidence. No API is accepted solely because a UI hides its control.
+
+
+## 11. Transport, versioning and canonical representations
+- Target public API root: `/api/v1`. Existing unversioned `/api` routes remain legacy compatibility surfaces and are not silently reinterpreted as v1.
+- JSON uses UTF-8 and `application/json`; unsupported media types return `415 UNSUPPORTED_MEDIA_TYPE`. Upload/download routes declare explicit media types and configured size limits.
+- Breaking field/meaning changes require a new major API version. Additive optional fields are compatible; deprecation requires a sunset date and migration evidence.
+- IDs are opaque strings. Timestamps are RFC 3339 UTC instants; business dates are ISO `YYYY-MM-DD` values. No local-time arithmetic may alter business dates.
+- Quantities use exact decimal representations with explicit unit/precision where fractional units are allowed; integer stock units reject fractions. No implicit rounding, truncation or Number coercion. Money and FX rates use decimal strings with explicit precision; binary floating-point is prohibited for persisted financial arithmetic.
+- Unknown request properties are rejected unless a schema explicitly allows extensions. Read DTOs use field allowlists, never raw database-row serialization.
+- Body, upload, query, cursor and response-size limits must be configured before production. Limit failures cause no partial mutation.
+
+## 12. Normative resource and command endpoint catalogue
+All paths below are proposed v1 resources, not existing implementation. Each route requires SPEC-003 authorization and explicit request/response schemas before code is written.
+
+| Resource | Read endpoints | Command endpoints |
+|---|---|---|
+| Authentication | `GET /auth/me`; `GET /auth/sessions` | `POST /auth/login`; `POST /auth/logout`; `POST /auth/password/change`; MFA enroll/verify/disable; `DELETE /auth/sessions/{sessionId}` |
+| Employees and roles | `GET /employees`; `GET /employees/{id}`; `GET /roles/permissions` | create/update/deactivate/reactivate; role change; session revocation |
+| Warehouses | `GET /warehouses`; `GET /warehouses/{id}` | create/update/archive/restore; employee warehouse assignment |
+| Products and taxonomy | `GET /products`; `GET /products/{id}`; `GET /products/{id}/history`; categories and attribute schemas | create/update/archive/restore; taxonomy create/rename/reparent/archive |
+| Stock and counts | `GET /stock`; product/warehouse balances; movements; count detail | receipt; controlled adjustment; count create/submit/approve/reject |
+| Reservations | list/detail/history | create; partial fulfil; partial release; policy-controlled extension (disabled until NS-385 is approved/configured) |
+| Transfers | list/detail/history | create/submit/approve/reject/dispatch; partial receipt; loss/damage/exception; cancellation request; physical return confirmation |
+| Supplier inbound | list/detail/history | shipment creation/dispatch; partial/full receipt; discrepancy and exception closure |
+| Counterparties and sellers | scoped directory/detail for each | counterparty create/update/archive; seller entity and allowlist administration; controlled sensitive-requisite reveal/use |
+| Quotes | authorized list/detail/revisions/history | create/edit draft; issue/send/accept/reject; cancellation request/Director cancellation; reassign |
+| Documents and artifacts | quote artifacts; artifact metadata | immutable revision-bound PDF generation; supersede; retention/archive; short-lived download grant |
+| CSV and bulk operations | import list/detail/result; export job | upload/import preview/confirm/cancel; create export job |
+| Audit and operations | audit events; job status; restricted health/readiness | audited export; authorized job cancellation/retry; no audit mutation/deletion |
+
+Command paths may be refined during schema design, but semantics, authorization and lifecycle boundaries may not be weakened. Generic unrestricted `PATCH status` and client-selected actor/tenant endpoints are prohibited.
+
+## 13. Standard request and response contracts
+- Every request receives a server-generated `requestId`. Optional bounded `X-Client-Request-Id` is correlation metadata only, never authorization or idempotency.
+- Authenticated context derives solely from validated session and current employee/membership records. Tenant, actor, role, owner, assignment and warehouse scope are never authoritative client fields.
+- Create commands return `201` with resource DTO and requestId; asynchronous work returns `202`, job resource and status URL. Synchronous commands return committed resource/version and operation identity.
+- Successful reads return explicit DTOs or `{data, page?, requestId}`; empty collections are empty arrays.
+- The section 5 error envelope is mandatory across auth, validation, upload/download and job routes. Each field error contains stable field path, machine code and safe message; sensitive submitted values are not echoed.
+- Use `415` for unsupported media type. Error codes are stable identifiers; human messages may be localized.
+- Where existence disclosure is unauthorized, return the same safe `404 NOT_FOUND` shape as for an absent resource; avoid inconsistent 403/404 existence oracles.
+
+## 14. Query, pagination and snapshot rules
+- Apply tenant/object/warehouse/field ACL before filtering, search, ordering, counting, aggregation, pagination or serialization.
+- Opaque integrity-protected cursors bind API version, principal/session scope, tenant, normalized filter digest, sort definition, last sort tuple and expiry. Relevant permission/assignment changes invalidate cursors; they cannot transfer across users or tenants.
+- Every list defines default/hard maximum limit, stable sort and unique tie-breaker. Unsupported filter/sort fields return validation errors; arbitrary expressions and unbounded wildcard scans are prohibited.
+- Totals/facets/aggregates are omitted unless needed and, if present, computed only over the actor-visible set.
+- Broad legacy state snapshot is excluded from target v1. Replace it with purpose-specific bounded resources; bootstrap contains only minimum authorized initialization data and has a documented size ceiling.
+- Snapshot/ETag semantics identify a version boundary; clients may not merge pages from different snapshots without an explicit consistency rule.
+
+## 15. Command, idempotency and concurrency rules
+- Every externally retriable side-effect command carries an operationId and canonical payload hash. Persist key, actor/tenant scope, command type, payload hash, final status and replayable outcome atomically with the business mutation.
+- Default uniqueness scope: tenant + authenticated actor + command family + operationId. Reuse with different payload/command returns `409 IDEMPOTENCY_CONFLICT`; same key/payload returns original outcome or durable job status.
+- Exact idempotency retention is an operational TBD under NS-258. Records cannot expire while a command may still be retried or its business/audit reference remains; retention must cover the documented retry horizon.
+- Versioned mutations require expectedVersion or If-Match. Stale writes return `409 VERSION_CONFLICT` and do not mutate. No last-write-wins for stock, reservations, transfers, quote issue/revision, seller requisites or import confirmation.
+- Timeout after submission is an unknown outcome. Client queries operation/job status or repeats identical key+payload; it never creates a new key merely because a response was lost.
+- Stock bucket/ledger changes, reservation/transfer transitions, quote numbering/issue snapshots and idempotency records commit atomically. Failed preconditions/transactions leave no partial business mutation.
+- State changes are named commands with explicit preconditions, expected state/version and domain validation. Client-supplied target state is never a generic patch.
+
+## 16. CSV, exports, artifacts and background jobs
+- CSV preview creates a durable import resource bound to uploader, tenant, source digest, parser/schema version, catalog snapshot, preview result and expiry. Confirmation references that resource and atomically revalidates preconditions; stale/expired previews require a new preview.
+- Import jobs expose queued/running/succeeded/failed/cancelled/expired states, safe progress and stable result. Checkpoints/idempotency prevent duplicate application after worker restart. File/row limits, preview expiry and job retention remain operations parameters.
+- Export jobs check authorization at creation and download. Output contains only actor-visible rows/fields; downloads use short-lived unguessable grants, safe filenames and explicit media types. Revoked access invalidates pending grants.
+- CSV formula/control prefixes are neutralized. Raw source values remain separately available where traceability requires them.
+- Quote PDFs are immutable revision-bound artifacts; reissue creates a new revision/artifact, never overwrites an old artifact. Artifact access is separately authorized/audited. Retention/legal hold remain linked to NS-462/NS-048/NS-025 and qualified review.
+- Long-running import/export/generation returns `202` and a job resource with bounded retries, idempotent worker steps and observable terminal errors.
+
+## 17. Contract-to-implementation closure checklist
+For every route/command record: operation ID; method/path/version; request/response schema; authentication; tenant predicate; role/action capability; owner/current-assignment predicate; warehouse scope; field allowlist; state transition; validation; transaction boundary; idempotency and retention; expected-version rule; audit event; rate limit; status/error codes; client method; positive/negative/concurrency tests; evidence owner and exact build/database SHA.
+
+A machine-readable OpenAPI 3.1 artifact (or equivalent schema source) is required before implementation acceptance. CI must detect server-route/client-schema drift and verify every route has a schema and cannot bypass authentication, ACL, error normalization or audit policy.
+
+**Explicit unresolved parameters:** NS-233 transport/CSRF remains governed by SPEC-008 pending owner disposition. MFA policy, impersonation return grant, exact pagination/body/upload limits, rate thresholds, idempotency and job retention, audit retention and legal artifact retention remain linked TBDs. This draft does not approve code, migrations or test execution.
