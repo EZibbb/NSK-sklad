@@ -162,3 +162,16 @@ Moved three fully covered source rows to `SEMANTIC_REVIEWED`: NS-326 (C25), NS-4
 ## Phase 5 row-level reconciliation batch 6 — 2026-12-04
 
 Moved two source rows to `SEMANTIC_REVIEWED` based on B6–B10: NS-145 and NS-242. Owner policy now covers cadence, retention, off-site encrypted copies, key/access controls, RPO/RTO, restore testing, monitoring and SaaS operator accountability. SQLite/WAL consistency, automation, deletion and restore evidence remain technical/operational verification tasks. `implementation_status` was deliberately not changed.
+
+
+## Owner approval S1–S6 — security package — 2026-12-04
+
+Approved and recorded in the owner decision register:
+- S1 / NS-160: role-based read/export access and personal-data minimization.
+- S2 / NS-161: no unauthenticated employee/account enumeration; username-based login.
+- S3 / NS-162: multiple active directors permitted; last active director protected.
+- S4 / NS-164: password minimum 12 characters, common/compromised-password checks, single-use temporary/recovery credentials, no arbitrary periodic rotation, legacy short-password sunset. Password reuse/history policy remains open; NS-164 stays `OWNER_DECISION_REQUIRED`.
+- S5 / NS-165: mandatory TOTP MFA for directors, optional for other roles, single-use recovery codes; WebAuthn future option.
+- S6 / NS-166 and NS-171: 30-minute idle timeout, 7-day absolute TTL, own-session inventory/revocation, director session administration, automatic cleanup and boundary tests; A4 revocation triggers remain in force.
+
+Tracker rows NS-160, NS-161, NS-162, NS-165, NS-166 and NS-171 moved to `SEMANTIC_REVIEWED` with `implementation_status=NOT_VERIFIED`. NS-164 retains `OWNER_DECISION_REQUIRED` only for password reuse/history. Cookie/Bearer/CSRF architecture (NS-233), clock-skew tolerance, cleanup mechanics and actual implementation evidence remain separate technical work. This records policy approval, not implementation completion.
