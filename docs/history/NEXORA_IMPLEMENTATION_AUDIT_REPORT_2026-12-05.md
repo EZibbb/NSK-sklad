@@ -408,3 +408,158 @@ Fresh source SHAs:
 ### Pass 9 disposition
 
 Pass 9 resolves the final 12 `NOT_VERIFIED` rows: 7 are classified PARTIAL and 5 GAP. The 148-row matrix now contains GAP 97, PARTIAL 50, NOT_VERIFIED 0, BLOCKED 1, IMPLEMENTED_VERIFIED 0. Zero `NOT_VERIFIED` means all criteria have a source-based disposition; it does not mean all criteria pass. No implementation or runtime tests were performed. Criteria requiring positive/negative acceptance execution remain unverified as behavior until the approved test harness is implemented and run. The one BLOCKED item remains an external hosting/topology decision from pass 5.
+
+
+## Unified implementation roadmap — consolidated from the 148-criterion baseline (2026-12-05)
+
+### 1. Baseline and planning rules
+
+This roadmap is a sequencing/consolidation of the existing 148 acceptance criteria; it does not create new requirements, change their approved wording, or approve implementation scope beyond the Master Specification. It is a plan, not a delivery estimate. No duration or percentage of implementation is asserted because team capacity, hosting choice and unresolved release decisions are not established.
+
+Verified audit baseline at planning time: 148 criteria; GAP 97, PARTIAL 50, NOT_VERIFIED 0, BLOCKED 1, IMPLEMENTED_VERIFIED 0. Family totals: STK 19; INB 12; CSV 10; PRD 12; FIN 10; QTE 9; DOC 14; ACL 12; REG 12; OPS 12; SYNC 13; SEC 10; AUDIT 3. The family totals sum to 148.
+
+Execution rules:
+- Build from the approved Master Specification and criterion-specific positive/negative scenarios. Do not reinterpret a GAP/PARTIAL as an owner-approved scope change.
+- A wave is not complete because code exists. Its exit gate requires the AC positive and negative tests, role/tenant tests where applicable, DB/transaction invariants, migration/rollback evidence, and a commit-linked evidence manifest.
+- Implement shared foundations once and reuse them. Do not build separate idempotency, authorization, audit, pagination or error conventions for each domain.
+- Preserve existing data and stable identities. Migrations must be backward-safe or have a verified backup/rollback path before production rollout.
+- Keep all currently unapproved TBDs explicit. Do not invent legal, tax, retention, hosting, numeric-limit or performance defaults.
+- Do not start production deployment until OPS-005 topology and the security/operations release gates are closed.
+- MVP boundary from Master Specification: quantitative inventory and official quote PDF are in MVP; DOCX/XLSX, mobile/desktop clients, full accounting, invoicing, full CRM, billing/self-service signup, product media upload and FIFO/weighted-average cost accounting are not implied MVP scope. Any criterion whose scope is still a decision must be classified before scheduling as MVP, post-MVP or deferred; do not silently drop it.
+
+### 2. Ordered implementation waves
+
+#### Wave 0 — release decisions and implementation contract (precondition; no feature coding)
+Resolve or explicitly carry as release blockers the owner/evidence decisions already listed in Master Specification §9 and the open-decision backlog:
+- Hosting, persistent storage, TLS/trusted ingress, secrets, bootstrap, process supervision, rollback and recovery topology (NS-053/218; AC-CR-OPS-005).
+- Browser transport/CSRF architecture and secure impersonation exit (NS-233, NS-473).
+- Audit tamper-evidence trust boundary (NS-025), retention/anonymization and legal hold (NS-048), rate/alert thresholds (NS-258).
+- Reservation expiry/extension (NS-385): remain disabled until approved; never infer automatic release.
+- Seller/counterparty jurisdictional legal fields and bank-requisite policy (NS-344/424/425/430); require qualified legal/accounting review.
+- Artifact cleanup/retention/legal hold (NS-462).
+- Measured performance and payload budgets (NS-181/184), not guessed values.
+Exit gate: each decision has owner, evidence class, affected AC IDs, target release gate and closure evidence, or is explicitly marked as a release blocker. OPS-005 remains BLOCKED until hosting/topology is selected and evidenced.
+
+#### Wave 1 — shared platform, identity, authorization, synchronization and audit foundations
+Criteria: all AC-CR-ACL-001–012; AC-CR-SEC-001–010; AC-CR-SYNC-001–013; AC-CR-AUDIT-001–003; plus the shared runtime/data prerequisites in AC-CR-OPS-006, 008 and 011.
+Build once:
+1. Stable tenant, user/actor, owner/assignee and session identity; tenant-scoped data access on every read/write/search/aggregate/export path.
+2. Deny-by-default server-side permission and field projection policy, seller allowlist primitives, Director/Manager/Warehousekeeper boundaries, secure impersonation and offboarding/session revocation.
+3. Common command envelope: authenticated actor/tenant context, requestId/error envelope, strict schemas, operationId + canonical payload hash, durable idempotency, expectedVersion/If-Match and conflict reconciliation.
+4. Append-only attributable audit/domain event conventions and integrity evidence; do not claim tamper-evidence until the approved mechanism is implemented.
+5. Client request-generation/stale-response protection, session-generation isolation, mutation-outcome reconciliation, resource-specific loading/error states and bounded DTO conventions.
+6. Migration framework/release contract alignment needed by all subsequent waves.
+Dependencies: Wave 0 decisions where they affect security/session or hosting; this wave precedes every multi-tenant commercial domain and all sensitive data access.
+Exit gate: full positive/negative role × action × field × tenant matrix; cross-tenant IDOR/search/facet/export/download denial tests; replay/conflict/version tests; session/impersonation lifecycle tests; append-only audit tests; browser stale-request/concurrency tests. No role check may rely only on hidden UI controls.
+
+#### Wave 2 — product identity, taxonomy, catalogue and safe CSV
+Criteria: AC-CR-PRD-001–012; AC-CR-CSV-001–010.
+Build:
+1. Stable product identity, tenant-scoped SKU uniqueness across active/archived records, archive/restore and historical reference protection.
+2. Controlled category → subcategory → subgroup hierarchy with stable IDs, parent-child validation, explicit alias governance and preserve/clear/invalid field semantics.
+3. Product version history and immutable product snapshots for future issued documents; bounded server-side catalogue search/filter/pagination and deterministic tree ordering.
+4. CSV contracts: one canonical versioned template; separate initial import vs non-destructive update vs export; preview/validate/confirm token and digest; duplicate/conflict report; atomic idempotent batch; per-row result and audit; formula-injection mitigation and resource limits.
+5. Explicitly prohibit ordinary replace_all and protect stock/reserve/transit and historical references from catalogue updates.
+Dependencies: Wave 1 tenant/ACL/command/idempotency/audit foundations. Catalogue and identity model precede quotes and document snapshots. CSV stock columns must not be enabled until the stock invariants from Wave 3 are enforced.
+Exit gate: active/archived SKU collision and identity preservation tests; taxonomy parent-child and alias negative tests; edit-preserve/clear tests; full import preview/confirm/replay/conflict/rollback tests; round-trip and formula-injection tests; large fixed fixture performance measurement against approved NS-181/184 budgets.
+
+#### Wave 3 — quantitative stock core, reservations, transfers, inventory and ledger
+Criteria: AC-CR-STK-001–019.
+Build in this internal order:
+1. Strict integer/decimal-safe quantity contract and DB constraints; explicit physical stock, supplier/internal transit and reserve semantics; conditional updates and no underflow.
+2. Atomic operation primitives, durable idempotency and optimistic version checks shared with Wave 1; transactionally linked immutable ledger/domain events.
+3. Complete reservation lifecycle including partial fulfillment/release, mandatory release reason, expiry only after NS-385 approval, and aggregate reserve reconciliation.
+4. Internal transfer state machine with dispatch, receipt, measured partial return, damage/loss outcomes and no inferred physical return on cancellation.
+5. Typed movement reasons for supplier receipt, customer/supplier returns, damage, write-off and controlled manual adjustment/reversal.
+6. Inventory count snapshot → count → variance → submit → Director approval → apply; stale snapshot rejection.
+7. Read-only reconciliation first; separately authorized, previewable, audited repair/recovery second. Safe warehouse archive/restore must preserve identity and all historical relations.
+Dependencies: Wave 1 transaction/idempotency/audit foundations and Wave 2 stable product identity. Wave 4 supplier receipt must use these same stock posting primitives, not a parallel quantity implementation.
+Exit gate: AC-level positive/negative tests for every transition; two-connection/process concurrency tests; underflow and reserve invariants enforced by DB and command layer; idempotent retries across restart; partial quantity and cancellation/return cases; inventory stale-snapshot tests; read-only reconciliation proven not to mutate; recovery proven auditable and reversible.
+
+#### Wave 4 — supplier inbound and transit
+Criteria: AC-CR-INB-001–012.
+Build:
+1. Separate review registry, supplier order/reference and shipment identity; link supplier, product and destination warehouse with stable IDs.
+2. Distinct expected, dispatched, received and remaining quantities; explicit dispatch confirmation and shipment lifecycle.
+3. Partial receipt with shortage/overage/damage/refusal outcomes, source-row traceability and remaining-quantity calculation.
+4. Atomic, idempotent receipt posting through Wave 3 stock/ledger primitives; semantic duplicate detection beyond exact file hash; supplier return as a separate physical event.
+5. Separate permissions for commercial Manager, warehouse operator and Director; actor attribution on every review/dispatch/receipt/return transition.
+Dependencies: Waves 1–3. CSV review/import remains non-posting; only an explicit authorized physical receipt command changes stock.
+Exit gate: duplicate/replay and concurrent receipt tests; partial receipt arithmetic; each discrepancy outcome; wrong supplier/product/warehouse denial; source-row audit trace; rollback without partial stock/ledger mutation.
+
+#### Wave 5 — financial calculation engine and commercial quote domain
+Criteria: AC-CR-FIN-001–010; AC-CR-QTE-001–009.
+Build:
+1. Decimal-safe money model, explicit operation/base currency, deterministic rounding order, FX history and immutable per-revision FX snapshot.
+2. Explicit seller/jurisdiction tax and discount models; do not invent tax rates or legal fields; block issue while required legal/accounting decisions remain open.
+3. Seller organization and shared counterparty master with stable IDs, field-level sensitivity, manager allowlists and immutable historical party snapshots.
+4. Quote and quote-line domain; atomic official numbering at issue; draft optimistic concurrency; server-side state machine, immutable revisions and explicit issue/send/cancel/reassignment semantics.
+5. Quote-linked reservation as a separate authorized command that reuses Wave 3 reservation logic; quote cancellation must not auto-release stock.
+Dependencies: Waves 1–3; product snapshots from Wave 2; seller/counterparty decisions from Wave 0. Financial engine must pass its independent calculation matrix before quote issue is enabled.
+Exit gate: decimal/rounding/FX/tax/discount golden tests; multi-currency negative tests; number uniqueness under concurrency; immutable issued revision snapshots; manager ownership/assignment and seller allowlist matrix; counterparty sensitive-field denial; quote/reservation transaction separation.
+
+#### Wave 6 — official PDF documents and private artifact lifecycle
+Criteria: AC-CR-DOC-001–014.
+Build:
+1. Canonical PDF renderer using immutable quote revision and calculation snapshot; deterministic locale, fonts, page breaks and pagination.
+2. Versioned/published templates and seller branding assets; secure upload validation only if asset upload is approved/in scope.
+3. Artifact metadata (hash, MIME, size, renderer/template/revision provenance), immutable issued PDF storage and per-artifact server authorization.
+4. Separate preview, download and explicit send/delivery event; document preparation and artifact persistence atomic with quote revision lifecycle.
+5. Retention/legal hold and coordinated binary+DB backup policy. DOCX/XLSX are derivative/non-MVP unless separately approved; do not let their scope delay canonical PDF.
+Dependencies: Wave 5 quote/financial snapshots; Wave 1 ACL/audit; Wave 0 retention/legal decisions and Wave 7 backup topology.
+Exit gate: PDF golden files across representative edge cases; repeat render determinism; hash and metadata verification; unauthorized cross-tenant/role download denial; issued artifact immutability; failure/rollback tests; retention/backup restore evidence.
+
+#### Wave 7 — quote registry, search, filters, pagination and dashboard
+Criteria: AC-CR-REG-001–012.
+Build:
+1. Compact quote-list DTO and dedicated server query endpoint; apply ACL before search, suggestions, filters, counts, facets and serialization.
+2. Bounded pagination with stable sort and unique tie-breaker; opaque principal/tenant/filter/permission-bound cursor where required by API contract.
+3. Search across permitted quote number, counterparty, seller and responsible Manager; status/date/manager/seller/currency/reservation filters.
+4. Currency-safe aggregates (never sum unlike currencies without approved conversion), status counters and role-scoped dashboard.
+5. Client loading/empty/no-results/error/retry states and stale-request protection reusing Wave 1 primitives.
+Dependencies: Wave 5 quote domain and Wave 1 authorization/synchronization; Wave 6 is not required for basic registry, but document status/download links must honor Wave 6 artifact ACL.
+Exit gate: pagination stability under concurrent inserts; search/filter correctness; cross-tenant and cross-assignee non-disclosure for rows, counts and facets; mixed-currency aggregation negative tests; UI request race tests.
+
+#### Wave 8 — production operations, backup, recovery and release sign-off
+Criteria: AC-CR-OPS-001–012, including closure of AC-CR-OPS-005.
+Build:
+1. Selected supported hosting topology, persistent storage, TLS/trusted proxy, secrets/bootstrap, process supervision and rollback.
+2. Consistent SQLite/WAL backup, encryption, offsite/immutable copy, retention, key separation and backup monitoring/alerts.
+3. Measured restore drills for app, DB, documents/assets, stock, reservations and ledger; prove RPO ≤ 1 hour and RTO ≤ 4 hours against the approved Master Specification.
+4. Health/readiness, graceful shutdown, structured logs/request correlation, resource/latency/error/backup monitoring and incident runbooks.
+5. CI/release gates: reproducible dependency install, typecheck, full tests, build, migrations, post-deploy smoke, rollback verification and signed evidence manifest.
+Dependencies: hosting decision Wave 0; all MVP data and artifact domains must exist before full restore drill; Wave 6 artifact storage must be included in backup scope.
+Exit gate: OPS-005 no longer BLOCKED; measured RPO/RTO; successful restore and integrity/reconciliation records; verified rollback and smoke; operational alerts tested; security/privacy TBDs closed or explicitly release-blocking.
+
+### 3. Dependency graph and parallel work
+
+Critical dependency chain:
+`Wave 0 decisions → Wave 1 shared foundations → Wave 2 product identity → Wave 3 stock core → Wave 4 supplier inbound`.
+In parallel after Wave 1/2, Wave 3 can be developed while Wave 2 CSV work proceeds, provided CSV cannot mutate stock before Wave 3 invariants are in force.
+Commercial chain:
+`Wave 1 ACL/API → Wave 2 product snapshots → Wave 5 finance + seller/counterparty + quotes → Wave 6 PDF`.
+Registry chain:
+`Wave 1 ACL/query primitives + Wave 5 quote model → Wave 7 registry`.
+Production chain:
+`Wave 0 topology decisions + Waves 1–7 data/artifact domains → Wave 8 full release/restore sign-off`.
+Independent work can run in parallel only behind stable shared contracts: test-fixture/evidence harness, UI design against approved DTOs, operational topology research, and PDF renderer spike after quote snapshot contract is frozen. Do not parallelize competing implementations of auth, idempotency, ledger, quantity arithmetic or financial rounding.
+
+### 4. Definition of done for every criterion and wave
+
+A criterion moves to `IMPLEMENTED_VERIFIED` only when all applicable evidence exists:
+1. Exact AC positive scenario passes.
+2. Exact AC negative/forbidden scenario passes.
+3. Role, tenant, owner/assignee and field boundaries pass where applicable.
+4. DB constraints, transaction rollback, concurrency and replay invariants pass where applicable.
+5. Automated test result is recorded against exact commit SHA; source references alone are insufficient.
+6. Migration, backup/restore and rollback evidence exists for persistent schema/data changes.
+7. Evidence manifest links AC ID → test ID/result → source/route/schema → commit SHA → runtime/operational evidence.
+8. No unresolved blocker/TBD is silently treated as satisfied.
+
+`PARTIAL` remains until the full criterion passes; a single positive test or static code presence does not close it. `GAP` becomes implementation work only after its dependency wave is ready. `BLOCKED` remains blocked until external decision/evidence is supplied. The 148 criteria remain the sole acceptance denominator; do not add family-level duplicate criteria or create parallel audit trackers.
+
+### 5. Immediate execution order
+
+The next implementation-ready package is **Wave 1**, beginning with a design-to-code contract for tenant/actor ownership, route-to-policy enforcement, command idempotency/versioning and audit events. Before code changes, produce a bounded change set mapped to exact AC IDs and migrations/tests; then request the user's explicit authorization for that specific implementation package. After authorization, implement and verify one coherent package at a time, updating only the existing baseline CSV and report with fresh SHA + post-write verification.
+
+This roadmap does not claim that any implementation has begun. No application code, database, tests, CI or deployment were changed or executed while preparing it.
