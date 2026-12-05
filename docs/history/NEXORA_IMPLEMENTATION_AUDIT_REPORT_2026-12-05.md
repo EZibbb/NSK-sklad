@@ -322,3 +322,51 @@ Fresh source SHAs:
 ### Pass 7 disposition
 
 Pass 7 updates 16 existing matrix rows: 10 GAP and 6 PARTIAL. The previous 49 NOT_VERIFIED count decreases to 33; aggregate matrix counts after this pass are GAP 71, PARTIAL 43, NOT_VERIFIED 33, BLOCKED 1, IMPLEMENTED_VERIFIED 0 (148 total). No criterion is marked IMPLEMENTED_VERIFIED because source inspection alone does not prove full behavior and test acceptance. No tests/build were run and no application code was changed.
+
+
+## Detailed source trace — commercial proposal domain and quote register (pass 8, 2026-12-05)
+
+Scope: AC-CR-QTE-001–009 and AC-CR-REG-001–012. Read-only source inspection and repository code search; no code, DB, tests, CI or deployment changes and no tests/build executed. Only the existing audit report and 148-row baseline were updated.
+
+Fresh source SHAs:
+- `server.ts`: `86818ec2f210874361c64f55048c19b3d833da6e`
+- `server/store.ts`: `600328ee5460f9e4b2f28efbacb556a3bb6accb8`
+- `server/db.ts`: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`
+- `shared/types.ts`: `67e517ecda43b548b92925e7b2078eecf9bc6f86`
+- `src/App.tsx`: `af64eff69e08f2410ba3ad663b19965c44fc48fa`
+- `src/api.ts`: `580367bc22b72976ca1f50526fb64acbb5416811`
+
+### Commercial proposal domain
+
+The inspected schema/migrations define warehouse, product, stock, transfer, reservation, ledger, team, session, FX and inbound-transit-review entities; no quote, seller-organization, counterparty or quote-revision tables are present (`server/db.ts:57–339)). Shared application types define product, warehouse, transfer, reservation, ledger, FX and auth models; no quote, quote-line, seller or counterparty domain type is present (`shared/types.ts:1–365)). The server route surface is warehouse/stock/reservation/transfer/product/CSV/FX/audit/auth oriented; no quote CRUD, revision, lifecycle, seller or counterparty routes were found (`server.ts:1–20, 515–1196)). A repository code search for commercial proposal/quote/counterparty/seller terms returned historical requirement/audit documents, but no matching application-code implementation. Historical requirement documents are not implementation evidence.
+
+1. **AC-CR-QTE-001 — GAP: standalone commercial proposal model.** No quote entity or domain service in schema, types, store or routes.
+2. **AC-CR-QTE-002 — GAP: seller organizations directory.** No seller-organization entity, CRUD surface or assignment relation. The existing company-profile setting is a singleton profile, not a seller directory.
+3. **AC-CR-QTE-003 — GAP: counterparties and historical party identity.** No reusable counterparty entity or immutable buyer/seller snapshot. A reservation's `client_name` is a text field, not a counterparty directory or historical identity model.
+4. **AC-CR-QTE-004 — GAP: structured lines and stable references.** No quote line, stable line ID, document-to-product relation or immutable pricing/discount/currency/terms snapshot.
+5. **AC-CR-QTE-005 — GAP: atomic unique quote numbering.** No quote sequence, numbering table, allocator or quote creation command.
+6. **AC-CR-QTE-006 — GAP: server state machine and immutable revisions.** No quote status enum, transition command, revision table or immutable revision snapshot.
+7. **AC-CR-QTE-007 — GAP: transactional draft and concurrent editing.** No quote draft write path, revision/version token or optimistic concurrency condition.
+8. **AC-CR-QTE-008 — GAP: quote-linked reservation command.** Reservations exist as a standalone domain (`shared/types.ts`, reservation table in `db.ts)); no quote foreign key or quote-linked reserve command is present.
+9. **AC-CR-QTE-009 — GAP: document events, audit and regression acceptance.** No quote-specific events, revision evidence or quote lifecycle regression tests. Generic warehouse ledger behavior does not prove commercial-document acceptance.
+
+### Quote register
+
+The authenticated `GET /api/state` route returns the warehouse snapshot (`server.ts:515–519)). The only inspected paginated list endpoint is product-specific `GET /api/products` with page/limit/search/category/deficit filters (`server.ts:895–909`; `store.ts:1915–2010)). App navigation and rendered content branches include catalog, transfers, reserves, audit and admin; no quote register view is mounted (`App.tsx:24–34, 465–570)). No quote register query, projection, filter, aggregate, API client method or UI state exists in the inspected sources.
+
+1. **AC-CR-REG-001 — GAP: separate quote register and scope.** No quote register endpoint, query or UI; generic warehouse snapshot is not a quote register.
+2. **AC-CR-REG-002 — GAP: compact list-row model.** No quote-list projection/DTO or quote row type.
+3. **AC-CR-REG-003 — GAP: server search.** No quote search endpoint/query. Product search is a separate resource and does not satisfy quote search.
+4. **AC-CR-REG-004 — GAP: register filters.** No quote status/seller/manager/counterparty/date filter parsing or query state.
+5. **AC-CR-REG-005 — GAP: stable pagination and sorting.** No quote pagination/sort contract or stable secondary ordering. Product pagination is not quote pagination.
+6. **AC-CR-REG-006 — GAP: ACL-scoped totals and facets.** No quote visibility scope, quote totals, status counts or facets; generic role middleware is not object-level quote ACL.
+7. **AC-CR-REG-007 — GAP: currency-correct aggregates.** No quote aggregate or per-currency total/FX revision aggregation; global FX history does not provide per-document snapshots.
+8. **AC-CR-REG-008 — GAP: status semantics and dashboard.** No quote status model or quote dashboard counters; existing transfer/reservation statuses are separate domains.
+9. **AC-CR-REG-009 — GAP: register screen states.** No quote register screen, therefore no implemented loading/empty/no-results/error lifecycle for it.
+10. **AC-CR-REG-010 — GAP: stale register requests.** No quote list request or list state exists; generic client stale-response weakness is separately captured by SYNC-003.
+11. **AC-CR-REG-011 — GAP: list and analytics security.** No quote register/analytics endpoint on which row-level visibility, aggregate non-disclosure or filter side-channel protections could be enforced.
+12. **AC-CR-REG-012 — GAP: register regression matrix.** No quote register fixtures or quote-specific tests were found in the inspected application test surfaces.
+
+### Pass 8 disposition
+
+Pass 8 updates 21 existing matrix rows: all 21 are GAP because the quote domain and register are absent from application code/schema/UI, not merely because tests were not run. The 148-row matrix now contains GAP 92, PARTIAL 43, NOT_VERIFIED 12, BLOCKED 1, IMPLEMENTED_VERIFIED 0. No source code or tests were changed or executed. Implementation of the quote domain remains outside this read-only audit and requires separate implementation authorization.
