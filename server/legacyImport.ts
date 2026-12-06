@@ -141,13 +141,13 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
 
     if (legacy.fx) {
       db.prepare(
-        "INSERT INTO settings (key, value) VALUES ('fx', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        "INSERT INTO settings (key, value) VALUES ('fx', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value",
       ).run(JSON.stringify(legacy.fx));
     }
 
     if (typeof legacy.nextTransferSeq === 'number' && legacy.nextTransferSeq > 0) {
       db.prepare(
-        "INSERT INTO sequences (name, value) VALUES ('transfer', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
+        "INSERT INTO sequences (name, value) VALUES ('transfer', ?) ON CONFLICT(tenant_id, name) DO UPDATE SET value = excluded.value",
       ).run(legacy.nextTransferSeq - 1);
     }
     if (typeof legacy.nextReserveSeq === 'number' && legacy.nextReserveSeq > 0) {
