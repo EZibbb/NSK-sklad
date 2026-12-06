@@ -49,6 +49,10 @@ export function isSessionGenerationCurrent(generation: number): boolean {
   return generation === sessionGeneration;
 }
 
+export function isStaleSessionRequestError(error: unknown): boolean {
+  return error instanceof StaleSessionRequestError;
+}
+
 function assertSessionGeneration(generation: number): void {
   if (!isSessionGenerationCurrent(generation)) {
     throw new StaleSessionRequestError();
