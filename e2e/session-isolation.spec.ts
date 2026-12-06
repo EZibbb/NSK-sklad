@@ -278,6 +278,9 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
 
     // Close the form as a user would; the submitted mutation remains in flight.
     await page.getByRole('button', { name: 'Отмена' }).click();
+    // The reserve request is still waiting on its follow-up snapshot; close the modal explicitly
+    // so the test can exercise logout while that continuation remains pending.
+    await page.getByRole('button', { name: 'Закрыть окно' }).click();
     await page.getByRole('button', { name: 'Выйти' }).click();
     await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
     await loginAs(page, 'b');
