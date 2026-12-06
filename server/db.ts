@@ -579,6 +579,10 @@ const MIGRATIONS: Migration[] = [
         'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
       ] as const;
       const beforeCounts = Object.fromEntries(tables.map((table) => [table, count(table)]));
+      // Preserve AUTOINCREMENT high-water marks, including IDs deleted before this migration.
+      const beforeAutoIncrement = db.prepare(
+        "SELECT name, seq FROM sqlite_sequence WHERE name IN ('ledger', 'fx_rates')",
+      ).all() as Array<{ name: string; seq: number }>;
 
       db.exec(`
         CREATE TABLE warehouses_tenant (
@@ -834,6 +838,20 @@ const MIGRATIONS: Migration[] = [
         ALTER TABLE fx_rates_tenant RENAME TO fx_rates;
         ALTER TABLE sequences_tenant RENAME TO sequences;
         ALTER TABLE inbound_transit_review_items_tenant RENAME TO inbound_transit_review_items;
+
+        // Rebuilding AUTOINCREMENT tables otherwise resets the sequence to the largest surviving row ID.
+        // Restore the pre-migration high-water mark so previously issued IDs are never reused.
+        const sequenceRows = db.prepare(
+          "SELECT name, seq FROM sqlite_sequence WHERE name IN ('ledger', 'fx_rates')",
+        ).all() as Array<{ name: string; seq: number }>;
+        for (const { name, seq } of beforeAutoIncrement) {
+          const current = sequenceRows.find((row) => row.name === name);
+          if (!current) {
+            db.prepare('INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)').run(name, seq);
+          } else if (current.seq < seq) {
+            db.prepare('UPDATE sqlite_sequence SET seq = ? WHERE name = ?').run(seq, name);
+          }
+        }
 
         CREATE INDEX idx_products_sku ON products(sku);
         CREATE INDEX idx_products_tenant_sku ON products(tenant_id, sku);
