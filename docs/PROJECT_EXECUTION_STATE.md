@@ -16,7 +16,7 @@
 - **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
 - **Статус:** `READY_FOR_REVIEW` — bounded implementation package завершён; полный CI PASS на актуальном commit; PR #21 открыт, не слит.
 - **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
-- **Тесты/build:** CI run #992 PASS: npm ci, Chromium install, TypeScript, 91 store tests, HTTP auth integration, 6/6 Playwright, production build; evidence artifact сохранён.
+- **Тесты/build:** CI run #995 PASS: npm ci, Chromium install, TypeScript, 91 store tests, HTTP auth integration, 6/6 Playwright, production build; evidence artifact сохранён.
 - **Следующий разрешённый шаг:** владелец проверяет PR #21 и отдельно подтверждает merge. Не сливать в main без явного подтверждения; AC baseline и статусы SPEC-015 не менять автоматически.
 
 ## 2. Подтверждённая исходная база
@@ -479,17 +479,17 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 - No server session transport, tenant/ACL migration, database schema, production deployment or unrelated Wave 1 work changed.
 - Browser suite is synthetic and deterministic; it verifies the client boundary and does not claim production tenant isolation or server-side mutation cancellation.
 
-### Final CI evidence — run 992
-- Run: `47682334763`; job: `146186082091`; event: pull_request.
-- Branch head / tested commit: `5ca496a5a7b77a9b900ae2b263b4f9438a3d9594`.
+### Final CI evidence — run 995
+- Run: `47682581593`; job: `146186904096`; event: pull_request.
+- Branch head / tested commit: `be8c6ca3d3eb3f874e9bd04c54e625bb7a5c8e73`.
 - Runner: Ubuntu 24.04.5; Node 22.
 - `npm ci --no-audit --no-fund`: PASS.
 - Playwright Chromium install: PASS.
 - `npm run lint`: PASS.
 - `npm test`: PASS — 91 store tests; HTTP auth integration tests passed, including multi-process auth checks.
-- `npm run test:e2e`: PASS — 6 tests, 1 worker, 13.8 seconds.
+- `npm run test:e2e`: PASS — 6 tests, 1 worker, 12.4 seconds.
 - `npm run build`: PASS — Vite production build completed.
-- GitHub Actions evidence artifact: ID `16000524129`; name `w1-f-client-session-isolation-playwright`; SHA256 `4e5e6e7c9e3b3449e3755e17b2180dbc1d3ae3f568346b55fa781d1ad94a86cf`; expires 2026-12-20.
+- GitHub Actions evidence artifact: ID `16002055536`; name `w1-f-client-session-isolation-playwright`; SHA256 `8be5a2cdea43cbc7ac67c4719d907cba90c921fa1d526388ab1fa29eb0dd1a27`; expires 2026-12-20.
 
 ### Browser scenarios executed
 1. AT-123 — delayed successful response from A after logout/login B cannot overwrite B.
