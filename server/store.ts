@@ -1726,9 +1726,9 @@ export class WarehouseStore {
         const otherAdmins = (
           this.db
             .prepare(
-              "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND id != ?",
+              "SELECT COUNT(*) AS c FROM memberships WHERE tenant_id = ? AND role = 'admin' AND status = 'active' AND membership_id != ?",
             )
-            .get(target.id) as { c: number }
+            .get(this.tenantId, target.id) as { c: number }
         ).c;
         if (otherAdmins === 0) {
           throw new HttpError(
@@ -1747,19 +1747,19 @@ export class WarehouseStore {
         nextHasPassword = 1;
       }
 
-      this.db
-        .prepare(
-          'UPDATE team_members SET name = ?, role = ?, title = ?, is_active = ?, password_hash = ?, has_password = ? WHERE id = ?',
-        )
-        .run(
-          nextName,
-          nextRole,
-          nextTitle,
-          nextIsActive ? 1 : 0,
-          nextPasswordHash,
-          nextHasPassword,
-          target.id,
-        );
+      this.db.prepare(`
+        UPDATE memberships
+        SET display_name = ?, role = ?, title = ?, status = ?,
+          deactivated_at = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(deactivated_at, ?) END
+        WHERE tenant_id = ? AND membership_id = ?
+      `).run(
+        nextName, nextRole, nextTitle, nextIsActive ? 'active' : 'disabled',
+        nextIsActive ? 1 : 0, new Date().toISOString(), this.tenantId, target.id,
+      );
+      if (passwordChanged) {
+        this.db.prepare('UPDATE users SET password_hash = ?, has_password = ? WHERE user_id = ?')
+          .run(nextPasswordHash, nextHasPassword, target.user_id);
+      }
 
       const roleChanged = nextRole !== target.role;
       const deactivated = target.is_active === 1 && !nextIsActive;
