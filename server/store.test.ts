@@ -1703,8 +1703,8 @@ console.log('Тесты склада (SQLite):');
   const jsonPath = path.join(dir, 'warehouse-db.json');
   try {
     db.prepare(`
-      INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at)
-      VALUES ('msk', 'MSK', 'Москва', 'Москва', '', 1, 0, '2026-01-01T00:00:00.000Z')
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('msk', 'tenant-legacy-default', 'MSK', 'Москва', 'Москва', '', 1, 0, '2026-01-01T00:00:00.000Z')
     `).run();
     const legacy = {
       products: [{
