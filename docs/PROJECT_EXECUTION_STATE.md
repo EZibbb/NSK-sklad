@@ -309,3 +309,35 @@ The acceptance contract explicitly requires browser/UI behavior. Existing test c
 ### Next permitted action
 
 The client session-isolation package is now bounded at the requirement/file level, but is not READY_FOR_REVIEW until the route-wide async callback inventory and browser-runner decision are closed. Continue read-only enumeration of all async state-writing handlers/raw fetch callsites in `src/App.tsx` and `src/api.ts`; then present the final package and ask explicit authorization for code changes and the browser runner choice.
+
+## 5.5. Read-only обследование Wave 1 — checkpoint 5: async callback and export coverage
+
+**Дата:** 2026-12-06  
+**Task:** W1-PREP-01  
+**Статус:** IN_PROGRESS.
+
+### Дополнение к source inventory
+
+- `src/App.tsx` SHA `af64eff69e08f2410ba3ad663b19965c44fc48fa`, lines 215–900: async state-changing callbacks находятся не только в `loadSnapshot`, но и в FX refresh/export, transfer receive/cancel, reservation release/fulfill, admin warehouse/product/team/FX/CSV operations и modal submit handlers (примерные диапазоны 215–245, 514–670, 670–760). Большинство callback после await вызывает `loadSnapshot` и/или `showToast`; эти continuations также должны быть привязаны к generation, иначе только защита самого GET не предотвращает поздний toast/закрытие/локальный state write.
+- `src/api.ts` SHA `580367bc22b72976ca1f50526fb64acbb5416811`, lines 95–390: login, setup, impersonation, logout и все API методы используют `apiRequest`, кроме двух отдельных download/export paths. Один путь — `downloadExportLedgerCsv` (около 283–340); второй — `downloadExportCsv` (поиск raw `fetch('/api/csv/export'` в том же файле). Оба напрямую создают Blob/object URL и запускают download, поэтому должны проверять session generation до обработки тела и до запуска browser download.
+- API helper currently has no shared response cache; no cache purge layer should be invented as part of this package.
+- Legacy app has no quote-detail screen or quote forms; target-only quote scenarios in AT-135 must be represented by analogous existing private UI state in current-source tests, while future quote UI remains outside this first slice.
+- Existing `npm test` is only store + HTTP integration tests. SPEC-017 (SHA `40b13bf43eca6527e698b9fb0c84f589a59a33bc`) explicitly records L4 browser automation NOT_CONFIGURED and HG-10 OPEN. A unit-only test of a generation helper cannot close the browser UI acceptance gate.
+
+### Refined package boundary
+
+W1-F-CLIENT-01 must cover all in-scope asynchronous continuations in `src/App.tsx` and all three API response transport shapes:
+1. shared JSON `apiRequest`;
+2. ledger CSV raw fetch;
+3. catalogue CSV raw fetch.
+
+Session generation advances on every identity boundary: initial authenticated bootstrap, successful login/setup, impersonation switch, logout, unauthorized/expiry reset. A request captures its generation and actor context at dispatch; before parsing/applying a response, invoking unauthorized callbacks, returning data to a state-writing continuation, or triggering download, it must prove that generation is still current. A stale 401 from generation N must not clear generation N+1 credentials. All App async continuations must no-op on stale generation before setState/showToast/modal-side effects. AbortController may reduce wasted work, but cancellation alone is not the correctness proof because a response can race with abort.
+
+### Remaining readiness gap
+
+The exact source scope and AC/test mapping are now bounded, but the browser test runner decision remains unresolved. SPEC-017 intentionally leaves runner choice open. Before code changes, package review must explicitly settle:
+- whether to adopt Playwright (new dev dependency + lockfile + browser install in CI), or another owner-approved browser runner;
+- CI runtime/browser setup and artifact retention for AT-123/135;
+- whether AT-122 is included in this first package or retained for the subsequent list-query slice. It is not necessary to claim AT-122 closed merely because session generation is implemented.
+
+No test, build, package install, source edit or CI change was performed.
