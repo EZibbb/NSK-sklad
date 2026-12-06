@@ -740,5 +740,5 @@ This is a cohesive, low-dependency server-side authorization slice using an alre
 - Owner approved the exact package scope in conversation on 2026-12-06.
 - `server.ts`: added `requirePermission('canManageFx')` to `GET /api/fx-rate/history`. Commit `9f1403278f2af912cb3033dcbf5cbbc90672efb2`; verified post-write blob SHA `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`.
 - `server/auth.integration.test.ts`: added Director 200 + array-shape, Manager 403, Warehousekeeper 403, anonymous 401 assertions, including `limit=10`. Commit `227a98f4e735cee869cdf213a71f51c585b9f3e0`; verified post-write blob SHA `0112da4909b0a07873431adca0c2e55dabaa1c4f`.
-- GitHub Actions CI run #1021 (`47687714533`) is running on exact test commit `227a98f4e735cee869cdf213a71f51c585b9f3e0`. No pass/fail conclusion is claimed yet.
+- GitHub Actions CI run #1021 (`47687714533`) on test commit `227a98f4e735cee869cdf213a71f51c585b9f3e0` was cancelled by the subsequent journal push before TypeScript/tests/build completed (not a test failure and not a pass). A fresh push-triggered CI run is required; no pass/fail conclusion is claimed.
 - No migrations or other implementation files were changed.
