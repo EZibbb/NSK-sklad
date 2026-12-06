@@ -404,6 +404,9 @@ console.log('Тесты склада (SQLite):');
   test('выпущенная сессия валидируется и отсекает поддельный токен', () => {
     const verified = store1.verifySessionToken(token);
     assert.deepEqual(verified, {
+      userId: 'user:usr-manager-1',
+      membershipId: 'usr-manager-1',
+      tenantId: 'tenant-legacy-default',
       memberId: 'usr-manager-1',
       login: 'manager1',
       role: 'manager',
@@ -421,6 +424,9 @@ console.log('Тесты склада (SQLite):');
   test('сессия переживает перезапуск сервера (переоткрытие БД)', () => {
     const verified = store2.verifySessionToken(token);
     assert.deepEqual(verified, {
+      userId: 'user:usr-manager-1',
+      membershipId: 'usr-manager-1',
+      tenantId: 'tenant-legacy-default',
       memberId: 'usr-manager-1',
       login: 'manager1',
       role: 'manager',
@@ -453,7 +459,7 @@ console.log('Тесты склада (SQLite):');
     userName: tempMember.name,
   });
 
-  test('удаление сотрудника автоматически отзывает все его активные сессии', () => {
+  test('деактивация членства автоматически отзывает все его активные сессии', () => {
     assert.ok(store2.verifySessionToken(tokenA));
     assert.ok(store2.verifySessionToken(tokenB));
     store2.removeTeamMember(tempMember.id);
