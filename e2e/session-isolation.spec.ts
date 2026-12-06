@@ -173,7 +173,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     mocks.releaseDelayed();
     await mocks.delayedFinished;
 
-    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
@@ -225,7 +225,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
 
     mocks.releaseExport();
     await mocks.exportFinished;
-    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
     expect(downloadCount).toBe(0);
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
   });
