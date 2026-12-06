@@ -1238,16 +1238,19 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Run #1078 initially caught malformed nesting of the stable-key reconciliation code inside the SQL template; moved reconciliation into TypeScript between transactional SQL batches.
 - Run #1080: TypeScript passed; server tests caught a foreign-key failure caused by the old CSV replace-all hard-delete behavior. Replaced hard deletion with archive/zero-bucket semantics and added a regression assertion preserving ledger references.
 - Run #1086: TypeScript caught a test-only use of the better-sqlite3 namespace as a type; corrected to `ReturnType<typeof openDatabase>`.
-- Run #1087 is the current validation attempt at this journal revision; no successful result is claimed yet.
+- Run #1091: TypeScript passed; server tests caught a missing CSV replace-all insert parameter (`subcategory`). Added the missing value; also converted legacy import REPLACE statements to tenant-safe deterministic upserts with cross-tenant identity collision preflight.
+- Run #1092: TypeScript passed; server tests caught the same CSV replace-all parameter issue before the correction landed.
+- Added direct HTTP ledger search/count isolation and typed `VerifiedTenantScope` from the existing server identity context. Run #1095 is the current validation attempt; no successful result is claimed yet.
 
 ### Current source checkpoint
 
 - Branch: `work/w1-tenant-data-01`.
-- Latest recorded commit at this entry: `10c5d96f3e855558d5bc89fe5618ce3110eaa212`.
+- Latest source/test commit at this entry: `8a9630f87f5004535d92869fed9d23b2a804b754`.
+- Journal update commit: pending this write.
 - No changes to `main`, no production DB access, no deployment.
 - SKU remains non-unique pending the approved duplicate-collision preflight/identity decision from §5.21; do not claim SKU AC closure.
 
 ### Next action
 
-Wait for CI #1087. If TypeScript/server tests pass, inspect browser acceptance and production build results; fix any failure on this branch and rerun. Keep PR #25 draft until all package tests, migration rehearsal assertions, and post-merge CI requirements are met.
+Wait for CI #1095. If TypeScript/server tests pass, inspect browser acceptance and production build results; fix any failure on this branch and rerun. Keep PR #25 draft until all package tests, migration rehearsal assertions, and post-merge CI requirements are met.
 
