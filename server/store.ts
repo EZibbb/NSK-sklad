@@ -365,7 +365,7 @@ export class WarehouseStore {
     // всегда до загрузки данных: сид CSV использует нумераторы.
     this.ensureTeamAndSettings();
 
-    const productCount = (this.db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c;
+    const productCount = (this.db.prepare('SELECT COUNT(*) AS c FROM products WHERE tenant_id = ?').get(this.tenantId) as { c: number }).c;
     if (productCount > 0) {
       return;
     }
@@ -387,15 +387,15 @@ export class WarehouseStore {
   }
 
   private seedWarehouses(): void {
-    const count = (this.db.prepare('SELECT COUNT(*) AS c FROM warehouses').get() as { c: number }).c;
+    const count = (this.db.prepare('SELECT COUNT(*) AS c FROM warehouses WHERE tenant_id = ?').get(this.tenantId) as { c: number }).c;
     if (count > 0) return;
     const nowIso = new Date().toISOString();
     const insert = this.db.prepare(
-      'INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+      'INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
     );
     const tx = this.db.transaction(() => {
       DEFAULT_WAREHOUSES.forEach((w, idx) => {
-        insert.run(w.id, w.code, w.city, w.shortName, w.address, idx, nowIso);
+        insert.run(w.id, this.tenantId, w.code, w.city, w.shortName, w.address, idx, nowIso);
       });
     });
     tx();
@@ -469,20 +469,20 @@ export class WarehouseStore {
         'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?)',
       );
       const insertReservation = this.db.prepare(`
-        INSERT INTO reservations (id, number, product_id, sku, product_name, warehouse_id, quantity,
+        INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
           client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'admin', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'admin', ?, ?)
       `);
       const insertTransfer = this.db.prepare(`
-        INSERT INTO transfers (id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
+        INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
           quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_transit', ?, 'Система импорта', 'admin', ?, NULL, NULL)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_transit', ?, 'Система импорта', 'admin', ?, NULL, NULL)
       `);
 
       for (const item of parsedItems) {
         const p = item.product;
         insertProduct.run(
-          p.id, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+          p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
           sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
           sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
           sanitizePrice(p.pricesUsd.site), nowIso,
@@ -492,11 +492,11 @@ export class WarehouseStore {
           const bucket = p.warehouses[whId];
           // Консистентность сида: физический остаток покрывает резерв
           const stock = Math.max(bucket.stock, bucket.reserve);
-          insertStock.run(p.id, whId, stock, bucket.transit, bucket.reserve);
+          insertStock.run(this.tenantId, p.id, whId, stock, bucket.transit, bucket.reserve);
 
           if (bucket.reserve > 0) {
             insertReservation.run(
-              `res-init-${p.id}-${whId}`, `RES-${this.nextSeq('reserve')}`,
+              `res-init-${p.id}-${whId}`, this.tenantId, `RES-${this.nextSeq('reserve')}`,
               p.id, p.sku, p.name, whId, bucket.reserve,
               'Импорт из прайс-листа (текущий резерв)', 'wholesale',
               'Начальный остаток резерва из загруженной таблицы',
@@ -506,7 +506,7 @@ export class WarehouseStore {
           if (bucket.transit > 0) {
             const fromWh: WarehouseId = whId === 'msk' ? 'spb' : 'msk';
             insertTransfer.run(
-              `tr-init-${p.id}-${whId}`, `MOV-${this.nextSeq('transfer')}`,
+              `tr-init-${p.id}-${whId}`, this.tenantId, `MOV-${this.nextSeq('transfer')}`,
               p.id, p.sku, p.name, fromWh, whId, bucket.transit,
               'Начальный транзит из прайс-листа', nowIso,
             );
