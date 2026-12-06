@@ -629,7 +629,7 @@ async function run(): Promise<void> {
   });
   assert.equal(disabledLogin.status, 401, 'disabled member cannot log in again');
 
-  // Deletion revokes sessions before the account disappears.
+  // Legacy DELETE compatibility route revokes sessions and deactivates without deleting identity.
   const seededStorekeeperLogin = await request('/api/auth/login', {
     method: 'POST',
     body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
@@ -640,7 +640,7 @@ async function run(): Promise<void> {
     method: 'DELETE',
     token: directorSession.token,
   });
-  assert.equal(deleteStorekeeper.status, 200, 'admin can delete another member');
+  assert.equal(deleteStorekeeper.status, 200, 'admin can use the legacy DELETE route to deactivate another membership');
   const storekeeperAfterDeletion = await request('/api/team', { token: seededStorekeeperSession.token });
   assert.equal(storekeeperAfterDeletion.status, 401, 'deletion revokes the existing session');
   const deletedLogin = await request('/api/auth/login', {
