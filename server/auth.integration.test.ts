@@ -446,6 +446,13 @@ async function run(): Promise<void> {
       INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
       VALUES ('tenant-b', 'product-tenant-b', 'warehouse-tenant-b', 9, 0, 0)
     `).run();
+    tenantDb.prepare(`
+      INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
+        product_id, sku, quantity_delta, details)
+      VALUES ('tenant-b', 'http-tenant-b-ledger', '2026-01-01T00:00:00.000Z', 'stock_in',
+        'Tenant B actor', 'admin', 'warehouse-tenant-b', 'product-tenant-b',
+        'HTTP-TENANT-B-ONLY', 9, 'tenant B only ledger event')
+    `).run();
     tenantDb.prepare("INSERT INTO settings (tenant_id, key, value) VALUES ('tenant-b', 'fx', ?)")
       .run(JSON.stringify({
         usdToRub: 98.5, cbrRate: 98.5, markupPercent: 0, manualOverride: null,
@@ -479,6 +486,19 @@ async function run(): Promise<void> {
   const tenantBProductsPayload = await tenantBProductsHttp.json() as { items: Array<{ id: string; sku: string }>; total: number };
   assert.deepEqual(tenantBProductsPayload.items.map((item) => item.id), ['product-tenant-b']);
   assert.ok(!tenantBProductsPayload.items.some((item) => item.id === tenantAProduct.id));
+
+  const tenantALedgerHttp = await request('/api/ledger?tenantId=tenant-b&search=HTTP-TENANT-B-ONLY', {
+    token: directorSession.token,
+  });
+  assert.equal(tenantALedgerHttp.status, 200);
+  assert.equal(((await tenantALedgerHttp.json()) as { total: number }).total, 0,
+    'ledger search/count does not reveal tenant B rows to tenant A');
+  const tenantBLedgerHttp = await request('/api/ledger?tenantId=tenant-legacy-default&search=HTTP-TENANT-B-ONLY', {
+    token: tenantBSession.token,
+  });
+  assert.equal(tenantBLedgerHttp.status, 200);
+  assert.equal(((await tenantBLedgerHttp.json()) as { total: number }).total, 1,
+    'tenant B ledger search/count remains available inside tenant B');
 
   const tenantBStateHttp = await request('/api/state?tenantId=tenant-legacy-default', { token: tenantBSession.token });
   assert.equal(tenantBStateHttp.status, 200);
