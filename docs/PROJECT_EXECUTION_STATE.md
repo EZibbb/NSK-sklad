@@ -1243,16 +1243,19 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - All tenant-owned tables now require explicit `tenant_id` with no legacy default; migration backfill supplies `tenant-legacy-default` explicitly. Store/legacy-import inserts pass the verified tenant. Added direct HTTP ledger search/count isolation and typed `VerifiedTenantScope` from the existing server identity context.
 - Run #1096: TypeScript passed; server tests confirmed migration/FK/store isolation, then caught the new tenant CSV test's invalid hand-written header. Replaced it with `serializeCatalogCsv` output from the tenant's actual catalogue/warehouse metadata.
 - Run #1098: TypeScript passed; server tests caught CSV replace-all's duplicate product ID when re-importing an existing SKU. The replace-all insert now upserts the existing same-tenant product and stock bucket instead of attempting a duplicate insert.
-- Run #1101 is the current validation attempt; no successful result is claimed yet.
+- Run #1101 on the preceding source checkpoint passed TypeScript and all 100 store tests, then failed in the pre-existing multi-process initial-setup race: responses were 200/500 instead of 200/409 because the setup transaction was deferred and the losing writer surfaced SQLITE_BUSY.
+- Corrective change: `WarehouseStore.completeInitialSetup` now executes its existing transaction with `tx.immediate()`, acquiring the write reservation before the bootstrap-state read. This serializes competing processes so the second process observes the committed setup and returns the intended 409 conflict instead of an internal 500.
+- This is within the approved identity/session and tenant foundation store scope; it does not change setup API semantics or database data shape.
 
 ### Current source checkpoint
 
 - Branch: `work/w1-tenant-data-01`.
-- Latest source/test commit at this entry: `bb6d6be5010ab2b25e66be1f0f37b57e978ac63a`.
+- Corrective source commit: `0d570d72b7f5754b18e8fec34781f398fe6b292d`.
+- `server/store.ts` blob after post-write fetch: `5b64a3e58d0755553318dab3b515dfef2bdc8fd9`; verified `completeInitialSetup` returns `tx.immediate()`.
 - No changes to `main`, no production DB access, no deployment.
 - SKU remains non-unique pending the approved duplicate-collision preflight/identity decision from §5.21; do not claim SKU AC closure.
 
 ### Next action
 
-Wait for CI #1101. If TypeScript/server tests pass, inspect browser acceptance and production build results; fix any failure on this branch and rerun. Keep PR #25 draft until all package tests, migration rehearsal assertions, and post-merge CI requirements are met.
+Run the complete CI against the corrective source + journal checkpoint. Require TypeScript, all server/store and auth integration tests (including multi-process setup race and login rate limit), browser acceptance, and production build to pass. Keep PR #25 draft until the migration rehearsal assertions and all package DoD evidence are complete.
 
