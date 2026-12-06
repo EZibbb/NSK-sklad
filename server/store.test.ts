@@ -864,17 +864,17 @@ console.log('Тесты склада (SQLite):');
     assert.equal(verified?.tenantId, 'tenant-legacy-default');
     assert.equal(verified?.userName, 'Руководитель');
 
-    const legacySession = new Database(dbPath).prepare(
-      "SELECT user_id, active_membership_id FROM sessions WHERE token_hash = 'legacy-session-hash'",
-    ).get() as { user_id: string; active_membership_id: string };
-    assert.deepEqual(legacySession, { user_id: 'user:usr-extra-1', active_membership_id: 'usr-extra-1' });
-
     const extraMemberToken = migrated.issueSession({ memberId: 'usr-extra-2', role: 'manager', userName: 'Иван' });
     migrated.removeTeamMember('usr-extra-2', { memberId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin' });
     assert.equal(migrated.verifySessionToken(extraMemberToken), null);
 
     const verifyDb = new Database(dbPath);
     try {
+      const legacySession = verifyDb.prepare(
+        "SELECT user_id, active_membership_id FROM sessions WHERE token_hash = 'legacy-session-hash'",
+      ).get() as { user_id: string; active_membership_id: string };
+      assert.deepEqual(legacySession, { user_id: 'user:usr-extra-1', active_membership_id: 'usr-extra-1' });
+      assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name = 'team_members_legacy'").get() as { c: number }).c, 0);
       const membership = verifyDb.prepare(
         "SELECT status, deactivated_at FROM memberships WHERE membership_id = 'usr-extra-2'",
       ).get() as { status: string; deactivated_at: string | null };
