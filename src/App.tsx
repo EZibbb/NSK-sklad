@@ -768,7 +768,7 @@ export default function App() {
                     await api.removeTeamMember(targetId);
                     if (!isSessionGenerationCurrent(generation)) return;
                     if (!(await reloadSnapshotForGeneration(generation))) return;
-                    showToast('Сотрудник удалён');
+                    showToast('Доступ сотрудника отключён; история сохранена');
                   }}
                   onImpersonate={handleImpersonate}
                   onRefreshFx={handleRefreshFx}
