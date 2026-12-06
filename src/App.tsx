@@ -763,9 +763,9 @@ export default function App() {
                     if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Параметры сотрудника обновлены');
                   }}
-                  onRemoveTeamMember={async (targetId) => {
+                  onDeactivateTeamMember={async (targetId) => {
                     const generation = getSessionGeneration();
-                    await api.removeTeamMember(targetId);
+                    await api.deactivateTeamMember(targetId);
                     if (!isSessionGenerationCurrent(generation)) return;
                     if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Доступ сотрудника отключён; история сохранена');
