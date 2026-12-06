@@ -1894,6 +1894,12 @@ console.log('Тесты склада (SQLite):');
       INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
       VALUES ('tenant-b', 'product-b', 'warehouse-b', 9, 0, 0)
     `).run();
+    db.prepare("INSERT INTO settings (tenant_id, key, value) VALUES ('tenant-b', 'fx', ?)")
+      .run(JSON.stringify({
+        usdToRub: 98.5, cbrRate: 98.5, markupPercent: 0, manualOverride: null,
+        source: 'Synthetic tenant B', updatedAt: '2026-01-01T00:00:00.000Z', cbrDate: '2026-01-01',
+      }));
+    db.prepare("INSERT INTO sequences (tenant_id, name, value) VALUES ('tenant-b', 'transfer', 100), ('tenant-b', 'reserve', 500)").run();
     db.prepare(`
       INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
         product_id, sku, quantity_delta, details)
