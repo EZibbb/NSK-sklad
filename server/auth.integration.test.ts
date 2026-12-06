@@ -525,6 +525,12 @@ async function run(): Promise<void> {
   });
   assert.equal(tenantBStockUpdate.status, 200, 'tenant B can update its own stock despite body spoofing tenant A');
 
+  const tenantBBootstrap = await request('/api/auth/bootstrap', { token: tenantBSession.token });
+  assert.equal(tenantBBootstrap.status, 200);
+  const tenantBBootstrapPayload = await tenantBBootstrap.json() as { accounts: Array<{ id: string }> };
+  assert.deepEqual(tenantBBootstrapPayload.accounts.map((account) => account.id), ['membership-tenant-b-director'],
+    'authenticated bootstrap resolves account hints inside the session tenant');
+
   const tenantACsv = await request('/api/csv/export?tenantId=tenant-b', { token: directorSession.token });
   assert.equal(tenantACsv.status, 200);
   const tenantACsvText = await tenantACsv.text();
@@ -536,6 +542,18 @@ async function run(): Promise<void> {
   const tenantBCsvText = await tenantBCsv.text();
   assert.ok(tenantBCsvText.includes('HTTP-TENANT-B-ONLY'));
   assert.ok(!tenantBCsvText.includes('HTTP-TENANT-A-ONLY'));
+
+  // A second active membership makes login/session resolution ambiguous; the existing session fails closed.
+  const ambiguityDb = new Database(dbPath);
+  ambiguityDb.prepare(`
+    INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at)
+    VALUES ('membership-tenant-b-second', 'tenant-legacy-default', 'user:tenant-b-director',
+      'Tenant B second membership', 'manager', 'Manager', 'active', '2026-01-02T00:00:00.000Z')
+  `).run();
+  ambiguityDb.close();
+  const ambiguousTenantSession = await request('/api/products', { token: tenantBSession.token });
+  assert.equal(ambiguousTenantSession.status, 401,
+    'a session fails closed when its User acquires more than one active Membership');
 
   const managerTeamRead = await request('/api/team', { token: managerSession.token });
   assert.equal(managerTeamRead.status, 403, 'manager cannot read the full team directory');
