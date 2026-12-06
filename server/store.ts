@@ -1170,14 +1170,14 @@ export class WarehouseStore {
 
   getTeamMembers(): TeamMember[] {
     const rows = this.db
-      .prepare('SELECT * FROM team_members ORDER BY created_at, rowid')
+      .prepare('SELECT * FROM team_members ORDER BY created_at, id')
       .all() as TeamRow[];
     return rows.map((r) => this.rowToTeamMember(r));
   }
 
   getPublicAccountHints(): PublicAccountHint[] {
     const rows = this.db
-      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at, rowid")
+      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at, id")
       .all() as Array<{ id: string; name: string }>;
     return rows.map((r) => ({
       id: r.id,
@@ -1187,7 +1187,7 @@ export class WarehouseStore {
 
   getInitialSetupAccountHints(): PublicAccountHint[] {
     const rows = this.db
-      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 AND role <> 'admin' ORDER BY created_at, rowid")
+      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 AND role <> 'admin' ORDER BY created_at, id")
       .all() as Array<{ id: string; name: string }>;
     return rows.map((r) => ({ id: r.id, name: r.name }));
   }
