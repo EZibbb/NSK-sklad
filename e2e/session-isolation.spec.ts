@@ -1,0 +1,176 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+const accounts = [
+  { id: 'actor-a', name: 'Actor A' },
+  { id: 'actor-b', name: 'Actor B' },
+];
+
+const rolePermissions = {
+  admin: {
+    canViewCatalog: true, canReserve: true, canFulfillReserve: true, canTransfer: true,
+    canAdjustStock: true, canEditPrices: true, canEditProducts: true, canManageFx: true,
+    canImportCsv: true, canManageWarehouses: true, canManageTeam: true,
+  },
+  manager: {
+    canViewCatalog: true, canReserve: true, canFulfillReserve: false, canTransfer: false,
+    canAdjustStock: false, canEditPrices: false, canEditProducts: false, canManageFx: false,
+    canImportCsv: false, canManageWarehouses: false, canManageTeam: false,
+  },
+};
+
+function session(actor: 'a' | 'b') {
+  const isA = actor === 'a';
+  return {
+    token: isA ? 'synthetic-token-a' : 'synthetic-token-b',
+    memberId: isA ? 'actor-a' : 'actor-b',
+    login: isA ? 'actor-a' : 'actor-b',
+    role: isA ? 'admin' : 'manager',
+    userName: isA ? 'Actor A' : 'Actor B',
+    permissions: isA ? rolePermissions.admin : rolePermissions.manager,
+    impersonatedBy: null,
+  };
+}
+
+function snapshot(label: string) {
+  return {
+    products: [{
+      id: `product-${label}`,
+      sku: `SKU-${label}`,
+      name: `${label} private inventory`,
+      category: 'Synthetic',
+      subgroup: '',
+      subcategory: 'Test',
+      minStock: 0,
+      pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
+      warehouses: {},
+      updatedAt: '2026-01-15T10:00:00.000Z',
+    }],
+    transfers: [],
+    reservations: [],
+    ledgerCount: 0,
+    fx: {
+      usdToRub: 90, cbrRate: 90, markupPercent: 0, manualOverride: null,
+      source: 'fixture', updatedAt: '2026-01-15T10:00:00.000Z', cbrDate: '2026-01-15',
+    },
+    warehouses: [],
+    accountOptions: accounts,
+    teamMembers: [],
+  };
+}
+
+async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
+  let releaseDelayed!: () => void;
+  let markDelayedFinished!: () => void;
+  let markDelayedStarted!: () => void;
+  const delayedGate = new Promise<void>((resolve) => { releaseDelayed = resolve; });
+  const delayedStarted = new Promise<void>((resolve) => { markDelayedStarted = resolve; });
+  const delayedFinished = new Promise<void>((resolve) => { markDelayedFinished = resolve; });
+
+  await page.route('**/api/auth/bootstrap', async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        authenticated: false,
+        needsInitialSetup: false,
+        session: null,
+        accounts,
+        setupAccounts: [],
+      }),
+    });
+  });
+
+  await page.route('**/api/auth/login', async (route: Route) => {
+    const body = route.request().postDataJSON() as { memberId?: string };
+    const actor = body.memberId === 'actor-a' ? 'a' : 'b';
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(session(actor)) });
+  });
+
+  await page.route('**/api/auth/logout', async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  await page.route('**/api/state', async (route: Route) => {
+    const authorization = route.request().headers().authorization;
+    if (authorization === 'Bearer synthetic-token-a') {
+      markDelayedStarted();
+      await delayedGate;
+      if (delayedStatus === 401) {
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Expired synthetic actor A session' }),
+        });
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(snapshot('A')),
+        });
+      }
+      markDelayedFinished();
+      return;
+    }
+    if (authorization === 'Bearer synthetic-token-b') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(snapshot('B')),
+      });
+      return;
+    }
+    await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthorized' }) });
+  });
+
+  return { releaseDelayed, delayedStarted, delayedFinished };
+}
+
+async function loginAs(page: Page, actor: 'a' | 'b') {
+  await page.getByRole('button', { name: new RegExp(`Actor ${actor.toUpperCase()}`) }).click();
+  await page.getByPlaceholder('Введите пароль').fill('synthetic-password');
+  await page.getByRole('button', { name: 'Войти в систему' }).click();
+}
+
+async function switchFromAtoB(page: Page) {
+  await page.getByRole('button', { name: 'Выйти' }).click();
+  await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
+  await loginAs(page, 'b');
+  await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+  await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+}
+
+test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
+  test('AT-123: a delayed successful response from actor A cannot overwrite actor B', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+
+    await switchFromAtoB(page);
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+  });
+
+  test('AT-135: a stale 401 from actor A cannot clear actor B or restore A permissions', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 401);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+
+    await switchFromAtoB(page);
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('Вход в складскую систему')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
+  });
+});
