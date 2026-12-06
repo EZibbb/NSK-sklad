@@ -10,13 +10,33 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opticstock-auth-http-'));
 const dbPath = path.join(tempDir, 'auth-test.sqlite');
 const raceDbPath = path.join(tempDir, 'initial-setup-race.sqlite');
 const raceBarrierDir = path.join(tempDir, 'initial-setup-race-barrier');
 fs.mkdirSync(raceBarrierDir);
-const port = 31000 + (process.pid % 20000);
+
+async function findAvailablePort(): Promise<number> {
+  const probe = net.createServer();
+  await new Promise<void>((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => resolve());
+  });
+  const address = probe.address();
+  if (!address || typeof address === 'string') {
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    throw new Error('Unable to reserve a local test port');
+  }
+  const availablePort = address.port;
+  await new Promise<void>((resolve, reject) => {
+    probe.close((error) => error ? reject(error) : resolve());
+  });
+  return availablePort;
+}
+
+const port = await findAvailablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const managerPassword = 'Manager-Test-2026!';
 const storekeeperPassword = 'Storekeeper-Test-2026!';
@@ -87,7 +107,7 @@ async function request(
 }
 
 async function runMultiprocessLoginRateLimitTest(): Promise<void> {
-  const workerPort = port + 3;
+  const workerPort = await findAvailablePort();
   const workerBaseUrl = `http://127.0.0.1:${workerPort}`;
   const worker = spawn(
     process.execPath,
@@ -177,8 +197,8 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
     getOutput: () => string;
   }> = [];
 
-  async function startRaceWorker(workerId: 'a' | 'b', index: number) {
-    const workerPort = port + index + 1;
+  async function startRaceWorker(workerId: 'a' | 'b') {
+    const workerPort = await findAvailablePort();
     const workerBaseUrl = `http://127.0.0.1:${workerPort}`;
     const worker = spawn(
       process.execPath,
@@ -221,8 +241,8 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
   }
 
   // Start sequentially so SQLite initialization itself is not part of the race.
-  await startRaceWorker('a', 0);
-  await startRaceWorker('b', 1);
+  await startRaceWorker('a');
+  await startRaceWorker('b');
 
   const body = {
     directorPassword: 'Director-Race-Process-2026!',
