@@ -849,6 +849,8 @@ console.log('Тесты склада (SQLite):');
     INSERT INTO team_members VALUES ('usr-extra-2', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-03T00:00:00.000Z');
     INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
       VALUES ('legacy-session-hash', 'usr-extra-1', 'manager', 'Иван', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
+    INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
+      VALUES ('orphan-session-hash', 'usr-missing', 'manager', 'Unknown', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
   `);
   rawDb.close();
 
@@ -880,6 +882,12 @@ console.log('Тесты склада (SQLite):');
         "SELECT user_id, active_membership_id FROM sessions WHERE token_hash = 'legacy-session-hash'",
       ).get() as { user_id: string; active_membership_id: string };
       assert.deepEqual(legacySession, { user_id: 'user:usr-extra-1', active_membership_id: 'usr-extra-1' });
+      const orphanSession = verifyDb.prepare(
+        "SELECT user_id, active_membership_id, revoked_at FROM sessions WHERE token_hash = 'orphan-session-hash'",
+      ).get() as { user_id: string | null; active_membership_id: string | null; revoked_at: string | null };
+      assert.equal(orphanSession.user_id, null);
+      assert.equal(orphanSession.active_membership_id, null);
+      assert.ok(orphanSession.revoked_at);
       assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name = 'team_members_legacy'").get() as { c: number }).c, 0);
       const membership = verifyDb.prepare(
         "SELECT status, deactivated_at FROM memberships WHERE membership_id = 'usr-extra-2'",
