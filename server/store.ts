@@ -1936,13 +1936,13 @@ export class WarehouseStore {
     return {
       products: this.assembleProducts(),
       transfers: (this.db
-        .prepare('SELECT * FROM transfers ORDER BY rowid DESC')
-        .all() as TransferRow[]).map(rowToTransfer),
+        .prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
+        .all(this.tenantId) as TransferRow[]).map(rowToTransfer),
       reservations: (this.db
-        .prepare('SELECT * FROM reservations ORDER BY rowid DESC')
-        .all() as ReservationRow[]).map(rowToReservation),
+        .prepare('SELECT * FROM reservations WHERE tenant_id = ? ORDER BY rowid DESC')
+        .all(this.tenantId) as ReservationRow[]).map(rowToReservation),
       ledgerCount: (
-        this.db.prepare('SELECT COUNT(*) AS c FROM ledger').get() as { c: number }
+        this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }
       ).c,
       fx: this.readFx(),
       warehouses: this.getWarehouses(),
@@ -1964,8 +1964,8 @@ export class WarehouseStore {
   }): PaginatedResult<Product> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
-    const where: string[] = ['p.is_archived = 0'];
-    const sqlParams: unknown[] = [];
+    const where: string[] = ['p.tenant_id = ?', 'p.is_archived = 0'];
+    const sqlParams: unknown[] = [this.tenantId];
 
     if (params.category && params.category !== 'all') {
       where.push('p.category = ?');
@@ -1986,8 +1986,8 @@ export class WarehouseStore {
         p.min_stock > 0 AND (
           SELECT COALESCE(SUM(MAX(0, sl.stock - sl.reserve)), 0)
           FROM stock_levels sl
-          JOIN warehouses w ON w.id = sl.warehouse_id AND w.is_active = 1
-          WHERE sl.product_id = p.id
+          JOIN warehouses w ON w.id = sl.warehouse_id AND w.tenant_id = p.tenant_id AND w.is_active = 1
+          WHERE sl.tenant_id = p.tenant_id AND sl.product_id = p.id
         ) <= p.min_stock
       `);
     }
@@ -2014,8 +2014,8 @@ export class WarehouseStore {
 
     const placeholders = productRows.map(() => '?').join(',');
     const stockRows = this.db
-      .prepare(`SELECT * FROM stock_levels WHERE product_id IN (${placeholders})`)
-      .all(...productRows.map((p) => p.id)) as StockRow[];
+      .prepare(`SELECT * FROM stock_levels WHERE tenant_id = ? AND product_id IN (${placeholders})`)
+      .all(this.tenantId, ...productRows.map((p) => p.id)) as StockRow[];
 
     const stockByProduct = new Map<string, StockRow[]>();
     for (const row of stockRows) {
@@ -2064,8 +2064,8 @@ export class WarehouseStore {
     dateTo?: string;
     search?: string;
   }): { whereSql: string; sqlParams: unknown[] } {
-    const where: string[] = [];
-    const sqlParams: unknown[] = [];
+    const where: string[] = ['tenant_id = ?'];
+    const sqlParams: unknown[] = [this.tenantId];
 
     if (params.group && params.group !== 'all') {
       const groupActions = LEDGER_ACTION_GROUPS[params.group];
@@ -2189,9 +2189,9 @@ export class WarehouseStore {
 
     const ledgerActors = this.db
       .prepare(
-        'SELECT actor_id, actor_name, MAX(actor_role) AS actor_role FROM ledger GROUP BY actor_id, actor_name ORDER BY actor_name',
+        'SELECT actor_id, actor_name, MAX(actor_role) AS actor_role FROM ledger WHERE tenant_id = ? GROUP BY actor_id, actor_name ORDER BY actor_name',
       )
-      .all() as Array<{ actor_id: string | null; actor_name: string; actor_role: string }>;
+      .all(this.tenantId) as Array<{ actor_id: string | null; actor_name: string; actor_role: string }>;
 
     for (const row of ledgerActors) {
       if (row.actor_id && seenById.has(row.actor_id)) continue;
@@ -2317,8 +2317,8 @@ export class WarehouseStore {
 
       const nowIso = new Date().toISOString();
       this.db
-        .prepare('UPDATE stock_levels SET reserve = reserve + ? WHERE product_id = ? AND warehouse_id = ?')
-        .run(qty, params.productId, params.warehouseId);
+        .prepare('UPDATE stock_levels SET reserve = reserve + ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+        .run(qty, this.tenantId, params.productId, params.warehouseId);
       this.touchProduct(params.productId, nowIso);
 
       const reservation: Reservation = {
@@ -2341,12 +2341,12 @@ export class WarehouseStore {
 
       this.db
         .prepare(`
-          INSERT INTO reservations (id, number, product_id, sku, product_name, warehouse_id, quantity,
+          INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
             client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
         `)
         .run(
-          reservation.id, reservation.number, reservation.productId, reservation.sku,
+          reservation.id, this.tenantId, reservation.number, reservation.productId, reservation.sku,
           reservation.productName, reservation.warehouseId, reservation.quantity,
           reservation.clientName, reservation.priceTier, reservation.comment,
           reservation.createdBy, reservation.createdByRole, reservation.createdAt, reservation.updatedAt,
@@ -2389,14 +2389,14 @@ export class WarehouseStore {
       this.db
         .prepare(`
           UPDATE stock_levels SET reserve = MAX(0, reserve - ?)
-          WHERE product_id = ? AND warehouse_id = ?
+          WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?
         `)
-        .run(res.quantity, res.product_id, res.warehouse_id);
+        .run(res.quantity, this.tenantId, res.product_id, res.warehouse_id);
       this.touchProduct(res.product_id, nowIso);
 
       this.db
-        .prepare("UPDATE reservations SET status = 'released', updated_at = ? WHERE id = ?")
-        .run(nowIso, res.id);
+        .prepare("UPDATE reservations SET status = 'released', updated_at = ? WHERE tenant_id = ? AND id = ?")
+        .run(nowIso, this.tenantId, res.id);
 
       this.addLedger({
         action: 'reserve_release',
@@ -2441,14 +2441,14 @@ export class WarehouseStore {
         .prepare(`
           UPDATE stock_levels
           SET reserve = MAX(0, reserve - ?), stock = MAX(0, stock - ?)
-          WHERE product_id = ? AND warehouse_id = ?
+          WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?
         `)
-        .run(res.quantity, res.quantity, res.product_id, res.warehouse_id);
+        .run(res.quantity, res.quantity, this.tenantId, res.product_id, res.warehouse_id);
       this.touchProduct(res.product_id, nowIso);
 
       this.db
-        .prepare("UPDATE reservations SET status = 'fulfilled', updated_at = ? WHERE id = ?")
-        .run(nowIso, res.id);
+        .prepare("UPDATE reservations SET status = 'fulfilled', updated_at = ? WHERE tenant_id = ? AND id = ?")
+        .run(nowIso, this.tenantId, res.id);
 
       this.addLedger({
         action: 'reserve_fulfill',
@@ -2472,8 +2472,8 @@ export class WarehouseStore {
 
   private requireReservation(reservationId: string): ReservationRow {
     const row = this.db
-      .prepare('SELECT * FROM reservations WHERE id = ?')
-      .get(reservationId) as ReservationRow | undefined;
+      .prepare('SELECT * FROM reservations WHERE tenant_id = ? AND id = ?')
+      .get(this.tenantId, reservationId) as ReservationRow | undefined;
     if (!row) throw new HttpError(404, 'Резерв не найден');
     return row;
   }
@@ -2520,12 +2520,12 @@ export class WarehouseStore {
 
       if (params.instantReceive) {
         this.db
-          .prepare('UPDATE stock_levels SET stock = stock + ? WHERE product_id = ? AND warehouse_id = ?')
-          .run(qty, params.productId, params.toWarehouse);
+          .prepare('UPDATE stock_levels SET stock = stock + ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+          .run(qty, this.tenantId, params.productId, params.toWarehouse);
       } else {
         this.db
-          .prepare('UPDATE stock_levels SET transit = transit + ? WHERE product_id = ? AND warehouse_id = ?')
-          .run(qty, params.productId, params.toWarehouse);
+          .prepare('UPDATE stock_levels SET transit = transit + ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+          .run(qty, this.tenantId, params.productId, params.toWarehouse);
       }
       this.touchProduct(params.productId, nowIso);
 
@@ -2549,12 +2549,12 @@ export class WarehouseStore {
 
       this.db
         .prepare(`
-          INSERT INTO transfers (id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
+          INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
             quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
-          order.id, order.number, order.productId, order.sku, order.productName,
+          order.id, this.tenantId, order.number, order.productId, order.sku, order.productName,
           order.fromWarehouse, order.toWarehouse, order.quantity, order.status, order.comment,
           order.createdBy, order.createdByRole, order.createdAt, order.completedAt, order.completedBy,
         );
@@ -2598,14 +2598,14 @@ export class WarehouseStore {
       this.db
         .prepare(`
           UPDATE stock_levels SET transit = MAX(0, transit - ?), stock = stock + ?
-          WHERE product_id = ? AND warehouse_id = ?
+          WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?
         `)
-        .run(order.quantity, order.quantity, order.product_id, order.to_warehouse_id);
+        .run(order.quantity, order.quantity, this.tenantId, order.product_id, order.to_warehouse_id);
       this.touchProduct(order.product_id, nowIso);
 
       this.db
-        .prepare("UPDATE transfers SET status = 'received', completed_at = ?, completed_by = ? WHERE id = ?")
-        .run(nowIso, params.actorName, order.id);
+        .prepare("UPDATE transfers SET status = 'received', completed_at = ?, completed_by = ? WHERE tenant_id = ? AND id = ?")
+        .run(nowIso, params.actorName, this.tenantId, order.id);
 
       this.addLedger({
         action: 'transfer_receive',
@@ -2642,16 +2642,16 @@ export class WarehouseStore {
 
       const nowIso = new Date().toISOString();
       this.db
-        .prepare('UPDATE stock_levels SET transit = MAX(0, transit - ?) WHERE product_id = ? AND warehouse_id = ?')
-        .run(order.quantity, order.product_id, order.to_warehouse_id);
+        .prepare('UPDATE stock_levels SET transit = MAX(0, transit - ?) WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+        .run(order.quantity, this.tenantId, order.product_id, order.to_warehouse_id);
       this.db
-        .prepare('UPDATE stock_levels SET stock = stock + ? WHERE product_id = ? AND warehouse_id = ?')
-        .run(order.quantity, order.product_id, order.from_warehouse_id);
+        .prepare('UPDATE stock_levels SET stock = stock + ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+        .run(order.quantity, this.tenantId, order.product_id, order.from_warehouse_id);
       this.touchProduct(order.product_id, nowIso);
 
       this.db
-        .prepare("UPDATE transfers SET status = 'cancelled', completed_at = ?, completed_by = ? WHERE id = ?")
-        .run(nowIso, params.actorName, order.id);
+        .prepare("UPDATE transfers SET status = 'cancelled', completed_at = ?, completed_by = ? WHERE tenant_id = ? AND id = ?")
+        .run(nowIso, params.actorName, this.tenantId, order.id);
 
       this.addLedger({
         action: 'transfer_cancel',
@@ -2675,8 +2675,8 @@ export class WarehouseStore {
 
   private requireTransfer(transferId: string): TransferRow {
     const row = this.db
-      .prepare('SELECT * FROM transfers WHERE id = ?')
-      .get(transferId) as TransferRow | undefined;
+      .prepare('SELECT * FROM transfers WHERE tenant_id = ? AND id = ?')
+      .get(this.tenantId, transferId) as TransferRow | undefined;
     if (!row) throw new HttpError(404, 'Перемещение не найдено');
     return row;
   }
@@ -2713,12 +2713,12 @@ export class WarehouseStore {
           );
         }
         this.db
-          .prepare('UPDATE stock_levels SET stock = stock - ? WHERE product_id = ? AND warehouse_id = ?')
-          .run(qty, params.productId, params.warehouseId);
+          .prepare('UPDATE stock_levels SET stock = stock - ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+          .run(qty, this.tenantId, params.productId, params.warehouseId);
       } else {
         this.db
-          .prepare('UPDATE stock_levels SET stock = stock + ? WHERE product_id = ? AND warehouse_id = ?')
-          .run(qty, params.productId, params.warehouseId);
+          .prepare('UPDATE stock_levels SET stock = stock + ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+          .run(qty, this.tenantId, params.productId, params.warehouseId);
       }
 
       const nowIso = new Date().toISOString();
