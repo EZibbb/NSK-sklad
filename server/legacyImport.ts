@@ -152,7 +152,7 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
     }
     if (typeof legacy.nextReserveSeq === 'number' && legacy.nextReserveSeq > 0) {
       db.prepare(
-        "INSERT INTO sequences (name, value) VALUES ('reserve', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
+        "INSERT INTO sequences (name, value) VALUES ('reserve', ?) ON CONFLICT(tenant_id, name) DO UPDATE SET value = excluded.value",
       ).run(legacy.nextReserveSeq - 1);
     }
   });
