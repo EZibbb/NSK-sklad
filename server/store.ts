@@ -1508,17 +1508,30 @@ export class WarehouseStore {
     memberId?: string;
     login?: string;
   }): string | null {
-    let memberId: string | undefined;
+    let userId: string | undefined;
     if (params.memberId && typeof params.memberId === 'string') {
-      memberId = this.getTeamRow(params.memberId.trim())?.id;
+      const row = this.db.prepare(`
+        SELECT u.user_id
+        FROM memberships m
+        JOIN users u ON u.user_id = m.user_id
+        JOIN tenants t ON t.tenant_id = m.tenant_id
+        WHERE m.membership_id = ? AND m.status = 'active'
+          AND u.status = 'active' AND t.status = 'active'
+      `).get(params.memberId.trim()) as { user_id: string } | undefined;
+      userId = row?.user_id;
     } else if (params.login && typeof params.login === 'string') {
       const cleanLogin = normalizeLogin(params.login);
-      const member = this.db
-        .prepare('SELECT id FROM team_members WHERE LOWER(login) = ?')
-        .get(cleanLogin) as { id: string } | undefined;
-      memberId = member?.id;
+      const row = this.db.prepare("SELECT user_id FROM users WHERE LOWER(login) = ? AND status = 'active'")
+        .get(cleanLogin) as { user_id: string } | undefined;
+      userId = row?.user_id;
     }
-    return memberId ?? null;
+    if (!userId) return null;
+    const activeMemberships = this.db.prepare(`
+      SELECT m.membership_id
+      FROM memberships m JOIN tenants t ON t.tenant_id = m.tenant_id
+      WHERE m.user_id = ? AND m.status = 'active' AND t.status = 'active'
+    `).all(userId) as Array<{ membership_id: string }>;
+    return activeMemberships.length === 1 ? activeMemberships[0].membership_id : null;
   }
 
   authenticateWithPassword(params: {
@@ -1526,31 +1539,39 @@ export class WarehouseStore {
     login?: string;
     password: string;
   }): { memberId: string; login: string; role: RoleId; userName: string } {
-    if (this.needsInitialSetup()) {
-      throw new HttpError(409, 'Сначала задайте пароль Руководителя на экране первичной настройки');
-    }
     if (typeof params.password !== 'string' || params.password.length === 0) {
       throw new HttpError(401, 'Введите пароль');
     }
 
-    let member: TeamRow | undefined;
-    if (params.memberId && typeof params.memberId === 'string') {
-      member = this.getTeamRow(params.memberId.trim());
-    } else if (params.login && typeof params.login === 'string') {
-      const cleanLogin = normalizeLogin(params.login);
-      member = this.db
-        .prepare('SELECT * FROM team_members WHERE LOWER(login) = ?')
-        .get(cleanLogin) as TeamRow | undefined;
-    }
+    const cleanLogin = params.login && typeof params.login === 'string' ? normalizeLogin(params.login) : null;
+    const member = this.db.prepare(`
+      SELECT m.membership_id AS id, m.display_name AS name, u.login, m.role, m.title,
+        u.password_hash, u.has_password, m.status AS membership_status,
+        u.status AS user_status, m.user_id
+      FROM memberships m
+      JOIN users u ON u.user_id = m.user_id
+      JOIN tenants t ON t.tenant_id = m.tenant_id
+      WHERE ${params.memberId ? 'm.membership_id = ?' : 'LOWER(u.login) = ?'}
+        AND m.status = 'active' AND u.status = 'active' AND t.status = 'active'
+    `).get(params.memberId ? params.memberId.trim() : cleanLogin) as
+      | { id: string; name: string; login: string; role: string; title: string; password_hash: string | null; has_password: number; user_id: string }
+      | undefined;
 
     const passwordOk = verifyPasswordHash(params.password, member?.password_hash);
-    if (!member || member.is_active !== 1 || member.has_password !== 1 || !passwordOk) {
+    if (!member || member.has_password !== 1 || !passwordOk) {
       throw new HttpError(401, 'Неверный логин или пароль');
+    }
+    const activeMembershipCount = (this.db.prepare(`
+      SELECT COUNT(*) AS c FROM memberships m JOIN tenants t ON t.tenant_id = m.tenant_id
+      WHERE m.user_id = ? AND m.status = 'active' AND t.status = 'active'
+    `).get(member.user_id) as { c: number }).c;
+    if (activeMembershipCount !== 1) {
+      throw new HttpError(401, 'Для учётной записи требуется однозначное активное членство');
     }
 
     return {
       memberId: member.id,
-      login: member.login ?? member.id,
+      login: member.login,
       role: member.role as RoleId,
       userName: member.name,
     };
@@ -1603,7 +1624,10 @@ export class WarehouseStore {
   }
 
   private getTeamRow(memberId: string): TeamRow | undefined {
-    return this.db.prepare('SELECT * FROM team_members WHERE id = ?').get(memberId) as TeamRow | undefined;
+    return this.db.prepare(`
+      ${this.teamRowSelect()}
+      WHERE m.tenant_id = ? AND m.membership_id = ?
+    `).get(this.tenantId, memberId) as TeamRow | undefined;
   }
 
   addTeamMember(params: {
@@ -1618,36 +1642,29 @@ export class WarehouseStore {
     impersonatedBy?: string | null;
   }): TeamMember {
     const cleanName = params.name.trim();
-    if (!cleanName) {
-      throw new HttpError(400, 'Укажите имя сотрудника');
-    }
+    if (!cleanName) throw new HttpError(400, 'Укажите имя сотрудника');
     const cleanLogin = normalizeLogin(params.login ?? '');
     if (!LOGIN_PATTERN.test(cleanLogin)) {
-      throw new HttpError(
-        400,
-        'Логин должен содержать 2–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание',
-      );
+      throw new HttpError(400, 'Логин должен содержать 2–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание');
     }
     const validPassword = assertValidPassword(params.password, 'Пароль');
 
     const tx = this.db.transaction((): TeamMember => {
-      const duplicate = this.db
-        .prepare('SELECT id FROM team_members WHERE LOWER(login) = ?')
-        .get(cleanLogin);
-      if (duplicate) {
-        throw new HttpError(409, `Логин «${cleanLogin}» уже используется`);
-      }
+      const duplicate = this.db.prepare('SELECT user_id FROM users WHERE LOWER(login) = ?').get(cleanLogin);
+      if (duplicate) throw new HttpError(409, `Логин «${cleanLogin}» уже используется`);
 
       const id = uid('usr');
+      const userId = `user:${id}`;
       const title = params.title.trim().slice(0, 80) || ROLE_DEFINITIONS[params.role].title;
       const nowIso = new Date().toISOString();
-      const pwdHash = hashPassword(validPassword);
-
-      this.db
-        .prepare(
-          'INSERT INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?, 1, 1, ?)',
-        )
-        .run(id, cleanName.slice(0, 60), cleanLogin, params.role, title, pwdHash, nowIso);
+      this.db.prepare(`
+        INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
+        VALUES (?, ?, ?, 1, NULL, 0, 'active', ?)
+      `).run(userId, cleanLogin, hashPassword(validPassword), nowIso);
+      this.db.prepare(`
+        INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
+      `).run(id, this.tenantId, userId, cleanName.slice(0, 60), params.role, title, nowIso);
 
       this.addLedger({
         action: 'team_update',
@@ -1663,10 +1680,8 @@ export class WarehouseStore {
         details: `Создан сотрудник ${cleanName.slice(0, 60)} (@${cleanLogin}, роль: ${ROLE_DEFINITIONS[params.role].title})`,
       });
 
-      const row = this.getTeamRow(id)!;
-      return this.rowToTeamMember(row);
+      return this.rowToTeamMember(this.getTeamRow(id)!);
     });
-
     return tx();
   }
 
@@ -1807,26 +1822,24 @@ export class WarehouseStore {
   ): void {
     const tx = this.db.transaction(() => {
       const target = this.getTeamRow(memberId);
-      if (!target) {
-        throw new HttpError(404, 'Сотрудник не найден');
-      }
+      if (!target) throw new HttpError(404, 'Сотрудник не найден');
       if (actor?.memberId && target.id === actor.memberId) {
         throw new HttpError(409, 'Нельзя деактивировать собственное членство');
       }
       if (target.role === 'admin' && target.is_active === 1) {
-        const otherActiveAdmins = (
-          this.db
-            .prepare(
-              "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND id != ?",
-            )
-            .get(memberId) as { c: number }
-        ).c;
+        const otherActiveAdmins = (this.db.prepare(`
+          SELECT COUNT(*) AS c FROM memberships
+          WHERE tenant_id = ? AND role = 'admin' AND status = 'active' AND membership_id <> ?
+        `).get(this.tenantId, memberId) as { c: number }).c;
         if (otherActiveAdmins === 0) {
           throw new HttpError(409, 'В системе должен оставаться хотя бы один активный руководитель');
         }
       }
+      this.db.prepare(`
+        UPDATE memberships SET status = 'disabled', deactivated_at = COALESCE(deactivated_at, ?)
+        WHERE tenant_id = ? AND membership_id = ?
+      `).run(new Date().toISOString(), this.tenantId, memberId);
       this.revokeAllSessionsForMember(memberId);
-      this.db.prepare('DELETE FROM team_members WHERE id = ?').run(memberId);
 
       this.addLedger({
         action: 'team_update',
