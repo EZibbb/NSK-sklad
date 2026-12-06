@@ -1776,6 +1776,48 @@ console.log('Тесты склада (SQLite):');
       memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
       products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
     }, before);
+    db.prepare("INSERT INTO tenants (tenant_id, name, status, created_at) VALUES ('tenant-b', 'Tenant B', 'active', '2026-01-01T00:00:00.000Z')").run();
+    db.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('tenant-b-warehouse', 'tenant-b', 'TEN-B', 'Tenant B City', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')
+    `).run();
+    const tenantBLegacyPath = path.join(dir, 'warehouse-db-tenant-b.json');
+    const tenantBLegacy = {
+      products: [{
+        id: 'tenant-b-legacy-product', sku: 'TENANT-B-LEGACY', name: 'Tenant B legacy product',
+        category: 'Legacy', subgroup: '', subcategory: '',
+        pricesUsd: { stop: 11, partner: 12, wholesale: 13, retail: 14, site: 15 },
+        warehouses: { 'tenant-b-warehouse': { stock: 3, transit: 1, reserve: 0 } },
+        updatedAt: '2026-01-03T00:00:00.000Z',
+      }],
+      nextTransferSeq: 42,
+      nextReserveSeq: 24,
+    };
+    fs.writeFileSync(tenantBLegacyPath, JSON.stringify(tenantBLegacy), 'utf8');
+    test('legacy JSON import scopes business rows and sequences to the requested tenant and rejects foreign identity reuse', () => {
+      assert.equal(importLegacyJsonIfPresent(db, tenantBLegacyPath, 'tenant-b'), true);
+      assert.equal(importLegacyJsonIfPresent(db, tenantBLegacyPath, 'tenant-b'), true);
+      assert.deepEqual(db.prepare(
+        "SELECT tenant_id, sku FROM products WHERE id = 'tenant-b-legacy-product'",
+      ).get(), { tenant_id: 'tenant-b', sku: 'TENANT-B-LEGACY' });
+      assert.deepEqual(db.prepare(
+        "SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = 'tenant-b' AND product_id = 'tenant-b-legacy-product' AND warehouse_id = 'tenant-b-warehouse'",
+      ).get(), { stock: 3, transit: 1, reserve: 0 });
+      assert.equal((db.prepare("SELECT value FROM sequences WHERE tenant_id = 'tenant-b' AND name = 'transfer'").get() as { value: number }).value, 41);
+      assert.equal((db.prepare("SELECT value FROM sequences WHERE tenant_id = 'tenant-b' AND name = 'reserve'").get() as { value: number }).value, 23);
+
+      const conflictPath = path.join(dir, 'warehouse-db-tenant-conflict.json');
+      fs.writeFileSync(conflictPath, JSON.stringify({
+        products: [{ ...tenantBLegacy.products[0], sku: 'MUST-NOT-OVERWRITE' }],
+      }), 'utf8');
+      assert.throws(
+        () => importLegacyJsonIfPresent(db, conflictPath, 'tenant-legacy-default'),
+        /Legacy import product ID belongs to another tenant/,
+      );
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM products WHERE id = 'tenant-b-legacy-product'").get() as { c: number }).c, 1);
+      assert.equal((db.prepare("SELECT sku FROM products WHERE id = 'tenant-b-legacy-product'").get() as { sku: string }).sku, 'TENANT-B-LEGACY');
+    });
+
     assert.deepEqual(db.pragma('foreign_key_check'), []);
     assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
   } finally {
