@@ -1,5 +1,12 @@
 export type RoleId = 'manager' | 'storekeeper' | 'admin';
 
+/** Server-derived identity scope. Never accept these values as client authority. */
+export interface ServerIdentityContext {
+  userId: string;
+  membershipId: string;
+  tenantId: string;
+}
+
 // Склады — динамический справочник из БД (этап 2): id больше не ограничен msk/spb/rov
 export type WarehouseId = string;
 
