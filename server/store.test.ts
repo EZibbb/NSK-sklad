@@ -841,6 +841,8 @@ console.log('Тесты склада (SQLite):');
     INSERT INTO team_members VALUES ('usr-director', 'Руководитель', 'admin', 'Директор', NULL, 0, 1, '2026-01-01T00:00:00.000Z');
     INSERT INTO team_members VALUES ('usr-extra-1', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-02T00:00:00.000Z');
     INSERT INTO team_members VALUES ('usr-extra-2', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-03T00:00:00.000Z');
+    INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
+      VALUES ('legacy-session-hash', 'usr-extra-1', 'manager', 'Иван', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
   `);
   rawDb.close();
 
@@ -854,6 +856,41 @@ console.log('Тесты склада (SQLite):');
     assert.ok(logins.includes('ivan'));
     assert.ok(logins.includes('ivan_2'));
     assert.equal(migrated.needsInitialSetup(), true);
+
+    const token = migrated.issueSession({ memberId: 'usr-director', role: 'admin', userName: 'ignored-client-name' });
+    const verified = migrated.verifySessionToken(token);
+    assert.equal(verified?.userId, 'user:usr-director');
+    assert.equal(verified?.membershipId, 'usr-director');
+    assert.equal(verified?.tenantId, 'tenant-legacy-default');
+    assert.equal(verified?.userName, 'Руководитель');
+
+    const legacySession = new Database(dbPath).prepare(
+      "SELECT user_id, active_membership_id FROM sessions WHERE token_hash = 'legacy-session-hash'",
+    ).get() as { user_id: string; active_membership_id: string };
+    assert.deepEqual(legacySession, { user_id: 'user:usr-extra-1', active_membership_id: 'usr-extra-1' });
+
+    const extraMemberToken = migrated.issueSession({ memberId: 'usr-extra-2', role: 'manager', userName: 'Иван' });
+    migrated.removeTeamMember('usr-extra-2', { memberId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin' });
+    assert.equal(migrated.verifySessionToken(extraMemberToken), null);
+
+    const verifyDb = new Database(dbPath);
+    try {
+      const membership = verifyDb.prepare(
+        "SELECT status, deactivated_at FROM memberships WHERE membership_id = 'usr-extra-2'",
+      ).get() as { status: string; deactivated_at: string | null };
+      assert.equal(membership.status, 'disabled');
+      assert.ok(membership.deactivated_at);
+      assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM users WHERE user_id = 'user:usr-extra-2'").get() as { c: number }).c, 1);
+      assert.deepEqual(verifyDb.pragma('foreign_key_check'), []);
+      assert.throws(() => verifyDb.prepare(`
+        INSERT INTO sessions
+          (token_hash, member_id, user_id, active_membership_id, role, user_name, created_at, expires_at)
+        VALUES ('cross-membership-session', 'usr-extra-1', 'user:usr-extra-2', 'usr-extra-1',
+          'manager', 'spoof', '2026-01-01', '2099-01-01')
+      `).run(), /FOREIGN KEY constraint failed/);
+    } finally {
+      verifyDb.close();
+    }
   });
   migrated.close();
   fs.rmSync(dir, { recursive: true, force: true });
