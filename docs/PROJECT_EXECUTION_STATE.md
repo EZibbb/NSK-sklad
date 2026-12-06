@@ -541,3 +541,28 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 - PR остаётся открытым и не слитым; `main` не менялся.
 - AC baseline, SPEC-015 statuses и scope пакета не изменять.
 - Следующий пакет Wave 1 не начинать до закрытия W1-F-CLIENT-01.
+
+## 5.11. W1-F-CLIENT-01 — regression test correction after CI #1005
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — test-only correction committed; full CI rerun pending.
+
+### CI #1005 result
+- Run: `47683501124`; job: `146189771681`; tested PR head: `3032d2b29aa883000856f7085ebf9a6a4961c360`.
+- TypeScript: PASS.
+- Server tests: PASS — 91 store tests; HTTP auth integration and multi-process auth checks passed.
+- Browser suite: FAIL — 6/7 passed. The seventh follow-up-snapshot race scenario timed out clicking `Выйти` because the still-open reserve modal correctly intercepted pointer events. This was a test interaction issue; the held mutation continuation remained pending as intended. Production build was skipped after the browser failure.
+- Failure artifact: `16001164815`, SHA256 `b2c807658203d2e2107c21680153dc01d3a07dad4e7b40328158ae23bd05e4f1`.
+
+### Corrective test-only change
+- File: `e2e/session-isolation.spec.ts`.
+- Before logout in the pending follow-up-snapshot scenario, explicitly close the reserve modal using its accessible `Закрыть окно` button; then switch identity while the follow-up snapshot remains held.
+- No production source, scope, AC disposition, or SPEC-015 status changed.
+- Commit: `65b2c2dce267061acee4e93b595d9e895a34359f`.
+- Blob SHA after post-write fetch: `1b7dae47d8bb45c6a97ec3f72fa39e91818cdc39`; exact replacement verified.
+
+### Next step
+- Wait for and inspect the full CI run on head `65b2c2dce267061acee4e93b595d9e895a34359f`.
+- Require all browser scenarios and production build to pass; then repeat focused source review of stale mutation continuations.
+- Keep PR #21 open and unmerged. Do not start another Wave 1 package.
