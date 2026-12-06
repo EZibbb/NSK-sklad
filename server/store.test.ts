@@ -232,6 +232,18 @@ console.log('Тесты склада (SQLite):');
     assert.ok(snap.reservations.every((r) => r.status !== 'active'));
     assert.ok(snap.transfers.every((t) => t.status !== 'in_transit'));
   });
+  test('replace_all сохраняет архивный продукт, нулевые buckets и ledger references', () => {
+    const db = (store as unknown as { db: Database }).db;
+    const archived = db.prepare('SELECT is_archived FROM products WHERE tenant_id = ? AND id = ?')
+      .get('tenant-legacy-default', p.id) as { is_archived: number } | undefined;
+    assert.deepEqual(archived, { is_archived: 1 });
+    assert.deepEqual(db.prepare(`
+      SELECT stock, transit, reserve FROM stock_levels
+      WHERE tenant_id = ? AND product_id = ? AND warehouse_id = 'msk'
+    `).get('tenant-legacy-default', p.id), { stock: 0, transit: 0, reserve: 0 });
+    assert.ok((db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ? AND product_id = ?')
+      .get('tenant-legacy-default', p.id) as { c: number }).c > 0);
+  });
   cleanup();
 }
 
