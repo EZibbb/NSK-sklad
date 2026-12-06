@@ -1255,26 +1255,27 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - CI log confirms 108 store tests passed; multi-process setup race returned one HTTP 200 and one HTTP 409; login rate-limit test returned 10 HTTP 401 and 10 HTTP 429; all 7 browser acceptance tests passed.
 - Latest `server/store.ts` blob: `89d8e3a0cbf4df0c3e05cd3d665f5ddb95c2fee4`. Verified that missing AsyncLocalStorage tenant scope throws `Verified tenant scope is required`; constructor bootstrap is explicitly scoped to `LEGACY_TENANT_ID`.
 - Latest `server/db.ts` blob: `04aaebe24d8586216bc632f983e2c59b37b14208`. Migration preflight rejects orphan `ledger.actor_id` membership references; ledger now has a composite `(tenant_id, actor_id)` FK to canonical memberships.
-- Latest `server/store.test.ts` blob: `0f7ed85e1b68c31b092f1c4dd79b83215097d88e`. Includes fail-closed unscoped-store assertion, orphan actor migration rejection, FK enforcement and duplicate-SKU inventory/preservation checks.
+- Latest `server/store.test.ts` blob: `df629aaa42f732da68c40fba195c46dbf9319f1b`. Includes fail-closed unscoped-store assertion, orphan actor migration rejection, FK enforcement, duplicate-SKU inventory/preservation and WAL-checkpoint backup/restore rehearsal.
 - Startup FX sync and initial setup are explicitly bound to the bootstrap legacy tenant; request operations do not inherit a silent default tenant.
 - Duplicate SKU groups are inventoried and reported. The migration deliberately does not enforce tenant-unique SKU while the collision policy remains unresolved; no SKU AC closure is claimed.
+- Final bounded source reconciliation checked all 10 tenant-owned table definitions for required tenant_id, request middleware scope from verified session identity, no client tenant authority in server.ts, store list/search/count/aggregate/ledger/stock/document/FX/inbound SQL paths, legacy import collision checks, composite references, compatibility view/trigger removal, migration preflight and repeat-open behavior.
+- Relevant test-design references remain scoped subsets of NEXORA-AT-084/085/091/094/095 using TEN-A/TEN-B; their catalogue statuses remain DESIGN_COMPLETE_BLOCKED. No full AC/AT status is promoted by this package.
 - No changes to `main`, no production DB access, no production migration or deployment.
-- Full AC/AT statuses remain unchanged; this bounded package CI is not full Wave 1 acceptance.
 
-### CI #1129 — verified result
+### CI #1131 — verified result
 
-- Exact tested source head: `f84bacbbb20cabdeaa7b0ad9aae5c2feac5f1a6d`.
+- Exact tested source head: `eb8fdbb4356d1b5d40db5802493432f0c4ccad87`.
 - TypeScript check: SUCCESS.
-- Server/store tests: SUCCESS — 108 tests.
-- Auth integration: SUCCESS, including multi-process initial setup and login rate-limit tests.
+- Server/store tests: SUCCESS — 109 tests, including `§5.21 WAL-checkpoint backup restores a populated pre-migration database for a clean rehearsal`.
+- Auth integration: SUCCESS, including multi-process initial setup (one HTTP 200 / one HTTP 409) and login rate-limit (10 HTTP 401 / 10 HTTP 429).
 - Browser acceptance: SUCCESS — 7/7.
 - Production build: SUCCESS.
-- Browser evidence artifact uploaded: `w1-f-client-session-isolation-playwright`, artifact ID `16009667190`.
-- Non-blocking warnings in build: Vite native config loader notes `__dirname`; Node deprecation warnings from GitHub Actions dependencies. No failed workflow steps.
+- Browser evidence artifact uploaded: `w1-f-client-session-isolation-playwright`, artifact ID `16010141072`.
+- All workflow steps completed successfully. No failed steps.
 
 ### Remaining DoD / next action
 
-1. Perform a final requirement-by-requirement reconciliation of §5.21 against migration 0010, every tenant-owned table and every store/HTTP path. This is a bounded verification of the active package, not a new audit or document.
-2. Verify the populated legacy-database migration rehearsal assertions against the exact §5.21 backup/rollback and key-inventory requirements. CI tests cover populated migration and fail-closed orphan cases, but do not by themselves prove an operational backup/restore rehearsal.
-3. Keep PR #25 draft. Do not merge, provision a second tenant, access production data or claim AC/AT completion. Any remaining product-identity/SKU decision must be resolved only through the already approved §5.21 process, not by silently adding a unique constraint.
+1. Complete the final PR diff/review against §5.21 and record any residual gap without changing normative requirements.
+2. Keep PR #25 draft pending owner review. Do not merge, provision a second tenant, access production data or claim full AC/AT completion without the separate review/authorization and required post-merge CI.
+3. Keep the unresolved tenant-unique SKU policy visible: preserve duplicate identities; do not silently rewrite SKUs or enforce the unique index until the explicitly approved product-identity decision is made.
 
