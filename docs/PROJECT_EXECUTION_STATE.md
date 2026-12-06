@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `feature/w1-id-foundation-01`  
+**Рабочая ветка:** `main`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — выполняется bounded package W1-ID-FOUNDATION-01; W1-F-CLIENT-01 закрыт.
+- **Общий этап:** реализация Wave 1 — `W1-ID-FOUNDATION-01 = DONE_VERIFIED`; W1-F-CLIENT-01 и W1-AUTHZ-FXHIST-01 также закрыты в своих ограниченных пакетах.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** `W1-ID-FOUNDATION-01` — tenant identity foundation migration; владелец утвердил точный scope раздела §5.19.
-- **Статус:** `IN_PROGRESS`; `W1-PREP-03 = DONE_VERIFIED` (§5.18); `W1-PREP-04 = DONE_VERIFIED` (§5.19, design); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17).
-- **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
-- **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
-- **Следующий разрешённый шаг:** завершить migration/store/auth tests, открыть PR и дождаться CI; до PASS не закрывать пакет и не сливать.
+- **Следующая задача:** `W1-PREP-05` — read-only bounded design для `W1-TENANT-DATA-01` (tenant ownership business data, composite FKs, tenant-aware repositories and cross-tenant tests).
+- **Статус:** `W1-ID-FOUNDATION-01 = DONE_VERIFIED` (§5.20); `W1-PREP-03 = DONE_VERIFIED` (§5.18); `W1-PREP-04 = DONE_VERIFIED` (§5.19); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17).
+- **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
+- **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
+- **Следующий разрешённый шаг:** read-only подготовить точный package boundary `W1-TENANT-DATA-01`; до отдельного owner approval не менять код, схему, тесты или CI.
 
 ## 2. Подтверждённая исходная база
 
@@ -990,39 +990,53 @@ Owner review and explicit approval of the exact files, migration, identity mappi
 
 ## 5.20. W1-ID-FOUNDATION-01 — реализация identity foundation
 
-**Дата старта:** 2026-12-06.  
-**Основание:** явное одобрение владельца в чате после предложения в §5.19.  
-**Статус:** IN_PROGRESS — код и тесты изменены в отдельной ветке; проверки ещё не выполнены.
+**Дата:** 2026-12-06.  
+**Основание:** явное одобрение владельца на реализацию точного scope §5.19.  
+**Статус:** DONE_VERIFIED — пакет реализован, PR merged, post-merge CI на актуальном main прошёл.
 
-### Scope и трассировка
+### Scope и нормативная трассировка
 
-Реализация строго ограничена package boundary §5.19.  
-Wave 1 → Master Spec §2–3, §12, §16–18 → AC-CR-ACL-001 / 008 / 011 и AC-CR-SEC-003 (только доказуемые подслучаи) → SPEC-015 NEXORA-AT-084 / 091 / 094 / 095 (только identity/session subcases) → SPEC-016 F-IDENTITY + F-SECURITY. Полные AC/AT не закрываются этим пакетом.
+Реализация ограничена package boundary §5.19.  
+Wave 1 → Master Spec §2–3, §12, §16–18 → AC-CR-ACL-001 / 008 / 011 и AC-CR-SEC-003 (только доказуемые подслучаи) → SPEC-015 NEXORA-AT-084 / 091 / 094 / 095 (identity/session subcases) → SPEC-016 F-IDENTITY + F-SECURITY. Полные AC/AT не закрываются этим пакетом; baseline не повышался.
 
-### Изменённые файлы
+### Реализованные изменения и актуальные blob SHA в main
 
-- `server/db.ts` — миграция `0009_tenant_identity_foundation`: initial tenant, Users, Memberships, session rebuild с composite FK, миграция старых employee IDs как Membership IDs, orphan sessions retained revoked, совместимый `team_members` view + INSTEAD OF triggers, legacy table удаляется после count/FK reconciliation. Blob SHA `bf8b92aaefffdfbf88ceadc3c485354ff2c69b90`.
-- `server/store.ts` — login/issue/verify session использует User + active Membership + active Tenant; проверка роли/имени читается из Membership; старый memberId сохраняется как membership compatibility alias; legacy DELETE через view стал soft-deactivation; Blob SHA `93b500b55831958f7c0b8b365b9c1ca5be5046b5`.
-- `server/legacyImport.ts` — зафиксировано, что legacy JSON employee writes идут через compatibility view и его trigger в canonical Users/Memberships; Blob SHA `9246aca35a5f760c99d42e17d07a66acadd44aef`.
-- `server.ts` + `shared/types.ts` — request auth context получает только server-derived userId/membershipId/tenantId; Blob SHA `8f16c28aeb2c2e21b02ec458b6e6db5b4b4488e9` и `b598739e9e750afcf4a2b6d4b76b4e88cc8b6d2c`.
-- `src/api.ts`, `src/App.tsx`, `src/components/AdminControlView.tsx` — UI использует явный PATCH deactivation вместо физического DELETE; legacy DELETE route остаётся compatibility path, но view trigger не удаляет Membership; Blob SHA `1beae351300396023097c531ec50965123de0710`, `60f63770018bb9447e6aa066516c0b9f730b0405`, `60fc0717baf294c343ff4cc21760e26fad82a78b`.
-- `server/store.test.ts` — migration identity mapping, legacy session preservation/orphan revocation, composite FK mismatch rejection, stable identity and retained deactivation; Blob SHA `e7dc6d4bfbc2fdebd152476c0d2aaef501d184d7`.
-- `server/auth.integration.test.ts` — HTTP session binding, client identity spoof attempts, DELETE compatibility soft deactivation, retained identity and actor attribution; Blob SHA `e06c0ff4de61f364ee79df13506c984f517d3fef`.
+- `server/db.ts` — миграция `0009_tenant_identity_foundation`: bootstrap tenant, Users, Memberships, сессии с composite FK, сохранение legacy employee IDs как Membership IDs, отзыв orphan/inactive sessions, compatibility view/triggers, count/FK reconciliation и удаление legacy identity table после проверки. SHA `1c8729430458705ecd6c00ee607a832a597ab6d2`.
+- `server/store.ts` — аутентификация и session issue/verify через User + active Membership + active Tenant; роль и имя считываются из текущей Membership; `memberId` остаётся compatibility alias; legacy delete path выполняет soft-deactivation. SHA `5a4a5f1c7fc41438781df405e47afe5c6b794980`.
+- `server/legacyImport.ts` — legacy JSON employee import направлен через compatibility view/triggers в canonical Users/Memberships. SHA `9246aca35a5f760c99d42e17d07a66acadd44aef`.
+- `server.ts` + `shared/types.ts` — request auth context содержит server-derived `userId`, `membershipId`, `tenantId`; client-supplied identity не становится источником полномочий. SHA `8f16c28aeb2c2e21b02ec458b6e6db5b4b4488e9` и `b598739e9e750afcf4a2b6d4b76b4e88cc8b6d2c`.
+- `src/api.ts`, `src/App.tsx`, `src/components/AdminControlView.tsx` — явный PATCH deactivation вместо физического DELETE в UI; старый DELETE route сохранён только как non-destructive compatibility path. SHA `1beae351300396023097c531ec50965123de0710`, `60f63770018bb9447e6aa066516c0b9f730b0405`, `59e45fb5871b34c0ac3ecbec86c0872dd9b92890`.
+- `server/store.test.ts` — migration mapping, активные/неактивные Membership, valid/orphan/disabled sessions, composite FK rejection, foreign_key_check/integrity_check, legacy JSON import и повторный idempotent import. SHA `92c9f2faded1a3b1449c60fa7a440f16dc991495`.
+- `server/auth.integration.test.ts` — session binding, identity spoof rejection, actor attribution, soft-deactivation HTTP behavior; многопроцессные тестовые серверы используют OS-assigned ephemeral ports вместо PID-derived fixed ports. SHA `74f2fad39b759118dbbaea3391245d7f84d27058`.
 
-### Реальные проверки на текущий момент
+### PR и CI доказательства
 
-- Все изменённые файлы повторно fetched из ветки после update; перечисленные blob SHA подтверждены.
-- Branch создан от main commit `32254973ca34e2e44d98ebb59ad1f32b5e48a1b2`; compare main…branch показывает только 10 файлов, все входят в разрешённый scope; ветка не отстаёт от main.
-- Unit/integration tests, typecheck, build и CI пока НЕ запускались. Не объявлять миграцию/пакет завершёнными до выполнения.
-- Production DB не открывалась и не менялась; миграция проверяется только в disposable test DB через test suite.
+1. **PR #22** — основная реализация, squash merge `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`. PR CI #1067 / `47691246127` SUCCESS. Первый post-merge CI #1068 / `47691443247` выявил `EADDRINUSE` в PID-derived multi-process test ports; это было устранено отдельным тестовым исправлением, не замаскировано.
+2. **PR #23** — ephemeral-port test harness fix, squash merge `a570dadb395c3f7d7312161f6c76ef10d83d95cd`. PR CI #1069 / `47691614819` SUCCESS; post-merge CI #1070 / `47691761037` SUCCESS.
+3. **PR #24** — недостающие migration/legacy-import assertions, squash merge `e560c8be14902f0976f1fce2e5890932b4b090d0`. PR CI #1072 / `47692210274` SUCCESS; post-merge CI #1073 / `47692387781` SUCCESS на актуальном main.
 
-### Текущие риски для проверки
+### Проверки, фактически выполненные
 
-- Проверить SQLite execution миграции 0009, INSTEAD OF trigger write paths, foreign_key_check и старые migration fixtures.
-- Проверить login/setup/legacy import и тесты, которые читают совместимый view.
-- Проверить TypeScript request context, UI callback rename и PR CI.
-- После успешных тестов проверить точный PR diff на scope, затем post-merge CI только после отдельного согласования merge. Production data migration не входит в этот пакет.
+- TypeScript check — PASS.
+- SQLite/store test suite — 91/91 PASS.
+- HTTP auth integration — PASS.
+- Multi-process initial setup race — PASS: один HTTP 200 и один HTTP 409.
+- Multi-process login rate limit — PASS: 10 HTTP 401 и 10 HTTP 429.
+- Browser acceptance — 7/7 PASS.
+- Production build — PASS.
+- Migration 0009 проверена на disposable SQLite DB с populated legacy schema: активные и неактивные сотрудники, существующая валидная сессия, orphan session и сессия неактивного сотрудника.
+- Проверены стабильное отображение legacy IDs в Membership IDs, отказ в выпуске сессии неактивному Membership, composite FK rejection, `PRAGMA foreign_key_check` и `PRAGMA integrity_check`.
+- Legacy JSON import проверен через canonical Users/Memberships compatibility triggers: credential hash и warehouse stock buckets сохранены; повторный импорт не увеличивает число Users/Memberships/products.
+- Все изменения находятся в разрешённом scope §5.19; PR #22, #23 и #24 merged. Рабочая ветка — `main`.
 
-### Следующий шаг
+### Ограничения и оставшиеся зависимости
 
-Открыть draft PR из `feature/w1-id-foundation-01`, запустить CI и устранить только выявленные ошибки в границах §5.19. До PASS статус остаётся IN_PROGRESS / READY_FOR_REVIEW; AC baseline не повышать.
+- Production DB не открывалась и не мигрировалась; deployment не выполнялся. Migration 0009 будет применяться штатным transactional migration runner при запуске приложения на соответствующей версии. Перед production rollout требуется согласованный backup/restore window и контроль миграции на копии production DB.
+- Bootstrap создаёт ровно один технический tenant. Это не доказывает multi-tenant isolation и не разрешает создание второго tenant.
+- Tenant ownership/composite FK на products, warehouses, stock, transfers, reservations, ledger, FX, settings, sequences и inbound review остаются вне этого пакета.
+- Warehouse grants, Warehousekeeper field projection и CSV export ACL остаются последующими пакетами.
+- AC-CR-ACL-001/002/007/008/011/012 и AC-CR-SEC-003 не повышались до полного IMPLEMENTED_VERIFIED; подтверждены только описанные identity/session subcases.
+
+### Следующая задача
+
+`W1-PREP-05` — read-only bounded design для `W1-TENANT-DATA-01`: построчная инвентаризация tenant-owned business tables, composite FK/unique constraints, server-side tenant query predicates, orphan/cross-tenant data handling, migration/backup/rollback plan, exact AC/test/fixture boundary. До отдельного owner approval не менять код, схему, тесты, build или CI.
