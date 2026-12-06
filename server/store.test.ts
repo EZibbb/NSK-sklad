@@ -1752,7 +1752,11 @@ console.log('Тесты склада (SQLite):');
       ],
     };
     fs.writeFileSync(jsonPath, JSON.stringify(legacy), 'utf8');
-    assert.equal(importLegacyJsonIfPresent(db, jsonPath), true);
+    assert.throws(
+      () => importLegacyJsonIfPresent(db, jsonPath, undefined as unknown as string),
+      /Verified tenant scope is required for legacy import/,
+    );
+    assert.equal(importLegacyJsonIfPresent(db, jsonPath, 'tenant-legacy-default'), true);
     const activeIdentity = db.prepare(`
       SELECT u.user_id, u.login, u.password_hash, m.membership_id, m.tenant_id, m.status
       FROM users u JOIN memberships m ON m.user_id = u.user_id
