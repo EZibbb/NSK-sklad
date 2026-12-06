@@ -1908,7 +1908,7 @@ console.log('Тесты склада (SQLite):');
       '0001_init', '2026-01-01T00:00:00.000Z',
     );
     for (const id of [
-      '0002_auth_and_min_stock', '0003_fx_settings', '0004_audit_enhancements',
+      '0002_auth_and_min_stock', '0003_fx_history_and_indexes', '0004_audit_enhancements',
       '0005_persistent_login_rate_limits', '0006_login_rate_limit_reservations',
       '0007_session_cleanup_indexes', '0008_inbound_transit_review_registry',
       '0009_tenant_identity_foundation',
