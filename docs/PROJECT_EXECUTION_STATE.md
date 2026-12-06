@@ -768,3 +768,33 @@ This is a cohesive, low-dependency server-side authorization slice using an alre
 **Проверка:** выполнен read-only fetch актуальных файлов main; код, тесты, CI и конфигурация не менялись; тесты/build в рамках этой проверки не запускались.
 
 **Следующий шаг:** выбрать следующий действительно отсутствующий bounded server-authorization slice из Wave 1, сначала подтвердив gap по нормативному AC, route и существующим HTTP-тестам; отдельное одобрение потребуется только если следующий scope выходит за уже данное разрешение.
+
+
+## 5.17. Исправление статуса FX-history package и следующий ACL blocker
+
+**Дата:** 2026-12-06.
+
+### Коррекция записи 5.16
+
+Предыдущая запись 5.16, добавленная после повторного fetch, ошибочно трактовала уже реализованный результат как исходное состояние и присвоила пакету CANCELLED. Это неверно и отменяется настоящей записью.
+
+Каноническая история исполнения в предшествующей части раздела 5.16 подтверждает:
+- До реализации маршрут был только с `requireAuth` (исходный blob `server.ts` SHA `86818ec2f210874361c64f55048c19b3d833da6e`), тестов FX-history authorization не было (исходный test blob SHA `edfaf794402a9f5170dad85af76f3565e8d1fc2e`).
+- После одобрения владельца были внесены route guard и HTTP assertions; итоговые blobs: `server.ts` `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`, `server/auth.integration.test.ts` `0112da4909b0a07873431adca0c2e55dabaa1c4f`.
+- CI #1023 / run `47687843316` завершился SUCCESS на commit `996787978017cdce0df131ff912cbcc8b9a8816b`; этот результат уже зафиксирован в исходной implementation evidence и verification closure.
+
+**Правильный статус:** `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в границах узкого route slice. Поздняя формулировка `CANCELLED / no-op` в конце предыдущей записи 5.16 ошибочна и не должна использоваться. Полный `AC-CR-ACL-002` / `NEXORA-AT-085` остаётся NOT_VERIFIED.
+
+### Следующий найденный пробел и блокирующая зависимость
+
+- `server.ts:1087`: `GET /api/csv/export` защищён только `requireAuth` и сериализует полный каталог и активные складские данные без role/warehouse projection.
+- Master Spec §3 и §17.1 прямо фиксирует Warehousekeeper commercial-field exposure и authenticated-only full catalogue CSV export как текущие source gaps.
+- Master Spec §12 и SPEC-004 (blob SHA `be62b6e35b5942ddb56565e584b14d64a4a0eeb5`, строки 49–50) требуют отдельной export authorization: Director — full tenant scope; Manager — assigned/owned business records; Warehousekeeper — assigned-warehouse operational fields only; export ACL применяется до serialization и audit.
+- `AC-CR-ACL-007` / `NEXORA-AT-090` требуют исключить цены/скидки/маржу и лишние поля, включая прямой HTTP и export.
+- Текущая модель не содержит warehouse assignment principal: `shared/types.ts` (SHA `67e517ecda43b548b92925e7b2078eecf9bc6f86`) Product описывает коммерческие price tiers и warehouse stock buckets, но не user-to-warehouse grants; `server/store.ts` (SHA `600328ee5460f9e4b2f28efbacb556a3bb6accb8`) `getProducts()` и `getSnapshot()` возвращают общий каталог/снимок. Поэтому нельзя безопасно реализовать требуемую Warehousekeeper export projection простым удалением нескольких CSV columns: неизвестно, какие склады и строки разрешены конкретному сотруднику.
+
+**Решение:** не начинать CSV export code slice до определения и реализации warehouse assignment/authorization source of truth. Это не отменяет подтверждённый gap. Не придумывать назначение склада, не возвращать полный экспорт кладовщику и не подменять требование простым blanket-deny, если это противоречит целевой роли ограниченного экспорта.
+
+**Следующий разрешённый шаг:** read-only определить минимальный нормативно согласованный vertical slice для server-derived warehouse grants (membership/user assignment, grant lifecycle, endpoint policy, positive/negative direct HTTP tests) и проверить существующие DB/migration patterns. Затем зафиксировать bounded proposal в этом журнале. Никаких изменений кода/схемы/тестов/build до отдельного owner approval.
+
+**Проверка:** read-only fetch protocol/state/spec/source выполнен; код, тесты и CI не менялись и не запускались.
