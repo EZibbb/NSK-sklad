@@ -202,6 +202,17 @@ export default function App() {
     }
   }, []);
 
+
+  const reloadSnapshotForGeneration = useCallback(async (generation: number) => {
+    if (!isSessionGenerationCurrent(generation)) return false;
+    try {
+      return await loadSnapshot(generation);
+    } catch (err) {
+      if (isStaleSessionRequestError(err)) return false;
+      throw err;
+    }
+  }, [loadSnapshot]);
+
   const bootstrap = useCallback(async () => {
     let generation = getSessionGeneration();
     setLoading(true);
@@ -302,6 +313,7 @@ export default function App() {
     setRefreshingFx(true);
     try {
       const fx = await api.refreshFx(true);
+      if (!isSessionGenerationCurrent(generation)) return;
       setSnapshot((prev) => (prev ? { ...prev, fx } : prev));
       showToast(`Курс обновлён: 1 $ = ${fx.usdToRub.toFixed(2)} ₽`);
     } catch (err) {
@@ -317,6 +329,7 @@ export default function App() {
     setExportingCsv(true);
     try {
       await api.downloadExportCsv();
+      if (!isSessionGenerationCurrent(generation)) return;
       showToast('Выгрузка CSV сформирована');
     } catch (err) {
       if (isStaleSessionRequestError(err)) return;
@@ -603,9 +616,11 @@ export default function App() {
                   permissions={permissions}
                   onOpenNewTransfer={() => setTransferModal({ product: null })}
                   onReceiveTransfer={async (id) => {
+                    const generation = getSessionGeneration();
                     try {
                       await api.receiveTransfer(id);
-                      await loadSnapshot();
+                      if (!isSessionGenerationCurrent(generation)) return;
+                      if (!(await reloadSnapshotForGeneration(generation))) return;
                       showToast('Перемещение принято на склад');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
@@ -613,9 +628,11 @@ export default function App() {
                     }
                   }}
                   onCancelTransfer={async (id) => {
+                    const generation = getSessionGeneration();
                     try {
                       await api.cancelTransfer(id);
-                      await loadSnapshot();
+                      if (!isSessionGenerationCurrent(generation)) return;
+                      if (!(await reloadSnapshotForGeneration(generation))) return;
                       showToast('Перемещение отменено, остаток возвращён');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
@@ -635,9 +652,11 @@ export default function App() {
                   permissions={permissions}
                   onOpenNewReserve={() => setReserveModal({ product: null })}
                   onReleaseReserve={async (id) => {
+                    const generation = getSessionGeneration();
                     try {
                       await api.releaseReserve(id);
-                      await loadSnapshot();
+                      if (!isSessionGenerationCurrent(generation)) return;
+                      if (!(await reloadSnapshotForGeneration(generation))) return;
                       showToast('Резерв снят, товар возвращён в свободный остаток');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
@@ -645,9 +664,11 @@ export default function App() {
                     }
                   }}
                   onFulfillReserve={async (id) => {
+                    const generation = getSessionGeneration();
                     try {
                       await api.fulfillReserve(id);
-                      await loadSnapshot();
+                      if (!isSessionGenerationCurrent(generation)) return;
+                      if (!(await reloadSnapshotForGeneration(generation))) return;
                       showToast('Резерв отгружен со склада');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
@@ -674,23 +695,31 @@ export default function App() {
                   fx={snapshot.fx}
                   currencyMode={currencyMode}
                   onCreateWarehouse={async (payload) => {
+                    const generation = getSessionGeneration();
                     await api.createWarehouse(payload);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast(`Склад «${payload.city}» добавлен`);
                   }}
                   onUpdateWarehouse={async (warehouseId, payload) => {
+                    const generation = getSessionGeneration();
                     await api.updateWarehouse(warehouseId, payload);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Реквизиты склада обновлены');
                   }}
                   onArchiveWarehouse={async (warehouseId) => {
+                    const generation = getSessionGeneration();
                     await api.archiveWarehouse(warehouseId);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Склад отправлен в архив');
                   }}
                   onRestoreWarehouse={async (warehouseId) => {
+                    const generation = getSessionGeneration();
                     await api.restoreWarehouse(warehouseId);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Склад восстановлен из архива');
                   }}
                   onOpenCreateProduct={() => setEditProductModal({ product: null })}
@@ -699,42 +728,56 @@ export default function App() {
                     setAdjustModal({ product, warehouse })
                   }
                   onDeleteProduct={async (productId) => {
+                    const generation = getSessionGeneration();
                     await api.deleteProduct(productId);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Позиция удалена из каталога');
                   }}
                   onUpdateProductMinStock={async (productId, minStock) => {
+                    const generation = getSessionGeneration();
                     await api.updateProduct(productId, { minStock });
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Мин. порог остатка обновлён');
                   }}
                   onBulkAdjustPrices={async (payload) => {
+                    const generation = getSessionGeneration();
                     const res = await api.bulkAdjustPrices(payload);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast(`Цены обновлены у ${res.updatedCount} позиций`);
                     return res.updatedCount;
                   }}
                   onAddTeamMember={async (payload) => {
+                    const generation = getSessionGeneration();
                     await api.addTeamMember(payload);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast(`Сотрудник «${payload.name}» создан`);
                   }}
                   onUpdateTeamMember={async (targetId, payload) => {
+                    const generation = getSessionGeneration();
                     await api.updateTeamMember(targetId, payload);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Параметры сотрудника обновлены');
                   }}
                   onRemoveTeamMember={async (targetId) => {
+                    const generation = getSessionGeneration();
                     await api.removeTeamMember(targetId);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Сотрудник удалён');
                   }}
                   onImpersonate={handleImpersonate}
                   onRefreshFx={handleRefreshFx}
                   refreshingFx={refreshingFx}
                   onUpdateFx={async (manualOverride, markupPercent) => {
+                    const generation = getSessionGeneration();
                     await api.updateFxSettings(manualOverride, markupPercent);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Параметры курса USD/RUB обновлены');
                   }}
                   onExportCsv={handleExportCsv}
@@ -747,8 +790,10 @@ export default function App() {
                       targetWarehouseId?: WarehouseId;
                     },
                   ) => {
+                    const generation = getSessionGeneration();
                     const res = await api.importCsv(csvText, mode, options);
-                    await loadSnapshot();
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
                     showToast('Прайс-лист CSV успешно импортирован');
                     return res;
                   }}
