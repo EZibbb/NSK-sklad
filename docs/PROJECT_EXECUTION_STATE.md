@@ -13,7 +13,7 @@
 - **Общий этап:** подготовка к реализации.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
 - **Активная задача:** `W1-PREP-01` — подготовить bounded Wave 1 implementation package с доказательной привязкой к исходному коду.
-- **Статус:** `PLANNED` — подготовка пакета ещё не завершена.
+- **Статус:** `IN_PROGRESS` — read-only обследование исходников начато; bounded package ещё не готов.
 - **Код:** изменения не разрешены в рамках этой задачи.
 - **Тесты/build:** не запускать в рамках этой задачи.
 - **Следующий разрешённый шаг:** read-only обследовать текущие исходники и тесты Wave 1, затем подготовить точный change package; запросить отдельное явное разрешение до любых изменений кода.
@@ -86,6 +86,52 @@
 - следующий конкретный шаг и его разрешённый scope.
 
 Задача получает `DONE_VERIFIED` только после выполнения своего Definition of Done. Следующая задача не становится активной автоматически: сначала закрывается текущая и фиксируется переход.
+
+## 5.1. Read-only обследование Wave 1 — checkpoint 1
+
+**Дата:** 2026-12-06  
+**Task:** W1-PREP-01  
+**Статус задачи:** IN_PROGRESS — обследование начато, bounded implementation package ещё не готов.
+
+### Проверенные актуальные исходники и факты
+
+| Файл | Blob SHA | Подтверждённый факт / ориентир |
+|---|---|---|
+| `server.ts` | `86818ec2f210874361c64f55048c19b3d833da6e` | `requireAuth` восстанавливает member/role/permissions из сессии (стр. 151–174); `requirePermission` проверяет role permission (176–190). Пример защищённого snapshot route — 515–519; ledger actors/export — 684–730. |
+| `server/db.ts` | `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1` | `team_members` хранит member identity/role (160–169), `sessions` — member_id/role/user_name и expiry/revocation (171–179). В схеме нет tenant membership в этих таблицах. Миграции нумеруются и применяются транзакционно (355–378). |
+| `shared/types.ts` | `67e517ecda43b548b92925e7b2078eecf9bc6f86` | TeamMember содержит member ID/name/login/role (129–138); LedgerEntry хранит actorId/name/role/impersonatedBy (239–254); AuthSessionResponse — memberId/login/role/userName/permissions/impersonatedBy (266–274). |
+| `src/api.ts` | `580367bc22b72976ca1f50526fb64acbb5416811` | Общий fetch wrapper использует in-memory bearer token, credentials include и общий unauthorized callback (28–76); отдельный export fetch реализован отдельно (301–324). |
+| `src/App.tsx` | `af64eff69e08f2410ba3ad663b19965c44fc48fa` | Сессионные UI поля и snapshot — отдельные React state (55–68); reset очищает token/snapshot/часть UI state (110–127); loadSnapshot без request/session generation guard применяет любой пришедший ответ (136–139); login/impersonation затем загружают snapshot (187–210). |
+| `server/auth.integration.test.ts` | `edfaf794402a9f5170dad85af76f3565e8d1fc2e` | Есть проверки role denial, CSRF marker/Origin, logout, role-change и deactivation session revocation (364–569). Проверки tenant isolation/record owner matrix в найденном диапазоне не представлены. |
+| `server/store.test.ts` | `5316218a98d4bb79956becb22a3bf242244beb4c` | Есть тесты session persistence/revocation/expiry и impersonation (404–636), но наличие этих тестов не подтверждает tenant scoping или request idempotency. |
+| `package.json` | `d10d8b411493c2d4ecaf53b09686388f9f938f08` | Скрипты test/build определены; тесты не запускались. |
+| `.github/workflows/ci.yml` | `bb5fc976c61188433832d04161280ef4d48887d3` | CI workflow включает lint, tests и build; workflow не запускался в рамках этого обследования. |
+
+### Первичная привязка требований и тест-дизайна
+
+- `AC-CR-ACL-001` → `NEXORA-AT-084`, fixtures `F-IDENTITY` + resource bundles; baseline GAP.
+- `AC-CR-ACL-002` → `NEXORA-AT-085`; baseline PARTIAL: role middleware есть, но resource-level и полный route matrix не доказаны.
+- `AC-CR-ACL-003` → `NEXORA-AT-086`; baseline GAP: owner/manager portfolio scoping не представлен.
+- `AC-CR-SYNC-003` → `NEXORA-AT-122`; baseline GAP: отсутствует защита от out-of-order response.
+- `AC-CR-SYNC-004` → `NEXORA-AT-123`; baseline GAP: отсутствует session-generation isolation.
+- `AC-CR-SEC-004` → `NEXORA-AT-135`; baseline PARTIAL: reset очищает часть состояния, но не всю identity/session-derived state.
+- `AC-CR-SEC-003` → `NEXORA-AT-134`; baseline PARTIAL: cookie/CSRF и revocation имеются, полный session/proxy lifecycle не доказан.
+- `AC-CR-AUDIT-001` → `NEXORA-AT-142`; baseline GAP: tamper-evident chain/append-only boundary отсутствует.
+- Fixture contract: SPEC-016 §F-IDENTITY (строка 35), §F-SECURITY (строка 162); ACL mapping в строках 203/265, SYNC 206/268, SEC 207/269, AUDIT 208/270.
+
+### Промежуточный вывод — не финальный дизайн
+
+1. В текущей модели есть стабильный member ID и role-based authorization; это существующая база, которую нельзя заменять новым механизмом без причины.
+2. Tenant membership и per-record owner/assignee scope не подтверждены в текущей схеме и типах. Их модель и backfill нельзя проектировать до полного просмотра всех затрагиваемых таблиц/маршрутов и нормативных правил.
+3. Client stale-response/session-generation gap подтверждён первичными source locations; эти задачи логически отделимы от серверной tenant migration.
+4. Существующие session/CSRF механизмы частично покрывают SEC-003; пакет не должен переписывать их целиком без отдельного доказанного gap.
+5. Никакие код, миграции, тесты или конфигурация не менялись; тесты/build не запускались.
+
+### Следующий разрешённый шаг
+
+Продолжить read-only route-by-route матрицу всех API endpoint и связанных store queries: отметить authentication, role permission, tenant/owner predicate, field projection, audit actor и mutation semantics. Затем сверить точные требования SPEC-004/006/008/010/018 и полные test/fixture contracts для кандидатов первого пакета. Не выбирать миграционный scope до завершения этой матрицы.
+
+---
 
 ## 5. Журнал изменений состояния
 
