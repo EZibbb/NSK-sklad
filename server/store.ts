@@ -3415,8 +3415,16 @@ export class WarehouseStore {
             .run(new Date().toISOString(), this.tenantId)
         ).changes;
 
-        this.db.prepare('DELETE FROM stock_levels WHERE tenant_id = ?').run(this.tenantId);
-        this.db.prepare('DELETE FROM products WHERE tenant_id = ?').run(this.tenantId);
+        // Keep product and stock rows because ledger/document history may reference them.
+        // Replace-all archives the old catalogue and zeroes its live buckets; it never hard-deletes roots.
+        this.db.prepare(`
+          UPDATE products SET is_archived = 1, updated_at = ?, version = version + 1
+          WHERE tenant_id = ? AND is_archived = 0
+        `).run(new Date().toISOString(), this.tenantId);
+        this.db.prepare(`
+          UPDATE stock_levels SET stock = 0, transit = 0, reserve = 0
+          WHERE tenant_id = ?
+        `).run(this.tenantId);
 
         const nowIso = new Date().toISOString();
         const insertProduct = this.db.prepare(`
