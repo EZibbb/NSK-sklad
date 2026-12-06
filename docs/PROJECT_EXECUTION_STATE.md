@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
+- **Общий этап:** реализация Wave 1 — следующий bounded package ещё не утверждён; W1-F-CLIENT-01 закрыт.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
-- **Статус:** `MERGED_PENDING_MAIN_CI` — PR #21 squash-merged владельцем в `main`; PR CI PASS на точном HEAD, post-merge main CI run #1016 ожидает завершения.
+- **Активная задача:** подготовка следующего bounded package Wave 1; кодовые изменения не начинались.
+- **Статус:** `W1-F-CLIENT-01 = DONE_VERIFIED` — squash merge в main и post-merge CI #1017 SUCCESS; следующий package: `PLANNED / OWNER_APPROVAL_REQUIRED`.
 - **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
-- **Следующий разрешённый шаг:** дождаться post-merge CI run #1016 на merge commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; при PASS закрыть W1-F-CLIENT-01 как DONE_VERIFIED и выбрать следующий bounded package из уже утверждённой Wave 1 без повторного аудита.
+- **Следующий разрешённый шаг:** определить и согласовать границы следующего bounded package из Wave 1 по существующему roadmap; до отдельного разрешения не менять код, схему, тесты или CI.
 
 ## 2. Подтверждённая исходная база
 
@@ -653,3 +653,30 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 
 ### Git / журнал
 - Main journal pre-write blob SHA: `73d47c12a401127346790314d773ac46c0bc3e11`.
+
+
+## 5.15. W1-F-CLIENT-01 — post-merge verification and closure
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** DONE_VERIFIED.
+
+- Post-merge push run #1016 (`47685368014`) был автоматически отменён следующим push, не трактуется как PASS или FAIL.
+- Следующий main push run #1017 (`47685418006`) выполнен на commit `19e7e66e0ef7167ada6c5f9fb2392210370e0ca5`, являющемся прямым потомком merge commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`.
+- Run #1017: SUCCESS. Единственный CI job `Typecheck, tests and build` и все его шаги завершились SUCCESS: dependency install, Chromium setup, TypeScript, server tests, browser acceptance tests, production build, upload browser evidence.
+- PR #21 подтверждён как CLOSED / MERGED; merge commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`.
+- Поэтому пакет W1-F-CLIENT-01 закрыт как DONE_VERIFIED в пределах утверждённого bounded scope.
+- Не повышать baseline dispositions AC-CR-SYNC-004 / AC-CR-SEC-004 автоматически: full AC / SPEC-015 coverage и отсутствующий quote-detail layer остаются за пределами этого bounded package.
+
+### Следующий шаг — Wave 1 package selection (без изменения кода)
+- Roadmap Wave 1 остаётся источником очередности: ACL-001–012, SEC-001–010, SYNC-001–013, AUDIT-001–003 и shared OPS-006/008/011.
+- Audit report прямо предписывает начать Wave 1 с bounded design-to-code contract для tenant/actor ownership, route-to-policy enforcement, command idempotency/versioning и audit events; перед кодом требуется пакет с точными AC IDs, миграциями и тестами, затем отдельное разрешение владельца.
+- Текущий источник показывает, что приложение остаётся legacy single-company baseline без tenant entity/context; server authorization audit фиксирует отсутствие tenant isolation, object-level ownership и role-based data projections. Это нельзя маскировать узким UI-only исправлением.
+- Кандидат для следующего package: сначала выбрать один server-side authorization vertical slice с прямыми HTTP positive/negative tests; точные route/AC boundaries должны быть установлены по актуальному коду и нормативным документам до запроса owner approval.
+- Запрещено начинать implementation, миграции или менять тесты/CI до явного согласования следующего package. Повторный общий аудит не требуется.
+
+### Git / evidence
+- Merge commit: `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`.
+- Post-merge verification commit: `19e7e66e0ef7167ada6c5f9fb2392210370e0ca5`.
+- CI run #1017: `47685418006`, SUCCESS.
+- Main journal pre-write blob SHA: `e6e69d132d0f14072a6a10003cba64d4913ada20`.
