@@ -2133,7 +2133,7 @@ console.log('Тесты склада (SQLite):');
       assert.ok(aSnapshot.products.some((p) => p.id === productA.id));
       assert.ok(!aSnapshot.products.some((p) => p.id === 'product-b'));
       assert.deepEqual(bSnapshot.products.map((p) => p.id), ['product-b']);
-      assert.deepEqual(bSnapshot.warehouses.map((w) => w.id), ['warehouse-b']);
+      assert.deepEqual(bSnapshot.warehouses.map((w) => w.id), ['warehouse-b', 'warehouse-b2']);
       assert.equal(runWithTenantScope('tenant-b', () => store.queryProductsPaginated({ search: 'TENANT-A-STORE-SCOPE' })).total, 0);
       assert.equal(runWithTenantScope('tenant-b', () => store.queryLedgerPaginated({ search: 'B only' })).total, 1);
       assert.equal(runWithTenantScope('tenant-b', () => store.queryLedgerPaginated({ search: 'Руководитель' })).total, 0);
