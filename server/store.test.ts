@@ -1900,6 +1900,9 @@ console.log('Тесты склада (SQLite):');
          'Legacy product', 6, 'requires_details', 'Synthetic supplier', 'legacy-wh-b',
          '2026-01-06', '2026-01-10', NULL, NULL,
          '2026-01-06T00:00:00.000Z', '2026-01-06T01:00:00.000Z');
+      // Simulate previously deleted rows: migration must not lower these AUTOINCREMENT counters.
+      UPDATE sqlite_sequence SET seq = 171 WHERE name = 'ledger';
+      UPDATE sqlite_sequence SET seq = 181 WHERE name = 'fx_rates';
     `);
     legacy.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(
       '0001_init', '2026-01-01T00:00:00.000Z',
@@ -1937,6 +1940,8 @@ console.log('Тесты склада (SQLite):');
             `${table} rows are backfilled exactly once`,
           );
         }
+        assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
+        assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
         assert.deepEqual(migrated.pragma('foreign_key_check'), []);
         assert.deepEqual(migrated.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
       });
@@ -1953,6 +1958,8 @@ console.log('Тесты склада (SQLite):');
           for (const table of tables) {
             assert.deepEqual(readRows(reopened, table, beforeColumns[table]), before[table], `${table} unchanged after repeat open`);
           }
+          assert.equal((reopened.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
+          assert.equal((reopened.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
           assert.deepEqual(reopened.pragma('foreign_key_check'), []);
           assert.deepEqual(reopened.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
         } finally {
