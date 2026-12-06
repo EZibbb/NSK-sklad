@@ -936,7 +936,7 @@ export class WarehouseStore {
     }
     const profile: CompanyProfile = { name, inn, updatedAt: new Date().toISOString() };
     this.db
-      .prepare("INSERT INTO settings (key, value) VALUES ('company_profile', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .prepare("INSERT INTO settings (key, value) VALUES ('company_profile', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value")
       .run(JSON.stringify(profile));
     return profile;
   }
