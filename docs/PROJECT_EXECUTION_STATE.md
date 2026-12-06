@@ -13,8 +13,8 @@
 
 - **Общий этап:** реализация Wave 1 — следующий bounded package ещё не утверждён; W1-F-CLIENT-01 закрыт.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** `W1-PREP-03` — read-only reconciliation tenant/membership prerequisites for warehouse grants and export ACL.
-- **Статус:** `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (см. §5.17); следующий implementation package не утверждён.
+- **Следующая задача:** `W1-PREP-04` — подготовить bounded tenant/membership migration design с точной трассировкой файлов, AC, тестов и rollback; read-only до отдельного owner approval.
+- **Статус:** `W1-PREP-03 = DONE_VERIFIED` (read-only reconciliation, §5.18); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17); implementation package не утверждён.
 - **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
 - **Следующий разрешённый шаг:** завершить read-only design reconciliation для tenant/membership migration и warehouse grants; до отдельного одобрения точного package scope не менять код, схему, тесты, build или CI.
