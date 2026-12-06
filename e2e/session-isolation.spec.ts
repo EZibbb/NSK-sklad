@@ -276,11 +276,9 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await page.getByRole('button', { name: 'Поставить в резерв' }).click();
     await mocks.mutationStarted;
 
-    // Close the form as a user would; the submitted mutation remains in flight.
+    // Cancel closes the reserve modal while the submitted mutation remains in flight.
     await page.getByRole('button', { name: 'Отмена' }).click();
-    // The reserve request is still waiting on its follow-up snapshot; close the modal explicitly
-    // so the test can exercise logout while that continuation remains pending.
-    await page.getByRole('button', { name: 'Закрыть окно' }).click();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Выйти' }).click();
     await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
     await loginAs(page, 'b');
@@ -379,6 +377,9 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await page.getByRole('button', { name: 'Поставить в резерв' }).click();
     await mocks.followupSnapshotStarted;
 
+    // The mutation has returned and only its follow-up snapshot is pending; close the modal
+    // so the test can switch identity while the old continuation remains suspended.
+    await page.getByRole('button', { name: 'Закрыть окно' }).click();
     await page.getByRole('button', { name: 'Выйти' }).click();
     await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
     await loginAs(page, 'b');
