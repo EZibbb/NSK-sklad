@@ -456,7 +456,7 @@ export class WarehouseStore {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
       `);
       const insertStock = this.db.prepare(
-        'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?)',
       );
       const insertReservation = this.db.prepare(`
         INSERT INTO reservations (id, number, product_id, sku, product_name, warehouse_id, quantity,
@@ -760,6 +760,7 @@ export class WarehouseStore {
             `SELECT COUNT(*) AS c
              FROM stock_levels sl
              JOIN products p ON p.id = sl.product_id
+             JOIN warehouses w ON w.id = sl.warehouse_id
              WHERE sl.tenant_id = ? AND p.tenant_id = ? AND w.tenant_id = ? AND sl.warehouse_id = ? AND p.is_archived = 0 AND (sl.stock > 0 OR sl.transit > 0 OR sl.reserve > 0)`,
           )
           .get(this.tenantId, this.tenantId, this.tenantId, existing.id) as { c: number }
@@ -808,7 +809,7 @@ export class WarehouseStore {
         changes: [{ field: 'isActive', label: 'Статус склада', before: 'Активен', after: 'В архиве' }],
       });
 
-      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(existing.id) as WarehouseRow;
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE tenant_id = ? AND id = ?').get(this.tenantId, existing.id) as WarehouseRow;
       return this.rowToWarehouse(row);
     });
 
@@ -959,7 +960,7 @@ export class WarehouseStore {
   // --- FX ---
 
   private readFx(): FxRateInfo {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'fx'").get() as { value: string };
+    const row = this.db.prepare("SELECT value FROM settings WHERE tenant_id = ? AND key = 'fx'").get(this.tenantId) as { value: string };
     return JSON.parse(row.value) as FxRateInfo;
   }
 
@@ -1031,9 +1032,10 @@ export class WarehouseStore {
         this.writeFx(fx);
         this.db
           .prepare(
-            'INSERT INTO fx_rates (cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO fx_rates (tenant_id, cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
+            this.tenantId,
             fetched.rate,
             fx.usdToRub,
             fx.manualOverride,
@@ -1078,6 +1080,7 @@ export class WarehouseStore {
           'INSERT INTO fx_rates (cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
+          this.tenantId,
           fx.cbrRate,
           fx.usdToRub,
           fx.manualOverride,
@@ -2800,8 +2803,8 @@ export class WarehouseStore {
           };
 
       const duplicate = this.db
-        .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND id != ? AND is_archived = 0')
-        .get(sku, name, params.productId);
+        .prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND name = ? AND id != ? AND is_archived = 0')
+        .get(this.tenantId, sku, name, params.productId);
       if (duplicate) {
         throw new HttpError(409, `Позиция «${sku} / ${name}» уже существует`);
       }
@@ -2866,7 +2869,7 @@ export class WarehouseStore {
         .run(
           sku, name, category, subgroup, subcategory,
           prices.stop, prices.partner, prices.wholesale, prices.retail, prices.site,
-          minStock, new Date().toISOString(), params.productId,
+          minStock, new Date().toISOString(), this.tenantId, params.productId,
         );
 
       const details =
@@ -2922,21 +2925,21 @@ export class WarehouseStore {
           : 0;
 
       const duplicate = this.db
-        .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND is_archived = 0')
-        .get(params.sku.trim(), params.name.trim());
+        .prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND name = ? AND is_archived = 0')
+        .get(this.tenantId, params.sku.trim(), params.name.trim());
       if (duplicate) {
         throw new HttpError(409, `Позиция «${params.sku.trim()} / ${params.name.trim()}» уже существует`);
       }
 
       this.db
         .prepare(`
-          INSERT INTO products (id, sku, name, category, subgroup, subcategory,
+          INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
             min_stock, is_archived, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
         `)
         .run(
-          id, params.sku.trim(), params.name.trim(),
+          id, this.tenantId, params.sku.trim(), params.name.trim(),
           params.category.trim() || 'Трансиверы',
           (params.subgroup ?? '').trim(), params.subcategory.trim(),
           sanitizePrice(params.pricesUsd.stop), sanitizePrice(params.pricesUsd.partner),
@@ -2946,13 +2949,13 @@ export class WarehouseStore {
 
       const warehouses = this.getWarehouses();
       const insertStock = this.db.prepare(
-        'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, 0, 0)',
+        'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, 0, 0)',
       );
       let totalStock = 0;
       for (const w of warehouses) {
         const initial = Math.max(0, Math.round(Number(params.initialStock[w.id as WarehouseId] ?? 0)));
         totalStock += initial;
-        insertStock.run(id, w.id, initial);
+        insertStock.run(this.tenantId, id, w.id, initial);
       }
 
       this.addLedger({
@@ -2987,8 +2990,8 @@ export class WarehouseStore {
 
       const activeReserves = (
         this.db
-          .prepare("SELECT COUNT(*) AS c FROM reservations WHERE product_id = ? AND status = 'active'")
-          .get(product.id) as { c: number }
+          .prepare("SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = ? AND product_id = ? AND status = 'active'")
+          .get(this.tenantId, product.id) as { c: number }
       ).c;
       if (activeReserves > 0) {
         throw new HttpError(
@@ -2999,8 +3002,8 @@ export class WarehouseStore {
 
       const openTransfers = (
         this.db
-          .prepare("SELECT COUNT(*) AS c FROM transfers WHERE product_id = ? AND status = 'in_transit'")
-          .get(product.id) as { c: number }
+          .prepare("SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = ? AND product_id = ? AND status = 'in_transit'")
+          .get(this.tenantId, product.id) as { c: number }
       ).c;
       if (openTransfers > 0) {
         throw new HttpError(
@@ -3010,8 +3013,8 @@ export class WarehouseStore {
       }
 
       this.db
-        .prepare('UPDATE products SET is_archived = 1, updated_at = ?, version = version + 1 WHERE id = ?')
-        .run(new Date().toISOString(), product.id);
+        .prepare('UPDATE products SET is_archived = 1, updated_at = ?, version = version + 1 WHERE tenant_id = ? AND id = ?')
+        .run(new Date().toISOString(), this.tenantId, product.id);
 
       this.addLedger({
         action: 'product_archive',
@@ -3057,9 +3060,9 @@ export class WarehouseStore {
       const rows = (
         categoryFilter && categoryFilter !== 'all'
           ? this.db
-              .prepare('SELECT * FROM products WHERE is_archived = 0 AND category = ?')
-              .all(categoryFilter)
-          : this.db.prepare('SELECT * FROM products WHERE is_archived = 0').all()
+              .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 AND category = ?')
+              .all(this.tenantId, categoryFilter)
+          : this.db.prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0').all(this.tenantId)
       ) as ProductRow[];
 
       const nowIso = new Date().toISOString();
@@ -3068,7 +3071,7 @@ export class WarehouseStore {
           price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?,
           price_retail_usd = ?, price_site_usd = ?,
           updated_at = ?, version = version + 1
-        WHERE id = ?
+        WHERE tenant_id = ? AND id = ?
       `);
 
       let updatedCount = 0;
@@ -3100,6 +3103,7 @@ export class WarehouseStore {
             nextRetail,
             nextSite,
             nowIso,
+            this.tenantId,
             row.id,
           );
           updatedCount += 1;
@@ -3160,11 +3164,11 @@ export class WarehouseStore {
     }
     const sourceHash = crypto.createHash('sha256').update(params.csvText, 'utf8').digest('hex');
     const existingItems = (this.db.prepare(
-      'SELECT COUNT(*) AS count FROM inbound_transit_review_items WHERE source_hash = ?',
-    ).get(sourceHash) as { count: number }).count;
+      'SELECT COUNT(*) AS count FROM inbound_transit_review_items WHERE tenant_id = ? AND source_hash = ?',
+    ).get(this.tenantId, sourceHash) as { count: number }).count;
     const existingRows = new Set(
-      (this.db.prepare('SELECT source_row FROM inbound_transit_review_items WHERE source_hash = ?')
-        .all(sourceHash) as Array<{ source_row: number }>).map((row) => row.source_row),
+      (this.db.prepare('SELECT source_row FROM inbound_transit_review_items WHERE tenant_id = ? AND source_hash = ?')
+        .all(this.tenantId, sourceHash) as Array<{ source_row: number }>).map((row) => row.source_row),
     );
     return {
       sourceHash,
@@ -3187,14 +3191,14 @@ export class WarehouseStore {
     const now = new Date().toISOString();
     const insert = this.db.prepare(`
       INSERT OR IGNORE INTO inbound_transit_review_items
-        (id, source_hash, source_file_name, source_row, sku, product_name, quantity, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'requires_details', ?, ?)
+        (id, tenant_id, source_hash, source_file_name, source_row, sku, product_name, quantity, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'requires_details', ?, ?)
     `);
     const tx = this.db.transaction(() => {
       let createdCount = 0;
       for (const item of preview.items) {
         const result = insert.run(
-          uid('inbound-review'), preview.sourceHash, preview.sourceFileName,
+          uid('inbound-review'), this.tenantId, preview.sourceHash, preview.sourceFileName,
           item.sourceRow, item.sku, item.productName, item.quantity, now, now,
         );
         createdCount += result.changes;
@@ -3210,8 +3214,9 @@ export class WarehouseStore {
         sender, destination_warehouse_id, shipment_date, expected_arrival_date,
         converted_shipment_id, closure_reason, created_at, updated_at
       FROM inbound_transit_review_items
+      WHERE tenant_id = ?
       ORDER BY CASE status WHEN 'requires_details' THEN 0 ELSE 1 END, created_at DESC, source_row
-    `).all() as Array<Record<string, unknown>>;
+    `).all(this.tenantId) as Array<Record<string, unknown>>;
     return rows.map((row) => ({
       id: String(row.id),
       sourceFileName: String(row.source_file_name),
@@ -3258,8 +3263,8 @@ export class WarehouseStore {
     }
 
     const existingRows = this.db
-      .prepare('SELECT sku, name FROM products WHERE is_archived = 0')
-      .all() as Array<{ sku: string; name: string }>;
+      .prepare('SELECT sku, name FROM products WHERE tenant_id = ? AND is_archived = 0')
+      .all(this.tenantId) as Array<{ sku: string; name: string }>;
     const existingBySku = new Set(existingRows.map((r) => r.sku));
     const existingByPair = new Set(existingRows.map((r) => `${r.sku}\0${r.name}`));
 
@@ -3339,24 +3344,24 @@ export class WarehouseStore {
         // Закрываем открытые документы — после перезагрузки каталога ссылки на позиции исчезнут
         const releasedCount = (
           this.db
-            .prepare("UPDATE reservations SET status = 'released', updated_at = ? WHERE status = 'active'")
-            .run(new Date().toISOString())
+            .prepare("UPDATE reservations SET status = 'released', updated_at = ? WHERE tenant_id = ? AND status = 'active'")
+            .run(new Date().toISOString(), this.tenantId)
         ).changes;
         const cancelledCount = (
           this.db
-            .prepare("UPDATE transfers SET status = 'cancelled', completed_at = ? WHERE status = 'in_transit'")
-            .run(new Date().toISOString())
+            .prepare("UPDATE transfers SET status = 'cancelled', completed_at = ? WHERE tenant_id = ? AND status = 'in_transit'")
+            .run(new Date().toISOString(), this.tenantId)
         ).changes;
 
-        this.db.prepare('DELETE FROM stock_levels').run();
-        this.db.prepare('DELETE FROM products').run();
+        this.db.prepare('DELETE FROM stock_levels WHERE tenant_id = ?').run(this.tenantId);
+        this.db.prepare('DELETE FROM products WHERE tenant_id = ?').run(this.tenantId);
 
         const nowIso = new Date().toISOString();
         const insertProduct = this.db.prepare(`
-          INSERT INTO products (id, sku, name, category, subgroup, subcategory,
+          INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
             min_stock, is_archived, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
         `);
         const insertStock = this.db.prepare(
           'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
@@ -3366,7 +3371,7 @@ export class WarehouseStore {
         for (const item of parsed) {
           const p = item.product;
           insertProduct.run(
-            p.id, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+            p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '',
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,
@@ -3375,7 +3380,7 @@ export class WarehouseStore {
             const bucket = (p.warehouses as Record<string, { stock: number; transit: number; reserve: number }>)[w.id] ?? {
               stock: 0, transit: 0, reserve: 0,
             };
-            insertStock.run(p.id, w.id, Math.max(bucket.stock, bucket.reserve), bucket.transit, bucket.reserve);
+            insertStock.run(this.tenantId, p.id, w.id, Math.max(bucket.stock, bucket.reserve), bucket.transit, bucket.reserve);
           }
         }
 
@@ -3406,7 +3411,7 @@ export class WarehouseStore {
         UPDATE products SET
           price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
           category = ?, subgroup = ?, subcategory = ?, updated_at = ?, version = version + 1
-        WHERE id = ?
+        WHERE tenant_id = ? AND id = ?
       `);
       const insertProduct = this.db.prepare(`
         INSERT INTO products (id, sku, name, category, subgroup, subcategory,
@@ -3415,34 +3420,34 @@ export class WarehouseStore {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
       `);
       const insertStock = this.db.prepare(
-        'INSERT OR IGNORE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, 0, 0, 0)',
+        'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, 0, 0, 0)',
       );
 
       for (const item of parsed) {
         const p = item.product;
         const existing =
           (this.db
-            .prepare('SELECT id FROM products WHERE sku = ? AND name = ? AND is_archived = 0')
-            .get(p.sku, p.name) as { id: string } | undefined) ??
-          (this.db.prepare('SELECT id FROM products WHERE sku = ? AND is_archived = 0').get(p.sku) as { id: string } | undefined);
+            .prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND name = ? AND is_archived = 0')
+            .get(this.tenantId, p.sku, p.name) as { id: string } | undefined) ??
+          (this.db.prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND is_archived = 0').get(this.tenantId, p.sku) as { id: string } | undefined);
 
         if (existing) {
           updateStmt.run(
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site),
-            p.category, p.subgroup ?? '', p.subcategory ?? '', nowIso, existing.id,
+            p.category, p.subgroup ?? '', p.subcategory ?? '', nowIso, this.tenantId, existing.id,
           );
           updatedCount += 1;
         } else {
           insertProduct.run(
-            p.id, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+            p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,
           );
           for (const w of allWarehouses) {
-            insertStock.run(p.id, w.id);
+            insertStock.run(this.tenantId, p.id, w.id);
           }
           addedCount += 1;
         }
