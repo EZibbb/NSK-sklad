@@ -744,8 +744,8 @@ export default function App() {
                   onBulkAdjustPrices={async (payload) => {
                     const generation = getSessionGeneration();
                     const res = await api.bulkAdjustPrices(payload);
-                    if (!isSessionGenerationCurrent(generation)) return;
-                    if (!(await reloadSnapshotForGeneration(generation))) return;
+                    if (!isSessionGenerationCurrent(generation)) return 0;
+                    if (!(await reloadSnapshotForGeneration(generation))) return 0;
                     showToast(`Цены обновлены у ${res.updatedCount} позиций`);
                     return res.updatedCount;
                   }}
@@ -792,8 +792,8 @@ export default function App() {
                   ) => {
                     const generation = getSessionGeneration();
                     const res = await api.importCsv(csvText, mode, options);
-                    if (!isSessionGenerationCurrent(generation)) return;
-                    if (!(await reloadSnapshotForGeneration(generation))) return;
+                    if (!isSessionGenerationCurrent(generation)) return { importedCount: 0, updatedCount: 0 };
+                    if (!(await reloadSnapshotForGeneration(generation))) return { importedCount: 0, updatedCount: 0 };
                     showToast('Прайс-лист CSV успешно импортирован');
                     return res;
                   }}
@@ -814,8 +814,10 @@ export default function App() {
           fx={snapshot.fx}
           onClose={() => setReserveModal(null)}
           onSubmit={async (payload) => {
+            const generation = getSessionGeneration();
             await api.createReserve(payload);
-            await loadSnapshot();
+            if (!isSessionGenerationCurrent(generation)) return;
+            if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Позиция поставлена в резерв');
           }}
         />
@@ -829,8 +831,10 @@ export default function App() {
           initialFromWarehouse={transferModal.fromWarehouse}
           onClose={() => setTransferModal(null)}
           onSubmit={async (payload) => {
+            const generation = getSessionGeneration();
             await api.createTransfer(payload);
-            await loadSnapshot();
+            if (!isSessionGenerationCurrent(generation)) return;
+            if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast(
               payload.instantReceive
                 ? 'Товар перемещён на склад назначения'
@@ -847,8 +851,10 @@ export default function App() {
           initialWarehouse={adjustModal.warehouse}
           onClose={() => setAdjustModal(null)}
           onSubmit={async (payload) => {
+            const generation = getSessionGeneration();
             await api.adjustStock(payload);
-            await loadSnapshot();
+            if (!isSessionGenerationCurrent(generation)) return;
+            if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Остаток на складе обновлён');
           }}
         />
@@ -862,13 +868,17 @@ export default function App() {
           categories={categories}
           onClose={() => setEditProductModal(null)}
           onSaveExisting={async (productId, payload) => {
+            const generation = getSessionGeneration();
             await api.updateProduct(productId, payload);
-            await loadSnapshot();
+            if (!isSessionGenerationCurrent(generation)) return;
+            if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Карточка товара и цены обновлены');
           }}
           onCreateNew={async (payload) => {
+            const generation = getSessionGeneration();
             await api.createProduct(payload);
-            await loadSnapshot();
+            if (!isSessionGenerationCurrent(generation)) return;
+            if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Новая позиция добавлена в каталог');
           }}
         />
