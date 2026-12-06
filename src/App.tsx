@@ -19,7 +19,15 @@ import {
   type WarehouseId,
   type WarehouseStateSnapshot,
 } from '../shared/types.ts';
-import { advanceSessionGeneration, api, getSessionGeneration, isSessionGenerationCurrent, isStaleSessionRequestError, setSessionToken, setUnauthorizedHandler } from './api.ts';
+import {
+  advanceSessionGeneration,
+  api,
+  getSessionGeneration,
+  isSessionGenerationCurrent,
+  isStaleSessionRequestError,
+  setSessionToken,
+  setUnauthorizedHandler,
+} from './api.ts';
 import { AdminControlView } from './components/AdminControlView.tsx';
 import { AuditView } from './components/AuditView.tsx';
 import { AuthGate } from './components/AuthGate.tsx';
