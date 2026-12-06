@@ -113,6 +113,8 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
     }
 
     if (Array.isArray(legacy.teamMembers) && legacy.teamMembers.length > 0) {
+      // team_members is the migration-0009 compatibility view; its INSTEAD OF trigger
+      // writes the legacy payload into the canonical users + memberships tables.
       const insertMember = db.prepare(`
         INSERT OR REPLACE INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
