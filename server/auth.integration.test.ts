@@ -431,10 +431,38 @@ async function run(): Promise<void> {
   const validNewEmployee = await request('/api/team', {
     method: 'POST',
     token: directorSession.token,
-    body: { name: 'Password Test', login: 'password_test', role: 'manager', password: 'eight888' },
+    body: {
+      name: 'Password Test',
+      login: 'password_test',
+      role: 'manager',
+      password: 'eight888',
+      tenantId: 'tenant-attacker',
+      userId: 'user-attacker',
+      membershipId: 'membership-attacker',
+      actorId: 'usr-attacker',
+    },
   });
   assert.equal(validNewEmployee.status, 201, 'new team member accepts an 8-character password');
   const passwordTestMember = await validNewEmployee.json() as { id: string };
+  const spoofCheckDb = new Database(dbPath);
+  try {
+    const identity = spoofCheckDb.prepare(`
+      SELECT m.tenant_id, m.user_id
+      FROM memberships m WHERE m.membership_id = ?
+    `).get(passwordTestMember.id) as { tenant_id: string; user_id: string };
+    assert.deepEqual(identity, {
+      tenant_id: 'tenant-legacy-default',
+      user_id: `user:${passwordTestMember.id}`,
+    }, 'client-supplied tenant/user/membership IDs do not control server identity');
+    const actor = spoofCheckDb.prepare(`
+      SELECT actor_id FROM ledger
+      WHERE action = 'team_update' AND details LIKE '%Password Test%'
+      ORDER BY id DESC LIMIT 1
+    `).get() as { actor_id: string | null };
+    assert.equal(actor.actor_id, 'usr-director', 'audit actor comes from the verified Director membership');
+  } finally {
+    spoofCheckDb.close();
+  }
 
   const shortPasswordReset = await request(`/api/team/${passwordTestMember.id}`, {
     method: 'PATCH',
