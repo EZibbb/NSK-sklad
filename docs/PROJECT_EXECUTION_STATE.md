@@ -14,10 +14,10 @@
 - **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
 - **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
-- **Статус:** `IN_PROGRESS` — CI PASS, но review обнаружил неподтверждённый race в App async continuation; требуется исправление и повторный CI до READY_FOR_REVIEW.
+- **Статус:** `READY_FOR_REVIEW` — исправление stale mutation continuation подтверждено focused source review; полный CI PASS на актуальном HEAD. PR #21 ожидает owner review/решения о merge.
 - **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
-- **Тесты/build:** CI run #997 PASS на `a0bfdc679d698d746f7dd755c257a00d59027e41`: npm ci, Chromium install, TypeScript, 91 store tests, HTTP auth integration, 6/6 Playwright, production build; artifact `16001777646` сохранён. Code review выявил дополнительный race после follow-up snapshot.
-- **Следующий разрешённый шаг:** исправить async continuations, игнорирующие false от loadSnapshot(), добавить regression test на успешную мутацию A + задержанный follow-up snapshot + switch на B, затем повторить CI и source review. PR не сливать.
+- **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
+- **Следующий разрешённый шаг:** owner review PR #21 и отдельное явное решение о merge. До такого решения не сливать PR и не начинать следующий implementation package.
 
 ## 2. Подтверждённая исходная база
 
@@ -597,3 +597,37 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 - Inspect CI on the latest branch head after this test-only correction.
 - Require all 7 browser tests and production build to pass; then perform the focused source review of stale mutation continuations.
 - Keep PR #21 open and unmerged. Do not start another Wave 1 package.
+
+
+## 5.13. W1-F-CLIENT-01 — stale continuation review and final CI checkpoint
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** READY_FOR_REVIEW — bounded implementation и проверки завершены; ожидается owner review/решение о merge.
+
+### CI на актуальном PR HEAD
+- PR workflow run: `47684422477`; job: `146192728662`.
+- Tested HEAD: `3476f52dd9ce7afd61ed19bf841d33376f67720d`.
+- Итог: SUCCESS.
+- TypeScript check: PASS.
+- Server tests: PASS — 91 store tests; HTTP auth integration и multi-process auth race/rate-limit checks прошли.
+- Browser acceptance: PASS — 7/7 Playwright tests.
+- Production build: PASS.
+- Browser evidence artifact: `16002561615`; SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`.
+
+### Focused source review после исправления
+- `src/App.tsx`, blob SHA `b33dae305bfc89dfd4decf9adb1ac439f14e7dc5`: повторно просмотрены все mutation callbacks, затронутые review. Каждый callback фиксирует initiating generation, проверяет её после mutation await и прекращает выполнение, если `reloadSnapshotForGeneration(generation)` возвращает false. Success toast/result не публикуются после смены сессии.
+- Проверены также auth/setup/login/impersonation continuations: generation проверяется после сетевых await; snapshot reload не даёт устаревшей сессии записать данные; post-await toast дополнительно gated текущей generation.
+- `src/api.ts`, blob SHA `544d601ea7924c4e8faac3a564670904c534f863`: API response, JSON body, обе CSV export ветки, blob и фактический download защищены captured generation; stale 401 не сбрасывает token новой сессии.
+- `e2e/session-isolation.spec.ts`, blob SHA `6c0a9529e07818e576261eecc66392a9a2d38e6c`: добавлен точный regression timing — mutation A успешно завершается, follow-up snapshot A удерживается, пользователь переключается на B, snapshot A отпускается; тест проверяет отсутствие toast A и данных A в B. Весь набор 7/7 прошёл в CI.
+- Review comment `4818067842` / review `6212277066` на `src/App.tsx` остаётся в истории PR; исправление и regression test подтверждены на текущем HEAD. Сам факт наличия comment не трактуется как автоматическое formal resolution.
+
+### Границы и остаточные ограничения
+- PR #21 остаётся OPEN, NOT MERGED; base `main` не менялся.
+- Полные AC baseline dispositions не повышались. Это закрывает только bounded client slice пакета; SPEC-015 full AT-123/AT-135 остаётся за пределами этой приёмки, в частности отсутствующий в legacy UI quote-detail слой.
+- `AC-CR-SYNC-003` / `NEXORA-AT-122`, серверный session transport/CSRF, impersonation exit policy и tenant/ACL work остаются out of scope.
+- Следующий Wave 1 package не начинать до merge/закрытия W1-F-CLIENT-01.
+
+### Git
+- Branch HEAD: `3476f52dd9ce7afd61ed19bf841d33376f67720d`.
+- Journal pre-write blob SHA: `63fe9eab0375905a484cb39cc6eb3b6ced1545ae`.
