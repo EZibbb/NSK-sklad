@@ -252,10 +252,10 @@ console.log('Тесты склада (SQLite):');
   cleanup();
 }
 
-// 8. Последний администратор не удаляется, пароли в хеше
+// 8. Последний администратор не деактивируется, пароли в хеше
 {
   const { store, cleanup } = makeStore();
-  test('удаление последнего администратора запрещено', () => {
+  test('деактивация последнего администратора запрещена', () => {
     assert.throws(
       () => store.removeTeamMember('usr-director'),
       (e) => e instanceof HttpError && e.status === 409,
@@ -269,10 +269,12 @@ console.log('Тесты склада (SQLite):');
     password: 'secret123',
   });
   store.removeTeamMember('usr-director');
-  test('при наличии второго админа удаление работает', () => {
+  test('при наличии второго админа прежний руководитель деактивируется без потери идентичности', () => {
     const members = store.getTeamMembers();
-    assert.ok(!members.some((m) => m.id === 'usr-director'));
-    assert.ok(members.some((m) => m.id === added.id));
+    const formerDirector = members.find((m) => m.id === 'usr-director');
+    assert.ok(formerDirector);
+    assert.equal(formerDirector.isActive, false);
+    assert.ok(members.some((m) => m.id === added.id && m.isActive));
   });
   test('пароль хранится только в виде хеша', () => {
     const raw = store.getTeamMembers().find((m) => m.id === added.id)!;
