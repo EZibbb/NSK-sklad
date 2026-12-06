@@ -1,7 +1,8 @@
 # NEXORA — журнал текущего исполнения
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
-**Ветка:** `main`  
+**Основная ветка:** `main`  
+**Рабочая ветка:** `feature/w1-f-client-session-isolation`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,10 +14,10 @@
 - **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
 - **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
-- **Статус:** `IN_PROGRESS` — реализация внесена в feature branch; CI initial attempt выявил неподдерживаемый ubuntu-26.04, runner закреплён на ubuntu-24.04; повторная проверка ожидается.
+- **Статус:** `READY_FOR_REVIEW` — bounded implementation package завершён; полный CI PASS на актуальном commit; PR #21 открыт, не слит.
 - **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
-- **Тесты/build:** CI workflow запущен; npm ci прошёл, browser install упал на ubuntu-26.04 до typecheck/tests/build. После фикса runner ждём повторный CI.
-- **Следующий разрешённый шаг:** получить повторный CI result, исправить реальные lint/test/browser/build failures и сохранить commit SHA + artifacts; не менять AC baseline до подтверждения.
+- **Тесты/build:** CI run #992 PASS: npm ci, Chromium install, TypeScript, 91 store tests, HTTP auth integration, 6/6 Playwright, production build; evidence artifact сохранён.
+- **Следующий разрешённый шаг:** владелец проверяет PR #21 и отдельно подтверждает merge. Не сливать в main без явного подтверждения; AC baseline и статусы SPEC-015 не менять автоматически.
 
 ## 2. Подтверждённая исходная база
 
@@ -32,7 +33,9 @@
 
 Статусы baseline относятся к оценке реализации на дату аудита. Их нельзя трактовать как процент готовности документации или как подтверждение завершённой реализации.
 
-## 3. Активная задача — W1-PREP-01
+## 3. Завершённая задача подготовки — W1-PREP-01
+
+**Статус:** DONE — read-only обследование завершено, первый bounded implementation package подготовлен и утверждён владельцем.
 
 ### Цель
 
@@ -463,3 +466,48 @@ No test, build, package install, source edit or CI change was performed.
 
 ### Next step
 Trigger a fresh PR CI run on the latest branch head. Review browser assertions and traces; if the tests reach actual session checks, fix only demonstrated issues. Build remains unverified until the browser suite passes. Do not promote AC or test statuses yet.
+
+## 5.9. W1-F-CLIENT-01 — final verification checkpoint
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** READY_FOR_REVIEW — package CI-verified; owner review/merge pending.
+
+### Final source review
+- `src/api.ts`: all JSON API responses and both raw CSV export paths capture request generation and token; `awaitSessionResult` converts stale HTTP and network-level failures into `StaleSessionRequestError`; 401 handling only runs while the captured generation/token remain current; CSV download checks generation before Blob processing and before triggering the browser download.
+- `src/App.tsx`: identity boundaries advance generation; prior snapshot is cleared before rendering the new identity; identity, role, permissions, impersonation, active section, mobile menu, currency/filter state, modal state, transient flags and toast are reset; snapshot application and stale operation feedback are generation guarded.
+- No server session transport, tenant/ACL migration, database schema, production deployment or unrelated Wave 1 work changed.
+- Browser suite is synthetic and deterministic; it verifies the client boundary and does not claim production tenant isolation or server-side mutation cancellation.
+
+### Final CI evidence — run 992
+- Run: `47682334763`; job: `146186082091`; event: pull_request.
+- Branch head / tested commit: `5ca496a5a7b77a9b900ae2b263b4f9438a3d9594`.
+- Runner: Ubuntu 24.04.5; Node 22.
+- `npm ci --no-audit --no-fund`: PASS.
+- Playwright Chromium install: PASS.
+- `npm run lint`: PASS.
+- `npm test`: PASS — 91 store tests; HTTP auth integration tests passed, including multi-process auth checks.
+- `npm run test:e2e`: PASS — 6 tests, 1 worker, 13.8 seconds.
+- `npm run build`: PASS — Vite production build completed.
+- GitHub Actions evidence artifact: ID `16000524129`; name `w1-f-client-session-isolation-playwright`; SHA256 `4e5e6e7c9e3b3449e3755e17b2180dbc1d3ae3f568346b55fa781d1ad94a86cf`; expires 2026-12-20.
+
+### Browser scenarios executed
+1. AT-123 — delayed successful response from A after logout/login B cannot overwrite B.
+2. AT-123 — stale network failure from A cannot affect B.
+3. AT-123 / AT-135 — delayed reserve mutation callback from A cannot write into B.
+4. AT-135 — session expiry during reserve form submission clears the open modal before next login.
+5. AT-135 — stale 401 from A cannot clear B or restore A permissions.
+6. AT-123 / AT-135 — impersonation switch resets UI/currency state and blocks a delayed CSV download from the previous session.
+
+### Acceptance and traceability limitation — intentionally not overstated
+- Bounded implementation evidence is complete for the current legacy client session boundary.
+- SPEC-015 remains `TEST DESIGN v0.2 — NOT APPROVED FOR IMPLEMENTATION`; its full AT-123/AT-135 definitions include additional fixtures/layers and, for AT-135, quote-detail state that does not exist in the current legacy application. Its rows remain `DESIGN_COMPLETE_BLOCKED`; this package does not silently rewrite the approved test design or mark the full criteria PASS.
+- `AC-CR-SYNC-004` and `AC-CR-SEC-004` baseline dispositions are unchanged. No `IMPLEMENTED_VERIFIED` promotion is made. The test suite demonstrates this bounded client slice, not the entirety of future NEXORA acceptance behavior.
+- `AC-CR-SYNC-003` / `NEXORA-AT-122` remains out of scope.
+
+### Git / review state
+- Branch: `feature/w1-f-client-session-isolation`.
+- PR: [#21 — client session isolation](https://github.com/EZibbb/NSK-sklad/pull/21).
+- Latest commit: `5ca496a5a7b77a9b900ae2b263b4f9438a3d9594`.
+- PR is open and ready for owner review; not merged. Main branch remains unchanged by this package.
+- Next: owner reviews PR #21 and explicitly authorizes merge. After merge, select the next bounded Wave 1 package from the existing roadmap; do not create a new audit or new AC.
