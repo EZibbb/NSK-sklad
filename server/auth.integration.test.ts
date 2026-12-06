@@ -436,6 +436,10 @@ async function run(): Promise<void> {
       VALUES ('warehouse-tenant-b', 'tenant-b', 'TEN-B', 'Tenant B City', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')
     `).run();
     tenantDb.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('warehouse-tenant-b2', 'tenant-b', 'TEN-B2', 'Tenant B City 2', 'B2', '', 1, 1, '2026-01-01T00:00:00.000Z')
+    `).run();
+    tenantDb.prepare(`
       INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
         price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
         min_stock, is_archived, version, updated_at)
@@ -445,6 +449,10 @@ async function run(): Promise<void> {
     tenantDb.prepare(`
       INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
       VALUES ('tenant-b', 'product-tenant-b', 'warehouse-tenant-b', 9, 0, 0)
+    `).run();
+    tenantDb.prepare(`
+      INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+      VALUES ('tenant-b', 'product-tenant-b', 'warehouse-tenant-b2', 0, 0, 0)
     `).run();
     tenantDb.prepare(`
       INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
@@ -458,7 +466,21 @@ async function run(): Promise<void> {
         usdToRub: 98.5, cbrRate: 98.5, markupPercent: 0, manualOverride: null,
         source: 'Synthetic tenant B', updatedAt: '2026-01-01T00:00:00.000Z', cbrDate: '2026-01-01',
       }));
+    tenantDb.prepare(`
+      INSERT INTO fx_rates
+        (id, tenant_id, cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name)
+      VALUES (81, 'tenant-b', 98.5, 98.5, NULL, 0, 'Synthetic tenant B', '2026-01-01',
+        '2026-01-01T00:00:00.000Z', 'Tenant B actor')
+    `).run();
     tenantDb.prepare("INSERT INTO sequences (tenant_id, name, value) VALUES ('tenant-b', 'transfer', 100), ('tenant-b', 'reserve', 500)").run();
+    tenantDb.prepare(`
+      INSERT INTO inbound_transit_review_items
+        (id, tenant_id, source_hash, source_file_name, source_row, sku, product_name, quantity,
+         status, sender, destination_warehouse_id, created_at, updated_at)
+      VALUES ('inbound-tenant-b', 'tenant-b', 'http-hash-b', 'tenant-b.csv', 1, 'HTTP-TENANT-B-ONLY',
+        'Tenant B inbound item', 2, 'requires_details', 'Synthetic supplier', 'warehouse-tenant-b',
+        '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+    `).run();
   } finally {
     tenantDb.close();
   }
@@ -469,6 +491,69 @@ async function run(): Promise<void> {
   });
   assert.equal(tenantBLogin.status, 200, 'globally unique login resolves the single active tenant B membership');
   const tenantBSession = await tenantBLogin.json() as { token: string };
+
+  const beforeCrossTenantBusiness = new Database(dbPath);
+  const crossTenantBusinessBefore = {
+    stock: beforeCrossTenantBusiness.prepare(
+      "SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = 'tenant-b' AND product_id = 'product-tenant-b' AND warehouse_id = 'warehouse-tenant-b'",
+    ).get(),
+    reservations: (beforeCrossTenantBusiness.prepare("SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = 'tenant-b'").get() as { c: number }).c,
+    transfers: (beforeCrossTenantBusiness.prepare("SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = 'tenant-b'").get() as { c: number }).c,
+    ledger: (beforeCrossTenantBusiness.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b'").get() as { c: number }).c,
+  };
+  beforeCrossTenantBusiness.close();
+
+  const deniedForeignReserve = await request('/api/reserves', {
+    method: 'POST',
+    token: directorSession.token,
+    body: {
+      tenantId: 'tenant-b', productId: 'product-tenant-b', warehouseId: 'warehouse-tenant-b',
+      quantity: 1, clientName: 'Foreign tenant client', priceTier: 'wholesale', comment: 'cross-tenant attempt',
+    },
+  });
+  assert.equal(deniedForeignReserve.status, 404, 'tenant A cannot reserve a tenant B product by guessed ID');
+
+  const deniedForeignTransfer = await request('/api/transfers', {
+    method: 'POST',
+    token: directorSession.token,
+    body: {
+      tenantId: 'tenant-b', productId: 'product-tenant-b',
+      fromWarehouse: 'warehouse-tenant-b', toWarehouse: 'warehouse-tenant-b2',
+      quantity: 1, comment: 'cross-tenant attempt',
+    },
+  });
+  assert.equal(deniedForeignTransfer.status, 404, 'tenant A cannot transfer a tenant B product by guessed ID');
+
+  const afterCrossTenantBusiness = new Database(dbPath);
+  const crossTenantBusinessAfter = {
+    stock: afterCrossTenantBusiness.prepare(
+      "SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = 'tenant-b' AND product_id = 'product-tenant-b' AND warehouse_id = 'warehouse-tenant-b'",
+    ).get(),
+    reservations: (afterCrossTenantBusiness.prepare("SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = 'tenant-b'").get() as { c: number }).c,
+    transfers: (afterCrossTenantBusiness.prepare("SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = 'tenant-b'").get() as { c: number }).c,
+    ledger: (afterCrossTenantBusiness.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b'").get() as { c: number }).c,
+  };
+  afterCrossTenantBusiness.close();
+  assert.deepEqual(crossTenantBusinessAfter, crossTenantBusinessBefore,
+    'denied reservation/transfer attempts leave tenant B stock, documents and ledger unchanged');
+
+  const tenantAInboundHttp = await request('/api/inbound-transit/review?tenantId=tenant-b', { token: directorSession.token });
+  assert.equal(tenantAInboundHttp.status, 200);
+  assert.deepEqual(await tenantAInboundHttp.json(), [], 'tenant A cannot list tenant B inbound review rows');
+
+  const tenantBInboundHttp = await request('/api/inbound-transit/review?tenantId=tenant-legacy-default', { token: tenantBSession.token });
+  assert.equal(tenantBInboundHttp.status, 200);
+  assert.deepEqual(((await tenantBInboundHttp.json()) as Array<{ id: string }>).map((item) => item.id), ['inbound-tenant-b'],
+    'tenant B can list its own inbound review rows');
+
+  const tenantAFxHistoryHttp = await request('/api/fx-rate/history?tenantId=tenant-b', { token: directorSession.token });
+  assert.equal(tenantAFxHistoryHttp.status, 200);
+  assert.deepEqual(await tenantAFxHistoryHttp.json(), [], 'tenant A cannot read tenant B FX history');
+
+  const tenantBFxHistoryHttp = await request('/api/fx-rate/history?tenantId=tenant-legacy-default', { token: tenantBSession.token });
+  assert.equal(tenantBFxHistoryHttp.status, 200);
+  assert.deepEqual(((await tenantBFxHistoryHttp.json()) as Array<{ id: number }>).map((item) => item.id), [81],
+    'tenant B can read its own FX history');
 
   const tenantAProductsHttp = await request('/api/products?tenantId=tenant-b&search=HTTP-TENANT', {
     token: directorSession.token,
@@ -504,7 +589,7 @@ async function run(): Promise<void> {
   assert.equal(tenantBStateHttp.status, 200);
   const tenantBState = await tenantBStateHttp.json() as { products: Array<{ id: string }>; warehouses: Array<{ id: string }> };
   assert.deepEqual(tenantBState.products.map((item) => item.id), ['product-tenant-b']);
-  assert.deepEqual(tenantBState.warehouses.map((item) => item.id), ['warehouse-tenant-b']);
+  assert.deepEqual(tenantBState.warehouses.map((item) => item.id), ['warehouse-tenant-b', 'warehouse-tenant-b2']);
 
   const foreignStockDbBefore = new Database(dbPath);
   const foreignStockBefore = foreignStockDbBefore.prepare(
