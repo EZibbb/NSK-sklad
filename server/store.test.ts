@@ -1956,6 +1956,23 @@ console.log('Тесты склада (SQLite):');
       assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 0);
     });
 
+    const tenantBCsv = [
+      'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
+      'TENANT-B-IMPORTED,Tenant B imported product,1,2,3,4,5,6,0,0',
+    ].join('\\r\\n');
+    runWithTenantScope('tenant-b', () => store.importCsv({
+      csvText: tenantBCsv,
+      mode: 'replace_all',
+      distribution: 'single_warehouse',
+      targetWarehouseId: 'warehouse-b',
+      ...ACTOR,
+    }));
+    test('CSV import replace-all changes only the active tenant and preserves other tenant catalogue', () => {
+      assert.ok(runWithTenantScope('tenant-legacy-default', () => store.getProducts()).some((p) => p.id === productA.id));
+      assert.deepEqual(runWithTenantScope('tenant-b', () => store.getProducts()).map((p) => p.sku), ['TENANT-B-IMPORTED']);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c, 1);
+    });
+
     assert.deepEqual(db.pragma('foreign_key_check'), []);
     assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
   } finally {
