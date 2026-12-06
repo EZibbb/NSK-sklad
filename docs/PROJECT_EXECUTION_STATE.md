@@ -751,3 +751,20 @@ This is a cohesive, low-dependency server-side authorization slice using an alre
 - Verified on commit `996787978017cdce0df131ff912cbcc8b9a8816b`, which contains the approved route/test changes and the execution journal; no implementation changes followed the test commit.
 - No migrations, no additional endpoints, and no AC baseline promotion. Full `AC-CR-ACL-002` / `NEXORA-AT-085` remain NOT_VERIFIED beyond this bounded route proof.
 - Next Wave 1 package remains unselected; do not start another implementation scope without fresh journal review and explicit owner approval.
+
+
+## 5.16. Проверка одобренного пакета W1-AUTHZ-FXHIST-01 — scope уже присутствует в main
+
+**Дата проверки:** 2026-12-06.
+
+Владелец одобрил пакет W1-AUTHZ-FXHIST-01 для GET /api/fx-rate/history. Перед изменением кода выполнена обязательная повторная сверка актуального main и нормативной трассировки. Обнаружено, что исходная предпосылка предложения была неверной: требуемая проверка доступа уже присутствует в main.
+
+- `server.ts`, blob SHA `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`, строка 628: маршрут уже использует `requireAuth` и `requirePermission('canManageFx')`.
+- `server/auth.integration.test.ts`, blob SHA `0112da4909b0a07873431adca0c2e55dabaa1c4f`, строки 451–466: уже есть HTTP assertions: Director получает 200, Manager получает 403, anonymous получает 401.
+- `AC-CR-ACL-002` и `NEXORA-AT-085` задают общую матрицу авторизации по операциям/записям/ролям. FX-history slice сам по себе не закрывает этот AC целиком.
+
+**Решение по пакету:** не вносить дублирующие изменения и не создавать фиктивный diff. W1-AUTHZ-FXHIST-01 закрывается как `CANCELLED` (no-op: требуемая узкая реализация и три HTTP-проверки уже находятся в main); это НЕ означает свежий запуск тестов, статус `DONE_VERIFIED` или закрытие AC-CR-ACL-002. Пакет не засчитывается как новый implementation increment.
+
+**Проверка:** выполнен read-only fetch актуальных файлов main; код, тесты, CI и конфигурация не менялись; тесты/build в рамках этой проверки не запускались.
+
+**Следующий шаг:** выбрать следующий действительно отсутствующий bounded server-authorization slice из Wave 1, сначала подтвердив gap по нормативному AC, route и существующим HTTP-тестам; отдельное одобрение потребуется только если следующий scope выходит за уже данное разрешение.
