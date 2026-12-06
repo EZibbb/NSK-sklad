@@ -54,7 +54,7 @@ function snapshot(label: string) {
     },
     warehouses: [],
     accountOptions: accounts,
-    teamMembers: [],
+    teamMembers: label === 'A' ? [{ id: 'actor-b', name: 'Actor B', login: 'actor-b', role: 'manager', title: 'Менеджер', hasPassword: true, isActive: true, createdAt: '2026-01-15T10:00:00.000Z' }] : [],
   };
 }
 
@@ -62,6 +62,12 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
   let releaseDelayed!: () => void;
   let markDelayedFinished!: () => void;
   let markDelayedStarted!: () => void;
+  let releaseExport!: () => void;
+  let markExportStarted!: () => void;
+  let markExportFinished!: () => void;
+  const exportGate = new Promise<void>((resolve) => { releaseExport = resolve; });
+  const exportStarted = new Promise<void>((resolve) => { markExportStarted = resolve; });
+  const exportFinished = new Promise<void>((resolve) => { markExportFinished = resolve; });
   const delayedGate = new Promise<void>((resolve) => { releaseDelayed = resolve; });
   const delayedStarted = new Promise<void>((resolve) => { markDelayedStarted = resolve; });
   const delayedFinished = new Promise<void>((resolve) => { markDelayedFinished = resolve; });
@@ -86,8 +92,25 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(session(actor)) });
   });
 
+  await page.route('**/api/auth/impersonate', async (route: Route) => {
+    const impersonated = session('b');
+    impersonated.impersonatedBy = 'Actor A';
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(impersonated) });
+  });
+
   await page.route('**/api/auth/logout', async (route: Route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  await page.route('**/api/csv/export', async (route: Route) => {
+    if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
+      markExportStarted();
+      await exportGate;
+      await route.fulfill({ status: 200, contentType: 'text/csv', body: 'sku,name\\nA,private' });
+      markExportFinished();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'text/csv', body: 'sku,name\\nB,private' });
   });
 
   await page.route('**/api/state', async (route: Route) => {
@@ -122,7 +145,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
     await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthorized' }) });
   });
 
-  return { releaseDelayed, delayedStarted, delayedFinished };
+  return { releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished };
 }
 
 async function loginAs(page: Page, actor: 'a' | 'b') {
@@ -173,4 +196,39 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('Вход в складскую систему')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
   });
+  test('AT-123/AT-135: impersonation switch resets UI state and blocks an old CSV download', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    let downloadCount = 0;
+    page.on('download', () => { downloadCount += 1; });
+
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'RUB (₽)' }).click();
+    await expect(page.getByRole('button', { name: 'RUB (₽)' })).toHaveClass(/text-white/);
+    await page.getByRole('button', { name: 'Выгрузить CSV' }).click();
+    await mocks.exportStarted;
+
+    await page.getByRole('button', { name: 'Настройки управления' }).click();
+    await page.getByRole('button', { name: /Команда, пароли и вход в профили/ }).click();
+    await page.getByRole('button', { name: 'Войти в профиль' }).click();
+
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText(/инициатор:/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'USD ($)' })).toHaveClass(/text-white/);
+    await expect(page.getByRole('button', { name: 'RUB (₽)' })).not.toHaveClass(/text-white/);
+
+    mocks.releaseExport();
+    await mocks.exportFinished;
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    expect(downloadCount).toBe(0);
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
 });
