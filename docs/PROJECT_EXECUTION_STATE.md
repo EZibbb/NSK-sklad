@@ -687,7 +687,7 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 **Дата:** 2026-12-06  
 **Preparation task:** W1-PREP-02  
 **Proposed implementation task:** W1-AUTHZ-FXHIST-01  
-**Status:** PLANNED / OWNER_APPROVAL_REQUIRED — read-only analysis complete; no implementation permission implied.
+**Status:** IMPLEMENTATION_IN_PROGRESS — owner approved exact scope; route guard and direct HTTP tests committed; CI #1021 running.
 
 ### Основание и source evidence
 
@@ -733,3 +733,12 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 ### Readiness and next step
 
 This is a cohesive, low-dependency server-side authorization slice using an already-approved role permission and an existing HTTP test harness. It does not resolve the larger tenant/ownership/warehouse ACL blockers. The package is ready for owner review; implementation is prohibited until explicit approval of this exact scope.
+
+
+### Implementation evidence (in progress)
+
+- Owner approved the exact package scope in conversation on 2026-12-06.
+- `server.ts`: added `requirePermission('canManageFx')` to `GET /api/fx-rate/history`. Commit `9f1403278f2af912cb3033dcbf5cbbc90672efb2`; verified post-write blob SHA `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`.
+- `server/auth.integration.test.ts`: added Director 200 + array-shape, Manager 403, Warehousekeeper 403, anonymous 401 assertions, including `limit=10`. Commit `227a98f4e735cee869cdf213a71f51c585b9f3e0`; verified post-write blob SHA `0112da4909b0a07873431adca0c2e55dabaa1c4f`.
+- GitHub Actions CI run #1021 (`47687714533`) is running on exact test commit `227a98f4e735cee869cdf213a71f51c585b9f3e0`. No pass/fail conclusion is claimed yet.
+- No migrations or other implementation files were changed.
