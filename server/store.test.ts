@@ -1786,7 +1786,7 @@ console.log('Тесты склада (SQLite):');
       memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
       products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
     };
-    assert.equal(importLegacyJsonIfPresent(db, jsonPath), true);
+    assert.equal(importLegacyJsonIfPresent(db, jsonPath, 'tenant-legacy-default'), true);
     assert.deepEqual({
       users: (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c,
       memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
