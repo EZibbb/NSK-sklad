@@ -61,7 +61,7 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
         price_stop_usd = excluded.price_stop_usd, price_partner_usd = excluded.price_partner_usd,
         price_wholesale_usd = excluded.price_wholesale_usd, price_retail_usd = excluded.price_retail_usd,
         price_site_usd = excluded.price_site_usd, min_stock = excluded.min_stock,
-        version = products.version + 1, updated_at = excluded.updated_at
+        version = excluded.version, updated_at = excluded.updated_at
       WHERE products.tenant_id = excluded.tenant_id
     `);
     const insertStock = db.prepare(
