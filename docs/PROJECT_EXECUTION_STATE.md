@@ -1328,3 +1328,15 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Compare `main...${branch}`: 95 commits ahead, 0 behind; the bounded PR diff remains 8 files (execution-state journal plus the seven §5.21 implementation/test files). No additional audit/spec/tracker document was created.
 - The earlier final diff review remains applicable. Duplicate-SKU identity policy is still unresolved and deliberately not enforced; this package does not claim full AC/AT closure. No change to `main`, no merge, and no production DB access/migration/deployment.
 - Next permitted step: hold PR #25 as Draft for owner review; if owner review identifies concrete findings, address only those within §5.21 and rerun checks. Do not merge without explicit authorization.
+
+
+### CI #1141 and final bounded reconciliation — 2026-12-07
+
+- PR #25 head verified as `ffd4fdcb8dd1c1b86f8f396692677913fd4b080e`; base `main` remains `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. PR remains OPEN / DRAFT / UNMERGED.
+- CI #1141 / run `47714769382` completed SUCCESS on that exact head. Job `Typecheck, tests and build`: dependency install, Chromium setup, TypeScript, server tests, browser acceptance, production build and evidence upload all SUCCESS. Browser artifact `w1-f-client-session-isolation-playwright`, artifact ID `16014803181`, is present and not expired.
+- Final bounded PR comparison: 96 commits ahead, 0 behind; diff remains exactly 8 files (this execution journal plus `server.ts`, `server/auth.integration.test.ts`, `server/db.ts`, `server/legacyImport.ts`, `server/store.test.ts`, `server/store.ts`, `shared/types.ts`). No new audit/spec/tracker document was created.
+- PR review submissions, inline review comments and conversation comments are empty. This confirms no review feedback is currently recorded; it is not owner approval.
+- Re-read mandatory `PROJECT_WORK_PROTOCOL.md`, §5.21–5.22, Master Specification v1.0, SPEC-002, SPEC-015 and SPEC-016. The implementation evidence remains limited to the approved tenant-data package and synthetic TEN-A/TEN-B subsets of `NEXORA-AT-084/085/091/094/095`. Full AC/AT statuses remain unchanged; SPEC-015 rows remain `DESIGN_COMPLETE_BLOCKED` and no full ACL criterion is promoted.
+- Concrete normative residual: Master Specification §4/§14 requires tenant-unique SKU across active and archived products, while migration 0010 intentionally preserves existing duplicate SKU identities and leaves the SKU index non-unique. This is a genuine unresolved product-identity decision, not a CI failure. Do not rewrite SKU values or claim the uniqueness criterion closed without an explicit owner decision and approved follow-up.
+- Package status remains `IN_PROGRESS`, not `DONE_VERIFIED`: CI is green, but owner review/authorization, the explicit SKU policy decision and the post-merge CI gate remain outstanding. No change to `main`, no merge, no production DB access/migration/deployment.
+- Next permitted step: hold PR #25 as Draft pending owner review and SKU identity decision. If concrete review findings arrive, address only those within approved scope; do not repeat already-green checks without source changes.
