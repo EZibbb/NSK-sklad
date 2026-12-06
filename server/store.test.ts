@@ -1900,7 +1900,7 @@ console.log('Тесты склада (SQLite):');
          'Legacy product', 6, 'requires_details', 'Synthetic supplier', 'legacy-wh-b',
          '2026-01-06', '2026-01-10', NULL, NULL,
          '2026-01-06T00:00:00.000Z', '2026-01-06T01:00:00.000Z');
-      // Simulate previously deleted rows: migration must not lower these AUTOINCREMENT counters.
+      -- Simulate previously deleted rows: migration must not lower these AUTOINCREMENT counters.
       UPDATE sqlite_sequence SET seq = 171 WHERE name = 'ledger';
       UPDATE sqlite_sequence SET seq = 181 WHERE name = 'fx_rates';
     `);
