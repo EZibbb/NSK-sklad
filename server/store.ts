@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -45,6 +46,15 @@ const DEFAULT_WAREHOUSES: Array<{
 import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
 import { inspectAndParseCatalogCsv, parseCatalogCsv, parseCsvRows, parseRuNumber, validateWarehouseStockColumns } from './csvParser.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
+
+const LEGACY_TENANT_ID = 'tenant-legacy-default';
+const tenantScope = new AsyncLocalStorage<string>();
+
+/** Bind a verified request tenant to all synchronous store operations in this request chain. */
+export function runWithTenantScope<T>(tenantId: string, callback: () => T): T {
+  if (!tenantId || !tenantId.trim()) throw new Error('Verified tenant scope is required');
+  return tenantScope.run(tenantId, callback);
+}
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const LEGACY_DB_FILE = path.join(DATA_DIR, 'warehouse-db.json');
@@ -328,6 +338,10 @@ export class HttpError extends Error {
 export class WarehouseStore {
   private db: SqliteDb;
   private lastFxFetchMs = 0;
+
+  private get tenantId(): string {
+    return tenantScope.getStore() ?? LEGACY_TENANT_ID;
+  }
 
   constructor(dbPath?: string) {
     this.db = openDatabase(dbPath);
