@@ -233,7 +233,7 @@ console.log('Тесты склада (SQLite):');
     assert.ok(snap.transfers.every((t) => t.status !== 'in_transit'));
   });
   test('replace_all сохраняет архивный продукт, нулевые buckets и ledger references', () => {
-    const db = (store as unknown as { db: Database }).db;
+    const db = (store as unknown as { db: ReturnType<typeof openDatabase> }).db;
     const archived = db.prepare('SELECT is_archived FROM products WHERE tenant_id = ? AND id = ?')
       .get('tenant-legacy-default', p.id) as { is_archived: number } | undefined;
     assert.deepEqual(archived, { is_archived: 1 });
