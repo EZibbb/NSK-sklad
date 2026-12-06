@@ -264,6 +264,7 @@ export default function App() {
   };
 
   const handleRefreshFx = async () => {
+    const generation = getSessionGeneration();
     setRefreshingFx(true);
     try {
       const fx = await api.refreshFx(true);
@@ -273,11 +274,12 @@ export default function App() {
       if (isStaleSessionRequestError(err)) return;
       showToast(err instanceof Error ? err.message : 'Не удалось обновить курс');
     } finally {
-      setRefreshingFx(false);
+      if (isSessionGenerationCurrent(generation)) setRefreshingFx(false);
     }
   };
 
   const handleExportCsv = async () => {
+    const generation = getSessionGeneration();
     setExportingCsv(true);
     try {
       await api.downloadExportCsv();
@@ -286,7 +288,7 @@ export default function App() {
       if (isStaleSessionRequestError(err)) return;
       showToast(err instanceof Error ? err.message : 'Не удалось выгрузить CSV');
     } finally {
-      setExportingCsv(false);
+      if (isSessionGenerationCurrent(generation)) setExportingCsv(false);
     }
   };
 
