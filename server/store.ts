@@ -54,6 +54,9 @@ const SEED_CSV_FILE = path.resolve(
 );
 
 export interface AuthenticatedSession {
+  userId: string;
+  membershipId: string;
+  tenantId: string;
   memberId: string;
   login: string;
   role: RoleId;
@@ -291,6 +294,8 @@ interface TeamRow {
 interface SessionRow {
   token_hash: string;
   member_id: string;
+  user_id: string | null;
+  active_membership_id: string | null;
   role: string;
   user_name: string;
   created_at: string;
@@ -1165,14 +1170,14 @@ export class WarehouseStore {
 
   getTeamMembers(): TeamMember[] {
     const rows = this.db
-      .prepare('SELECT * FROM team_members ORDER BY created_at, rowid')
+      .prepare('SELECT * FROM team_members ORDER BY created_at, id')
       .all() as TeamRow[];
     return rows.map((r) => this.rowToTeamMember(r));
   }
 
   getPublicAccountHints(): PublicAccountHint[] {
     const rows = this.db
-      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at, rowid")
+      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 ORDER BY CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at, id")
       .all() as Array<{ id: string; name: string }>;
     return rows.map((r) => ({
       id: r.id,
@@ -1182,7 +1187,7 @@ export class WarehouseStore {
 
   getInitialSetupAccountHints(): PublicAccountHint[] {
     const rows = this.db
-      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 AND role <> 'admin' ORDER BY created_at, rowid")
+      .prepare("SELECT id, name FROM team_members WHERE is_active = 1 AND role <> 'admin' ORDER BY created_at, id")
       .all() as Array<{ id: string; name: string }>;
     return rows.map((r) => ({ id: r.id, name: r.name }));
   }
@@ -1756,7 +1761,7 @@ export class WarehouseStore {
         throw new HttpError(404, 'Сотрудник не найден');
       }
       if (actor?.memberId && target.id === actor.memberId) {
-        throw new HttpError(409, 'Нельзя удалить собственный аккаунт');
+        throw new HttpError(409, 'Нельзя деактивировать собственное членство');
       }
       if (target.role === 'admin' && target.is_active === 1) {
         const otherActiveAdmins = (
@@ -1784,7 +1789,7 @@ export class WarehouseStore {
         productId: null,
         sku: null,
         quantityDelta: null,
-        details: `Удалён сотрудник ${target.name} (@${target.login ?? target.id})`,
+        details: `Деактивировано членство сотрудника ${target.name} (@${target.login ?? target.id}); историческая идентичность сохранена`,
       });
     });
     tx();
@@ -1811,21 +1816,34 @@ export class WarehouseStore {
     const expiresIso = new Date(now.getTime() + ttl).toISOString();
 
     const tx = this.db.transaction(() => {
+      const identity = this.db.prepare(`
+        SELECT m.membership_id, m.user_id
+        FROM memberships m
+        JOIN users u ON u.user_id = m.user_id
+        JOIN tenants t ON t.tenant_id = m.tenant_id
+        WHERE m.membership_id = ? AND m.status = 'active'
+          AND u.status = 'active' AND t.status = 'active'
+      `).get(params.memberId) as { membership_id: string; user_id: string } | undefined;
+      if (!identity) throw new HttpError(401, 'Активное членство для входа не найдено');
+
       this.db.prepare('DELETE FROM sessions WHERE revoked_at IS NOT NULL').run();
       this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso);
-      this.db
-        .prepare(
-          'INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at, impersonated_by) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)',
-        )
-        .run(
-          tokenHash,
-          params.memberId,
-          params.role,
-          params.userName,
-          nowIso,
-          expiresIso,
-          params.impersonatedBy ?? null,
-        );
+      this.db.prepare(`
+        INSERT INTO sessions
+          (token_hash, member_id, user_id, active_membership_id, role, user_name,
+           created_at, expires_at, revoked_at, impersonated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+      `).run(
+        tokenHash,
+        identity.membership_id,
+        identity.user_id,
+        identity.membership_id,
+        params.role,
+        params.userName,
+        nowIso,
+        expiresIso,
+        params.impersonatedBy ?? null,
+      );
     });
     tx();
 
@@ -1845,22 +1863,32 @@ export class WarehouseStore {
     if (!row || row.revoked_at !== null) return null;
     if (row.expires_at <= new Date().toISOString()) return null;
 
-    const role = row.role as RoleId;
-    if (!ROLE_DEFINITIONS[role]) return null;
-
-    const member = this.db
-      .prepare('SELECT id, login, name, role, is_active FROM team_members WHERE id = ?')
-      .get(row.member_id) as
-      | { id: string; login: string | null; name: string; role: string; is_active: number }
+    if (!row.user_id || !row.active_membership_id || row.active_membership_id !== row.member_id) return null;
+    const identity = this.db.prepare(`
+      SELECT u.user_id, u.login, m.membership_id, m.tenant_id,
+        m.display_name, m.role
+      FROM sessions s
+      JOIN users u ON u.user_id = s.user_id
+      JOIN memberships m
+        ON m.membership_id = s.active_membership_id AND m.user_id = s.user_id
+      JOIN tenants t ON t.tenant_id = m.tenant_id
+      WHERE s.token_hash = ? AND u.status = 'active'
+        AND m.status = 'active' AND t.status = 'active'
+    `).get(tokenHash) as
+      | { user_id: string; login: string; membership_id: string; tenant_id: string; display_name: string; role: string }
       | undefined;
+    if (!identity) return null;
 
-    if (!member || member.is_active !== 1) return null;
-
+    const currentRole = identity.role as RoleId;
+    if (!ROLE_DEFINITIONS[currentRole]) return null;
     return {
-      memberId: row.member_id,
-      login: member.login ?? row.member_id,
-      role: member.role as RoleId,
-      userName: member.name,
+      userId: identity.user_id,
+      membershipId: identity.membership_id,
+      tenantId: identity.tenant_id,
+      memberId: identity.membership_id,
+      login: identity.login,
+      role: currentRole,
+      userName: identity.display_name,
       impersonatedBy: row.impersonated_by ?? null,
     };
   }

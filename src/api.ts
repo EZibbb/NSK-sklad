@@ -262,9 +262,10 @@ export const api = {
     });
   },
 
-  removeTeamMember(memberId: string): Promise<{ ok: boolean }> {
-    return apiRequest<{ ok: boolean }>(`/api/team/${encodeURIComponent(memberId)}`, {
-      method: 'DELETE',
+  deactivateTeamMember(memberId: string): Promise<TeamMember> {
+    return apiRequest<TeamMember>(`/api/team/${encodeURIComponent(memberId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive: false }),
     });
   },
 

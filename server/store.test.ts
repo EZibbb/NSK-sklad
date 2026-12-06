@@ -252,10 +252,10 @@ console.log('Тесты склада (SQLite):');
   cleanup();
 }
 
-// 8. Последний администратор не удаляется, пароли в хеше
+// 8. Последний администратор не деактивируется, пароли в хеше
 {
   const { store, cleanup } = makeStore();
-  test('удаление последнего администратора запрещено', () => {
+  test('деактивация последнего администратора запрещена', () => {
     assert.throws(
       () => store.removeTeamMember('usr-director'),
       (e) => e instanceof HttpError && e.status === 409,
@@ -269,10 +269,12 @@ console.log('Тесты склада (SQLite):');
     password: 'secret123',
   });
   store.removeTeamMember('usr-director');
-  test('при наличии второго админа удаление работает', () => {
+  test('при наличии второго админа прежний руководитель деактивируется без потери идентичности', () => {
     const members = store.getTeamMembers();
-    assert.ok(!members.some((m) => m.id === 'usr-director'));
-    assert.ok(members.some((m) => m.id === added.id));
+    const formerDirector = members.find((m) => m.id === 'usr-director');
+    assert.ok(formerDirector);
+    assert.equal(formerDirector.isActive, false);
+    assert.ok(members.some((m) => m.id === added.id && m.isActive));
   });
   test('пароль хранится только в виде хеша', () => {
     const raw = store.getTeamMembers().find((m) => m.id === added.id)!;
@@ -404,6 +406,9 @@ console.log('Тесты склада (SQLite):');
   test('выпущенная сессия валидируется и отсекает поддельный токен', () => {
     const verified = store1.verifySessionToken(token);
     assert.deepEqual(verified, {
+      userId: 'user:usr-manager-1',
+      membershipId: 'usr-manager-1',
+      tenantId: 'tenant-legacy-default',
       memberId: 'usr-manager-1',
       login: 'manager1',
       role: 'manager',
@@ -421,6 +426,9 @@ console.log('Тесты склада (SQLite):');
   test('сессия переживает перезапуск сервера (переоткрытие БД)', () => {
     const verified = store2.verifySessionToken(token);
     assert.deepEqual(verified, {
+      userId: 'user:usr-manager-1',
+      membershipId: 'usr-manager-1',
+      tenantId: 'tenant-legacy-default',
       memberId: 'usr-manager-1',
       login: 'manager1',
       role: 'manager',
@@ -453,7 +461,7 @@ console.log('Тесты склада (SQLite):');
     userName: tempMember.name,
   });
 
-  test('удаление сотрудника автоматически отзывает все его активные сессии', () => {
+  test('деактивация членства автоматически отзывает все его активные сессии', () => {
     assert.ok(store2.verifySessionToken(tokenA));
     assert.ok(store2.verifySessionToken(tokenB));
     store2.removeTeamMember(tempMember.id);
@@ -841,6 +849,10 @@ console.log('Тесты склада (SQLite):');
     INSERT INTO team_members VALUES ('usr-director', 'Руководитель', 'admin', 'Директор', NULL, 0, 1, '2026-01-01T00:00:00.000Z');
     INSERT INTO team_members VALUES ('usr-extra-1', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-02T00:00:00.000Z');
     INSERT INTO team_members VALUES ('usr-extra-2', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-03T00:00:00.000Z');
+    INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
+      VALUES ('legacy-session-hash', 'usr-extra-1', 'manager', 'Иван', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
+    INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
+      VALUES ('orphan-session-hash', 'usr-missing', 'manager', 'Unknown', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
   `);
   rawDb.close();
 
@@ -854,6 +866,53 @@ console.log('Тесты склада (SQLite):');
     assert.ok(logins.includes('ivan'));
     assert.ok(logins.includes('ivan_2'));
     assert.equal(migrated.needsInitialSetup(), true);
+
+    const preLoginDb = new Database(dbPath);
+    try {
+      const orphanSession = preLoginDb.prepare(
+        "SELECT user_id, active_membership_id, revoked_at FROM sessions WHERE token_hash = 'orphan-session-hash'",
+      ).get() as { user_id: string | null; active_membership_id: string | null; revoked_at: string | null };
+      assert.equal(orphanSession.user_id, null);
+      assert.equal(orphanSession.active_membership_id, null);
+      assert.ok(orphanSession.revoked_at);
+    } finally {
+      preLoginDb.close();
+    }
+
+    const token = migrated.issueSession({ memberId: 'usr-director', role: 'admin', userName: 'ignored-client-name' });
+    const verified = migrated.verifySessionToken(token);
+    assert.equal(verified?.userId, 'user:usr-director');
+    assert.equal(verified?.membershipId, 'usr-director');
+    assert.equal(verified?.tenantId, 'tenant-legacy-default');
+    assert.equal(verified?.userName, 'Руководитель');
+
+    const extraMemberToken = migrated.issueSession({ memberId: 'usr-extra-2', role: 'manager', userName: 'Иван' });
+    migrated.removeTeamMember('usr-extra-2', { memberId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin' });
+    assert.equal(migrated.verifySessionToken(extraMemberToken), null);
+
+    const verifyDb = new Database(dbPath);
+    try {
+      const legacySession = verifyDb.prepare(
+        "SELECT user_id, active_membership_id FROM sessions WHERE token_hash = 'legacy-session-hash'",
+      ).get() as { user_id: string; active_membership_id: string };
+      assert.deepEqual(legacySession, { user_id: 'user:usr-extra-1', active_membership_id: 'usr-extra-1' });
+      assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name = 'team_members_legacy'").get() as { c: number }).c, 0);
+      const membership = verifyDb.prepare(
+        "SELECT status, deactivated_at FROM memberships WHERE membership_id = 'usr-extra-2'",
+      ).get() as { status: string; deactivated_at: string | null };
+      assert.equal(membership.status, 'disabled');
+      assert.ok(membership.deactivated_at);
+      assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM users WHERE user_id = 'user:usr-extra-2'").get() as { c: number }).c, 1);
+      assert.deepEqual(verifyDb.pragma('foreign_key_check'), []);
+      assert.throws(() => verifyDb.prepare(`
+        INSERT INTO sessions
+          (token_hash, member_id, user_id, active_membership_id, role, user_name, created_at, expires_at)
+        VALUES ('cross-membership-session', 'usr-extra-1', 'user:usr-extra-2', 'usr-extra-1',
+          'manager', 'spoof', '2026-01-01', '2099-01-01')
+      `).run(), /FOREIGN KEY constraint failed/);
+    } finally {
+      verifyDb.close();
+    }
   });
   migrated.close();
   fs.rmSync(dir, { recursive: true, force: true });

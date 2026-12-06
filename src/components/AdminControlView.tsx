@@ -103,7 +103,7 @@ interface AdminControlViewProps {
       newPassword?: string;
     },
   ) => Promise<void>;
-  onRemoveTeamMember: (memberId: string) => Promise<void>;
+  onDeactivateTeamMember: (memberId: string) => Promise<void>;
   onImpersonate: (targetMemberId: string) => Promise<void>;
   onRefreshFx: () => Promise<void>;
   refreshingFx: boolean;
@@ -151,7 +151,7 @@ export function AdminControlView({
   onBulkAdjustPrices,
   onAddTeamMember,
   onUpdateTeamMember,
-  onRemoveTeamMember,
+  onDeactivateTeamMember,
   onImpersonate,
   onRefreshFx,
   refreshingFx,
@@ -256,7 +256,7 @@ export function AdminControlView({
     role: RoleId;
     title: string;
   }>({ name: '', role: 'manager', title: '' });
-  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
+  const [confirmDeactivateMemberId, setConfirmDeactivateMemberId] = useState<string | null>(null);
   const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
 
   // FX & CSV import state
@@ -1576,7 +1576,7 @@ export function AdminControlView({
                                   }}
                                   className="px-2 py-1 rounded bg-red-600 text-white text-[11px] font-medium"
                                 >
-                                  Удалить
+                                  Деактивировать
                                 </button>
                                 <button
                                   type="button"
@@ -1842,26 +1842,26 @@ export function AdminControlView({
                                 <X className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                          ) : confirmDeleteMemberId === m.id ? (
+                          ) : confirmDeactivateMemberId === m.id ? (
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() =>
-                                  onRemoveTeamMember(m.id)
-                                    .then(() => setConfirmDeleteMemberId(null))
+                                  onDeactivateTeamMember(m.id)
+                                    .then(() => setConfirmDeactivateMemberId(null))
                                     .catch((err) =>
                                       setTeamError(
-                                        err instanceof Error ? err.message : 'Ошибка удаления',
+                                        err instanceof Error ? err.message : 'Ошибка деактивации',
                                       ),
                                     )
                                 }
                                 className="px-2 py-1 rounded bg-red-600 text-white text-[11px] font-medium"
                               >
-                                Удалить
+                                Деактивировать
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteMemberId(null)}
+                                onClick={() => setConfirmDeactivateMemberId(null)}
                                 className="px-2 py-1 rounded border border-slate-200 text-[11px]"
                               >
                                 Отмена
@@ -1920,11 +1920,11 @@ export function AdminControlView({
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
-                              {!isSelf && (
+                              {!isSelf && m.isActive && (
                                 <button
                                   type="button"
-                                  onClick={() => setConfirmDeleteMemberId(m.id)}
-                                  title="Удалить сотрудника"
+                                  onClick={() => setConfirmDeactivateMemberId(m.id)}
+                                  title="Деактивировать членство сотрудника"
                                   className="p-1.5 rounded border border-slate-200 text-slate-500 hover:text-red-600 hover:bg-slate-100"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />

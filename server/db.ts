@@ -337,6 +337,188 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_inbound_transit_review_sku
         ON inbound_transit_review_items(sku);
     `,
+  },
+  {
+    id: '0009_tenant_identity_foundation',
+    run: (db: SqliteDb) => {
+      const nowIso = new Date().toISOString();
+      const originalSessionCount = (db.prepare('SELECT COUNT(*) AS c FROM sessions').get() as { c: number }).c;
+      db.exec(`
+        CREATE TABLE tenants (
+          tenant_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO tenants (tenant_id, name, status, created_at)
+        VALUES ('tenant-legacy-default', 'Initial legacy tenant', 'active', '${nowIso}');
+
+        CREATE TABLE users (
+          user_id TEXT PRIMARY KEY,
+          login TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          password_hash TEXT,
+          has_password INTEGER NOT NULL DEFAULT 0 CHECK (has_password IN (0, 1)),
+          pin_hash TEXT,
+          has_pin INTEGER NOT NULL DEFAULT 0 CHECK (has_pin IN (0, 1)),
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE memberships (
+          membership_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          role TEXT NOT NULL CHECK (role IN ('admin', 'manager', 'storekeeper')),
+          title TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
+          created_at TEXT NOT NULL,
+          deactivated_at TEXT,
+          UNIQUE (tenant_id, user_id),
+          UNIQUE (membership_id, user_id),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (user_id) REFERENCES users(user_id)
+        );
+        CREATE INDEX idx_memberships_tenant_status ON memberships(tenant_id, status);
+
+        INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
+        SELECT 'user:' || id, LOWER(login), password_hash, has_password, pin_hash, has_pin,
+          'active', created_at
+        FROM team_members ORDER BY created_at, rowid;
+
+        INSERT INTO memberships
+          (membership_id, tenant_id, user_id, display_name, role, title, status, created_at, deactivated_at)
+        SELECT id, 'tenant-legacy-default', 'user:' || id, name, role, title,
+          CASE WHEN is_active = 1 THEN 'active' ELSE 'disabled' END,
+          created_at, CASE WHEN is_active = 1 THEN NULL ELSE '${nowIso}' END
+        FROM team_members ORDER BY created_at, rowid;
+
+        CREATE TABLE sessions_v2 (
+          token_hash TEXT PRIMARY KEY,
+          member_id TEXT NOT NULL,
+          user_id TEXT,
+          active_membership_id TEXT,
+          role TEXT NOT NULL,
+          user_name TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          revoked_at TEXT,
+          impersonated_by TEXT,
+          CHECK ((user_id IS NULL) = (active_membership_id IS NULL)),
+          CHECK (active_membership_id IS NULL OR member_id = active_membership_id),
+          FOREIGN KEY (user_id) REFERENCES users(user_id),
+          FOREIGN KEY (active_membership_id, user_id)
+            REFERENCES memberships(membership_id, user_id)
+        );
+
+        INSERT INTO sessions_v2
+          (token_hash, member_id, user_id, active_membership_id, role, user_name,
+           created_at, expires_at, revoked_at, impersonated_by)
+        SELECT s.token_hash, s.member_id,
+          CASE WHEN m.membership_id IS NOT NULL THEN m.user_id ELSE NULL END,
+          CASE WHEN m.membership_id IS NOT NULL THEN m.membership_id ELSE NULL END,
+          s.role, s.user_name, s.created_at, s.expires_at,
+          CASE WHEN m.membership_id IS NULL OR m.status <> 'active' THEN COALESCE(s.revoked_at, '${nowIso}') ELSE s.revoked_at END,
+          s.impersonated_by
+        FROM sessions s
+        LEFT JOIN memberships m ON m.membership_id = s.member_id;
+
+        DROP TABLE sessions;
+        ALTER TABLE sessions_v2 RENAME TO sessions;
+        CREATE INDEX idx_sessions_expires_at ON sessions(expires_at);
+        CREATE INDEX idx_sessions_revoked_at ON sessions(revoked_at);
+        CREATE INDEX idx_sessions_membership ON sessions(active_membership_id);
+
+        ALTER TABLE team_members RENAME TO team_members_legacy;
+        CREATE VIEW team_members AS
+          SELECT m.membership_id AS id, m.display_name AS name, u.login, m.role, m.title,
+            u.pin_hash, u.has_pin, u.password_hash, u.has_password,
+            CASE WHEN m.status = 'active' AND u.status = 'active' THEN 1 ELSE 0 END AS is_active,
+            m.created_at
+          FROM memberships m JOIN users u ON u.user_id = m.user_id;
+
+        CREATE TRIGGER team_members_insert INSTEAD OF INSERT ON team_members
+        BEGIN
+          INSERT INTO users
+            (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
+          VALUES
+            ('user:' || NEW.id, LOWER(COALESCE(NEW.login, NEW.id)), NEW.password_hash,
+             COALESCE(NEW.has_password, 0), NEW.pin_hash, COALESCE(NEW.has_pin, 0),
+             'active',
+             COALESCE(NEW.created_at, '${nowIso}'))
+          ON CONFLICT(user_id) DO UPDATE SET
+            login = excluded.login,
+            password_hash = excluded.password_hash,
+            has_password = excluded.has_password,
+            pin_hash = excluded.pin_hash,
+            has_pin = excluded.has_pin,
+            status = excluded.status;
+
+          INSERT INTO memberships
+            (membership_id, tenant_id, user_id, display_name, role, title, status, created_at, deactivated_at)
+          VALUES
+            (NEW.id, 'tenant-legacy-default', 'user:' || NEW.id, NEW.name, NEW.role,
+             COALESCE(NEW.title, ''), CASE WHEN COALESCE(NEW.is_active, 1) = 1 THEN 'active' ELSE 'disabled' END,
+             COALESCE(NEW.created_at, '${nowIso}'),
+             CASE WHEN COALESCE(NEW.is_active, 1) = 1 THEN NULL ELSE '${nowIso}' END)
+          ON CONFLICT(membership_id) DO UPDATE SET
+            display_name = excluded.display_name,
+            role = excluded.role,
+            title = excluded.title,
+            status = excluded.status,
+            deactivated_at = excluded.deactivated_at;
+        END;
+
+        CREATE TRIGGER team_members_update INSTEAD OF UPDATE ON team_members
+        BEGIN
+          UPDATE users SET
+            login = LOWER(COALESCE(NEW.login, OLD.login)),
+            password_hash = NEW.password_hash,
+            has_password = NEW.has_password,
+            pin_hash = NEW.pin_hash,
+            has_pin = NEW.has_pin
+          WHERE user_id = 'user:' || OLD.id;
+
+          UPDATE memberships SET
+            display_name = NEW.name,
+            role = NEW.role,
+            title = NEW.title,
+            status = CASE WHEN NEW.is_active = 1 THEN 'active' ELSE 'disabled' END,
+            deactivated_at = CASE WHEN NEW.is_active = 1 THEN NULL ELSE COALESCE(deactivated_at, '${nowIso}') END
+          WHERE membership_id = OLD.id;
+
+          UPDATE sessions SET revoked_at = '${nowIso}'
+          WHERE active_membership_id = OLD.id AND revoked_at IS NULL
+            AND (NEW.role <> OLD.role OR NEW.is_active <> OLD.is_active
+              OR COALESCE(NEW.password_hash, '') <> COALESCE(OLD.password_hash, ''));
+        END;
+
+        CREATE TRIGGER team_members_delete INSTEAD OF DELETE ON team_members
+        BEGIN
+          UPDATE memberships SET status = 'disabled',
+            deactivated_at = COALESCE(deactivated_at, '${nowIso}')
+          WHERE membership_id = OLD.id;
+          UPDATE sessions SET revoked_at = '${nowIso}'
+          WHERE active_membership_id = OLD.id AND revoked_at IS NULL;
+        END;
+
+      `);
+
+      const legacyMembers = (db.prepare('SELECT COUNT(*) AS c FROM team_members_legacy').get() as { c: number }).c;
+      const migratedMemberships = (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c;
+      const migratedUsers = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
+      const migratedSessionCount = (db.prepare('SELECT COUNT(*) AS c FROM sessions').get() as { c: number }).c;
+      if (legacyMembers !== migratedMemberships || legacyMembers !== migratedUsers) {
+        throw new Error('0009 identity migration count reconciliation failed');
+      }
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0009 identity migration foreign_key_check failed');
+      }
+      if (originalSessionCount !== migratedSessionCount) {
+        throw new Error('0009 session migration count reconciliation failed');
+      }
+      db.exec('DROP TABLE team_members_legacy;');
+    },
   },];
 
 export function openDatabase(dbPath?: string): SqliteDb {

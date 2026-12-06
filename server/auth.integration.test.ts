@@ -360,6 +360,20 @@ async function run(): Promise<void> {
   assert.equal(managerLogin.status, 200, 'manager password login should succeed');
   const managerSession = await managerLogin.json() as { token: string };
   assert.ok(managerSession.token);
+  const identityDb = new Database(dbPath);
+  try {
+    const identityRow = identityDb.prepare(
+      'SELECT user_id, active_membership_id FROM sessions WHERE token_hash = ?',
+    ).get(crypto.createHash('sha256').update(managerSession.token, 'utf8').digest('hex')) as
+      | { user_id: string; active_membership_id: string }
+      | undefined;
+    assert.deepEqual(identityRow, {
+      user_id: 'user:usr-manager-1',
+      active_membership_id: 'usr-manager-1',
+    }, 'HTTP login session is bound to server-resolved User and Membership');
+  } finally {
+    identityDb.close();
+  }
 
   const managerTeamRead = await request('/api/team', { token: managerSession.token });
   assert.equal(managerTeamRead.status, 403, 'manager cannot read the full team directory');
@@ -417,10 +431,38 @@ async function run(): Promise<void> {
   const validNewEmployee = await request('/api/team', {
     method: 'POST',
     token: directorSession.token,
-    body: { name: 'Password Test', login: 'password_test', role: 'manager', password: 'eight888' },
+    body: {
+      name: 'Password Test',
+      login: 'password_test',
+      role: 'manager',
+      password: 'eight888',
+      tenantId: 'tenant-attacker',
+      userId: 'user-attacker',
+      membershipId: 'membership-attacker',
+      actorId: 'usr-attacker',
+    },
   });
   assert.equal(validNewEmployee.status, 201, 'new team member accepts an 8-character password');
   const passwordTestMember = await validNewEmployee.json() as { id: string };
+  const spoofCheckDb = new Database(dbPath);
+  try {
+    const identity = spoofCheckDb.prepare(`
+      SELECT m.tenant_id, m.user_id
+      FROM memberships m WHERE m.membership_id = ?
+    `).get(passwordTestMember.id) as { tenant_id: string; user_id: string };
+    assert.deepEqual(identity, {
+      tenant_id: 'tenant-legacy-default',
+      user_id: `user:${passwordTestMember.id}`,
+    }, 'client-supplied tenant/user/membership IDs do not control server identity');
+    const actor = spoofCheckDb.prepare(`
+      SELECT actor_id FROM ledger
+      WHERE action = 'team_update' AND details LIKE '%Password Test%'
+      ORDER BY id DESC LIMIT 1
+    `).get() as { actor_id: string | null };
+    assert.equal(actor.actor_id, 'usr-director', 'audit actor comes from the verified Director membership');
+  } finally {
+    spoofCheckDb.close();
+  }
 
   const shortPasswordReset = await request(`/api/team/${passwordTestMember.id}`, {
     method: 'PATCH',
@@ -587,7 +629,7 @@ async function run(): Promise<void> {
   });
   assert.equal(disabledLogin.status, 401, 'disabled member cannot log in again');
 
-  // Deletion revokes sessions before the account disappears.
+  // Legacy DELETE compatibility route revokes sessions and deactivates without deleting identity.
   const seededStorekeeperLogin = await request('/api/auth/login', {
     method: 'POST',
     body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
@@ -598,14 +640,32 @@ async function run(): Promise<void> {
     method: 'DELETE',
     token: directorSession.token,
   });
-  assert.equal(deleteStorekeeper.status, 200, 'admin can delete another member');
+  assert.equal(deleteStorekeeper.status, 200, 'admin can use the legacy DELETE route to deactivate another membership');
   const storekeeperAfterDeletion = await request('/api/team', { token: seededStorekeeperSession.token });
   assert.equal(storekeeperAfterDeletion.status, 401, 'deletion revokes the existing session');
   const deletedLogin = await request('/api/auth/login', {
     method: 'POST',
     body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
   });
-  assert.equal(deletedLogin.status, 401, 'deleted member cannot log in again');
+  assert.equal(deletedLogin.status, 401, 'deactivated membership cannot log in again');
+  const offboardingDb = new Database(dbPath);
+  try {
+    const retained = offboardingDb.prepare(`
+      SELECT m.membership_id, m.status, u.user_id
+      FROM memberships m JOIN users u ON u.user_id = m.user_id
+      WHERE m.membership_id = 'usr-storekeeper'
+    `).get() as { membership_id: string; status: string; user_id: string } | undefined;
+    assert.deepEqual(retained, {
+      membership_id: 'usr-storekeeper',
+      status: 'disabled',
+      user_id: 'user:usr-storekeeper',
+    }, 'DELETE compatibility route deactivates but preserves User and Membership');
+    assert.equal((offboardingDb.prepare(
+      "SELECT COUNT(*) AS c FROM ledger WHERE actor_id = 'usr-director' AND details LIKE '%Деактивировано членство%'",
+    ).get() as { c: number }).c >= 1, true, 'deactivation is audited with the stable actor membership ID');
+  } finally {
+    offboardingDb.close();
+  }
 
   // Invalid credentials use the same public error response for unknown and known accounts.
   const unknownAccountLogin = await request('/api/auth/login', {

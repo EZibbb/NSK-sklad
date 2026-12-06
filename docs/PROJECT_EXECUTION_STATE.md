@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `main`  
+**Рабочая ветка:** `feature/w1-id-foundation-01`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — следующий bounded package ещё не утверждён; W1-F-CLIENT-01 закрыт.
+- **Общий этап:** реализация Wave 1 — выполняется bounded package W1-ID-FOUNDATION-01; W1-F-CLIENT-01 закрыт.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Следующая задача:** `W1-ID-FOUNDATION-01` — owner review/approval bounded identity migration package; реализация не начата.
-- **Статус:** `W1-PREP-03 = DONE_VERIFIED` (§5.18); `W1-PREP-04 = DONE_VERIFIED` (§5.19, design only); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17).
+- **Активная задача:** `W1-ID-FOUNDATION-01` — tenant identity foundation migration; владелец утвердил точный scope раздела §5.19.
+- **Статус:** `IN_PROGRESS`; `W1-PREP-03 = DONE_VERIFIED` (§5.18); `W1-PREP-04 = DONE_VERIFIED` (§5.19, design); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17).
 - **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
-- **Следующий разрешённый шаг:** получить отдельное одобрение точного scope `W1-ID-FOUNDATION-01`; до этого не менять код, схему, тесты, build или CI.
+- **Следующий разрешённый шаг:** завершить migration/store/auth tests, открыть PR и дождаться CI; до PASS не закрывать пакет и не сливать.
 
 ## 2. Подтверждённая исходная база
 
@@ -986,3 +986,43 @@ The first implementation slice after that design must remain narrow and prove on
 ### Следующий разрешённый шаг
 
 Owner review and explicit approval of the exact files, migration, identity mapping, non-destructive deactivation behavior, test boundary and rollback plan for `W1-ID-FOUNDATION-01`. Until then, implementation remains prohibited.
+
+
+## 5.20. W1-ID-FOUNDATION-01 — реализация identity foundation
+
+**Дата старта:** 2026-12-06.  
+**Основание:** явное одобрение владельца в чате после предложения в §5.19.  
+**Статус:** IN_PROGRESS — код и тесты изменены в отдельной ветке; проверки ещё не выполнены.
+
+### Scope и трассировка
+
+Реализация строго ограничена package boundary §5.19.  
+Wave 1 → Master Spec §2–3, §12, §16–18 → AC-CR-ACL-001 / 008 / 011 и AC-CR-SEC-003 (только доказуемые подслучаи) → SPEC-015 NEXORA-AT-084 / 091 / 094 / 095 (только identity/session subcases) → SPEC-016 F-IDENTITY + F-SECURITY. Полные AC/AT не закрываются этим пакетом.
+
+### Изменённые файлы
+
+- `server/db.ts` — миграция `0009_tenant_identity_foundation`: initial tenant, Users, Memberships, session rebuild с composite FK, миграция старых employee IDs как Membership IDs, orphan sessions retained revoked, совместимый `team_members` view + INSTEAD OF triggers, legacy table удаляется после count/FK reconciliation. Blob SHA `bf8b92aaefffdfbf88ceadc3c485354ff2c69b90`.
+- `server/store.ts` — login/issue/verify session использует User + active Membership + active Tenant; проверка роли/имени читается из Membership; старый memberId сохраняется как membership compatibility alias; legacy DELETE через view стал soft-deactivation; Blob SHA `93b500b55831958f7c0b8b365b9c1ca5be5046b5`.
+- `server/legacyImport.ts` — зафиксировано, что legacy JSON employee writes идут через compatibility view и его trigger в canonical Users/Memberships; Blob SHA `9246aca35a5f760c99d42e17d07a66acadd44aef`.
+- `server.ts` + `shared/types.ts` — request auth context получает только server-derived userId/membershipId/tenantId; Blob SHA `8f16c28aeb2c2e21b02ec458b6e6db5b4b4488e9` и `b598739e9e750afcf4a2b6d4b76b4e88cc8b6d2c`.
+- `src/api.ts`, `src/App.tsx`, `src/components/AdminControlView.tsx` — UI использует явный PATCH deactivation вместо физического DELETE; legacy DELETE route остаётся compatibility path, но view trigger не удаляет Membership; Blob SHA `1beae351300396023097c531ec50965123de0710`, `60f63770018bb9447e6aa066516c0b9f730b0405`, `60fc0717baf294c343ff4cc21760e26fad82a78b`.
+- `server/store.test.ts` — migration identity mapping, legacy session preservation/orphan revocation, composite FK mismatch rejection, stable identity and retained deactivation; Blob SHA `e7dc6d4bfbc2fdebd152476c0d2aaef501d184d7`.
+- `server/auth.integration.test.ts` — HTTP session binding, client identity spoof attempts, DELETE compatibility soft deactivation, retained identity and actor attribution; Blob SHA `e06c0ff4de61f364ee79df13506c984f517d3fef`.
+
+### Реальные проверки на текущий момент
+
+- Все изменённые файлы повторно fetched из ветки после update; перечисленные blob SHA подтверждены.
+- Branch создан от main commit `32254973ca34e2e44d98ebb59ad1f32b5e48a1b2`; compare main…branch показывает только 10 файлов, все входят в разрешённый scope; ветка не отстаёт от main.
+- Unit/integration tests, typecheck, build и CI пока НЕ запускались. Не объявлять миграцию/пакет завершёнными до выполнения.
+- Production DB не открывалась и не менялась; миграция проверяется только в disposable test DB через test suite.
+
+### Текущие риски для проверки
+
+- Проверить SQLite execution миграции 0009, INSTEAD OF trigger write paths, foreign_key_check и старые migration fixtures.
+- Проверить login/setup/legacy import и тесты, которые читают совместимый view.
+- Проверить TypeScript request context, UI callback rename и PR CI.
+- После успешных тестов проверить точный PR diff на scope, затем post-merge CI только после отдельного согласования merge. Production data migration не входит в этот пакет.
+
+### Следующий шаг
+
+Открыть draft PR из `feature/w1-id-foundation-01`, запустить CI и устранить только выявленные ошибки в границах §5.19. До PASS статус остаётся IN_PROGRESS / READY_FOR_REVIEW; AC baseline не повышать.
