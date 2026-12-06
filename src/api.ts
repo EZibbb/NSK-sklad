@@ -27,6 +27,48 @@ import {
 
 let authTokenInMemory: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+let sessionGeneration = 0;
+
+export class StaleSessionRequestError extends Error {
+  constructor() {
+    super('Запрос относится к завершённой сессии');
+    this.name = 'StaleSessionRequestError';
+  }
+}
+
+export function getSessionGeneration(): number {
+  return sessionGeneration;
+}
+
+export function advanceSessionGeneration(): number {
+  sessionGeneration += 1;
+  return sessionGeneration;
+}
+
+export function isSessionGenerationCurrent(generation: number): boolean {
+  return generation === sessionGeneration;
+}
+
+export function isStaleSessionRequestError(error: unknown): boolean {
+  return error instanceof StaleSessionRequestError;
+}
+
+function assertSessionGeneration(generation: number): void {
+  if (!isSessionGenerationCurrent(generation)) {
+    throw new StaleSessionRequestError();
+  }
+}
+
+async function awaitSessionResult<T>(promise: Promise<T>, generation: number): Promise<T> {
+  try {
+    const result = await promise;
+    assertSessionGeneration(generation);
+    return result;
+  } catch (error) {
+    assertSessionGeneration(generation);
+    throw error;
+  }
+}
 
 export function getSessionToken(): string | null {
   return authTokenInMemory;
@@ -45,20 +87,24 @@ async function apiRequest<T>(
   options: RequestInit = {},
   opts: { notifyUnauthorized?: boolean } = {},
 ): Promise<T> {
+  const requestGeneration = sessionGeneration;
+  const requestToken = authTokenInMemory;
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
   headers.set('X-Requested-With', 'OpticStock');
-  if (authTokenInMemory && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${authTokenInMemory}`);
+  if (requestToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${requestToken}`);
   }
 
-  const response = await fetch(url, {
+  const response = await awaitSessionResult(fetch(url, {
     ...options,
     credentials: 'include',
     headers,
-  });
+  }), requestGeneration);
+  assertSessionGeneration(requestGeneration);
+
   if (!response.ok) {
     let message = `Ошибка запроса (${response.status})`;
     try {
@@ -67,13 +113,63 @@ async function apiRequest<T>(
     } catch {
       // Ignore parse error
     }
-    if (response.status === 401 && opts.notifyUnauthorized !== false) {
+    assertSessionGeneration(requestGeneration);
+    if (
+      response.status === 401 &&
+      opts.notifyUnauthorized !== false &&
+      authTokenInMemory === requestToken
+    ) {
       authTokenInMemory = null;
       unauthorizedHandler?.();
     }
     throw new Error(message);
   }
-  return (await response.json()) as T;
+  const data = await awaitSessionResult(response.json() as Promise<T>, requestGeneration);
+  assertSessionGeneration(requestGeneration);
+  return data;
+}
+
+async function downloadCsvFile(url: string, fileName: string, errorMessage: string): Promise<void> {
+  const requestGeneration = sessionGeneration;
+  const requestToken = authTokenInMemory;
+  const headers = new Headers();
+  headers.set('X-Requested-With', 'OpticStock');
+  if (requestToken) {
+    headers.set('Authorization', `Bearer ${requestToken}`);
+  }
+
+  const response = await awaitSessionResult(fetch(url, { credentials: 'include', headers }), requestGeneration);
+  assertSessionGeneration(requestGeneration);
+  if (!response.ok) {
+    let message = errorMessage;
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data?.error) message = data.error;
+    } catch {
+      // Ignore parse error
+    }
+    assertSessionGeneration(requestGeneration);
+    if (response.status === 401 && authTokenInMemory === requestToken) {
+      authTokenInMemory = null;
+      unauthorizedHandler?.();
+    }
+    throw new Error(message);
+  }
+
+  const blob = await awaitSessionResult(response.blob(), requestGeneration);
+  assertSessionGeneration(requestGeneration);
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    assertSessionGeneration(requestGeneration);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export const api = {
@@ -118,6 +214,8 @@ export const api = {
   },
 
   async logout(): Promise<{ ok: boolean }> {
+    const requestGeneration = sessionGeneration;
+    const requestToken = authTokenInMemory;
     try {
       return await apiRequest<{ ok: boolean }>(
         '/api/auth/logout',
@@ -125,7 +223,9 @@ export const api = {
         { notifyUnauthorized: false },
       );
     } finally {
-      authTokenInMemory = null;
+      if (isSessionGenerationCurrent(requestGeneration) && authTokenInMemory === requestToken) {
+        authTokenInMemory = null;
+      }
     }
   },
 
@@ -297,40 +397,12 @@ export const api = {
     if (params.dateFrom?.trim()) qs.set('dateFrom', params.dateFrom.trim());
     if (params.dateTo?.trim()) qs.set('dateTo', params.dateTo.trim());
     if (params.search?.trim()) qs.set('search', params.search.trim());
-
-    const headers = new Headers();
-    headers.set('X-Requested-With', 'OpticStock');
-    if (authTokenInMemory) {
-      headers.set('Authorization', `Bearer ${authTokenInMemory}`);
-    }
     const queryStr = qs.toString();
-    const res = await fetch(`/api/ledger/export${queryStr ? `?${queryStr}` : ''}`, {
-      credentials: 'include',
-      headers,
-    });
-    if (!res.ok) {
-      let message = 'Не удалось выгрузить журнал аудита';
-      try {
-        const data = (await res.json()) as { error?: string };
-        if (data?.error) message = data.error;
-      } catch {
-        // Ignore parse error
-      }
-      if (res.status === 401) {
-        authTokenInMemory = null;
-        unauthorizedHandler?.();
-      }
-      throw new Error(message);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `opticstock-audit-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    await downloadCsvFile(
+      `/api/ledger/export${queryStr ? `?${queryStr}` : ''}`,
+      `opticstock-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+      'Не удалось выгрузить журнал аудита',
+    );
   },
 
   createReserve(payload: {
@@ -498,28 +570,11 @@ export const api = {
   },
 
   async downloadExportCsv(): Promise<void> {
-    const headers = new Headers();
-    headers.set('X-Requested-With', 'OpticStock');
-    if (authTokenInMemory) {
-      headers.set('Authorization', `Bearer ${authTokenInMemory}`);
-    }
-    const res = await fetch('/api/csv/export', { credentials: 'include', headers });
-    if (!res.ok) {
-      if (res.status === 401) {
-        authTokenInMemory = null;
-        unauthorizedHandler?.();
-      }
-      throw new Error('Не удалось выгрузить CSV');
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `opticstock-export-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    await downloadCsvFile(
+      '/api/csv/export',
+      `opticstock-export-${new Date().toISOString().slice(0, 10)}.csv`,
+      'Не удалось выгрузить CSV',
+    );
   },
 };
 

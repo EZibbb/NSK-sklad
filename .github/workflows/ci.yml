@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - 'feature/**'
 
 permissions:
   contents: read
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   verify:
     name: Typecheck, tests and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -31,13 +32,30 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium for browser acceptance tests
+        run: npx playwright install --with-deps chromium
 
       - name: TypeScript check
         run: npm run lint
 
-      - name: Run tests
+      - name: Run server tests
         run: npm test
+
+      - name: Run browser acceptance tests
+        run: npm run test:e2e
 
       - name: Build application
         run: npm run build
+
+      - name: Upload browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w1-f-client-session-isolation-playwright
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

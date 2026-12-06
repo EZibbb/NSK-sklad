@@ -1,7 +1,8 @@
 # NEXORA — журнал текущего исполнения
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
-**Ветка:** `main`  
+**Основная ветка:** `main`  
+**Рабочая ветка:** `feature/w1-f-client-session-isolation`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -10,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** подготовка к реализации.
+- **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** `W1-PREP-01` — подготовить bounded Wave 1 implementation package с доказательной привязкой к исходному коду.
-- **Статус:** `IN_PROGRESS` — read-only обследование исходников начато; bounded package ещё не готов.
-- **Код:** изменения не разрешены в рамках этой задачи.
-- **Тесты/build:** не запускать в рамках этой задачи.
-- **Следующий разрешённый шаг:** read-only обследовать текущие исходники и тесты Wave 1, затем подготовить точный change package; запросить отдельное явное разрешение до любых изменений кода.
+- **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
+- **Статус:** `READY_FOR_REVIEW` — исправление stale mutation continuation подтверждено focused source review; полный CI PASS на актуальном HEAD. PR #21 ожидает owner review/решения о merge.
+- **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
+- **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
+- **Следующий разрешённый шаг:** owner review PR #21 и отдельное явное решение о merge. До такого решения не сливать PR и не начинать следующий implementation package.
 
 ## 2. Подтверждённая исходная база
 
@@ -32,7 +33,9 @@
 
 Статусы baseline относятся к оценке реализации на дату аудита. Их нельзя трактовать как процент готовности документации или как подтверждение завершённой реализации.
 
-## 3. Активная задача — W1-PREP-01
+## 3. Завершённая задача подготовки — W1-PREP-01
+
+**Статус:** DONE — read-only обследование завершено, первый bounded implementation package подготовлен и утверждён владельцем.
 
 ### Цель
 
@@ -393,3 +396,238 @@ No test, build, package install, source edit or CI change was performed.
 ### Разрешение
 
 До отдельного явного подтверждения не менять перечисленные файлы, не устанавливать Playwright, не запускать тесты/build и не менять CI. Следующий шаг после подтверждения — реализовать только W1-F-CLIENT-01, выполнить его Definition of Done и зафиксировать доказательства в этом журнале.
+
+## 5.7. W1-F-CLIENT-01 — implementation checkpoint 1
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS.
+
+### Разрешение владельца
+Пользователь ответил «го» на прямой запрос разрешения реализовать W1-F-CLIENT-01 вместе с Playwright, browser tests и CI. Изменения выполняются только в feature branch; merge в main не выполнялся.
+
+### Реализованные изменения в branch
+- `src/api.ts`: session generation counter; generation/token snapshot per request; stale response rejection before JSON parsing/result delivery; stale 401 cannot clear newer token or invoke unauthorized handler; both CSV export paths share guarded downloader and re-check generation before Blob processing and before triggering download.
+- `src/App.tsx`: generation advances on authenticated identity application and auth-gate reset; identity/session reset clears member, role, display name, permissions, impersonation, snapshot, modals, active section, mobile menu, currency mode, warehouse filter, operation flags and toast; snapshot load is generation-bound and hides old snapshot while next identity loads; stale request errors are suppressed in app-level error/toast paths.
+- `e2e/session-isolation.spec.ts`: synthetic A/B actor browser scenarios for delayed old successful state response, stale old 401, role/snapshot reset after logout/login, impersonation switch, currency reset and stale CSV download suppression.
+- `playwright.config.ts`: Chromium browser runner against isolated Vite dev server.
+- `package.json` + `package-lock.json`: pinned `@playwright/test@1.57.0` and `test:e2e` script.
+- `.github/workflows/ci.yml`: npm ci, Playwright Chromium install, typecheck, server tests, browser acceptance tests, build and 14-day artifact upload. Runner pinned to `ubuntu-24.04` after first run showed Playwright 1.57.0 cannot install on the then-selected `ubuntu-26.04`.
+
+### Git / PR
+- Branch: `feature/w1-f-client-session-isolation`
+- PR: [#21](https://github.com/EZibbb/NSK-sklad/pull/21)
+- Latest branch commit at this checkpoint: `d06180832d455d76a49410d3c753c6685e9e9cc8`
+- PR is open and ready for review; not merged.
+- Changed files: 7; scope remains bounded to the approved package.
+
+### CI evidence so far
+- Run `47681199983`, job `146182402483`.
+- `npm ci --no-audit --no-fund`: PASS (168 packages installed).
+- Initial `npx playwright install --with-deps chromium`: FAIL before typecheck/tests/build because GitHub runner resolved `ubuntu-latest` to `ubuntu-26.04`, unsupported by Playwright 1.57.0.
+- Corrective change: `.github/workflows/ci.yml` now uses `ubuntu-24.04`; post-write fetch confirmed.
+- No typecheck, server tests, browser tests or build have passed yet. Awaiting new CI run after runner pin.
+
+### AC / test status
+- Scope: `AC-CR-SYNC-004` / `NEXORA-AT-123`; `AC-CR-SEC-004` / `NEXORA-AT-135`.
+- Fixtures: SPEC-016 `F-IDENTITY` + `F-SECURITY`.
+- `AC-CR-SYNC-003` / `NEXORA-AT-122` remains explicitly out of scope.
+- No AC status promoted; no test status promoted to PASS. Initial CI environment failure is not an application test result.
+
+### Remaining work
+1. Confirm the new PR CI run uses ubuntu-24.04.
+2. Resolve any typecheck, server-test, browser-test or build failures.
+3. Verify Playwright report/artifacts are uploaded.
+4. Review actual source diff and acceptance coverage; only then set READY_FOR_REVIEW or DONE_VERIFIED as warranted.
+5. Keep PR unmerged until review/acceptance is complete.
+
+## 5.8. W1-F-CLIENT-01 — CI checkpoint 2: browser fixture correction
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — first full CI reached browser tests; fixture corrected, rerun required.
+
+### CI run 977
+- Run: `47681405895`; job: `146183117116`; tested merge commit: `a7d4a42477ac395e1329cdde5a5d63e11e04a67b`.
+- Runner: Ubuntu 24.04.5 LTS.
+- `npm ci --no-audit --no-fund`: PASS (168 packages).
+- Playwright Chromium installation: PASS.
+- `npm run lint`: PASS.
+- `npm test`: PASS — store suite reported 91 tests passed; HTTP auth integration and multi-process auth tests passed.
+- `npm run test:e2e`: FAIL — all 3 scenarios stopped at visibility assertions for synthetic product names. Source inspection confirmed CatalogView intentionally collapses zero-stock categories on initial render; the test fixture had stock zero and therefore the product row was correctly hidden. This was a test-fixture visibility error, not evidence of stale session leakage or an application runtime error.
+- Build was skipped because browser tests failed.
+- Browser failure artifacts uploaded: artifact ID `16000933801`, SHA256 `868f705b580c0e6c30f46385095c6b263eff54678691ed24aaedbca97f9cdb25`.
+
+### Corrective action
+- Updated only `e2e/session-isolation.spec.ts`: synthetic products now carry one fixture stock unit so their category is expanded by the existing default UI behavior.
+- Post-write fetch confirmed `warehouses: { fixture: { stock: 1, transit: 0, reserve: 0 } }`.
+- New test commit: `2dfdb73cd041185e019b670c0248582b60360f00`.
+- No production source changes made in this corrective action.
+
+### Next step
+Trigger a fresh PR CI run on the latest branch head. Review browser assertions and traces; if the tests reach actual session checks, fix only demonstrated issues. Build remains unverified until the browser suite passes. Do not promote AC or test statuses yet.
+
+## 5.9. W1-F-CLIENT-01 — final verification checkpoint
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** READY_FOR_REVIEW — package CI-verified; owner review/merge pending.
+
+### Final source review
+- `src/api.ts`: all JSON API responses and both raw CSV export paths capture request generation and token; `awaitSessionResult` converts stale HTTP and network-level failures into `StaleSessionRequestError`; 401 handling only runs while the captured generation/token remain current; CSV download checks generation before Blob processing and before triggering the browser download.
+- `src/App.tsx`: identity boundaries advance generation; prior snapshot is cleared before rendering the new identity; identity, role, permissions, impersonation, active section, mobile menu, currency/filter state, modal state, transient flags and toast are reset; snapshot application and stale operation feedback are generation guarded.
+- No server session transport, tenant/ACL migration, database schema, production deployment or unrelated Wave 1 work changed.
+- Browser suite is synthetic and deterministic; it verifies the client boundary and does not claim production tenant isolation or server-side mutation cancellation.
+
+### Final CI evidence — run 995
+- Run: `47682581593`; job: `146186904096`; event: pull_request.
+- Branch head / tested commit: `be8c6ca3d3eb3f874e9bd04c54e625bb7a5c8e73`.
+- Runner: Ubuntu 24.04.5; Node 22.
+- `npm ci --no-audit --no-fund`: PASS.
+- Playwright Chromium install: PASS.
+- `npm run lint`: PASS.
+- `npm test`: PASS — 91 store tests; HTTP auth integration tests passed, including multi-process auth checks.
+- `npm run test:e2e`: PASS — 6 tests, 1 worker, 12.4 seconds.
+- `npm run build`: PASS — Vite production build completed.
+- GitHub Actions evidence artifact: ID `16002055536`; name `w1-f-client-session-isolation-playwright`; SHA256 `8be5a2cdea43cbc7ac67c4719d907cba90c921fa1d526388ab1fa29eb0dd1a27`; expires 2026-12-20.
+
+### Browser scenarios executed
+1. AT-123 — delayed successful response from A after logout/login B cannot overwrite B.
+2. AT-123 — stale network failure from A cannot affect B.
+3. AT-123 / AT-135 — delayed reserve mutation callback from A cannot write into B.
+4. AT-135 — session expiry during reserve form submission clears the open modal before next login.
+5. AT-135 — stale 401 from A cannot clear B or restore A permissions.
+6. AT-123 / AT-135 — impersonation switch resets UI/currency state and blocks a delayed CSV download from the previous session.
+
+### Acceptance and traceability limitation — intentionally not overstated
+- Bounded implementation evidence is complete for the current legacy client session boundary.
+- SPEC-015 remains `TEST DESIGN v0.2 — NOT APPROVED FOR IMPLEMENTATION`; its full AT-123/AT-135 definitions include additional fixtures/layers and, for AT-135, quote-detail state that does not exist in the current legacy application. Its rows remain `DESIGN_COMPLETE_BLOCKED`; this package does not silently rewrite the approved test design or mark the full criteria PASS.
+- `AC-CR-SYNC-004` and `AC-CR-SEC-004` baseline dispositions are unchanged. No `IMPLEMENTED_VERIFIED` promotion is made. The test suite demonstrates this bounded client slice, not the entirety of future NEXORA acceptance behavior.
+- `AC-CR-SYNC-003` / `NEXORA-AT-122` remains out of scope.
+
+### Git / review state
+- Branch: `feature/w1-f-client-session-isolation`.
+- PR: [#21 — client session isolation](https://github.com/EZibbb/NSK-sklad/pull/21).
+- Latest commit: `5ca496a5a7b77a9b900ae2b263b4f9438a3d9594`.
+- PR is open and ready for owner review; not merged. Main branch remains unchanged by this package.
+- Next: owner reviews PR #21 and explicitly authorizes merge. After merge, select the next bounded Wave 1 package from the existing roadmap; do not create a new audit or new AC.
+## 5.10. W1-F-CLIENT-01 — review checkpoint: follow-up snapshot race
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — CI зелёный, но review обнаружил дополнительный race; merge заблокирован до исправления.
+
+### Последняя CI-проверка
+- Run #997: `47682904754`; job `146187818920`.
+- Tested head: `a0bfdc679d698d746f7dd755c257a00d59027e41`.
+- Результат: PASS — dependency install, Chromium, TypeScript, server tests (91 store tests + HTTP auth integration), Playwright 6/6, production build.
+- Evidence artifact: `16001777646`, SHA256 `290a32c1e23b9621f9463d0deb398eea5f19b3e7eabf8203ec946e6df11d1ba6`.
+
+### Найденный дефект review
+- `src/App.tsx` текущий blob SHA: `7754ac21d47aa6dcfa608f9e8c395ca6121838fc`.
+- `loadSnapshot()` возвращает `false`, если generation устарел во время follow-up `/api/state`.
+- Ряд mutation handlers делает `await api.<mutation>(); await loadSnapshot(); showToast(...)` и игнорирует результат `loadSnapshot()`.
+- Сценарий: mutation A успешно завершилась в generation A; follow-up snapshot A задержан; пользователь переключается на B; snapshot guard корректно возвращает `false`, но вызывающий callback продолжает выполнение и может показать toast/вернуть результат из A в сессии B.
+- Затрагивает повторяющиеся transfer/reserve/admin/modal continuations. Это не доказывает утечку snapshot data, но нарушает DoD о запрете stale callbacks/side effects.
+
+### Review action
+- PR #21 review comment опубликован: review ID `6212277066`, commit `a0bfdc679d698d746f7dd755c257a00d59027e41`.
+- Inline comment: `src/App.tsx:609`.
+- Требование исправления: сохранять initiating generation и прекращать continuation после каждого await, если generation изменилась; либо gate side effects/result on successful current-generation snapshot reload. Применить ко всем повторяющимся handlers.
+- Добавить browser regression: A mutation returns success → hold its follow-up `/api/state` → switch/login B → release A snapshot → assert no A toast/result/state appears under B.
+- После исправления выполнить полный CI и повторный source review.
+
+### Ограничения
+- PR остаётся открытым и не слитым; `main` не менялся.
+- AC baseline, SPEC-015 statuses и scope пакета не изменять.
+- Следующий пакет Wave 1 не начинать до закрытия W1-F-CLIENT-01.
+
+## 5.11. W1-F-CLIENT-01 — regression test correction after CI #1005
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — test-only correction committed; full CI rerun pending.
+
+### CI #1005 result
+- Run: `47683501124`; job: `146189771681`; tested PR head: `3032d2b29aa883000856f7085ebf9a6a4961c360`.
+- TypeScript: PASS.
+- Server tests: PASS — 91 store tests; HTTP auth integration and multi-process auth checks passed.
+- Browser suite: FAIL — 6/7 passed. The seventh follow-up-snapshot race scenario timed out clicking `Выйти` because the still-open reserve modal correctly intercepted pointer events. This was a test interaction issue; the held mutation continuation remained pending as intended. Production build was skipped after the browser failure.
+- Failure artifact: `16001164815`, SHA256 `b2c807658203d2e2107c21680153dc01d3a07dad4e7b40328158ae23bd05e4f1`.
+
+### Corrective test-only change
+- File: `e2e/session-isolation.spec.ts`.
+- Before logout in the pending follow-up-snapshot scenario, explicitly close the reserve modal using its accessible `Закрыть окно` button; then switch identity while the follow-up snapshot remains held.
+- No production source, scope, AC disposition, or SPEC-015 status changed.
+- Commit: `65b2c2dce267061acee4e93b595d9e895a34359f`.
+- Blob SHA after post-write fetch: `1b7dae47d8bb45c6a97ec3f72fa39e91818cdc39`; exact replacement verified.
+
+### Next step
+- Wait for and inspect the full CI run on head `65b2c2dce267061acee4e93b595d9e895a34359f`.
+- Require all browser scenarios and production build to pass; then repeat focused source review of stale mutation continuations.
+- Keep PR #21 open and unmerged. Do not start another Wave 1 package.
+
+
+## 5.12. W1-F-CLIENT-01 — correction after CI #1009
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — test interaction corrected; full CI rerun pending.
+
+### CI #1009
+- PR run: `47683912793`; push run: `47683908310`; tested PR merge commit: `1c84d8751ea19df6d615d2251e973454ad70c065`; head commit at run: `7552286ffa4b7b758b3e5a803bd138654b99c912`.
+- TypeScript: PASS.
+- Server tests: PASS — 91 store tests; HTTP auth integration and multi-process auth checks passed.
+- Browser suite: FAIL — 5/7 passed. Both failures were test interaction timeouts around the reserve modal, not assertion failures showing cross-session state leakage:
+  1. First reserve scenario clicked `Отмена`, which already closes/unmounts the modal, then incorrectly waited for a second `Закрыть окно` button that no longer existed.
+  2. Follow-up snapshot scenario left the reserve modal open, so its dialog overlay intercepted the logout click.
+- Production build: SKIPPED because browser tests failed.
+- Evidence artifact: `16002198695`; SHA256 `cc0fbd00d8bd799055d67457af98f5a9b9f5f143c8cac69b7a828d79d25dbfbd`.
+
+### Corrective test-only change
+- File: `e2e/session-isolation.spec.ts`.
+- First scenario: retain user-like `Отмена` action and assert the reserve dialog is gone; remove the redundant close-button click.
+- Follow-up snapshot scenario: explicitly close the still-open reserve modal with its accessible `Закрыть окно` control before logout, while keeping the follow-up snapshot held.
+- No application source, package scope, AC disposition, or SPEC-015 status changed.
+- Code commit: `19b5a2af28a2eb4f7fcfb4c73370fa102d69bfa7`.
+- Pre-write blob SHA: `1b7dae47d8bb45c6a97ec3f72fa39e91818cdc39`.
+- Post-write blob SHA: `6c0a9529e07818e576261eecc66392a9a2d38e6c`; exact replacement verified by fresh fetch.
+
+### Next step
+- Inspect CI on the latest branch head after this test-only correction.
+- Require all 7 browser tests and production build to pass; then perform the focused source review of stale mutation continuations.
+- Keep PR #21 open and unmerged. Do not start another Wave 1 package.
+
+
+## 5.13. W1-F-CLIENT-01 — stale continuation review and final CI checkpoint
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** READY_FOR_REVIEW — bounded implementation и проверки завершены; ожидается owner review/решение о merge.
+
+### CI на актуальном PR HEAD
+- PR workflow run: `47684422477`; job: `146192728662`.
+- Tested HEAD: `3476f52dd9ce7afd61ed19bf841d33376f67720d`.
+- Итог: SUCCESS.
+- TypeScript check: PASS.
+- Server tests: PASS — 91 store tests; HTTP auth integration и multi-process auth race/rate-limit checks прошли.
+- Browser acceptance: PASS — 7/7 Playwright tests.
+- Production build: PASS.
+- Browser evidence artifact: `16002561615`; SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`.
+
+### Focused source review после исправления
+- `src/App.tsx`, blob SHA `b33dae305bfc89dfd4decf9adb1ac439f14e7dc5`: повторно просмотрены все mutation callbacks, затронутые review. Каждый callback фиксирует initiating generation, проверяет её после mutation await и прекращает выполнение, если `reloadSnapshotForGeneration(generation)` возвращает false. Success toast/result не публикуются после смены сессии.
+- Проверены также auth/setup/login/impersonation continuations: generation проверяется после сетевых await; snapshot reload не даёт устаревшей сессии записать данные; post-await toast дополнительно gated текущей generation.
+- `src/api.ts`, blob SHA `544d601ea7924c4e8faac3a564670904c534f863`: API response, JSON body, обе CSV export ветки, blob и фактический download защищены captured generation; stale 401 не сбрасывает token новой сессии.
+- `e2e/session-isolation.spec.ts`, blob SHA `6c0a9529e07818e576261eecc66392a9a2d38e6c`: добавлен точный regression timing — mutation A успешно завершается, follow-up snapshot A удерживается, пользователь переключается на B, snapshot A отпускается; тест проверяет отсутствие toast A и данных A в B. Весь набор 7/7 прошёл в CI.
+- Review comment `4818067842` / review `6212277066` на `src/App.tsx` остаётся в истории PR; исправление и regression test подтверждены на текущем HEAD. Сам факт наличия comment не трактуется как автоматическое formal resolution.
+
+### Границы и остаточные ограничения
+- PR #21 остаётся OPEN, NOT MERGED; base `main` не менялся.
+- Полные AC baseline dispositions не повышались. Это закрывает только bounded client slice пакета; SPEC-015 full AT-123/AT-135 остаётся за пределами этой приёмки, в частности отсутствующий в legacy UI quote-detail слой.
+- `AC-CR-SYNC-003` / `NEXORA-AT-122`, серверный session transport/CSRF, impersonation exit policy и tenant/ACL work остаются out of scope.
+- Следующий Wave 1 package не начинать до merge/закрытия W1-F-CLIENT-01.
+
+### Git
+- Branch HEAD: `3476f52dd9ce7afd61ed19bf841d33376f67720d`.
+- Journal pre-write blob SHA: `63fe9eab0375905a484cb39cc6eb3b6ced1545ae`.

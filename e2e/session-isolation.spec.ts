@@ -1,0 +1,395 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+const accounts = [
+  { id: 'actor-a', name: 'Actor A' },
+  { id: 'actor-b', name: 'Actor B' },
+];
+
+const rolePermissions = {
+  admin: {
+    canViewCatalog: true, canReserve: true, canFulfillReserve: true, canTransfer: true,
+    canAdjustStock: true, canEditPrices: true, canEditProducts: true, canManageFx: true,
+    canImportCsv: true, canManageWarehouses: true, canManageTeam: true,
+  },
+  manager: {
+    canViewCatalog: true, canReserve: true, canFulfillReserve: false, canTransfer: false,
+    canAdjustStock: false, canEditPrices: false, canEditProducts: false, canManageFx: false,
+    canImportCsv: false, canManageWarehouses: false, canManageTeam: false,
+  },
+};
+
+function session(actor: 'a' | 'b', impersonatedBy: string | null = null) {
+  const isA = actor === 'a';
+  return {
+    token: isA ? 'synthetic-token-a' : 'synthetic-token-b',
+    memberId: isA ? 'actor-a' : 'actor-b',
+    login: isA ? 'actor-a' : 'actor-b',
+    role: isA ? 'admin' : 'manager',
+    userName: isA ? 'Actor A' : 'Actor B',
+    permissions: isA ? rolePermissions.admin : rolePermissions.manager,
+    impersonatedBy,
+  };
+}
+
+function snapshot(label: string) {
+  return {
+    products: [{
+      id: `product-${label}`,
+      sku: `SKU-${label}`,
+      name: `${label} private inventory`,
+      category: 'Synthetic',
+      subgroup: '',
+      subcategory: 'Test',
+      minStock: 0,
+      pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
+      warehouses: { fixture: { stock: 1, transit: 0, reserve: 0 } },
+      updatedAt: '2026-01-15T10:00:00.000Z',
+    }],
+    transfers: [],
+    reservations: [],
+    ledgerCount: 0,
+    fx: {
+      usdToRub: 90, cbrRate: 90, markupPercent: 0, manualOverride: null,
+      source: 'fixture', updatedAt: '2026-01-15T10:00:00.000Z', cbrDate: '2026-01-15',
+    },
+    warehouses: [{ id: 'fixture', code: 'TST', city: 'Test City', shortName: 'Test', address: '', sortOrder: 0, isActive: true }],
+    accountOptions: accounts,
+    teamMembers: label === 'A' ? [{ id: 'actor-b', name: 'Actor B', login: 'actor-b', role: 'manager', title: 'Менеджер', hasPassword: true, isActive: true, createdAt: '2026-01-15T10:00:00.000Z' }] : [],
+  };
+}
+
+async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort') {
+  let releaseDelayed!: () => void;
+  let markDelayedFinished!: () => void;
+  let markDelayedStarted!: () => void;
+  let releaseExport!: () => void;
+  let markExportStarted!: () => void;
+  let markExportFinished!: () => void;
+  let releaseMutation!: () => void;
+  let markMutationStarted!: () => void;
+  let markMutationFinished!: () => void;
+  let holdFollowupSnapshot = false;
+  let releaseFollowupSnapshot!: () => void;
+  let markFollowupSnapshotStarted!: () => void;
+  let markFollowupSnapshotFinished!: () => void;
+  let actorAStateRequests = 0;
+  const mutationGate = new Promise<void>((resolve) => { releaseMutation = resolve; });
+  const mutationStarted = new Promise<void>((resolve) => { markMutationStarted = resolve; });
+  const mutationFinished = new Promise<void>((resolve) => { markMutationFinished = resolve; });
+  const followupSnapshotGate = new Promise<void>((resolve) => { releaseFollowupSnapshot = resolve; });
+  const followupSnapshotStarted = new Promise<void>((resolve) => { markFollowupSnapshotStarted = resolve; });
+  const followupSnapshotFinished = new Promise<void>((resolve) => { markFollowupSnapshotFinished = resolve; });
+  const exportGate = new Promise<void>((resolve) => { releaseExport = resolve; });
+  const exportStarted = new Promise<void>((resolve) => { markExportStarted = resolve; });
+  const exportFinished = new Promise<void>((resolve) => { markExportFinished = resolve; });
+  const delayedGate = new Promise<void>((resolve) => { releaseDelayed = resolve; });
+  const delayedStarted = new Promise<void>((resolve) => { markDelayedStarted = resolve; });
+  const delayedFinished = new Promise<void>((resolve) => { markDelayedFinished = resolve; });
+
+  await page.route('**/api/auth/bootstrap', async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        authenticated: false,
+        needsInitialSetup: false,
+        session: null,
+        accounts,
+        setupAccounts: [],
+      }),
+    });
+  });
+
+  await page.route('**/api/auth/login', async (route: Route) => {
+    const body = route.request().postDataJSON() as { memberId?: string };
+    const actor = body.memberId === 'actor-a' ? 'a' : 'b';
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(session(actor)) });
+  });
+
+  await page.route('**/api/auth/impersonate', async (route: Route) => {
+    const impersonated = session('b', 'Actor A');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(impersonated) });
+  });
+
+  await page.route('**/api/auth/logout', async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  await page.route('**/api/reserves', async (route: Route) => {
+    const payload = route.request().postDataJSON() as { clientName?: string };
+    if (
+      route.request().headers().authorization === 'Bearer synthetic-token-a' &&
+      payload.clientName === 'Expire session A'
+    ) {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Synthetic session expired during reserve submit' }),
+      });
+      return;
+    }
+    if (
+      route.request().headers().authorization === 'Bearer synthetic-token-a' &&
+      payload.clientName === 'Snapshot race A'
+    ) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-snapshot-race-a', status: 'active' }) });
+      return;
+    }
+    if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
+      markMutationStarted();
+      await mutationGate;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-a', status: 'active' }) });
+      markMutationFinished();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-b', status: 'active' }) });
+  });
+
+  await page.route('**/api/csv/export', async (route: Route) => {
+    if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
+      markExportStarted();
+      await exportGate;
+      await route.fulfill({ status: 200, contentType: 'text/csv', body: 'sku,name\\nA,private' });
+      markExportFinished();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'text/csv', body: 'sku,name\\nB,private' });
+  });
+
+  await page.route('**/api/state', async (route: Route) => {
+    const authorization = route.request().headers().authorization;
+    if (authorization === 'Bearer synthetic-token-a') {
+      actorAStateRequests += 1;
+      if (actorAStateRequests === 2 && holdFollowupSnapshot) {
+        markFollowupSnapshotStarted();
+        await followupSnapshotGate;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(snapshot('A')),
+        });
+        markFollowupSnapshotFinished();
+        return;
+      }
+      markDelayedStarted();
+      await delayedGate;
+      if (delayedStatus === 'abort') {
+        await route.abort('failed');
+        markDelayedFinished();
+        return;
+      }
+      if (delayedStatus === 401) {
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Expired synthetic actor A session' }),
+        });
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(snapshot('A')),
+        });
+      }
+      markDelayedFinished();
+      return;
+    }
+    if (authorization === 'Bearer synthetic-token-b') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(snapshot('B')),
+      });
+      return;
+    }
+    await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthorized' }) });
+  });
+
+  return {
+    releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished,
+    releaseMutation, mutationStarted, mutationFinished,
+    holdNextFollowupSnapshot: () => { holdFollowupSnapshot = true; },
+    releaseFollowupSnapshot, followupSnapshotStarted, followupSnapshotFinished,
+  };
+}
+
+async function loginAs(page: Page, actor: 'a' | 'b') {
+  await page.getByRole('button', { name: new RegExp(`Actor ${actor.toUpperCase()}`) }).click();
+  await page.getByPlaceholder('Введите пароль').fill('synthetic-password');
+  await page.getByRole('button', { name: 'Войти в систему' }).click();
+}
+
+async function switchFromAtoB(page: Page) {
+  await page.getByRole('button', { name: 'Выйти' }).click();
+  await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
+  await loginAs(page, 'b');
+  await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+  await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+}
+
+test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
+  test('AT-123: a delayed successful response from actor A cannot overwrite actor B', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+
+    await switchFromAtoB(page);
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+
+    await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+  });
+
+  test('AT-123: a stale network failure from actor A cannot affect actor B', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 'abort');
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+
+    await switchFromAtoB(page);
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+    await expect(page.getByText('Вход в складскую систему')).toHaveCount(0);
+  });
+
+  test('AT-123/AT-135: a delayed reserve mutation callback cannot write into the next session', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Synthetic client A');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+    await mocks.mutationStarted;
+
+    // Cancel closes the reserve modal while the submitted mutation remains in flight.
+    await page.getByRole('button', { name: 'Отмена' }).click();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Выйти' }).click();
+    await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
+    await loginAs(page, 'b');
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
+
+    mocks.releaseMutation();
+    await mocks.mutationFinished;
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
+  test('AT-135: session expiry during form submit clears the open modal before the next login', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Expire session A');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+
+    await expect(page.getByRole('button', { name: /Actor A/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
+    await loginAs(page, 'b');
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
+  });
+
+  test('AT-135: a stale 401 from actor A cannot clear actor B or restore A permissions', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 401);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+
+    await switchFromAtoB(page);
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('Вход в складскую систему')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
+  });
+  test('AT-123/AT-135: impersonation switch resets UI state and blocks an old CSV download', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    let downloadCount = 0;
+    page.on('download', () => { downloadCount += 1; });
+
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'RUB (₽)' }).click();
+    await expect(page.getByRole('button', { name: 'RUB (₽)' })).toHaveClass(/text-white/);
+    await page.getByRole('button', { name: 'Выгрузить CSV' }).click();
+    await mocks.exportStarted;
+
+    await page.getByRole('button', { name: 'Настройки управления' }).click();
+    await page.getByRole('button', { name: /Команда, пароли и вход в профили/ }).click();
+    await page.getByRole('button', { name: 'Войти в профиль' }).click();
+
+    await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText(/инициатор:/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'USD ($)' })).toHaveClass(/text-white/);
+    await expect(page.getByRole('button', { name: 'RUB (₽)' })).not.toHaveClass(/text-white/);
+
+    mocks.releaseExport();
+    await mocks.exportFinished;
+    await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
+    expect(downloadCount).toBe(0);
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
+  test('AT-123/AT-135: stale mutation continuation stops when its follow-up snapshot belongs to an old session', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    mocks.holdNextFollowupSnapshot();
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Snapshot race A');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+    await mocks.followupSnapshotStarted;
+
+    // The mutation has returned and only its follow-up snapshot is pending; close the modal
+    // so the test can switch identity while the old continuation remains suspended.
+    await page.getByRole('button', { name: 'Закрыть окно' }).click();
+    await page.getByRole('button', { name: 'Выйти' }).click();
+    await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
+    await loginAs(page, 'b');
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+
+    mocks.releaseFollowupSnapshot();
+    await mocks.followupSnapshotFinished;
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
+});
