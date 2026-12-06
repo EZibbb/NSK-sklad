@@ -51,7 +51,8 @@ const LEGACY_TENANT_ID = 'tenant-legacy-default';
 const tenantScope = new AsyncLocalStorage<string>();
 
 /** Bind a verified request tenant to all synchronous store operations in this request chain. */
-export function runWithTenantScope<T>(tenantId: string, callback: () => T): T {
+export function runWithTenantScope<T>(scope: VerifiedTenantScope | string, callback: () => T): T {
+  const tenantId = typeof scope === 'string' ? scope : scope.tenantId;
   if (!tenantId || !tenantId.trim()) throw new Error('Verified tenant scope is required');
   return tenantScope.run(tenantId, callback);
 }
