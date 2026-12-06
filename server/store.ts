@@ -1562,10 +1562,12 @@ export class WarehouseStore {
       | { id: string; name: string; login: string; role: string; title: string; password_hash: string | null; has_password: number; user_id: string }
       | undefined;
 
-    const passwordOk = verifyPasswordHash(params.password, member?.password_hash);
-    if (!member || member.has_password !== 1 || !passwordOk) {
-      throw new HttpError(401, 'Неверный логин или пароль');
+    if (!member) throw new HttpError(401, 'Неверный логин или пароль');
+    if (member.has_password !== 1 || !member.password_hash) {
+      throw new HttpError(409, 'Первичная настройка пароля ещё не выполнена');
     }
+    const passwordOk = verifyPasswordHash(params.password, member.password_hash);
+    if (!passwordOk) throw new HttpError(401, 'Неверный логин или пароль');
     const activeMembershipCount = (this.db.prepare(`
       SELECT COUNT(*) AS c FROM memberships m JOIN tenants t ON t.tenant_id = m.tenant_id
       WHERE m.user_id = ? AND m.status = 'active' AND t.status = 'active'
