@@ -48,7 +48,7 @@ import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
 import { inspectAndParseCatalogCsv, parseCatalogCsv, parseCsvRows, parseRuNumber, validateWarehouseStockColumns } from './csvParser.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
-const LEGACY_TENANT_ID = 'tenant-legacy-default';
+export const LEGACY_TENANT_ID = 'tenant-legacy-default';
 const tenantScope = new AsyncLocalStorage<string>();
 
 /** Bind a verified request tenant to all synchronous store operations in this request chain. */
@@ -1282,7 +1282,7 @@ export class WarehouseStore {
         setupAccounts,
       };
     };
-    return verified ? runWithTenantScope(verified.tenantId, build) : build();
+    return runWithTenantScope(verified?.tenantId ?? LEGACY_TENANT_ID, build);
   }
 
   completeInitialSetup(params: {
