@@ -607,6 +607,8 @@ const MIGRATIONS: Migration[] = [
       ).all() as Array<{ name: string; seq: number }>;
 
       db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_memberships_tenant_membership
+          ON memberships(tenant_id, membership_id);
         CREATE TABLE warehouses_tenant (
           id TEXT PRIMARY KEY,
           tenant_id TEXT NOT NULL,
@@ -720,7 +722,8 @@ const MIGRATIONS: Migration[] = [
           FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
           FOREIGN KEY (tenant_id, product_id) REFERENCES products_tenant(tenant_id, id),
           FOREIGN KEY (tenant_id, warehouse_id) REFERENCES warehouses_tenant(tenant_id, id),
-          FOREIGN KEY (tenant_id, target_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
+          FOREIGN KEY (tenant_id, target_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, actor_id) REFERENCES memberships(tenant_id, membership_id)
         );
         CREATE TABLE settings_tenant (
           tenant_id TEXT NOT NULL,
