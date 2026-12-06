@@ -437,3 +437,29 @@ No test, build, package install, source edit or CI change was performed.
 3. Verify Playwright report/artifacts are uploaded.
 4. Review actual source diff and acceptance coverage; only then set READY_FOR_REVIEW or DONE_VERIFIED as warranted.
 5. Keep PR unmerged until review/acceptance is complete.
+
+## 5.8. W1-F-CLIENT-01 — CI checkpoint 2: browser fixture correction
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — first full CI reached browser tests; fixture corrected, rerun required.
+
+### CI run 977
+- Run: `47681405895`; job: `146183117116`; tested merge commit: `a7d4a42477ac395e1329cdde5a5d63e11e04a67b`.
+- Runner: Ubuntu 24.04.5 LTS.
+- `npm ci --no-audit --no-fund`: PASS (168 packages).
+- Playwright Chromium installation: PASS.
+- `npm run lint`: PASS.
+- `npm test`: PASS — store suite reported 91 tests passed; HTTP auth integration and multi-process auth tests passed.
+- `npm run test:e2e`: FAIL — all 3 scenarios stopped at visibility assertions for synthetic product names. Source inspection confirmed CatalogView intentionally collapses zero-stock categories on initial render; the test fixture had stock zero and therefore the product row was correctly hidden. This was a test-fixture visibility error, not evidence of stale session leakage or an application runtime error.
+- Build was skipped because browser tests failed.
+- Browser failure artifacts uploaded: artifact ID `16000933801`, SHA256 `868f705b580c0e6c30f46385095c6b263eff54678691ed24aaedbca97f9cdb25`.
+
+### Corrective action
+- Updated only `e2e/session-isolation.spec.ts`: synthetic products now carry one fixture stock unit so their category is expanded by the existing default UI behavior.
+- Post-write fetch confirmed `warehouses: { fixture: { stock: 1, transit: 0, reserve: 0 } }`.
+- New test commit: `2dfdb73cd041185e019b670c0248582b60360f00`.
+- No production source changes made in this corrective action.
+
+### Next step
+Trigger a fresh PR CI run on the latest branch head. Review browser assertions and traces; if the tests reach actual session checks, fix only demonstrated issues. Build remains unverified until the browser suite passes. Do not promote AC or test statuses yet.
