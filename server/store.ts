@@ -343,12 +343,15 @@ export class WarehouseStore {
   private lastFxFetchMs = 0;
 
   private get tenantId(): string {
-    return tenantScope.getStore() ?? LEGACY_TENANT_ID;
+    const tenantId = tenantScope.getStore();
+    if (!tenantId) throw new Error('Verified tenant scope is required');
+    return tenantId;
   }
 
   constructor(dbPath?: string) {
     this.db = openDatabase(dbPath);
-    this.initData();
+    // Bootstrap work is explicitly bound to the legacy tenant; request operations never inherit this default.
+    runWithTenantScope(LEGACY_TENANT_ID, () => this.initData());
   }
 
   getDbFilePath(): string {
