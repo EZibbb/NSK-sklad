@@ -13,11 +13,11 @@
 
 - **Общий этап:** реализация Wave 1 — следующий bounded package ещё не утверждён; W1-F-CLIENT-01 закрыт.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Следующая задача:** `W1-PREP-04` — подготовить bounded tenant/membership migration design с точной трассировкой файлов, AC, тестов и rollback; read-only до отдельного owner approval.
-- **Статус:** `W1-PREP-03 = DONE_VERIFIED` (read-only reconciliation, §5.18); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17); implementation package не утверждён.
+- **Следующая задача:** `W1-ID-FOUNDATION-01` — owner review/approval bounded identity migration package; реализация не начата.
+- **Статус:** `W1-PREP-03 = DONE_VERIFIED` (§5.18); `W1-PREP-04 = DONE_VERIFIED` (§5.19, design only); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17).
 - **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
-- **Следующий разрешённый шаг:** завершить read-only design reconciliation для tenant/membership migration и warehouse grants; до отдельного одобрения точного package scope не менять код, схему, тесты, build или CI.
+- **Следующий разрешённый шаг:** получить отдельное одобрение точного scope `W1-ID-FOUNDATION-01`; до этого не менять код, схему, тесты, build или CI.
 
 ## 2. Подтверждённая исходная база
 
@@ -873,3 +873,116 @@ The first implementation slice after that design must remain narrow and prove on
 - No source/schema/test/config/documentation other than this execution journal changed; no test/build/CI was run.
 - No acceptance baseline status changed; `AC-CR-ACL-007`, `AC-CR-ACL-011`, `AC-CR-ACL-012` and full `AC-CR-ACL-002` remain unpromoted.
 - **Next permitted step:** prepare the bounded tenant/membership migration design and its exact file/AC/test/rollback boundary; only then request approval for that implementation scope.
+
+
+## 5.19. W1-PREP-04 — bounded tenant/membership migration design
+
+**Дата:** 2026-12-06.  
+**Задача подготовки:** W1-PREP-04.  
+**Статус:** DONE_VERIFIED — design/source reconciliation завершена; implementation package сформирован для owner approval, код не менялся.
+
+### Цель и решение по границам
+
+Подготовить исполнимую последовательность перехода от текущей single-company модели `team_members` к нормативной модели Tenant → User → Membership → Session. Не смешивать identity foundation с полной миграцией всех бизнес-таблиц и warehouse ACL в один пакет.
+
+**Ключевое архитектурное решение:** первым implementation package предлагается только identity foundation с одним legacy tenant, User/Membership, membership-bound sessions и сохранением исторической идентичности. Создание второго tenant, tenant-owned resource queries, warehouse grants, warehouse DTO projection и CSV export остаются закрытыми до следующих отдельных пакетов. Это предотвращает ложное заявление о multi-tenant isolation до появления tenant predicates и composite FK на бизнес-данных.
+
+### Нормативная трассировка
+
+- Wave 1: shared platform / identity / authorization foundations; порядок не меняется.
+- Master Spec: §2–3 (tenant и роли), §12 (server-derived tenant, active membership, resource ownership, warehouse grant order), §16 (session validation), §17–18 (authorization and persistence contract).
+- SPEC-011 `NEXORA_DATA_MODEL_DRAFT.md`: §2, §7–9 — global User, tenant-scoped Membership, session active membership, composite tenant references, no cascade deletion.
+- SPEC-012 `NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md`: DATA-01 (tenant isolation absent), DATA-08 (session model incomplete), source-to-target identity mapping.
+- SPEC-004: tenant-bound role; Director-only employee administration; Warehousekeeper least privilege; grant and export are separate controls.
+- Exact AC affected (partial slices only; no full AC closure claimed): `AC-CR-ACL-001` (stable subject identity), `AC-CR-ACL-008` (actor attribution), `AC-CR-ACL-011` (offboarding/history), `AC-CR-SEC-003` (session lifecycle). `AC-CR-ACL-002`, `AC-CR-ACL-007`, `AC-CR-ACL-012` remain blocked/partial until resource/warehouse enforcement exists.
+- Exact SPEC-015 target scenarios: `NEXORA-AT-084` (stable membership identity subcase), `NEXORA-AT-091` (server-derived actor subcase), `NEXORA-AT-094` (deactivation/history-retention subcase), `NEXORA-AT-095` (identity/session regression subset). These are subsets only; full scenarios require commercial ownership, warehouse grants and broader ACL coverage.
+- Fixtures: SPEC-016 `F-IDENTITY` (TEN-A, TEN-B, U-DIR-A, U-MGR-A, U-WH-A, U-DISABLED-A) and `F-SECURITY` (SEC-DIR, SEC-MGR, SEC-WH, SEC-ANON). Current aliases map U-DIR-A → `usr-director`, U-MGR-A → `usr-manager-1`, U-WH-A → `usr-storekeeper`; TEN-B and multi-membership cases are target-only and must not be enabled in this first package.
+
+### Source facts reconciled
+
+- `server/db.ts` SHA `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`: migrations `0001`–`0008` run transactionally; `team_members` contains login, role, name/title, active flag and password/PIN hashes; `sessions` contains token hash and member ID but no User/Membership FK.
+- `server/store.ts` SHA `600328ee5460f9e4b2f28efbacb556a3bb6accb8`: account seed, login, team CRUD, session issue/verify/revoke and active-admin guard all query `team_members`; session verification already reads current role/active state from the employee row.
+- `server/legacyImport.ts` SHA `5887b09e9f2afa7f4a7da0705dda2fdd0b3c6824`: legacy JSON import writes `team_members`; this path must be migrated with the primary store, not left as a second identity writer.
+- `server.ts` SHA `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`: auth middleware builds actor context from verified session; team routes expose create/update/delete; `DELETE /api/team/:id` currently invokes physical deletion.
+- `shared/types.ts` SHA `67e517ecda43b548b92925e7b2078eecf9bc6f86`: current API/client identity is represented as `memberId`; implementation must preserve the current API field as a compatibility alias for the stable Membership ID during this package, while server authorization derives User, Membership, tenant and role from DB joins.
+- `src/api.ts` SHA `544d601ea7924c4e8faac3a564670904c534f863` and `src/components/AdminControlView.tsx` SHA `2bf6e56f8cba4641542ddcb6d8581786ec688518`: team UI currently calls a DELETE-style remove action; the approved package must change its semantics/label to deactivation, not permanent deletion.
+- Existing tests: `server/auth.integration.test.ts` SHA `0112da4909b0a07873431adca0c2e55dabaa1c4f`; `server/store.test.ts` SHA `5316218a98d4bb79956becb22a3bf242244beb4c`. Legacy auth tests directly inspect the old table and must be split into pre-migration fixture setup and post-migration assertions.
+- Normative data model SPEC-011 SHA `93cacd669a4e2ba5e68ba151073cfbf4666c6fb4`; source reconciliation SPEC-012 SHA `59cd28ad80ce23397e27e3909750e1f315b3e3a6`; role matrix SPEC-004 SHA `be62b6e35b5942ddb56565e584b14d64a4a0eeb5`; SPEC-015 current SHA `3c977e98efedddac41e3b8540d456908ab6b98e3`; SPEC-016 current SHA `67e66ceae393b444982fc553cafea8c0a3e071c2`; Master Spec SHA `4a89e8af32b919902ea67c3c7735d86506bdcd3c`; roadmap report SHA `5878159346a5793d7ad22bc2d1c16462b459dc7b`.
+
+### Proposed implementation package — W1-ID-FOUNDATION-01
+
+**Goal:** move authentication and employee lifecycle from a global employee row to a stable global User plus tenant-scoped Membership; bind every new/verified session to one active Membership; retain historical actor identifiers and remove hard-delete behavior.
+
+**Allowed files (only these, plus this journal):**
+1. `server/db.ts` — one additive/transactional migration `0009_tenant_identity_foundation`; create `tenants`, `users`, `memberships`; migrate existing `team_members` and `sessions`; verify counts and references; remove legacy identity tables only after copy/validation inside the migration.
+2. `server/store.ts` — seed/authenticate/create/update/deactivate/list team members through User/Membership; issue/verify/revoke sessions by Membership; read current role/status from DB on every verification; preserve last-active-Director rule per tenant; no physical deletion.
+3. `server/legacyImport.ts` — route legacy JSON employee imports into User/Membership with deterministic mapping and idempotent conflict behavior.
+4. `server.ts` — derive `userId`, `membershipId`, `tenantId`, role and permissions from the verified server session; no tenant/member/role fields accepted as authority from request body/query; make the existing team DELETE behavior a non-destructive deactivation compatibility path.
+5. `shared/types.ts` — add explicit server identity context types; preserve public `memberId` as a compatibility alias for Membership ID during this legacy API slice (do not imply that it is a global User ID).
+6. `src/api.ts` and `src/components/AdminControlView.tsx` — change the team action from permanent “delete” to explicit “deactivate”; retain the existing route contract only as a compatibility transport if necessary.
+7. `server/store.test.ts` and `server/auth.integration.test.ts` — migration, store, auth, direct HTTP and no-side-effect regression coverage.
+
+### Deterministic migration and identity mapping
+
+- Create exactly one initial tenant with a stable migration-owned ID such as `tenant-legacy-default`. This is a technical bootstrap tenant for the current single-company dataset, not a claim about legal company identity. Preserve company profile data in its existing settings record; do not invent legal name/registration values.
+- For every existing `team_members` row, create one global User and one Membership in that tenant. Preserve the old employee ID as `membership_id` so existing ledger `actor_id` and impersonation references continue to identify the same actor. Generate a separate deterministic User ID (e.g. namespaced from the old ID); never derive identity from mutable name/title.
+- Move login identifier and password/PIN hashes to User without re-hashing or exposing credential material. Keep role, display name, title and active/deactivated state on Membership. Map current `admin` role to the existing Director permission definition; do not invent a new role value.
+- Map every existing session's `member_id` to `active_membership_id` and the corresponding `user_id`; preserve token hash, expiry, revocation and impersonation attribution only where the referenced membership is valid. Invalid/orphan session rows are revoked, not rebound to another user.
+- Existing legacy actor IDs remain stable. Do not rewrite ledger display-name snapshots, transfer/reservation historical strings, quantities, stock buckets, numbers or business rows as part of identity migration.
+- `team_members.is_active=0` maps to inactive Membership. Global User status is distinct; deactivating one membership must not globally disable a User who could later have another tenant membership. In this first single-tenant package, login/session verification requires an active User, active Tenant and exactly one active Membership.
+- Replace physical employee deletion with Membership deactivation and session revocation. Preserve User, Membership and actor history. If a future offboarding requires portfolio transfer, that transfer must be atomic and audited; it is not silently simulated by this identity package.
+
+### Schema invariants for this package
+
+- `users.user_id` is globally unique; `authentication_identifier` is normalized and unique globally for the current login contract.
+- `memberships.membership_id` is stable; unique `(tenant_id, user_id)`; role/status/display name belong to Membership, not User.
+- Enforce tenant consistency for Membership → Tenant and Membership → User with foreign keys; no cascading deletion of User, Membership or historical actors.
+- Session stores token hash, User ID and active Membership ID; a composite FK ensures the selected Membership belongs to that User. Tenant is derived by joining the active Membership, never accepted from client input.
+- Session verification checks token hash, revocation/expiry, User status, Tenant status and Membership status and obtains current role from Membership; stale role in a token/session row is not authoritative.
+- Multiple active memberships per User are a future-capable data-model case, but this first package provisions one membership per legacy user and must fail closed if login resolution is ambiguous. No tenant switch or tenant provisioning endpoint is introduced.
+
+### Migration, backup and rollback boundary
+
+1. Run only against a disposable copy first. Capture row counts and stable-key inventories for `team_members`, `sessions`, `ledger`, warehouses, products, stock levels, reservations, transfers and inbound review rows; capture `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
+2. Take a consistent SQLite backup with WAL checkpoint/backup API; preserve the untouched pre-migration DB and application revision.
+3. Apply migration `0009` in the existing transactional migration runner. The migration must be deterministic and safe on restart through the existing `_migrations` marker; no partially copied identity is accepted.
+4. Assert one initial tenant; each old employee maps exactly once to one User and one Membership; every retained session maps to the same membership; every ledger actor ID that referenced an employee still resolves to that same Membership; no credential hash is lost; no duplicate normalized login; last active Director invariant holds.
+5. Execute `PRAGMA foreign_key_check`, `PRAGMA integrity_check`, count reconciliation and targeted SQL assertions before enabling normal application traffic.
+6. **Rollback:** migration transaction rollback handles pre-commit failure. After commit, rollback is restore of the complete pre-migration DB backup plus the matching pre-migration application revision while writes remain frozen. Do not promise a reverse/down migration or restore an old DB over post-cutover writes. If writes have resumed, use a separately reviewed forward-recovery plan; never blind-restore and lose accepted operations.
+
+### Required verification after approval
+
+- Migration tests: empty DB, current seeded DB, populated DB with extra/disabled members, legacy JSON import, valid and revoked/expired sessions, duplicate-login/corrupt-reference negative fixtures; migration twice is a no-op.
+- Store tests: create/update/deactivate membership; role change and deactivation revoke membership sessions; current role is re-read; last active Director is protected; User/Membership/actor history remains after deactivation; no hard-delete path.
+- Direct HTTP: Director may manage memberships; Manager/Warehousekeeper denied; anonymous 401; disabled membership/session 401; body/query attempts to spoof tenant, user, membership or role do not alter authority; denial leaves DB unchanged.
+- Test trace: target subsets of `NEXORA-AT-084`, `NEXORA-AT-091`, `NEXORA-AT-094`, `NEXORA-AT-095` with `F-IDENTITY` + `F-SECURITY`. Full AT/AC results remain unpromoted until their complete cross-domain cases run.
+- CI/DoD: typecheck, all server tests, auth integration, browser acceptance and production build pass on the exact commit; post-merge CI must pass before package closure. No AC baseline promotion from this bounded identity package alone.
+
+### Explicitly out of scope for W1-ID-FOUNDATION-01
+
+- Tenant IDs/composite FK rollout across products, warehouses, stock, transfers, reservations, ledger, FX, settings, sequences and inbound review records.
+- Tenant provisioning, second tenant, tenant switching and multi-membership UI.
+- Warehouse membership grants, assignment/revocation UI/API, warehouse-scoped operational queries and both-end transfer checks.
+- Warehousekeeper product/stock DTO projection and commercial-field removal.
+- CSV/catalogue export ACL and export jobs.
+- Manager ownership/portfolio reassignment, quote/counterparty/seller/artifact domains and full offboarding transfer.
+- Session idle-timeout/MFA/impersonation-return policy; this package proves only active Membership binding, not full `AC-CR-SEC-003`.
+- Any stock quantity change, business data rewrite, baseline status update or Master Spec modification.
+
+### Required follow-on sequence (not approved by this package)
+
+1. **W1-TENANT-DATA-01:** tenant ownership for every business table, composite tenant FKs/unique constraints, tenant-aware repositories and cross-tenant isolation tests. All existing business rows map to the same initial tenant; orphan references block migration and are not silently repaired.
+2. **W1-WH-GRANTS-01:** warehouse grant lifecycle (Director-only grant/revoke, actor/time/reason, retained history, unique active assignment), transactional policy evaluation and one bounded physical workflow with positive/negative direct HTTP tests.
+3. **W1-WH-PROJECTION-01:** Warehousekeeper minimum operational DTOs and field allowlists across reads/snapshots.
+4. **W1-CSV-EXPORT-ACL-01:** dedicated export authorization, tenant/warehouse/field filtering before serialization and audited direct HTTP tests.
+
+### Остаточные риски и ограничения
+
+- The initial one-tenant bootstrap is a migration compatibility bridge, not evidence of multi-tenant isolation. Second-tenant creation remains prohibited until W1-TENANT-DATA-01 and its cross-tenant tests are complete.
+- Full `AC-CR-ACL-001/002/007/008/011/012` and `AC-CR-SEC-003` must not be marked implemented from this package; only the explicitly tested subcases can be evidenced.
+- The migration cannot invent missing employee-to-warehouse assignments. Those assignments require explicit Director-managed grants after tenant-aware warehouses exist.
+- No production DB copy, migration, code, schema, test, build or CI was executed in this preparation task.
+
+### Следующий разрешённый шаг
+
+Owner review and explicit approval of the exact files, migration, identity mapping, non-destructive deactivation behavior, test boundary and rollback plan for `W1-ID-FOUNDATION-01`. Until then, implementation remains prohibited.
