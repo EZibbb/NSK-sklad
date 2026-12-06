@@ -264,7 +264,7 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
   const resultDb = new Database(raceDbPath);
   try {
     const director = resultDb.prepare(
-      "SELECT has_password, password_hash FROM team_members WHERE id = 'usr-director'",
+      "SELECT has_password, password_hash FROM users WHERE user_id = 'user:usr-director'",
     ).get() as { has_password: number; password_hash: string | null };
     assert.equal(director.has_password, 1);
     assert.ok(director.password_hash);
@@ -363,7 +363,7 @@ async function run(): Promise<void> {
   const legacyHash = crypto.scryptSync(legacyPassword, legacySalt, 32).toString('hex');
   const legacyDb = new Database(dbPath);
   legacyDb.prepare(
-    'UPDATE team_members SET password_hash = ?, has_password = 1 WHERE id = ?',
+    'UPDATE users SET password_hash = ?, has_password = 1 WHERE user_id = (SELECT user_id FROM memberships WHERE membership_id = ?)',
   ).run(`${legacySalt}:${legacyHash}`, legacyEmployee.id);
   legacyDb.close();
 
