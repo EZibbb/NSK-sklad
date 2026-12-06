@@ -450,10 +450,10 @@ export class WarehouseStore {
 
     const tx = this.db.transaction(() => {
       const insertProduct = this.db.prepare(`
-        INSERT INTO products (id, sku, name, category, subgroup, subcategory,
+        INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
           min_stock, is_archived, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
       `);
       const insertStock = this.db.prepare(
         'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1077,7 +1077,7 @@ export class WarehouseStore {
 
       this.db
         .prepare(
-          'INSERT INTO fx_rates (cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO fx_rates (tenant_id, cbr_rate, effective_rate, manual_override, markup_percent, source, rate_date, fetched_at, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
           this.tenantId,
@@ -3364,7 +3364,7 @@ export class WarehouseStore {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
         `);
         const insertStock = this.db.prepare(
-          'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
+          'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?)',
         );
         const allWarehouses = this.getWarehouses();
 
