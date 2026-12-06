@@ -14,7 +14,7 @@ import {
   type WarehouseId,
 } from './shared/types.ts';
 import { serializeCatalogCsv } from './server/csvParser.ts';
-import { HttpError, warehouseStore } from './server/store.ts';
+import { HttpError, runWithTenantScope, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
   auth?: ServerIdentityContext & {
@@ -49,6 +49,9 @@ const VALID_LEDGER_GROUPS = new Set<LedgerActionGroup>([
 function actorCtx(req: AuthenticatedRequest) {
   return {
     actorId: req.auth!.memberId,
+    userId: req.auth!.userId,
+    membershipId: req.auth!.membershipId,
+    tenantId: req.auth!.tenantId,
     actorName: req.auth!.userName,
     actorRole: req.auth!.role,
     impersonatedBy: req.auth!.impersonatedBy,
@@ -174,7 +177,7 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     token,
     source,
   };
-  next();
+  runWithTenantScope(req.auth.tenantId, next);
 }
 
 function requirePermission(perm: keyof RolePermissions) {
