@@ -10,13 +10,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** подготовка к реализации.
+- **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** `W1-PREP-01` — подготовить bounded Wave 1 implementation package с доказательной привязкой к исходному коду.
-- **Статус:** `IN_PROGRESS` — read-only обследование исходников начато; bounded package ещё не готов.
-- **Код:** изменения не разрешены в рамках этой задачи.
-- **Тесты/build:** не запускать в рамках этой задачи.
-- **Следующий разрешённый шаг:** read-only обследовать текущие исходники и тесты Wave 1, затем подготовить точный change package; запросить отдельное явное разрешение до любых изменений кода.
+- **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
+- **Статус:** `IN_PROGRESS` — реализация внесена в feature branch; CI initial attempt выявил неподдерживаемый ubuntu-26.04, runner закреплён на ubuntu-24.04; повторная проверка ожидается.
+- **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
+- **Тесты/build:** CI workflow запущен; npm ci прошёл, browser install упал на ubuntu-26.04 до typecheck/tests/build. После фикса runner ждём повторный CI.
+- **Следующий разрешённый шаг:** получить повторный CI result, исправить реальные lint/test/browser/build failures и сохранить commit SHA + artifacts; не менять AC baseline до подтверждения.
 
 ## 2. Подтверждённая исходная база
 
@@ -393,3 +393,47 @@ No test, build, package install, source edit or CI change was performed.
 ### Разрешение
 
 До отдельного явного подтверждения не менять перечисленные файлы, не устанавливать Playwright, не запускать тесты/build и не менять CI. Следующий шаг после подтверждения — реализовать только W1-F-CLIENT-01, выполнить его Definition of Done и зафиксировать доказательства в этом журнале.
+
+## 5.7. W1-F-CLIENT-01 — implementation checkpoint 1
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS.
+
+### Разрешение владельца
+Пользователь ответил «го» на прямой запрос разрешения реализовать W1-F-CLIENT-01 вместе с Playwright, browser tests и CI. Изменения выполняются только в feature branch; merge в main не выполнялся.
+
+### Реализованные изменения в branch
+- `src/api.ts`: session generation counter; generation/token snapshot per request; stale response rejection before JSON parsing/result delivery; stale 401 cannot clear newer token or invoke unauthorized handler; both CSV export paths share guarded downloader and re-check generation before Blob processing and before triggering download.
+- `src/App.tsx`: generation advances on authenticated identity application and auth-gate reset; identity/session reset clears member, role, display name, permissions, impersonation, snapshot, modals, active section, mobile menu, currency mode, warehouse filter, operation flags and toast; snapshot load is generation-bound and hides old snapshot while next identity loads; stale request errors are suppressed in app-level error/toast paths.
+- `e2e/session-isolation.spec.ts`: synthetic A/B actor browser scenarios for delayed old successful state response, stale old 401, role/snapshot reset after logout/login, impersonation switch, currency reset and stale CSV download suppression.
+- `playwright.config.ts`: Chromium browser runner against isolated Vite dev server.
+- `package.json` + `package-lock.json`: pinned `@playwright/test@1.57.0` and `test:e2e` script.
+- `.github/workflows/ci.yml`: npm ci, Playwright Chromium install, typecheck, server tests, browser acceptance tests, build and 14-day artifact upload. Runner pinned to `ubuntu-24.04` after first run showed Playwright 1.57.0 cannot install on the then-selected `ubuntu-26.04`.
+
+### Git / PR
+- Branch: `feature/w1-f-client-session-isolation`
+- PR: [#21](https://github.com/EZibbb/NSK-sklad/pull/21)
+- Latest branch commit at this checkpoint: `d06180832d455d76a49410d3c753c6685e9e9cc8`
+- PR is open and ready for review; not merged.
+- Changed files: 7; scope remains bounded to the approved package.
+
+### CI evidence so far
+- Run `47681199983`, job `146182402483`.
+- `npm ci --no-audit --no-fund`: PASS (168 packages installed).
+- Initial `npx playwright install --with-deps chromium`: FAIL before typecheck/tests/build because GitHub runner resolved `ubuntu-latest` to `ubuntu-26.04`, unsupported by Playwright 1.57.0.
+- Corrective change: `.github/workflows/ci.yml` now uses `ubuntu-24.04`; post-write fetch confirmed.
+- No typecheck, server tests, browser tests or build have passed yet. Awaiting new CI run after runner pin.
+
+### AC / test status
+- Scope: `AC-CR-SYNC-004` / `NEXORA-AT-123`; `AC-CR-SEC-004` / `NEXORA-AT-135`.
+- Fixtures: SPEC-016 `F-IDENTITY` + `F-SECURITY`.
+- `AC-CR-SYNC-003` / `NEXORA-AT-122` remains explicitly out of scope.
+- No AC status promoted; no test status promoted to PASS. Initial CI environment failure is not an application test result.
+
+### Remaining work
+1. Confirm the new PR CI run uses ubuntu-24.04.
+2. Resolve any typecheck, server-test, browser-test or build failures.
+3. Verify Playwright report/artifacts are uploaded.
+4. Review actual source diff and acceptance coverage; only then set READY_FOR_REVIEW or DONE_VERIFIED as warranted.
+5. Keep PR unmerged until review/acceptance is complete.
