@@ -59,6 +59,17 @@ function assertSessionGeneration(generation: number): void {
   }
 }
 
+async function awaitSessionResult<T>(promise: Promise<T>, generation: number): Promise<T> {
+  try {
+    const result = await promise;
+    assertSessionGeneration(generation);
+    return result;
+  } catch (error) {
+    assertSessionGeneration(generation);
+    throw error;
+  }
+}
+
 export function getSessionToken(): string | null {
   return authTokenInMemory;
 }
@@ -87,11 +98,11 @@ async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${requestToken}`);
   }
 
-  const response = await fetch(url, {
+  const response = await awaitSessionResult(fetch(url, {
     ...options,
     credentials: 'include',
     headers,
-  });
+  }), requestGeneration);
   assertSessionGeneration(requestGeneration);
 
   if (!response.ok) {
@@ -113,7 +124,7 @@ async function apiRequest<T>(
     }
     throw new Error(message);
   }
-  const data = (await response.json()) as T;
+  const data = await awaitSessionResult(response.json() as Promise<T>, requestGeneration);
   assertSessionGeneration(requestGeneration);
   return data;
 }
@@ -127,7 +138,7 @@ async function downloadCsvFile(url: string, fileName: string, errorMessage: stri
     headers.set('Authorization', `Bearer ${requestToken}`);
   }
 
-  const response = await fetch(url, { credentials: 'include', headers });
+  const response = await awaitSessionResult(fetch(url, { credentials: 'include', headers }), requestGeneration);
   assertSessionGeneration(requestGeneration);
   if (!response.ok) {
     let message = errorMessage;
@@ -145,7 +156,7 @@ async function downloadCsvFile(url: string, fileName: string, errorMessage: stri
     throw new Error(message);
   }
 
-  const blob = await response.blob();
+  const blob = await awaitSessionResult(response.blob(), requestGeneration);
   assertSessionGeneration(requestGeneration);
   const objectUrl = URL.createObjectURL(blob);
   try {
