@@ -1352,7 +1352,7 @@ export class WarehouseStore {
       };
     });
 
-    return tx();
+    return tx.immediate();
   }
 
   reserveLoginRateLimit(ipKey: string, accountKeys: string[]): string {
