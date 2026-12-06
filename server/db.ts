@@ -908,8 +908,14 @@ export function openDatabase(dbPath?: string): SqliteDb {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
-  runMigrations(db);
-  return db;
+  try {
+    runMigrations(db);
+    return db;
+  } catch (error) {
+    // Do not leak a connection when a fail-closed migration aborts startup.
+    try { db.close(); } catch { /* preserve the original migration error */ }
+    throw error;
+  }
 }
 
 function runMigrations(db: SqliteDb): void {
