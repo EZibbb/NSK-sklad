@@ -52,7 +52,7 @@ function snapshot(label: string) {
       usdToRub: 90, cbrRate: 90, markupPercent: 0, manualOverride: null,
       source: 'fixture', updatedAt: '2026-01-15T10:00:00.000Z', cbrDate: '2026-01-15',
     },
-    warehouses: [],
+    warehouses: [{ id: 'fixture', code: 'TST', city: 'Test City', shortName: 'Test', address: '', sortOrder: 0, isActive: true }],
     accountOptions: accounts,
     teamMembers: label === 'A' ? [{ id: 'actor-b', name: 'Actor B', login: 'actor-b', role: 'manager', title: 'Менеджер', hasPassword: true, isActive: true, createdAt: '2026-01-15T10:00:00.000Z' }] : [],
   };
@@ -65,6 +65,12 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   let releaseExport!: () => void;
   let markExportStarted!: () => void;
   let markExportFinished!: () => void;
+  let releaseMutation!: () => void;
+  let markMutationStarted!: () => void;
+  let markMutationFinished!: () => void;
+  const mutationGate = new Promise<void>((resolve) => { releaseMutation = resolve; });
+  const mutationStarted = new Promise<void>((resolve) => { markMutationStarted = resolve; });
+  const mutationFinished = new Promise<void>((resolve) => { markMutationFinished = resolve; });
   const exportGate = new Promise<void>((resolve) => { releaseExport = resolve; });
   const exportStarted = new Promise<void>((resolve) => { markExportStarted = resolve; });
   const exportFinished = new Promise<void>((resolve) => { markExportFinished = resolve; });
@@ -99,6 +105,17 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
 
   await page.route('**/api/auth/logout', async (route: Route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  await page.route('**/api/reserves', async (route: Route) => {
+    if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
+      markMutationStarted();
+      await mutationGate;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-a', status: 'active' }) });
+      markMutationFinished();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-b', status: 'active' }) });
   });
 
   await page.route('**/api/csv/export', async (route: Route) => {
@@ -149,7 +166,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthorized' }) });
   });
 
-  return { releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished };
+  return { releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished, releaseMutation, mutationStarted, mutationFinished };
 }
 
 async function loginAs(page: Page, actor: 'a' | 'b') {
@@ -199,6 +216,34 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
     await expect(page.getByText('Вход в складскую систему')).toHaveCount(0);
+  });
+
+  test('AT-123/AT-135: a delayed reserve mutation callback cannot write into the next session', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Synthetic client A');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+    await mocks.mutationStarted;
+
+    // The modal covers the sidebar; force only the underlying logout control to exercise the session boundary.
+    await page.getByRole('button', { name: 'Выйти' }).click({ force: true });
+    await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
+    await loginAs(page, 'b');
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
+
+    mocks.releaseMutation();
+    await mocks.mutationFinished;
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
   });
 
   test('AT-135: a stale 401 from actor A cannot clear actor B or restore A permissions', async ({ page }) => {
