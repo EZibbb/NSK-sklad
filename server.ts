@@ -626,7 +626,7 @@ async function startServer(): Promise<void> {
     },
   );
 
-  app.get('/api/fx-rate/history', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/fx-rate/history', requireAuth, requirePermission('canManageFx'), (req: AuthenticatedRequest, res: Response) => {
     const limit = Number(req.query.limit ?? 30);
     res.json(warehouseStore.getFxHistory(Number.isFinite(limit) ? limit : 30));
   });
