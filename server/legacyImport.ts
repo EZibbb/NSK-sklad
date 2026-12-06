@@ -51,13 +51,21 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
 
   const tx = db.transaction(() => {
     const insertProduct = db.prepare(`
-      INSERT OR REPLACE INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+      INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
         price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
         min_stock, is_archived, version, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        sku = excluded.sku, name = excluded.name, category = excluded.category,
+        subgroup = excluded.subgroup, subcategory = excluded.subcategory,
+        price_stop_usd = excluded.price_stop_usd, price_partner_usd = excluded.price_partner_usd,
+        price_wholesale_usd = excluded.price_wholesale_usd, price_retail_usd = excluded.price_retail_usd,
+        price_site_usd = excluded.price_site_usd, min_stock = excluded.min_stock,
+        version = products.version + 1, updated_at = excluded.updated_at
+      WHERE products.tenant_id = excluded.tenant_id
     `);
     const insertStock = db.prepare(
-      'INSERT OR REPLACE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, product_id, warehouse_id) DO UPDATE SET stock = excluded.stock, transit = excluded.transit, reserve = excluded.reserve',
     );
 
     for (const p of legacy.products ?? []) {
@@ -74,9 +82,17 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
     }
 
     const insertTransfer = db.prepare(`
-      INSERT OR REPLACE INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
+      INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
         quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        number = excluded.number, product_id = excluded.product_id, sku = excluded.sku,
+        product_name = excluded.product_name, from_warehouse_id = excluded.from_warehouse_id,
+        to_warehouse_id = excluded.to_warehouse_id, quantity = excluded.quantity,
+        status = excluded.status, comment = excluded.comment, created_by = excluded.created_by,
+        created_by_role = excluded.created_by_role, created_at = excluded.created_at,
+        completed_at = excluded.completed_at, completed_by = excluded.completed_by
+      WHERE transfers.tenant_id = excluded.tenant_id
     `);
     for (const t of legacy.transfers ?? []) {
       insertTransfer.run(
@@ -87,9 +103,17 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
     }
 
     const insertReservation = db.prepare(`
-      INSERT OR REPLACE INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
+      INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
         client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        number = excluded.number, product_id = excluded.product_id, sku = excluded.sku,
+        product_name = excluded.product_name, warehouse_id = excluded.warehouse_id,
+        quantity = excluded.quantity, client_name = excluded.client_name,
+        price_tier = excluded.price_tier, comment = excluded.comment, status = excluded.status,
+        created_by = excluded.created_by, created_by_role = excluded.created_by_role,
+        created_at = excluded.created_at, updated_at = excluded.updated_at
+      WHERE reservations.tenant_id = excluded.tenant_id
     `);
     for (const r of legacy.reservations ?? []) {
       insertReservation.run(
