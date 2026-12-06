@@ -785,9 +785,9 @@ export class WarehouseStore {
       const openTransfers = (
         this.db
           .prepare(
-            "SELECT COUNT(*) AS c FROM transfers WHERE status = 'in_transit' AND (from_warehouse_id = ? OR to_warehouse_id = ?)",
+            "SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = ? AND status = 'in_transit' AND (from_warehouse_id = ? OR to_warehouse_id = ?)",
           )
-          .get(existing.id, existing.id) as { c: number }
+          .get(this.tenantId, existing.id, existing.id) as { c: number }
       ).c;
       if (openTransfers > 0) {
         throw new HttpError(409, 'Нельзя архивировать склад с открытыми перемещениями');
