@@ -8,6 +8,7 @@
  * формат и инкрементность номеров, а не конкретные значения.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1844,7 +1845,10 @@ console.log('Тесты склада (SQLite):');
   const dbPath = path.join(dir, 'legacy-populated.sqlite');
   const orphanDbPath = path.join(dir, 'legacy-orphan.sqlite');
   const orphanActorDbPath = path.join(dir, 'legacy-orphan-actor.sqlite');
+  const backupPath = path.join(dir, 'legacy-pre-0010-backup.sqlite');
+  const restoredPath = path.join(dir, 'legacy-restored-from-backup.sqlite');
   const legacy = new Database(dbPath);
+  legacy.pragma('journal_mode = WAL');
   legacy.pragma('foreign_keys = ON');
   const tables = [
     'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
@@ -1996,7 +2000,12 @@ console.log('Тесты склада (SQLite):');
     const readRows = (db: ReturnType<typeof openDatabase>, table: (typeof tables)[number], columns: string[]) =>
       db.prepare(`SELECT ${columns.map((column) => `"${column}"`).join(', ')} FROM "${table}" ORDER BY rowid`).all();
     const beforeRows = Object.fromEntries(tables.map((table) => [table, readRows(legacy, table, beforeColumns[table])]));
+    // Rehearse the §5.21 recovery point: checkpoint WAL, close the disposable DB, and capture a byte-verified backup.
+    const checkpointResult = legacy.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number; log: number; checkpointed: number }>;
+    assert.equal(checkpointResult[0]?.busy ?? 0, 0, 'WAL checkpoint completes before backup');
     legacy.close();
+    fs.copyFileSync(dbPath, backupPath);
+    const backupSha256 = createHash('sha256').update(fs.readFileSync(backupPath)).digest('hex');
 
     // Clone the populated pre-0010 fixture and introduce one orphan with FK enforcement disabled.
     fs.copyFileSync(dbPath, orphanDbPath);
@@ -2099,6 +2108,34 @@ console.log('Тесты склада (SQLite):');
         assert.equal((migrated.prepare("SELECT COUNT(*) AS c FROM ledger WHERE entry_uid = 'unknown-actor-ledger'").get() as { c: number }).c, 0);
         assert.deepEqual(migrated.pragma('foreign_key_check'), []);
         assert.deepEqual(migrated.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+      });
+
+      test('§5.21 WAL-checkpoint backup restores a populated pre-migration database for a clean rehearsal', () => {
+        assert.equal(
+          createHash('sha256').update(fs.readFileSync(backupPath)).digest('hex'),
+          backupSha256,
+          'captured backup checksum remains stable',
+        );
+        fs.copyFileSync(backupPath, restoredPath);
+        const restored = openDatabase(restoredPath);
+        try {
+          for (const table of tables) {
+            assert.deepEqual(readRows(restored, table, beforeColumns[table]), beforeRows[table],
+              `${table} values, IDs and snapshots survive backup restore and migration`);
+            assert.equal(
+              (restored.prepare(`SELECT COUNT(*) AS c FROM "${table}" WHERE tenant_id = ?`)
+                .get('tenant-legacy-default') as { c: number }).c,
+              beforeRows[table].length,
+              `${table} rows are backfilled exactly once after restore`,
+            );
+          }
+          assert.equal((restored.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
+          assert.equal((restored.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
+          assert.deepEqual(restored.pragma('foreign_key_check'), []);
+          assert.deepEqual(restored.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+        } finally {
+          restored.close();
+        }
       });
 
       test('migration 0010 is a no-op on a second open of the migrated populated database', () => {
