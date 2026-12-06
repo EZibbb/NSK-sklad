@@ -1240,17 +1240,19 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Run #1086: TypeScript caught a test-only use of the better-sqlite3 namespace as a type; corrected to `ReturnType<typeof openDatabase>`.
 - Run #1091: TypeScript passed; server tests caught a missing CSV replace-all insert parameter (`subcategory`). Added the missing value; also converted legacy import REPLACE statements to tenant-safe deterministic upserts with cross-tenant identity collision preflight.
 - Run #1092: TypeScript passed; server tests caught the same CSV replace-all parameter issue before the correction landed.
-- Added direct HTTP ledger search/count isolation and typed `VerifiedTenantScope` from the existing server identity context. Run #1095 is the current validation attempt; no successful result is claimed yet.
+- All tenant-owned tables now require explicit `tenant_id` with no legacy default; migration backfill supplies `tenant-legacy-default` explicitly. Store/legacy-import inserts pass the verified tenant. Added direct HTTP ledger search/count isolation and typed `VerifiedTenantScope` from the existing server identity context.
+- Run #1096: TypeScript passed; server tests confirmed migration/FK/store isolation, then caught the new tenant CSV test's invalid hand-written header. Replaced it with `serializeCatalogCsv` output from the tenant's actual catalogue/warehouse metadata.
+- Run #1098: TypeScript passed; server tests caught CSV replace-all's duplicate product ID when re-importing an existing SKU. The replace-all insert now upserts the existing same-tenant product and stock bucket instead of attempting a duplicate insert.
+- Run #1101 is the current validation attempt; no successful result is claimed yet.
 
 ### Current source checkpoint
 
 - Branch: `work/w1-tenant-data-01`.
-- Latest source/test commit at this entry: `8a9630f87f5004535d92869fed9d23b2a804b754`.
-- Journal update commit: pending this write.
+- Latest source/test commit at this entry: `bb6d6be5010ab2b25e66be1f0f37b57e978ac63a`.
 - No changes to `main`, no production DB access, no deployment.
 - SKU remains non-unique pending the approved duplicate-collision preflight/identity decision from §5.21; do not claim SKU AC closure.
 
 ### Next action
 
-Wait for CI #1095. If TypeScript/server tests pass, inspect browser acceptance and production build results; fix any failure on this branch and rerun. Keep PR #25 draft until all package tests, migration rehearsal assertions, and post-merge CI requirements are met.
+Wait for CI #1101. If TypeScript/server tests pass, inspect browser acceptance and production build results; fix any failure on this branch and rerun. Keep PR #25 draft until all package tests, migration rehearsal assertions, and post-merge CI requirements are met.
 
