@@ -788,6 +788,25 @@ const MIGRATIONS: Migration[] = [
           converted_shipment_id, closure_reason, created_at, updated_at
           FROM inbound_transit_review_items;
 
+        const assertSameKeys = (oldSql: string, newSql: string, label: string) => {
+          const oldOnly = db.prepare(`SELECT 1 FROM (${oldSql} EXCEPT ${newSql}) LIMIT 1`).get();
+          const newOnly = db.prepare(`SELECT 1 FROM (${newSql} EXCEPT ${oldSql}) LIMIT 1`).get();
+          if (oldOnly || newOnly) throw new Error(`0010 stable-key reconciliation failed for ${label}`);
+        };
+        const keyChecks: Array<[string, string, string]> = [
+          ['SELECT id FROM warehouses', 'SELECT id FROM warehouses_tenant', 'warehouses.id'],
+          ['SELECT id FROM products', 'SELECT id FROM products_tenant', 'products.id'],
+          ['SELECT product_id, warehouse_id FROM stock_levels', 'SELECT product_id, warehouse_id FROM stock_levels_tenant', 'stock_levels product/warehouse'],
+          ['SELECT id FROM transfers', 'SELECT id FROM transfers_tenant', 'transfers.id'],
+          ['SELECT id FROM reservations', 'SELECT id FROM reservations_tenant', 'reservations.id'],
+          ['SELECT id, entry_uid FROM ledger', 'SELECT id, entry_uid FROM ledger_tenant', 'ledger.id/entry_uid'],
+          ['SELECT key FROM settings', 'SELECT key FROM settings_tenant', 'settings.key'],
+          ['SELECT id FROM fx_rates', 'SELECT id FROM fx_rates_tenant', 'fx_rates.id'],
+          ['SELECT name FROM sequences', 'SELECT name FROM sequences_tenant', 'sequences.name'],
+          ['SELECT id, source_hash, source_row FROM inbound_transit_review_items', 'SELECT id, source_hash, source_row FROM inbound_transit_review_items_tenant', 'inbound review identity'],
+        ];
+        for (const [oldSql, newSql, label] of keyChecks) assertSameKeys(oldSql, newSql, label);
+
         DROP TABLE stock_levels;
         DROP TABLE transfers;
         DROP TABLE reservations;
