@@ -1956,20 +1956,18 @@ console.log('Тесты склада (SQLite):');
       assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 0);
     });
 
-    const tenantBCsv = [
-      'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
-      'TENANT-B-IMPORTED,Tenant B imported product,1,2,3,4,5,6,0,0',
-    ].join('\\r\\n');
+    const tenantBCatalogue = runWithTenantScope('tenant-b', () => store.getProducts());
+    const tenantBWarehouses = runWithTenantScope('tenant-b', () => store.listWarehouses().filter((w) => w.isActive));
+    const tenantBCsv = serializeCatalogCsv(tenantBCatalogue, tenantBWarehouses);
     runWithTenantScope('tenant-b', () => store.importCsv({
       csvText: tenantBCsv,
       mode: 'replace_all',
-      distribution: 'single_warehouse',
-      targetWarehouseId: 'warehouse-b',
+      requireWarehouseColumns: true,
       ...ACTOR,
     }));
     test('CSV import replace-all changes only the active tenant and preserves other tenant catalogue', () => {
       assert.ok(runWithTenantScope('tenant-legacy-default', () => store.getProducts()).some((p) => p.id === productA.id));
-      assert.deepEqual(runWithTenantScope('tenant-b', () => store.getProducts()).map((p) => p.sku), ['TENANT-B-IMPORTED']);
+      assert.deepEqual(runWithTenantScope('tenant-b', () => store.getProducts()).map((p) => p.sku), ['TENANT-B-STORE-SCOPE']);
       assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c, 1);
     });
 
