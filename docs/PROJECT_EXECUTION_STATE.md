@@ -341,3 +341,55 @@ The exact source scope and AC/test mapping are now bounded, but the browser test
 - whether AT-122 is included in this first package or retained for the subsequent list-query slice. It is not necessary to claim AT-122 closed merely because session generation is implemented.
 
 No test, build, package install, source edit or CI change was performed.
+
+## 5.6. W1-F-CLIENT-01 — финальная граница первого implementation package
+
+**Дата:** 2026-12-06  
+**Task:** W1-PREP-01  
+**Статус:** IN_PROGRESS — package bounded; waiting for explicit implementation/runner approval.
+
+### Решение по объёму
+
+Первый пакет ограничен только двумя критериями:
+- `AC-CR-SYNC-004` → `NEXORA-AT-123`;
+- `AC-CR-SEC-004` → `NEXORA-AT-135`.
+
+`AC-CR-SYNC-003` / `NEXORA-AT-122` исключён из этого пакета: защита от out-of-order запросов внутри одной и той же сессии — отдельный механизм и отдельная acceptance задача. Не засчитывать её закрытой за счёт session-generation guard.
+
+### Final scope
+
+**Цель:** обеспечить полную изоляцию client state между поколениями сессии; поздние ответы и callbacks предыдущей идентичности не должны менять UI, выполнять download или влиять на новую сессию.
+
+**Файлы, разрешённые к изменению после отдельного одобрения:**
+1. `src/api.ts` — generation capture/check для JSON API и обоих raw export fetch paths; stale 401 не сбрасывает новую сессию.
+2. `src/App.tsx` — generation boundaries и guards на всех асинхронных state-writing continuations; полный reset identity/session state; безопасная повторная загрузка snapshot.
+3. `e2e/session-isolation.spec.ts` (новый) — browser acceptance tests для AT-123 и AT-135.
+4. `playwright.config.ts` (новый) — isolated local server/browser test config.
+5. `package.json`, `package-lock.json`, `.github/workflows/ci.yml` — только минимальная настройка и запуск browser suite; никаких unrelated upgrades.
+
+**Runner proposal:** Playwright. Причина: SPEC-015 требует browser/UI доказательства, а SPEC-017 фиксирует L4 NOT_CONFIGURED/HG-10 OPEN; текущие HTTP integration tests не могут проверить отображение старого состояния в React UI. Playwright — предложение для данного пакета, не существующее установленное решение.
+
+**Positive / negative acceptance:**
+- A login → задержать защищённый response → logout/login B → разрешить response A: response A не меняет UI, snapshot, actor, permissions, selected resource, forms, filters, toast или скачивание.
+- Тот же сценарий для impersonation switch и 401/expiry старой сессии.
+- Logout полностью очищает memberId, role, userName, permissions, impersonatedBy, snapshot, active section, mobile menu, account/modal/form state, warehouse filter, currency selection и transient operation flags; затем B получает только новый snapshot.
+- Login/setup/impersonation успешного нового поколения не блокируется завершением старых запросов.
+- Негативная проверка: stale 401 от A не очищает token/session B; stale export response не запускает browser download.
+
+**Fixtures:** SPEC-016 `F-IDENTITY` + `F-SECURITY`; синтетические два actor contexts, fixed IDs/time where relevant. Quote-specific target-only UI assertions не включать, пока quote UI отсутствует в legacy source; использовать имеющиеся session-scoped screens/forms as current-source equivalent.
+
+**Definition of Done:**
+1. Все async API transports и App continuations, перечисленные в checkpoint 5, защищены от смены generation.
+2. AT-123 и AT-135 browser tests существуют и покрывают positive/negative scenarios.
+3. `npm run lint`, полный `npm test`, browser suite и `npm run build` проходят на одном commit; каждый результат записан с commit SHA.
+4. CI запускает browser suite и сохраняет evidence artifacts без credentials/tokens.
+5. После logout/expiry/switch нет state/data leakage между актёрами; нет незавершённых stale callbacks.
+6. Никакой статус AC не меняется до воспроизводимого test evidence/review.
+
+**Out of scope:** AT-122, tenant schema/ACL, server-side session transport/CSRF, NS-233, impersonation exit/return policy NS-473, server session semantics, stock/ledger/idempotency, quote domain, any production data/migration/deployment.
+
+**Baseline files fetched:** `package.json` SHA `d10d8b411493c2d4ecaf53b09686388f9f938f08`; `package-lock.json` SHA `c7f8626719b99ef935a8794af9176bbb670200f7`; `.github/workflows/ci.yml` SHA `bb5fc976c61188433832d04161280ef4d48887d3`. All must be fetched again immediately before any approved update.
+
+### Разрешение
+
+До отдельного явного подтверждения не менять перечисленные файлы, не устанавливать Playwright, не запускать тесты/build и не менять CI. Следующий шаг после подтверждения — реализовать только W1-F-CLIENT-01, выполнить его Definition of Done и зафиксировать доказательства в этом журнале.
