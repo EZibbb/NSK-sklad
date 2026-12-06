@@ -1342,6 +1342,511 @@ export class WarehouseStore {
     return tx();
   }
 
+  reserveLoginRateLimit(ipKey: string, accountKeys: string[]): string {
+    const now = Date.now();
+    const reservationId = crypto.randomUUID();
+    const expiresAt = now + 5 * 60 * 1000;
+    const keys = [...new Set([ipKey, ...accountKeys])];
+    const limits = keys.map((key) => ({
+      key,
+      limit: key.startsWith('ip:') ? 50 : 10,
+    }));
+
+    const tx = this.db.transaction(() => {
+      this.db.prepare(
+        'DELETE FROM login_rate_limits WHERE expires_at <= ?',
+      ).run(now);
+      this.db.prepare(
+        'DELETE FROM login_rate_limit_reservations WHERE expires_at <= ?',
+      ).run(now);
+
+      const findFailures = this.db.prepare(
+        'SELECT attempts FROM login_rate_limits WHERE rate_key = ? AND expires_at > ?',
+      );
+      const countReservations = this.db.prepare(
+        'SELECT COUNT(*) AS count FROM login_rate_limit_reservations WHERE rate_key = ? AND expires_at > ?',
+      );
+
+      for (const item of limits) {
+        const failure = findFailures.get(item.key, now) as
+          | { attempts: number }
+          | undefined;
+        const active = countReservations.get(item.key, now) as { count: number };
+
+        if ((failure?.attempts ?? 0) + active.count >= item.limit) {
+          throw new HttpError(
+            429,
+            'Слишком много неудачных попыток входа. Попробуйте через 5 минут',
+          );
+        }
+      }
+
+      const failureCount = (
+        this.db.prepare('SELECT COUNT(*) AS count FROM login_rate_limits').get() as {
+          count: number;
+        }
+      ).count;
+      const reservationCount = (
+        this.db.prepare(
+          'SELECT COUNT(*) AS count FROM login_rate_limit_reservations',
+        ).get() as { count: number }
+      ).count;
+
+      if (reservationCount + keys.length > 20_000 || failureCount > 20_000) {
+        throw new HttpError(
+          503,
+          'Защита входа временно перегружена. Попробуйте позже',
+        );
+      }
+
+      const insert = this.db.prepare(`
+        INSERT INTO login_rate_limit_reservations
+          (reservation_id, rate_key, expires_at)
+        VALUES (?, ?, ?)
+      `);
+      for (const key of keys) {
+        insert.run(reservationId, key, expiresAt);
+      }
+    });
+
+    tx.immediate();
+    return reservationId;
+  }
+
+  completeLoginRateLimit(
+    reservationId: string,
+    ipKey: string,
+    accountKeys: string[],
+    outcome: 'success' | 'failure' | 'release',
+  ): void {
+    const now = Date.now();
+    const keys = [...new Set([ipKey, ...accountKeys])];
+
+    const tx = this.db.transaction(() => {
+      const reservationRows = this.db.prepare(`
+        SELECT rate_key, expires_at
+        FROM login_rate_limit_reservations
+        WHERE reservation_id = ?
+      `).all(reservationId) as Array<{ rate_key: string; expires_at: number }>;
+
+      const reservedKeys = new Set(reservationRows.map((row) => row.rate_key));
+      const reservationIsValid = (
+        reservationRows.length === keys.length &&
+        reservedKeys.size === keys.length &&
+        keys.every((key) => reservedKeys.has(key)) &&
+        reservationRows.every((row) => row.expires_at > now)
+      );
+
+      if (!reservationIsValid) {
+        this.db.prepare(
+          'DELETE FROM login_rate_limit_reservations WHERE reservation_id = ?',
+        ).run(reservationId);
+        return;
+      }
+
+      this.db.prepare(
+        'DELETE FROM login_rate_limit_reservations WHERE reservation_id = ?',
+      ).run(reservationId);
+
+      if (outcome === 'success') {
+        const remove = this.db.prepare(
+          'DELETE FROM login_rate_limits WHERE rate_key = ?',
+        );
+        for (const key of new Set(accountKeys)) {
+          remove.run(key);
+        }
+        return;
+      }
+
+      if (outcome === 'release') return;
+
+      this.db.prepare(
+        'DELETE FROM login_rate_limits WHERE expires_at <= ?',
+      ).run(now);
+
+      const missing = keys.filter((key) => !this.db.prepare(
+        'SELECT 1 FROM login_rate_limits WHERE rate_key = ?',
+      ).get(key));
+
+      const count = (
+        this.db.prepare('SELECT COUNT(*) AS count FROM login_rate_limits').get() as {
+          count: number;
+        }
+      ).count;
+
+      if (count + missing.length > 20_000) {
+        throw new HttpError(
+          503,
+          'Защита входа временно перегружена. Попробуйте позже',
+        );
+      }
+
+      const insert = this.db.prepare(`
+        INSERT INTO login_rate_limits (rate_key, attempts, expires_at)
+        VALUES (?, 1, ?)
+        ON CONFLICT(rate_key) DO UPDATE SET
+          attempts = CASE
+            WHEN login_rate_limits.expires_at <= ? THEN 1
+            ELSE login_rate_limits.attempts + 1
+          END,
+          expires_at = CASE
+            WHEN login_rate_limits.expires_at <= ? THEN excluded.expires_at
+            ELSE login_rate_limits.expires_at
+          END
+      `);
+
+      const expiresAt = now + 5 * 60 * 1000;
+      for (const key of keys) {
+        insert.run(key, expiresAt, now, now);
+      }
+    });
+
+    tx.immediate();
+  }
+
+  getLoginAccountId(params: {
+    memberId?: string;
+    login?: string;
+  }): string | null {
+    let memberId: string | undefined;
+    if (params.memberId && typeof params.memberId === 'string') {
+      memberId = this.getTeamRow(params.memberId.trim())?.id;
+    } else if (params.login && typeof params.login === 'string') {
+      const cleanLogin = normalizeLogin(params.login);
+      const member = this.db
+        .prepare('SELECT id FROM team_members WHERE LOWER(login) = ?')
+        .get(cleanLogin) as { id: string } | undefined;
+      memberId = member?.id;
+    }
+    return memberId ?? null;
+  }
+
+  authenticateWithPassword(params: {
+    memberId?: string;
+    login?: string;
+    password: string;
+  }): { memberId: string; login: string; role: RoleId; userName: string } {
+    if (this.needsInitialSetup()) {
+      throw new HttpError(409, 'Сначала задайте пароль Руководителя на экране первичной настройки');
+    }
+    if (typeof params.password !== 'string' || params.password.length === 0) {
+      throw new HttpError(401, 'Введите пароль');
+    }
+
+    let member: TeamRow | undefined;
+    if (params.memberId && typeof params.memberId === 'string') {
+      member = this.getTeamRow(params.memberId.trim());
+    } else if (params.login && typeof params.login === 'string') {
+      const cleanLogin = normalizeLogin(params.login);
+      member = this.db
+        .prepare('SELECT * FROM team_members WHERE LOWER(login) = ?')
+        .get(cleanLogin) as TeamRow | undefined;
+    }
+
+    const passwordOk = verifyPasswordHash(params.password, member?.password_hash);
+    if (!member || member.is_active !== 1 || member.has_password !== 1 || !passwordOk) {
+      throw new HttpError(401, 'Неверный логин или пароль');
+    }
+
+    return {
+      memberId: member.id,
+      login: member.login ?? member.id,
+      role: member.role as RoleId,
+      userName: member.name,
+    };
+  }
+
+  impersonateMember(params: {
+    actorMemberId: string;
+    actorRole: RoleId;
+    actorName: string;
+    targetMemberId: string;
+  }): { memberId: string; login: string; role: RoleId; userName: string; impersonatedBy: string } {
+    if (params.actorRole !== 'admin') {
+      throw new HttpError(403, 'Вход в профиль сотрудника доступен только Руководителю');
+    }
+    const target = this.getTeamRow(params.targetMemberId);
+    if (!target) {
+      throw new HttpError(404, 'Сотрудник не найден');
+    }
+    if (target.id === params.actorMemberId) {
+      throw new HttpError(400, 'Вы уже работаете под этим профилем');
+    }
+    if (target.is_active !== 1) {
+      throw new HttpError(409, 'Учётная запись сотрудника отключена');
+    }
+    if (target.role === 'admin') {
+      throw new HttpError(403, 'Для входа в профиль другого руководителя введите его пароль');
+    }
+
+    this.addLedger({
+      action: 'auth_impersonate',
+      actorId: params.actorMemberId,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      impersonatedBy: null,
+      warehouseId: null,
+      targetWarehouseId: null,
+      productId: null,
+      sku: null,
+      quantityDelta: null,
+      details: `Вход руководителя в профиль сотрудника ${target.name} (@${target.login ?? target.id})`,
+    });
+
+    return {
+      memberId: target.id,
+      login: target.login ?? target.id,
+      role: target.role as RoleId,
+      userName: target.name,
+      impersonatedBy: params.actorMemberId,
+    };
+  }
+
+  private getTeamRow(memberId: string): TeamRow | undefined {
+    return this.db.prepare('SELECT * FROM team_members WHERE id = ?').get(memberId) as TeamRow | undefined;
+  }
+
+  addTeamMember(params: {
+    name: string;
+    login: string;
+    role: RoleId;
+    title: string;
+    password: string;
+    actorId?: string;
+    actorName?: string;
+    actorRole?: RoleId;
+    impersonatedBy?: string | null;
+  }): TeamMember {
+    const cleanName = params.name.trim();
+    if (!cleanName) {
+      throw new HttpError(400, 'Укажите имя сотрудника');
+    }
+    const cleanLogin = normalizeLogin(params.login ?? '');
+    if (!LOGIN_PATTERN.test(cleanLogin)) {
+      throw new HttpError(
+        400,
+        'Логин должен содержать 2–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание',
+      );
+    }
+    const validPassword = assertValidPassword(params.password, 'Пароль');
+
+    const tx = this.db.transaction((): TeamMember => {
+      const duplicate = this.db
+        .prepare('SELECT id FROM team_members WHERE LOWER(login) = ?')
+        .get(cleanLogin);
+      if (duplicate) {
+        throw new HttpError(409, `Логин «${cleanLogin}» уже используется`);
+      }
+
+      const id = uid('usr');
+      const title = params.title.trim().slice(0, 80) || ROLE_DEFINITIONS[params.role].title;
+      const nowIso = new Date().toISOString();
+      const pwdHash = hashPassword(validPassword);
+
+      this.db
+        .prepare(
+          'INSERT INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?, 1, 1, ?)',
+        )
+        .run(id, cleanName.slice(0, 60), cleanLogin, params.role, title, pwdHash, nowIso);
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName ?? 'Система',
+        actorRole: params.actorRole ?? 'admin',
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Создан сотрудник ${cleanName.slice(0, 60)} (@${cleanLogin}, роль: ${ROLE_DEFINITIONS[params.role].title})`,
+      });
+
+      const row = this.getTeamRow(id)!;
+      return this.rowToTeamMember(row);
+    });
+
+    return tx();
+  }
+
+  updateTeamMember(params: {
+    memberId: string;
+    actorMemberId?: string;
+    actorName?: string;
+    actorRole?: RoleId;
+    impersonatedBy?: string | null;
+    name?: string;
+    role?: RoleId;
+    title?: string;
+    isActive?: boolean;
+    newPassword?: string;
+  }): TeamMember {
+    const tx = this.db.transaction((): TeamMember => {
+      const target = this.getTeamRow(params.memberId);
+      if (!target) {
+        throw new HttpError(404, 'Сотрудник не найден');
+      }
+
+      const nextName =
+        params.name !== undefined ? params.name.trim().slice(0, 60) : target.name;
+      if (!nextName) {
+        throw new HttpError(400, 'Имя сотрудника не может быть пустым');
+      }
+      const nextRole = params.role ?? (target.role as RoleId);
+      const nextTitle =
+        params.title !== undefined
+          ? params.title.trim().slice(0, 80) || ROLE_DEFINITIONS[nextRole].title
+          : target.title;
+      const nextIsActive =
+        params.isActive !== undefined ? params.isActive : target.is_active === 1;
+
+      if (params.actorMemberId && target.id === params.actorMemberId && !nextIsActive) {
+        throw new HttpError(409, 'Нельзя отключить собственный аккаунт');
+      }
+
+      const wasActiveAdmin = target.role === 'admin' && target.is_active === 1;
+      const staysActiveAdmin = nextRole === 'admin' && nextIsActive;
+      if (wasActiveAdmin && !staysActiveAdmin) {
+        const otherAdmins = (
+          this.db
+            .prepare(
+              "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND id != ?",
+            )
+            .get(target.id) as { c: number }
+        ).c;
+        if (otherAdmins === 0) {
+          throw new HttpError(
+            409,
+            'В системе должен оставаться хотя бы один активный руководитель',
+          );
+        }
+      }
+
+      let nextPasswordHash = target.password_hash;
+      let nextHasPassword = target.has_password;
+      const passwordChanged = params.newPassword !== undefined;
+      if (passwordChanged) {
+        const validPwd = assertValidPassword(params.newPassword, 'Новый пароль');
+        nextPasswordHash = hashPassword(validPwd);
+        nextHasPassword = 1;
+      }
+
+      this.db
+        .prepare(
+          'UPDATE team_members SET name = ?, role = ?, title = ?, is_active = ?, password_hash = ?, has_password = ? WHERE id = ?',
+        )
+        .run(
+          nextName,
+          nextRole,
+          nextTitle,
+          nextIsActive ? 1 : 0,
+          nextPasswordHash,
+          nextHasPassword,
+          target.id,
+        );
+
+      const roleChanged = nextRole !== target.role;
+      const deactivated = target.is_active === 1 && !nextIsActive;
+      if (roleChanged || deactivated || passwordChanged) {
+        this.revokeAllSessionsForMember(target.id);
+      }
+
+      const changes: string[] = [];
+      const diffRows: AuditFieldDiff[] = [];
+      if (nextName !== target.name) {
+        changes.push(`имя → ${nextName}`);
+        diffRows.push({ field: 'name', label: 'Имя', before: target.name, after: nextName });
+      }
+      if (roleChanged) {
+        const prevRoleTitle = ROLE_DEFINITIONS[target.role as RoleId]?.title ?? target.role;
+        const nextRoleTitle = ROLE_DEFINITIONS[nextRole].title;
+        changes.push(`роль → ${nextRoleTitle}`);
+        diffRows.push({ field: 'role', label: 'Роль', before: prevRoleTitle, after: nextRoleTitle });
+      }
+      if (nextTitle !== target.title) {
+        diffRows.push({ field: 'title', label: 'Должность', before: target.title || '—', after: nextTitle });
+      }
+      if (deactivated) {
+        changes.push('отключён');
+        diffRows.push({ field: 'isActive', label: 'Доступ', before: 'Активен', after: 'Отключён' });
+      }
+      if (target.is_active === 0 && nextIsActive) {
+        changes.push('включён');
+        diffRows.push({ field: 'isActive', label: 'Доступ', before: 'Отключён', after: 'Активен' });
+      }
+      if (passwordChanged) {
+        changes.push('обновлён пароль');
+        diffRows.push({ field: 'password', label: 'Пароль', before: 'Прежний', after: 'Обновлён' });
+      }
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: params.actorMemberId ?? null,
+        actorName: params.actorName ?? 'Система',
+        actorRole: params.actorRole ?? 'admin',
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Обновлён профиль @${target.login ?? target.id}${changes.length ? `: ${changes.join(', ')}` : ''}`,
+        changes: diffRows,
+      });
+
+      return this.rowToTeamMember(this.getTeamRow(target.id)!);
+    });
+
+    return tx();
+  }
+
+  removeTeamMember(
+    memberId: string,
+    actor?: { memberId?: string; actorName?: string; actorRole?: RoleId; impersonatedBy?: string | null },
+  ): void {
+    const tx = this.db.transaction(() => {
+      const target = this.getTeamRow(memberId);
+      if (!target) {
+        throw new HttpError(404, 'Сотрудник не найден');
+      }
+      if (actor?.memberId && target.id === actor.memberId) {
+        throw new HttpError(409, 'Нельзя деактивировать собственное членство');
+      }
+      if (target.role === 'admin' && target.is_active === 1) {
+        const otherActiveAdmins = (
+          this.db
+            .prepare(
+              "SELECT COUNT(*) AS c FROM team_members WHERE role = 'admin' AND is_active = 1 AND id != ?",
+            )
+            .get(memberId) as { c: number }
+        ).c;
+        if (otherActiveAdmins === 0) {
+          throw new HttpError(409, 'В системе должен оставаться хотя бы один активный руководитель');
+        }
+      }
+      this.revokeAllSessionsForMember(memberId);
+      this.db.prepare('DELETE FROM team_members WHERE id = ?').run(memberId);
+
+      this.addLedger({
+        action: 'team_update',
+        actorId: actor?.memberId ?? null,
+        actorName: actor?.actorName ?? 'Система',
+        actorRole: actor?.actorRole ?? 'admin',
+        impersonatedBy: actor?.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Деактивировано членство сотрудника ${target.name} (@${target.login ?? target.id}); историческая идентичность сохранена`,
+      });
+    });
+    tx();
+  }
+
+  // --- Сессии в SQLite ---
+
   private hashSessionToken(token: string): string {
     return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
   }
