@@ -848,7 +848,7 @@ export class WarehouseStore {
         changes: [{ field: 'isActive', label: 'Статус склада', before: 'В архиве', after: 'Активен' }],
       });
 
-      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(existing.id) as WarehouseRow;
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE tenant_id = ? AND id = ?').get(this.tenantId, existing.id) as WarehouseRow;
       return this.rowToWarehouse(row);
     });
 
@@ -2864,7 +2864,7 @@ export class WarehouseStore {
           UPDATE products SET sku = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
             price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
             min_stock = ?, updated_at = ?, version = version + 1
-          WHERE id = ?
+          WHERE tenant_id = ? AND id = ?
         `)
         .run(
           sku, name, category, subgroup, subcategory,
@@ -3414,10 +3414,10 @@ export class WarehouseStore {
         WHERE tenant_id = ? AND id = ?
       `);
       const insertProduct = this.db.prepare(`
-        INSERT INTO products (id, sku, name, category, subgroup, subcategory,
+        INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
           min_stock, is_archived, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
       `);
       const insertStock = this.db.prepare(
         'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, 0, 0, 0)',
