@@ -177,7 +177,7 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     token,
     source,
   };
-  runWithTenantScope(req.auth.tenantId, next);
+  runWithTenantScope(req.auth, next);
 }
 
 function requirePermission(perm: keyof RolePermissions) {
