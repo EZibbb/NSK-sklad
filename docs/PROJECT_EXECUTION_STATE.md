@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `feature/w1-f-client-session-isolation`  
+**Рабочая ветка:** `main`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,11 +13,11 @@
 
 - **Общий этап:** реализация Wave 1 — следующий bounded package ещё не утверждён; W1-F-CLIENT-01 закрыт.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** `W1-AUTHZ-FXHIST-01` — bounded server-side authorization slice для истории FX; пакет подготовлен и ожидает отдельного одобрения владельца. Кодовые изменения не начинались.
-- **Статус:** `W1-F-CLIENT-01 = DONE_VERIFIED` — squash merge в main и post-merge CI #1017 SUCCESS; следующий package: `PLANNED / OWNER_APPROVAL_REQUIRED`.
+- **Активная задача:** `W1-PREP-03` — read-only reconciliation tenant/membership prerequisites for warehouse grants and export ACL.
+- **Статус:** `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (см. §5.17); следующий implementation package не утверждён.
 - **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
-- **Следующий разрешённый шаг:** определить и согласовать границы следующего bounded package из Wave 1 по существующему roadmap; до отдельного разрешения не менять код, схему, тесты или CI.
+- **Следующий разрешённый шаг:** завершить read-only design reconciliation для tenant/membership migration и warehouse grants; до отдельного одобрения точного package scope не менять код, схему, тесты, build или CI.
 
 ## 2. Подтверждённая исходная база
 
@@ -798,3 +798,78 @@ This is a cohesive, low-dependency server-side authorization slice using an alre
 **Следующий разрешённый шаг:** read-only определить минимальный нормативно согласованный vertical slice для server-derived warehouse grants (membership/user assignment, grant lifecycle, endpoint policy, positive/negative direct HTTP tests) и проверить существующие DB/migration patterns. Затем зафиксировать bounded proposal в этом журнале. Никаких изменений кода/схемы/тестов/build до отдельного owner approval.
 
 **Проверка:** read-only fetch protocol/state/spec/source выполнен; код, тесты и CI не менялись и не запускались.
+
+
+## 5.18. W1-PREP-03 — read-only сверка tenant/membership prerequisites для warehouse grants
+
+**Дата:** 2026-12-06.  
+**Задача:** W1-PREP-03.  
+**Статус:** DONE_VERIFIED — read-only source/spec reconciliation завершена; implementation package пока BLOCKED на архитектурной зависимости.
+
+### Цель и граница
+
+Определить, можно ли безопасно реализовать следующий найденный ACL gap — назначение складов сотрудникам и ограничение Warehousekeeper — поверх текущей SQLite-модели. Проверка ограничена существующими нормативными документами, migration patterns, team/warehouse persistence и API. Код, схема, тесты, build и CI не менялись и не запускались.
+
+### Свежие источники и доказательства
+
+- Обязательный регламент: `docs/PROJECT_WORK_PROTOCOL.md`, blob SHA `c3c85dd74634c02a5d0f9e806e484011010f44d6`.
+- Журнал до этой записи: `docs/PROJECT_EXECUTION_STATE.md`, blob SHA `8aaa48f87eb829c608236f77e221a355a8036166`.
+- Индекс истории: `docs/history/README.md`, blob SHA `3610329248b74f8e3affa51fd3177fb9647fb943`.
+- Нормативный Master Spec: `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md`, blob SHA `4a89e8af32b919902ea67c3c7735d86506bdcd3c`.
+- Roadmap/source audit: `docs/history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md`, blob SHA `5878159346a5793d7ad22bc2d1c16462b459dc7b`.
+- Role matrix SPEC-004: blob SHA `be62b6e35b5942ddb56565e584b14d64a4a0eeb5`.
+- Acceptance catalogue SPEC-002, test inventory SPEC-015 and fixture blueprint SPEC-016 inspected. Exact relevant test IDs: `NEXORA-AT-085`, `NEXORA-AT-090`, `NEXORA-AT-094`, `NEXORA-AT-095`.
+- Logical data model SPEC-011: `docs/spec/NEXORA_DATA_MODEL_DRAFT.md`, blob SHA `93cacd669a4e2ba5e68ba151073cfbf4666c6fb4`; source reconciliation: `docs/spec/NEXORA_DATA_MODEL_SOURCE_RECONCILIATION_DRAFT.md`, blob SHA `59cd28ad80ce23397e27e3909750e1f315b3e3a6`; server authorization audit: `docs/spec/NEXORA_SERVER_AUTHORIZATION_AUDIT_DRAFT.md`, blob SHA `620a60807da228fd3ff35fbbd8ac1de976434954`.
+- Current source snapshots: `server/db.ts` SHA `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`; `server/store.ts` SHA `600328ee5460f9e4b2f28efbacb556a3bb6accb8`; `server.ts` SHA `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`; `shared/types.ts` SHA `67e517ecda43b548b92925e7b2078eecf9bc6f86`.
+
+### Подтверждённая нормативная трассировка
+
+- Master Spec §2–3: NEXORA — multi-tenant SaaS; tenant-owned users, warehouses, stock and exports are isolated server-side; Director governs employee/warehouse access; Warehousekeeper sees minimum operational data.
+- Master Spec §12: effective authorization order is active membership → server-derived tenant → role → tenant/resource ownership → warehouse grants → field projection → resource state/export grant. Missing scope is deny, never wildcard. Transfer requires authorization for both source and destination warehouses.
+- SPEC-004: Warehouse directory administration is Director-only; Warehouse operational export is limited for Manager/Warehousekeeper; Customer business export is separately scoped and audited.
+- SPEC-002 `AC-CR-ACL-007` / SPEC-015 `NEXORA-AT-090`: positive operational DTO fields (product/warehouse/quantity/action) and negative direct endpoint/query/export attempts for prices, discounts, margin and unnecessary requisites.
+- `AC-CR-ACL-012` / `NEXORA-AT-095`: warehouse least privilege must regress across direct HTTP, IDOR, field overfetch, stale/replayed grant and disabled-user cases.
+- `AC-CR-ACL-011` / `NEXORA-AT-094`: employee offboarding must preserve author identity and assignment history; this matters because current employee deletion physically removes the team row.
+- `AC-CR-ACL-002` / `NEXORA-AT-085`: direct HTTP authorization across operations and denied-side-effect assertions. None of these full ACs can be promoted by a grant-table-only change.
+
+### Что реально существует в коде и миграциях
+
+1. `server/db.ts` has migrations `0001_init`–`0008_inbound_transit_review_registry` and a transactional migration runner using `_migrations`. This is a usable migration mechanism.
+2. Migration `0001_init` creates global `warehouses` and `team_members`; there is no `tenants`, `users`, `memberships` or user-to-warehouse grant relation in migrations 0001–0008.
+3. `team_members` is currently a single-company employee/credential record. `sessions.member_id` references it only by value; the target Membership model in SPEC-011 separates global User from tenant Membership.
+4. `addTeamMember` and `updateTeamMember` persist actor context in the existing ledger. `removeTeamMember` revokes sessions and then physically deletes the employee row; there is no preserved membership/offboarding record or grant history.
+5. `GET/POST/PATCH/DELETE /api/team` are Director-gated through `canManageTeam`; warehouse create/update/archive/restore are Director-gated through `canManageWarehouses`. The API contract already lists employee warehouse assignment as a target warehouse operation, but no such endpoint exists.
+6. The existing current role map has coarse role capabilities only; it does not carry tenant membership or warehouse-grant scope in authenticated request context. `GET /api/csv/export` still returns the full catalogue, and warehouse-scoped operational commands currently do not check assigned warehouses.
+
+### Архитектурный blocker — нельзя добавлять grants поверх глобальных IDs
+
+Нельзя безопасно добавить только таблицу вида `member_id → warehouse_id` и объявить задачу решённой:
+
+- Both referenced entities are global in the current schema, while the approved target is tenant-scoped. Such a relation cannot prove that the member and warehouse belong to the same tenant.
+- A grant FK to `team_members` conflicts with the current hard-delete employee path unless offboarding/deactivation and historical retention are designed together.
+- The server has no tenant context to derive. Client-supplied tenant IDs or a default/global tenant must not be trusted or silently invented.
+- Grant lifecycle needs stable membership identity, Director-only grant/revoke authority, actor/time attribution, active/revoked history and transactional re-checks. A mutable display name or role alone is not a principal.
+- A grant record by itself does not implement warehouse authorization: list/read projections, both ends of transfers, reserve fulfilment and export must apply the grant before query/serialization/mutation.
+
+Therefore the CSV export fix remains blocked. Do not substitute a role-only blanket deny, a guessed default warehouse, or a non-tenant-aware grant table.
+
+### Implementation package disposition
+
+**No implementation-ready package is approved by this read-only step.** The dependency is not merely a missing table: the approved target identity model requires Tenant → User → Membership, while the current persistence is a single-company `team_members` model and all current warehouses are global.
+
+Before proposing a code package, prepare one bounded tenant/membership migration design using SPEC-011 as the logical target and explicitly reconcile:
+- deterministic mapping of the existing single-company data and current seeded Director/Manager/Warehousekeeper accounts into an initial tenant and memberships;
+- tenant ownership and composite FK strategy for warehouses and every resource that the first ACL slice will query or mutate;
+- session-to-membership binding and active-membership revalidation on every request;
+- employee deactivation/offboarding and stable historical actor retention (no hard-delete cascade);
+- Director-only membership and warehouse-grant lifecycle, including grant/revoke actor/time/reason and revocation semantics;
+- positive/negative direct HTTP tests and migration/rollback rehearsal, with no client-authoritative tenant/member/warehouse scope.
+
+The first implementation slice after that design must remain narrow and prove one end-to-end warehouse-scoped operation with its positive/negative HTTP tests. CSV export and broad DTO projection stay out of that first slice unless the same complete tenant/field/export policy can be proven without scope expansion.
+
+### Проверки и ограничения
+
+- Read-only fetch/reconciliation of the protocol, state, history index, Master Spec, roadmap, role matrix, AC/test/fixture definitions, logical/source data models, authorization audit and source files completed.
+- No source/schema/test/config/documentation other than this execution journal changed; no test/build/CI was run.
+- No acceptance baseline status changed; `AC-CR-ACL-007`, `AC-CR-ACL-011`, `AC-CR-ACL-012` and full `AC-CR-ACL-002` remain unpromoted.
+- **Next permitted step:** prepare the bounded tenant/membership migration design and its exact file/AC/test/rollback boundary; only then request approval for that implementation scope.
