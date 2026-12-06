@@ -443,7 +443,7 @@ const MIGRATIONS: Migration[] = [
           VALUES
             ('user:' || NEW.id, LOWER(COALESCE(NEW.login, NEW.id)), NEW.password_hash,
              COALESCE(NEW.has_password, 0), NEW.pin_hash, COALESCE(NEW.has_pin, 0),
-             CASE WHEN COALESCE(NEW.is_active, 1) = 1 THEN 'active' ELSE 'disabled' END,
+             'active',
              COALESCE(NEW.created_at, '${nowIso}'))
           ON CONFLICT(user_id) DO UPDATE SET
             login = excluded.login,
