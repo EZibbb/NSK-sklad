@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { inspectAndParseCatalogCsv, serializeCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
-import { WarehouseStore, HttpError } from './store.ts';
+import { WarehouseStore, HttpError, runWithTenantScope } from './store.ts';
 import { openDatabase } from './db.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
@@ -1865,6 +1865,84 @@ console.log('Тесты склада (SQLite):');
     });
   } finally {
     try { db.close(); } catch { /* closed in the idempotency assertion */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+
+// 20. W1-TENANT-DATA-01: store read/write scope follows verified async request tenant
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-store-scope-'));
+  const dbPath = path.join(dir, 'tenant-scope.sqlite');
+  const store = new WarehouseStore(dbPath);
+  const productA = seedProduct(store, 'TENANT-A-STORE-SCOPE', { msk: 5, spb: 0, rov: 0 });
+  const db = new Database(dbPath);
+  db.pragma('foreign_keys = ON');
+  try {
+    db.prepare("INSERT INTO tenants (tenant_id, name, status, created_at) VALUES ('tenant-b', 'Tenant B', 'active', '2026-01-01T00:00:00.000Z')").run();
+    db.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('warehouse-b', 'tenant-b', 'TEN-B', 'Tenant B city', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')
+    `).run();
+    db.prepare(`
+      INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+        is_archived, version, updated_at, min_stock)
+      VALUES ('product-b', 'tenant-b', 'TENANT-B-STORE-SCOPE', 'Tenant B product', '', '', '', 0, 1,
+        '2026-01-01T00:00:00.000Z', 0)
+    `).run();
+    db.prepare(`
+      INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+      VALUES ('tenant-b', 'product-b', 'warehouse-b', 9, 0, 0)
+    `).run();
+    db.prepare(`
+      INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
+        product_id, sku, quantity_delta, details)
+      VALUES ('tenant-b', 'ledger-tenant-b', '2026-01-01T00:00:00.000Z', 'stock_in',
+        'Tenant B actor', 'manager', 'warehouse-b', 'product-b', 'TENANT-B-STORE-SCOPE', 9, 'B only')
+    `).run();
+
+    test('snapshot, catalogue, warehouses and ledger are isolated by the bound tenant', () => {
+      const aSnapshot = runWithTenantScope('tenant-legacy-default', () => store.getSnapshot());
+      const bSnapshot = runWithTenantScope('tenant-b', () => store.getSnapshot());
+      assert.ok(aSnapshot.products.some((p) => p.id === productA.id));
+      assert.ok(!aSnapshot.products.some((p) => p.id === 'product-b'));
+      assert.deepEqual(bSnapshot.products.map((p) => p.id), ['product-b']);
+      assert.deepEqual(bSnapshot.warehouses.map((w) => w.id), ['warehouse-b']);
+      assert.equal(runWithTenantScope('tenant-b', () => store.queryProductsPaginated({ search: 'TENANT-A-STORE-SCOPE' })).total, 0);
+      assert.equal(runWithTenantScope('tenant-b', () => store.queryLedgerPaginated({ search: 'B only' })).total, 1);
+      assert.equal(runWithTenantScope('tenant-b', () => store.queryLedgerPaginated({ search: 'Руководитель' })).total, 0);
+    });
+
+    test('foreign product IDs fail closed and cannot change another tenant stock', () => {
+      const before = db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-legacy-default', productA.id, 'msk');
+      assert.throws(() => runWithTenantScope('tenant-b', () => store.adjustStock({
+        productId: productA.id,
+        warehouseId: 'msk',
+        mode: 'in',
+        quantity: 4,
+        comment: 'cross tenant attempt',
+        ...ACTOR,
+      })), HttpError);
+      const after = db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-legacy-default', productA.id, 'msk');
+      assert.deepEqual(after, before);
+    });
+
+    test('tenant-local company profile and FX history do not cross tenant boundaries', () => {
+      runWithTenantScope('tenant-legacy-default', () => store.updateCompanyProfile({ name: 'Tenant A Ltd', inn: '7701234567' }));
+      assert.equal(runWithTenantScope('tenant-b', () => store.getCompanyProfile()).name, '');
+      assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getCompanyProfile()).name, 'Tenant A Ltd');
+      assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 0);
+    });
+
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+  } finally {
+    db.close();
+    store.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
