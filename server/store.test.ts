@@ -867,6 +867,18 @@ console.log('Тесты склада (SQLite):');
     assert.ok(logins.includes('ivan_2'));
     assert.equal(migrated.needsInitialSetup(), true);
 
+    const preLoginDb = new Database(dbPath);
+    try {
+      const orphanSession = preLoginDb.prepare(
+        "SELECT user_id, active_membership_id, revoked_at FROM sessions WHERE token_hash = 'orphan-session-hash'",
+      ).get() as { user_id: string | null; active_membership_id: string | null; revoked_at: string | null };
+      assert.equal(orphanSession.user_id, null);
+      assert.equal(orphanSession.active_membership_id, null);
+      assert.ok(orphanSession.revoked_at);
+    } finally {
+      preLoginDb.close();
+    }
+
     const token = migrated.issueSession({ memberId: 'usr-director', role: 'admin', userName: 'ignored-client-name' });
     const verified = migrated.verifySessionToken(token);
     assert.equal(verified?.userId, 'user:usr-director');
@@ -884,12 +896,6 @@ console.log('Тесты склада (SQLite):');
         "SELECT user_id, active_membership_id FROM sessions WHERE token_hash = 'legacy-session-hash'",
       ).get() as { user_id: string; active_membership_id: string };
       assert.deepEqual(legacySession, { user_id: 'user:usr-extra-1', active_membership_id: 'usr-extra-1' });
-      const orphanSession = verifyDb.prepare(
-        "SELECT user_id, active_membership_id, revoked_at FROM sessions WHERE token_hash = 'orphan-session-hash'",
-      ).get() as { user_id: string | null; active_membership_id: string | null; revoked_at: string | null };
-      assert.equal(orphanSession.user_id, null);
-      assert.equal(orphanSession.active_membership_id, null);
-      assert.ok(orphanSession.revoked_at);
       assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name = 'team_members_legacy'").get() as { c: number }).c, 0);
       const membership = verifyDb.prepare(
         "SELECT status, deactivated_at FROM memberships WHERE membership_id = 'usr-extra-2'",
