@@ -13,7 +13,7 @@
 
 - **Общий этап:** реализация Wave 1 — следующий bounded package ещё не утверждён; W1-F-CLIENT-01 закрыт.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Активная задача:** подготовка следующего bounded package Wave 1; кодовые изменения не начинались.
+- **Активная задача:** `W1-AUTHZ-FXHIST-01` — bounded server-side authorization slice для истории FX; пакет подготовлен и ожидает отдельного одобрения владельца. Кодовые изменения не начинались.
 - **Статус:** `W1-F-CLIENT-01 = DONE_VERIFIED` — squash merge в main и post-merge CI #1017 SUCCESS; следующий package: `PLANNED / OWNER_APPROVAL_REQUIRED`.
 - **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
@@ -680,3 +680,56 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 - Post-merge verification commit: `19e7e66e0ef7167ada6c5f9fb2392210370e0ca5`.
 - CI run #1017: `47685418006`, SUCCESS.
 - Main journal pre-write blob SHA: `e6e69d132d0f14072a6a10003cba64d4913ada20`.
+
+
+## 5.16. Wave 1 — bounded server authorization package proposal
+
+**Дата:** 2026-12-06  
+**Preparation task:** W1-PREP-02  
+**Proposed implementation task:** W1-AUTHZ-FXHIST-01  
+**Status:** PLANNED / OWNER_APPROVAL_REQUIRED — read-only analysis complete; no implementation permission implied.
+
+### Основание и source evidence
+
+- `GET /api/fx-rate/history` is registered with `requireAuth` only in `server.ts` (blob SHA `86818ec2f210874361c64f55048c19b3d833da6e`). The handler returns `warehouseStore.getFxHistory(limit)` without a role-specific authorization check.
+- `ROLE_DEFINITIONS` in `shared/types.ts` (SHA `67e517ecda43b548b92925e7b2078eecf9bc6f86`) already defines `canManageFx`: true for Director/admin, false for Manager and Warehousekeeper.
+- The adjacent `PATCH /api/fx-rate` already uses `requirePermission('canManageFx')`; this proposal reuses the existing permission rather than inventing a new capability.
+- Owner decision S1 in `NEXORA_OWNER_DECISION_REGISTER_PHASE4.md` (SHA `b15744fcde089b8ddc2d6642a9a72ef81c97cee1`) grants Director full company-level FX history and limits other roles to their authorized operational/business data. The same document explicitly leaves the full role × endpoint × field × filter × export matrix open; this proposal is deliberately limited to the unfiltered FX-history endpoint.
+- Existing `server/auth.integration.test.ts` (SHA `edfaf794402a9f5170dad85af76f3565e8d1fc2e`) tests that Manager cannot PATCH FX settings, but has no direct HTTP assertion for `GET /api/fx-rate/history`.
+- Normative traceability: Wave 1 → Master Spec §3 and §12 → `AC-CR-ACL-002` (bounded route-level slice only) → `NEXORA-AT-085` (target-specific direct HTTP scenario; full matrix remains blocked). Fixtures: SPEC-016 `F-IDENTITY` + `F-SECURITY` (`SEC-DIR`, `SEC-MGR`, `SEC-WH`, `SEC-ANON`).
+
+### Exact proposed scope
+
+**Goal:** restrict the complete FX-history response to Director/admin using the existing server-derived permission.
+
+**Allowed files after approval:**
+1. `server.ts` — add `requirePermission('canManageFx')` to `GET /api/fx-rate/history`.
+2. `server/auth.integration.test.ts` — direct HTTP positive/negative authorization assertions.
+
+**Required tests:**
+- Director/admin with a valid session receives HTTP 200 and the expected history response shape.
+- Manager receives HTTP 403.
+- Warehousekeeper receives HTTP 403.
+- Anonymous request receives HTTP 401.
+- Repeat denied requests with ordinary `limit` query values; query parameters must not bypass authorization.
+- Existing FX update authorization tests remain passing; this package must not change `GET /api/fx-rate` or `PATCH /api/fx-rate` behavior.
+
+**Definition of Done:**
+1. The route enforces `canManageFx` before reading/serializing history.
+2. All four actor cases above pass through direct HTTP integration tests.
+3. `npm run lint`, `npm test` and `npm run build` pass on the same commit; CI result is recorded.
+4. Source diff contains only the two approved implementation/test files plus this execution journal.
+5. No AC baseline status is promoted; the package proves only this route-specific slice, not full `AC-CR-ACL-002` / `NEXORA-AT-085`.
+
+### Explicitly out of scope
+
+- `GET /api/ledger` and ledger export/actor visibility matrix.
+- Warehousekeeper DTO projection, `/api/state`, product/catalogue, FX current-rate and CSV export permissions.
+- Tenant isolation, manager ownership/assignee checks, warehouse grants and any schema/migration.
+- Reservation/transfer/stock mutation authorization.
+- Impersonation return policy, session transport/CSRF, audit integrity and all unrelated Wave 1 work.
+- No code, tests, package files, CI, database or build changed/run during preparation.
+
+### Readiness and next step
+
+This is a cohesive, low-dependency server-side authorization slice using an already-approved role permission and an existing HTTP test harness. It does not resolve the larger tenant/ownership/warehouse ACL blockers. The package is ready for owner review; implementation is prohibited until explicit approval of this exact scope.
