@@ -373,7 +373,7 @@ export class WarehouseStore {
     // 1) Пытаемся перенести данные из legacy JSON-файла (если он есть)
     if (fs.existsSync(LEGACY_DB_FILE)) {
       try {
-        const imported = importLegacyJsonIfPresent(this.db, LEGACY_DB_FILE);
+        const imported = importLegacyJsonIfPresent(this.db, LEGACY_DB_FILE, this.tenantId);
         if (imported) {
           return;
         }
