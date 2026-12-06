@@ -14,10 +14,10 @@
 - **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
 - **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
-- **Статус:** `READY_FOR_REVIEW` — bounded implementation package завершён; полный CI PASS на актуальном commit; PR #21 открыт, не слит.
+- **Статус:** `IN_PROGRESS` — CI PASS, но review обнаружил неподтверждённый race в App async continuation; требуется исправление и повторный CI до READY_FOR_REVIEW.
 - **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
-- **Тесты/build:** CI run #995 PASS: npm ci, Chromium install, TypeScript, 91 store tests, HTTP auth integration, 6/6 Playwright, production build; evidence artifact сохранён.
-- **Следующий разрешённый шаг:** владелец проверяет PR #21 и отдельно подтверждает merge. Не сливать в main без явного подтверждения; AC baseline и статусы SPEC-015 не менять автоматически.
+- **Тесты/build:** CI run #997 PASS на `a0bfdc679d698d746f7dd755c257a00d59027e41`: npm ci, Chromium install, TypeScript, 91 store tests, HTTP auth integration, 6/6 Playwright, production build; artifact `16001777646` сохранён. Code review выявил дополнительный race после follow-up snapshot.
+- **Следующий разрешённый шаг:** исправить async continuations, игнорирующие false от loadSnapshot(), добавить regression test на успешную мутацию A + задержанный follow-up snapshot + switch на B, затем повторить CI и source review. PR не сливать.
 
 ## 2. Подтверждённая исходная база
 
@@ -511,3 +511,33 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 - Latest commit: `5ca496a5a7b77a9b900ae2b263b4f9438a3d9594`.
 - PR is open and ready for owner review; not merged. Main branch remains unchanged by this package.
 - Next: owner reviews PR #21 and explicitly authorizes merge. After merge, select the next bounded Wave 1 package from the existing roadmap; do not create a new audit or new AC.
+## 5.10. W1-F-CLIENT-01 — review checkpoint: follow-up snapshot race
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — CI зелёный, но review обнаружил дополнительный race; merge заблокирован до исправления.
+
+### Последняя CI-проверка
+- Run #997: `47682904754`; job `146187818920`.
+- Tested head: `a0bfdc679d698d746f7dd755c257a00d59027e41`.
+- Результат: PASS — dependency install, Chromium, TypeScript, server tests (91 store tests + HTTP auth integration), Playwright 6/6, production build.
+- Evidence artifact: `16001777646`, SHA256 `290a32c1e23b9621f9463d0deb398eea5f19b3e7eabf8203ec946e6df11d1ba6`.
+
+### Найденный дефект review
+- `src/App.tsx` текущий blob SHA: `7754ac21d47aa6dcfa608f9e8c395ca6121838fc`.
+- `loadSnapshot()` возвращает `false`, если generation устарел во время follow-up `/api/state`.
+- Ряд mutation handlers делает `await api.<mutation>(); await loadSnapshot(); showToast(...)` и игнорирует результат `loadSnapshot()`.
+- Сценарий: mutation A успешно завершилась в generation A; follow-up snapshot A задержан; пользователь переключается на B; snapshot guard корректно возвращает `false`, но вызывающий callback продолжает выполнение и может показать toast/вернуть результат из A в сессии B.
+- Затрагивает повторяющиеся transfer/reserve/admin/modal continuations. Это не доказывает утечку snapshot data, но нарушает DoD о запрете stale callbacks/side effects.
+
+### Review action
+- PR #21 review comment опубликован: review ID `6212277066`, commit `a0bfdc679d698d746f7dd755c257a00d59027e41`.
+- Inline comment: `src/App.tsx:609`.
+- Требование исправления: сохранять initiating generation и прекращать continuation после каждого await, если generation изменилась; либо gate side effects/result on successful current-generation snapshot reload. Применить ко всем повторяющимся handlers.
+- Добавить browser regression: A mutation returns success → hold its follow-up `/api/state` → switch/login B → release A snapshot → assert no A toast/result/state appears under B.
+- После исправления выполнить полный CI и повторный source review.
+
+### Ограничения
+- PR остаётся открытым и не слитым; `main` не менялся.
+- AC baseline, SPEC-015 statuses и scope пакета не изменять.
+- Следующий пакет Wave 1 не начинать до закрытия W1-F-CLIENT-01.
