@@ -14,7 +14,7 @@ import {
   type WarehouseId,
 } from './shared/types.ts';
 import { serializeCatalogCsv } from './server/csvParser.ts';
-import { HttpError, runWithTenantScope, warehouseStore } from './server/store.ts';
+import { HttpError, LEGACY_TENANT_ID, runWithTenantScope, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
   auth?: ServerIdentityContext & {
@@ -221,7 +221,7 @@ async function startServer(): Promise<void> {
   app.use(express.json({ limit: '5mb' }));
 
   // Initial FX sync on startup (non-blocking if offline)
-  warehouseStore.syncFxRate(false).catch(() => undefined);
+  runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.syncFxRate(false)).catch(() => undefined);
 
   // Auth bootstrap (checks active cookie/Bearer session + whether initial setup is needed)
   app.get('/api/auth/bootstrap', (req: Request, res: Response) => {
@@ -239,13 +239,13 @@ async function startServer(): Promise<void> {
       directorPassword?: unknown;
       memberPasswords?: Record<string, string>;
     };
-    const authResult = warehouseStore.completeInitialSetup({
+    const authResult = runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.completeInitialSetup({
       directorPassword: typeof body?.directorPassword === 'string' ? body.directorPassword : '',
       memberPasswords:
         body?.memberPasswords && typeof body.memberPasswords === 'object'
           ? body.memberPasswords
           : undefined,
-    });
+    }));
     const token = warehouseStore.issueSession({
       memberId: authResult.memberId,
       role: authResult.role,
