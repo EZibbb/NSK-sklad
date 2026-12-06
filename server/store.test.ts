@@ -870,7 +870,7 @@ console.log('Тесты склада (SQLite):');
     assert.ok(logins.includes('director'));
     assert.ok(logins.includes('ivan'));
     assert.ok(logins.includes('ivan_2'));
-    assert.ok(logins.includes('maria'));
+    assert.equal(logins.length, 4, 'all active and inactive legacy employees receive a unique login');
     assert.equal(migrated.needsInitialSetup(), true);
 
     const preLoginDb = new Database(dbPath);
