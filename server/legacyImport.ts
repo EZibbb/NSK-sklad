@@ -40,7 +40,8 @@ interface LegacyDb {
   nextReserveSeq?: number;
 }
 
-export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenantId = 'tenant-legacy-default'): boolean {
+export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenantId: string): boolean {
+  if (!tenantId || !tenantId.trim()) throw new Error('Verified tenant scope is required for legacy import');
   if (!fs.existsSync(jsonPath)) return false;
 
   const raw = fs.readFileSync(jsonPath, 'utf8');
