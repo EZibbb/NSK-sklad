@@ -42,7 +42,7 @@ function snapshot(label: string) {
       subcategory: 'Test',
       minStock: 0,
       pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
-      warehouses: {},
+      warehouses: { fixture: { stock: 1, transit: 0, reserve: 0 } },
       updatedAt: '2026-01-15T10:00:00.000Z',
     }],
     transfers: [],
