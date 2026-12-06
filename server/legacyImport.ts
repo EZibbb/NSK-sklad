@@ -50,6 +50,31 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
   }
 
   const tx = db.transaction(() => {
+    for (const product of legacy.products ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM products WHERE id = ?').get(product.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import product ID belongs to another tenant: ${product.id}`);
+    }
+    for (const transfer of legacy.transfers ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM transfers WHERE id = ?').get(transfer.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import transfer ID belongs to another tenant: ${transfer.id}`);
+    }
+    for (const reservation of legacy.reservations ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM reservations WHERE id = ?').get(reservation.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import reservation ID belongs to another tenant: ${reservation.id}`);
+    }
+    for (const entry of legacy.ledger ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM ledger WHERE entry_uid = ?').get(entry.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import ledger identity belongs to another tenant: ${entry.id}`);
+    }
+    for (const member of legacy.teamMembers ?? []) {
+      const userId = `user:${member.id}`;
+      const existing = db.prepare('SELECT tenant_id, user_id FROM memberships WHERE membership_id = ?')
+        .get(member.id) as { tenant_id: string; user_id: string } | undefined;
+      if (existing && (existing.tenant_id !== tenantId || existing.user_id !== userId)) {
+        throw new Error(`Legacy import membership identity conflicts with an existing tenant: ${member.id}`);
+      }
+    }
+
     const insertProduct = db.prepare(`
       INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
         price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
@@ -125,9 +150,10 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
 
     // Журнал переносим целиком, сохраняя оригинальные id и метки времени
     const insertLedger = db.prepare(`
-      INSERT OR IGNORE INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role,
+      INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role,
         warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(entry_uid) DO NOTHING
     `);
     for (const e of [...(legacy.ledger ?? [])].reverse()) {
       insertLedger.run(
@@ -152,13 +178,12 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
         INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at, deactivated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(membership_id) DO UPDATE SET
-          tenant_id = excluded.tenant_id,
-          user_id = excluded.user_id,
           display_name = excluded.display_name,
           role = excluded.role,
           title = excluded.title,
           status = excluded.status,
           deactivated_at = excluded.deactivated_at
+        WHERE memberships.tenant_id = excluded.tenant_id AND memberships.user_id = excluded.user_id
       `);
       legacy.teamMembers.forEach((m, idx) => {
         const login = (m.login ?? m.id.replace(/^usr-/, '').replace(/-/g, '') ?? `user_${idx + 1}`).toLowerCase();
