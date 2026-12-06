@@ -68,9 +68,17 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   let releaseMutation!: () => void;
   let markMutationStarted!: () => void;
   let markMutationFinished!: () => void;
+  let holdFollowupSnapshot = false;
+  let releaseFollowupSnapshot!: () => void;
+  let markFollowupSnapshotStarted!: () => void;
+  let markFollowupSnapshotFinished!: () => void;
+  let actorAStateRequests = 0;
   const mutationGate = new Promise<void>((resolve) => { releaseMutation = resolve; });
   const mutationStarted = new Promise<void>((resolve) => { markMutationStarted = resolve; });
   const mutationFinished = new Promise<void>((resolve) => { markMutationFinished = resolve; });
+  const followupSnapshotGate = new Promise<void>((resolve) => { releaseFollowupSnapshot = resolve; });
+  const followupSnapshotStarted = new Promise<void>((resolve) => { markFollowupSnapshotStarted = resolve; });
+  const followupSnapshotFinished = new Promise<void>((resolve) => { markFollowupSnapshotFinished = resolve; });
   const exportGate = new Promise<void>((resolve) => { releaseExport = resolve; });
   const exportStarted = new Promise<void>((resolve) => { markExportStarted = resolve; });
   const exportFinished = new Promise<void>((resolve) => { markExportFinished = resolve; });
@@ -120,6 +128,13 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
       });
       return;
     }
+    if (
+      route.request().headers().authorization === 'Bearer synthetic-token-a' &&
+      payload.clientName === 'Snapshot race A'
+    ) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-snapshot-race-a', status: 'active' }) });
+      return;
+    }
     if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
       markMutationStarted();
       await mutationGate;
@@ -144,6 +159,18 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   await page.route('**/api/state', async (route: Route) => {
     const authorization = route.request().headers().authorization;
     if (authorization === 'Bearer synthetic-token-a') {
+      actorAStateRequests += 1;
+      if (actorAStateRequests === 2 && holdFollowupSnapshot) {
+        markFollowupSnapshotStarted();
+        await followupSnapshotGate;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(snapshot('A')),
+        });
+        markFollowupSnapshotFinished();
+        return;
+      }
       markDelayedStarted();
       await delayedGate;
       if (delayedStatus === 'abort') {
@@ -178,7 +205,12 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthorized' }) });
   });
 
-  return { releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished, releaseMutation, mutationStarted, mutationFinished };
+  return {
+    releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished,
+    releaseMutation, mutationStarted, mutationFinished,
+    holdNextFollowupSnapshot: () => { holdFollowupSnapshot = true; },
+    releaseFollowupSnapshot, followupSnapshotStarted, followupSnapshotFinished,
+  };
 }
 
 async function loginAs(page: Page, actor: 'a' | 'b') {
@@ -326,6 +358,33 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await mocks.exportFinished;
     await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
     expect(downloadCount).toBe(0);
+    await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
+  test('AT-123/AT-135: stale mutation continuation stops when its follow-up snapshot belongs to an old session', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    mocks.holdNextFollowupSnapshot();
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Snapshot race A');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+    await mocks.followupSnapshotStarted;
+
+    await page.getByRole('button', { name: 'Выйти' }).click();
+    await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
+    await loginAs(page, 'b');
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+
+    mocks.releaseFollowupSnapshot();
+    await mocks.followupSnapshotFinished;
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
   });
 
