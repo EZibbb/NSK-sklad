@@ -184,6 +184,58 @@
 
 ---
 
+## 5.3. Read-only обследование Wave 1 — checkpoint 3: persistence inventory
+
+**Дата:** 2026-12-06  
+**Task:** W1-PREP-01  
+**Статус:** IN_PROGRESS.
+
+### Текущая SQLite schema inventory
+
+Подтверждённый `server/db.ts` SHA: `b2d40f178b86d065795de6ea1cd0bdc2c2c4cfd1`.
+
+| Таблица | Создание / ориентир | Первичная роль | Что требуется проверить для Wave 1 |
+|---|---:|---|---|
+| `warehouses` | 61 | Справочник складов | tenant ownership, assigned warehouse grants |
+| `products` | 72 | Каталог | tenant scope, creator/owner если требуется, SKU uniqueness scope |
+| `stock_levels` | 93 | Остатки товара по складу | tenant derivation через product/warehouse, tenant consistency |
+| `transfers` | 103 | Внутренние перемещения | tenant, actor, source/destination warehouse scope, lifecycle owner |
+| `reservations` | 123 | Резервы | tenant, creator/owner/assignee, linked quote future FK |
+| `ledger` | 143 | Журнал операций | tenant, stable actor reference, append-only/integrity boundary |
+| `team_members` | 160 | Сотрудники | tenant membership, stable subject identity |
+| `sessions` | 171 | Сессии | tenant-bound session context, membership state, lifecycle |
+| `settings` | 181 | Настройки | tenant vs platform settings distinction |
+| `fx_rates` | 186 | История курсов | tenant/company scope and actor attribution |
+| `sequences` | 194 | Счётчики документов | tenant-scoped sequence keys where required |
+| `login_rate_limits` | 276 | Ограничение входа | account/IP namespace and tenant enumeration safety |
+| `login_rate_limit_reservations` | 290 | Резервирование лимитов | linkage to rate-limit scope |
+| `inbound_transit_review_items` | 315 | Черновой импорт транзита | tenant/source/actor provenance |
+
+В текущем инвентаре таблиц нет явных tenant_id / organization_id / owner_member_id / assignee_member_id / warehouse_grant relations как общей модели. Это предварительный schema-level факт; tenant может выводиться через связи в отдельных запросах только если это подтверждено query inspection. Нельзя делать backfill design только по списку CREATE TABLE.
+
+### Подтверждённые store surface
+
+`server/store.ts` SHA: `600328ee5460f9e4b2f28efbacb556a3bb6accb8`.
+
+- Identity/session methods: `getTeamMembers` 1166, `getAuthBootstrapState` 1199, `authenticateWithPassword` 1469, `impersonateMember` 1504, `issueSession` 1799, `verifySessionToken` 1835, `revokeSessionByToken` 1868, `revokeAllSessionsForMember` 1880.
+- Query/read methods: `getSnapshot` 1889, `queryProductsPaginated` 1912, `buildLedgerWhere` 2012, `queryLedgerPaginated` 2086, `getLedgerActors` 2127, `exportLedgerCsv` 2166.
+- Record mutation methods: `createReserve` 2243, `releaseReserve` 2329, `fulfillReserve` 2375, `requireReservation` 2427, `createTransfer` 2437, `receiveTransfer` 2538, `cancelTransfer` 2584, `requireTransfer` 2630, `adjustStock` 2640, product mutations 2713–3087, inbound/CSV methods 3087–3300.
+- Presence of a method does not establish tenant/owner authorization. Each method's SQL predicates and every calling route must be paired before designing changes.
+
+### Schema/migration risk
+
+- Existing migration runner applies each numbered migration in a SQLite transaction (`server/db.ts:355–378`).
+- The current database is single-company legacy shape. A future tenant migration must specify one deterministic legacy tenant, backfill every business row and relation, add tenant-consistency constraints/indexes, bind every session to a tenant membership, and prevent cross-tenant FK combinations.
+- A tenant_id column added without converting all store reads/writes and route projections would create a false sense of isolation and must not be treated as a releasable partial implementation.
+- Do not use a nullable tenant column or trust a client-supplied tenant ID as a temporary compatibility shortcut without a documented, enforced transition design.
+- Migration, data backfill, rollback and production DB changes remain outside the current read-only task.
+
+### Следующий разрешённый шаг
+
+Проверить SQL и вызывающие маршруты для ключевых shared-store read/write methods, затем сверить все 42 route registrations с auth, role permission, tenant/owner/warehouse predicate, field projection и actor context. После этого выбрать минимальный cohesive first package and its acceptance/test coverage. Код, миграции, тесты/build не менять/не запускать.
+
+---
+
 ## 5. Журнал изменений состояния
 
 | Дата | Task ID | Событие | Подтверждение | Статус после события |
