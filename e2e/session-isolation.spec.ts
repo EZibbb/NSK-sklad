@@ -58,7 +58,7 @@ function snapshot(label: string) {
   };
 }
 
-async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
+async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort') {
   let releaseDelayed!: () => void;
   let markDelayedFinished!: () => void;
   let markDelayedStarted!: () => void;
@@ -117,6 +117,11 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
     if (authorization === 'Bearer synthetic-token-a') {
       markDelayedStarted();
       await delayedGate;
+      if (delayedStatus === 'abort') {
+        await route.abort('failed');
+        markDelayedFinished();
+        return;
+      }
       if (delayedStatus === 401) {
         await route.fulfill({
           status: 401,
@@ -178,6 +183,22 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+  });
+
+  test('AT-123: a stale network failure from actor A cannot affect actor B', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 'abort');
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+
+    await switchFromAtoB(page);
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+
+    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
+    await expect(page.getByText('Вход в складскую систему')).toHaveCount(0);
   });
 
   test('AT-135: a stale 401 from actor A cannot clear actor B or restore A permissions', async ({ page }) => {
