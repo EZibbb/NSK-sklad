@@ -449,6 +449,21 @@ async function run(): Promise<void> {
   const managerAuditExport = await request('/api/ledger/export', { token: managerSession.token });
   assert.equal(managerAuditExport.status, 403, 'manager cannot export audit ledger');
 
+  const directorFxHistory = await request('/api/fx-rate/history?limit=10', {
+    token: directorSession.token,
+  });
+  assert.equal(directorFxHistory.status, 200, 'director can read FX history');
+  const directorFxHistoryBody = await directorFxHistory.json();
+  assert.ok(Array.isArray(directorFxHistoryBody), 'FX history response remains an array');
+
+  const managerFxHistory = await request('/api/fx-rate/history?limit=10', {
+    token: managerSession.token,
+  });
+  assert.equal(managerFxHistory.status, 403, 'manager cannot read company-wide FX history');
+
+  const anonymousFxHistory = await request('/api/fx-rate/history?limit=10');
+  assert.equal(anonymousFxHistory.status, 401, 'anonymous user cannot read FX history');
+
   const managerFxWrite = await request('/api/fx-rate', {
     method: 'PATCH',
     token: managerSession.token,
@@ -546,6 +561,10 @@ async function run(): Promise<void> {
   };
   assert.equal(storekeeperSession.role, 'storekeeper', 'fresh session uses the updated role');
   assert.equal(storekeeperSession.permissions.canFulfillReserve, true, 'fresh session receives storekeeper permissions');
+  const storekeeperFxHistory = await request('/api/fx-rate/history?limit=10', {
+    token: storekeeperSession.token,
+  });
+  assert.equal(storekeeperFxHistory.status, 403, 'warehousekeeper cannot read company-wide FX history');
 
   // Deactivation revokes existing sessions and blocks subsequent password login.
   const manager2Login = await request('/api/auth/login', {
