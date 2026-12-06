@@ -2243,6 +2243,7 @@ console.log('Тесты склада (SQLite):');
       assert.deepEqual(runWithTenantScope('tenant-b', () => store.listInboundTransitReviewItems()).map((item) => item.id), ['inbound-b']);
     });
 
+    const tenantBLedgerCountBeforeCsv = (db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c;
     const tenantBCatalogue = runWithTenantScope('tenant-b', () => store.getProducts());
     const tenantBWarehouses = runWithTenantScope('tenant-b', () => store.listWarehouses().filter((w) => w.isActive));
     const tenantBCsv = serializeCatalogCsv(tenantBCatalogue, tenantBWarehouses);
@@ -2255,7 +2256,7 @@ console.log('Тесты склада (SQLite):');
     test('CSV import replace-all changes only the active tenant and preserves other tenant catalogue', () => {
       assert.ok(runWithTenantScope('tenant-legacy-default', () => store.getProducts()).some((p) => p.id === productA.id));
       assert.deepEqual(runWithTenantScope('tenant-b', () => store.getProducts()).map((p) => p.sku), ['TENANT-B-STORE-SCOPE']);
-      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c, 1);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c, tenantBLedgerCountBeforeCsv);
     });
 
     assert.deepEqual(db.pragma('foreign_key_check'), []);
