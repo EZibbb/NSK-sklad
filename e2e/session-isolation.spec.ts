@@ -216,7 +216,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await page.getByRole('button', { name: /Команда, пароли и вход в профили/ }).click();
     await page.getByRole('button', { name: 'Войти в профиль' }).click();
 
-    await expect(page.getByText('Actor B', { exact: true })).toBeVisible();
+    await expect(page.getByText('Actor B', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
     await expect(page.getByText(/инициатор:/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
