@@ -511,7 +511,7 @@ const MIGRATIONS: Migration[] = [
       if (legacyMembers !== migratedMemberships || legacyMembers !== migratedUsers) {
         throw new Error('0009 identity migration count reconciliation failed');
       }
-      if (db.pragma('foreign_key_check').length > 0) {
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
         throw new Error('0009 identity migration foreign_key_check failed');
       }
       if (originalSessionCount !== migratedSessionCount) {
