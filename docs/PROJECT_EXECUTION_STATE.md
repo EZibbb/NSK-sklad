@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — `W1-ID-FOUNDATION-01 = DONE_VERIFIED`; W1-F-CLIENT-01 и W1-AUTHZ-FXHIST-01 также закрыты в своих ограниченных пакетах.
+- **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; следующий bounded package W1-TENANT-DATA-01 ожидает owner approval.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Следующая задача:** `W1-PREP-05` — read-only bounded design для `W1-TENANT-DATA-01` (tenant ownership business data, composite FKs, tenant-aware repositories and cross-tenant tests).
-- **Статус:** `W1-ID-FOUNDATION-01 = DONE_VERIFIED` (§5.20); `W1-PREP-03 = DONE_VERIFIED` (§5.18); `W1-PREP-04 = DONE_VERIFIED` (§5.19); `W1-F-CLIENT-01 = DONE_VERIFIED`; `W1-AUTHZ-FXHIST-01 = DONE_VERIFIED` в ограниченном route slice (§5.17).
+- **Следующая задача:** W1-TENANT-DATA-01 — owner review/approval bounded tenant-data migration package (§5.21); реализация не начата.
+- **Статус:** W1-PREP-05 = DONE_VERIFIED (§5.21, read-only design); W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** read-only подготовить точный package boundary `W1-TENANT-DATA-01`; до отдельного owner approval не менять код, схему, тесты или CI.
+- **Следующий разрешённый шаг:** owner review и отдельное явное одобрение exact scope W1-TENANT-DATA-01 из §5.21; до него не менять код, схему, тесты, build или CI.
 
 ## 2. Подтверждённая исходная база
 
@@ -1040,3 +1040,150 @@ Wave 1 → Master Spec §2–3, §12, §16–18 → AC-CR-ACL-001 / 008 / 011 и
 ### Следующая задача
 
 `W1-PREP-05` — read-only bounded design для `W1-TENANT-DATA-01`: построчная инвентаризация tenant-owned business tables, composite FK/unique constraints, server-side tenant query predicates, orphan/cross-tenant data handling, migration/backup/rollback plan, exact AC/test/fixture boundary. До отдельного owner approval не менять код, схему, тесты, build или CI.
+
+## 5.21. W1-PREP-05 — bounded tenant business-data migration design
+
+**Дата:** 2026-12-06.  
+**Задача подготовки:** W1-PREP-05.  
+**Статус:** DONE_VERIFIED — read-only source/spec/test reconciliation завершена; bounded package W1-TENANT-DATA-01 подготовлен для owner review. Код, схема, тесты, build и CI не менялись/не запускались.
+
+### Цель и нормативное основание
+
+Перевести существующие бизнес-данные с глобальной single-tenant схемы на tenant-owned persistence с tenant-consistent composite references и server-derived tenant predicates. Миграция должна сохранить все существующие строки и исторические идентификаторы, а запросы не должны иметь возможности прочитать или изменить данные другого tenant через ID, фильтр, поиск, агрегат, пагинацию или export.
+
+Трассировка:
+- Roadmap: Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; пункт 1 требует tenant-scoped data access на каждом read/write/search/aggregate/export path.
+- Master Specification: §2 (tenant isolation); §3 (server-side roles and tenant boundaries); §12, правила 1–4 и 7; §13, правила 2, 5 и 7; §14, правило 1; §16, правило 5; §17, правила 1–3 и 6–8.
+- AC: AC-CR-ACL-001, AC-CR-ACL-002, AC-CR-ACL-007, AC-CR-ACL-008, AC-CR-ACL-011, AC-CR-ACL-012 — только затрагиваемые tenant/data slices. Ни один полный AC не повышается этим design или будущим пакетом автоматически.
+- SPEC-015: NEXORA-AT-084 (stable actor/tenant identity subcase), NEXORA-AT-085 (cross-tenant direct HTTP subcase), NEXORA-AT-091 (server-derived actor subcase), NEXORA-AT-094 (history retention subcase only), NEXORA-AT-095 (tenant isolation regression subset).
+- SPEC-016: F-IDENTITY (TEN-A, TEN-B, U-DIR-A, U-MGR-A, U-WH-A, U-DIR-B, U-DISABLED-A), F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-SECURITY. Все данные синтетические.
+
+### Актуальные source facts
+
+Исходники повторно получены из main; указаны blob SHA:
+
+| Файл | Blob SHA | Подтверждённое состояние |
+|---|---|---|
+| server/db.ts | 1c8729430458705ecd6c00ee607a832a597ab6d2 | Migration 0009 создаёт tenants/users/memberships/sessions, но бизнес-таблицы пока не имеют tenant_id. |
+| server/store.ts | 5a4a5f1c7fc41438781df405e47afe5c6b794980 | Репозитории читают/пишут business tables глобальными запросами; tenantId не является обязательным параметром операций. |
+| server.ts | 8f16c28aeb2c2e21b02ec458b6e6db5b4b4488e9 | Auth context содержит tenantId, но actorCtx (строки 49–56) не передаёт tenantId в store; route handlers вызывают глобальные store methods. |
+| server/legacyImport.ts | 9246aca35a5f760c99d42e17d07a66acadd44aef | Legacy JSON import пишет продукты, остатки, резервы, перемещения, ledger, settings и sequences без tenant_id; team import использует compatibility view. |
+| shared/types.ts | b598739e9e750afcf4a2b6d4b76b4e88cc8b6d2c | Auth identity уже содержит userId, membershipId и tenantId; tenant scope отсутствует в большинстве store command/query contracts. |
+| server/store.test.ts | 92c9f2faded1a3b1449c60fa7a440f16dc991495 | Есть миграционные и identity/session проверки 0009; tenant A/B isolation на business rows не доказана. |
+| server/auth.integration.test.ts | 74f2fad39b759118dbbaea3391245d7f84d27058 | Проверяется spoofing tenant/user/membership в body для team creation, но нет полной cross-tenant business HTTP matrix. |
+
+### Инвентаризация таблиц и границ владения
+
+**Tenant-owned business data, включить в migration 0010:**
+
+| Таблица | Основание / требуемая связь |
+|---|---|
+| warehouses | tenant_id; scoped uniqueness для id/code; tenant-aware reads/writes. |
+| products | tenant_id; composite parent key (tenant_id,id); tenant-scoped identity/index policy. |
+| stock_levels | tenant_id; composite FK к products и warehouses; ключ (tenant_id,product_id,warehouse_id). |
+| transfers | tenant_id; composite references к product и обоим warehouses; tenant-scoped document number; actor identity audited separately from display snapshots. |
+| reservations | tenant_id; composite references к product и warehouse; tenant-scoped document number; preserve creator/history snapshots. |
+| ledger | tenant_id; product/warehouse references must resolve inside same tenant; retain immutable actor/name/role/time snapshots and existing entry IDs. |
+| inbound_transit_review_items | tenant_id; destination_warehouse_id composite FK; UNIQUE(tenant_id,source_hash,source_row). |
+| settings | tenant_id; primary/unique key becomes (tenant_id,key), including company_profile and FX configuration. |
+| fx_rates | tenant_id; history and manual override/actor attribution are tenant scoped. |
+| sequences | tenant_id; key becomes (tenant_id,name), so business numbering is isolated per tenant. |
+
+**Не tenant-owned / оставить без tenant_id в этом пакете:**
+- users — global authentication identities;
+- tenants — tenant registry;
+- memberships — already tenant scoped by migration 0009;
+- sessions — tenant derived from active membership, not duplicated as client authority;
+- login_rate_limits and login_rate_limit_reservations — platform security/rate-limit state, not business records;
+- _migrations — platform schema bookkeeping.
+
+Не создавать в этой миграции отсутствующие домены (supplier shipment aggregates, quotes, sellers, counterparties, revisions, artifacts). Они появятся в своих будущих bounded packages и должны сразу использовать tenant-consistent keys.
+
+### Подтверждённые implementation gaps
+
+1. DDL server/db.ts: warehouses (61), products (72), stock_levels (93), transfers (103), reservations (123), ledger (143), settings (181), fx_rates (186), sequences (194), inbound_transit_review_items (315) не содержат tenant_id. Stock/inbound FK используют только глобальный product/warehouse ID; transfer/reservation references сейчас не имеют tenant-consistent composite FK.
+2. Store global reads: getWarehouses/listWarehouses (server/store.ts:567), assembleProducts (845–847), getStockRow/requireProduct/requireWarehouse (887–910), getSnapshot (около 1900), queryProductsPaginated (около 1950–2000), ledger query/filter methods (около 2050–2220), transfer/reservation/inbound methods и CSV import/export. Все должны принимать обязательный server-derived tenantId; отсутствие tenant scope должно завершаться отказом, а не wildcard.
+3. Store identity/team access всё ещё обращается к team_members compatibility view: getTeamMembers/public account hints/setup/auth/team CRUD (server/store.ts:1173–1779). View и triggers migration 0009 (server/db.ts:433–535) фиксируют tenant-legacy-default. Для multi-tenant correctness team membership queries и mutations должны работать через memberships/users с tenant predicate; compatibility view/triggers можно удалить только после перевода всех внутренних потребителей.
+4. Legacy import использует compatibility view и глобальные INSERT/UPSERT для business rows. Его нужно сделать tenant-aware и идемпотентным без изменения исторических IDs, timestamps, quantities, actor snapshots или credential hashes.
+5. server.ts route handlers включают /api/state (519), /api/warehouses (526+), /api/ledger (638), /api/products (898+), /api/inbound-transit/review (1045+), /api/csv/export (1091), import routes (1099+), а также transfer/reservation/FX/team routes. Каждый handler обязан передавать только req.auth.tenantId; tenantId из body/query/header не является authority. actorCtx должен включать tenantId.
+6. CSV export в рамках этого пакета получает tenant filter, чтобы не экспортировать чужой tenant. Warehouse/role/field allowlists, warehouse grants и export audit остаются отдельным W1-CSV-EXPORT-ACL-01 scope.
+7. Текущие settings и sequences SQL используют ON CONFLICT(key/name); после scoped key migration все чтения/записи/UPSERT должны использовать tenant_id вместе с ключом.
+
+### Предлагаемый bounded implementation package — W1-TENANT-DATA-01
+
+**Цель:** сделать все существующие business rows tenant-owned и обеспечить tenant-consistent references/query scope, сохранив существующее single-tenant поведение для tenant-legacy-default.
+
+**Разрешённые файлы:**
+1. server/db.ts — одна transactional migration 0010_tenant_business_data; перестройка перечисленных tenant-owned таблиц, tenant_id backfill для каждой существующей строки, composite UNIQUE/FK и scoped indexes; проверка количества строк, orphan references и integrity до commit.
+2. server/store.ts — обязательный tenantId для всех business queries/mutations, team membership access, settings/FX/sequences, imports, aggregates and snapshots; никакого tenant fallback по умолчанию.
+3. server/legacyImport.ts — tenant-aware inserts/upserts; замена team_members view usage на canonical User/Membership mapping; deterministic idempotency.
+4. server.ts — передача req.auth.tenantId во все store calls; запрет client-supplied tenant scope; tenant-aware state, list/search/count/aggregate, operational commands and CSV data selection.
+5. shared/types.ts — обязательный tenant context в server-side store contracts; не добавлять tenantId как доверяемое клиентское поле.
+6. server/store.test.ts и server/auth.integration.test.ts — migration, composite FK, tenant A/B direct HTTP positive/negative tests, query/aggregate/search/pagination and no-side-effect assertions.
+
+UI/src files не требуются: текущий клиент продолжает использовать те же tenant-scoped endpoints и не выбирает tenant самостоятельно.
+
+### Migration 0010 — deterministic backfill and structural invariants
+
+- Все текущие business rows привязать ровно к tenant-legacy-default. Не создавать второй tenant и не менять tenant registry, user credentials или active session membership.
+- Перестроить SQLite tables в транзакции там, где нужны composite keys/FKs; использовать parent UNIQUE(tenant_id,id), а для stock/transfer/reservation/inbound references — composite FKs с одинаковым tenant_id на обеих сторонах.
+- Для warehouses сохранить текущие IDs/codes; uniqueness сделать tenant-scoped. Для transfer/reservation numbers, settings keys, sequences names и inbound source_hash/source_row обеспечить tenant-scoped uniqueness без потери текущих значений.
+- Сохранить ledger entry_uid/ID/timestamps, actor snapshots, all stock buckets, transfer/reservation IDs/numbers/statuses, product IDs/SKUs/versions, FX history, settings JSON, sequence values, inbound source hashes/rows и all foreign business snapshots.
+- Сохранить исторические actor IDs как membership IDs. Перед созданием actor FK классифицировать значения created_by/completed_by/actor_id/impersonated_by: FK допустим только для доказанных canonical membership references; legacy display/system snapshots не переписывать и не превращать молча в membership IDs.
+- Добавить tenant_id к settings и sequences и изменить все SQL UPSERT conflict targets на composite keys. FX rows и company profile/FX settings не должны пересекаться между tenants.
+- Удалить team_members compatibility view/triggers только после перевода store team CRUD/auth/bootstrap и legacyImport на canonical memberships/users. User login остаётся globally unique; неоднозначная аутентификация пользователя с несколькими active memberships fail-closed. Tenant switching/account-selection UI не добавлять.
+- Не вводить cascading delete для tenant-owned business roots, stock history, ledger или membership actor references. Архивация/деактивация остаётся non-destructive.
+- Migration 0010 должна быть idempotent через существующий _migrations marker и выполняться одним transaction; повторный запуск после marker — no-op.
+
+### Обязательный preflight и migration blockers
+
+Перед миграцией на disposable DB copy собрать row counts и stable-key inventories всех перечисленных таблиц, выполнить PRAGMA integrity_check и foreign_key_check, затем проверить:
+- stock_levels: каждый product_id и warehouse_id существует;
+- transfers: product, from_warehouse_id и to_warehouse_id существуют; source != destination, если это действующий инвариант текущей модели;
+- reservations: product_id и warehouse_id существуют;
+- inbound review: destination warehouse существует, если поле не NULL;
+- ledger: product/warehouse/target warehouse references и actor IDs классифицированы; неизвестные actor values не перепривязывать;
+- every legacy row maps exactly once to tenant-legacy-default; row counts and stable keys remain unchanged;
+- unique conflicts on scoped keys, normalized auth identifiers and business numbering;
+- SKU collision policy: current products DDL deliberately has a non-unique SKU index (server/db.ts:88–91), while Master Spec §4/§14 requires tenant-unique SKU across active and archived products. Do not silently rewrite SKU or create a constraint that fails on existing duplicates. Preflight must inventory duplicates; if any exist, stop and resolve through an explicitly approved product-identity decision/package before enforcing that unique index. Production duplicate status is unknown because no production DB was accessed.
+- orphan/corrupt references or unclassified actor IDs block migration; no automatic reassignment, deletion, zero-fill or synthetic identity generation.
+
+### Backup, rollback and rollout
+
+1. Run migration rehearsal only on a disposable populated DB copy; keep original DB and matching application revision untouched.
+2. Capture SQLite online backup using supported backup API/WAL checkpoint; preserve backup checksum, table counts and key inventories.
+3. Freeze writes for cutover; apply migration 0010 transactionally; run count/key reconciliation, all composite FK checks, PRAGMA foreign_key_check and integrity_check before reopening writes.
+4. Pre-commit failure rolls back transaction. Post-commit rollback requires restoring the complete pre-migration DB backup together with matching application revision while writes remain frozen. No reverse/down migration promise and no blind restore after post-cutover writes.
+5. If writes resumed, recovery must be separately reviewed and forward-only; never discard accepted operations with an old backup restore.
+
+### Required tests and Definition of Done after approval
+
+- Migration tests: empty DB, current seeded DB, populated DB with active/archived products, all warehouse buckets, transfers, reservations, ledger, FX/settings/sequences and inbound review; legacy JSON import; missing/orphan product/warehouse/actor references; duplicate scoped keys/SKU negative fixture; migration twice no-op.
+- Store tests: for tenant A and tenant B, identical operation patterns cannot read/mutate each other's products, stock, warehouses, reservations, transfers, ledger, FX/settings, sequences or inbound review. Check snapshots, direct detail IDs, search, filters, counts, deficit aggregates, pagination, imports and export data selection.
+- Direct HTTP tests: valid session A can access only A rows; session B can access only B rows; guessed foreign IDs return non-disclosing not-found/denial; body/query/header tenant spoofing never changes scope; unauthorized attempts leave all affected tables unchanged.
+- Test evidence: scoped subsets of NEXORA-AT-084/085/091/094/095 with F-IDENTITY TEN-A/TEN-B and domain fixtures. Do not claim full AT or AC closure from these slices.
+- CI/DoD: TypeScript, all store tests, auth integration, browser acceptance, production build and post-merge CI pass on exact commit; capture migration rehearsal evidence and post-write fetch.
+- No baseline AC status is promoted by design or source changes alone; promotion requires all positive/negative assertions for the full AC.
+
+### Explicitly out of scope
+
+- Tenant provisioning/signup, tenant switch or multi-membership selection UI; second-tenant provisioning API.
+- Warehouse grant lifecycle and per-warehouse row authorization (W1-WH-GRANTS-01).
+- Warehousekeeper field/DTO projection (W1-WH-PROJECTION-01).
+- CSV role/warehouse/field ACL, export audit/jobs (W1-CSV-EXPORT-ACL-01); this package only enforces tenant boundary for CSV source data.
+- Manager ownership/portfolio transfer and quote/seller/counterparty/revision/artifact domains not present in current schema.
+- New supplier shipment/receipt aggregate, taxonomy/product domain redesign, product media, finance redesign, stock workflow changes.
+- Production DB access, production migration, deployment or data repair without separate operational approval.
+
+### Residual risks and unresolved constraints
+
+- Migration 0009 created one bootstrap tenant and server auth context carries tenantId, but neither proves business-data isolation; W1-TENANT-DATA-01 must provide structural and behavioral proof.
+- team_members compatibility view is fixed to tenant-legacy-default and must not remain an authority path after multi-tenant repository conversion.
+- Source allows duplicate SKU values by design, while Master Spec requires tenant uniqueness; production data must be inspected on an authorized disposable copy and any conflict explicitly resolved before constraint enforcement.
+- Actor columns have mixed historical semantics (stable IDs versus display/system snapshots); no FK/backfill may assume semantics without row-level classification.
+- No production DB copy, migration 0010, source change, test, build or CI was run during W1-PREP-05.
+
+### Следующий разрешённый шаг
+
+Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. Until approval, no code, schema, migration, tests, build or CI changes. Full AC/AT statuses remain unchanged.
+
