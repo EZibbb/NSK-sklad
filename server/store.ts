@@ -30,6 +30,7 @@ import {
   type WarehouseId,
   type WarehouseInfo,
   type WarehouseStateSnapshot,
+  type VerifiedTenantScope,
 } from '../shared/types.ts';
 
 const DEFAULT_WAREHOUSES: Array<{
