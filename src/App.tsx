@@ -19,7 +19,7 @@ import {
   type WarehouseId,
   type WarehouseStateSnapshot,
 } from '../shared/types.ts';
-import { api, setSessionToken, setUnauthorizedHandler } from './api.ts';
+import { advanceSessionGeneration, api, getSessionGeneration, isSessionGenerationCurrent, isStaleSessionRequestError, setSessionToken, setUnauthorizedHandler } from './api.ts';
 import { AdminControlView } from './components/AdminControlView.tsx';
 import { AuditView } from './components/AuditView.tsx';
 import { AuthGate } from './components/AuthGate.tsx';
@@ -91,13 +91,17 @@ export default function App() {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const showToast = useCallback((msg: string) => {
+    const generation = getSessionGeneration();
     setToast(msg);
     setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev));
+      if (isSessionGenerationCurrent(generation)) {
+        setToast((prev) => (prev === msg ? null : prev));
+      }
     }, 3200);
   }, []);
 
-  const applyAuthenticatedSession = useCallback((session: AuthSessionResponse) => {
+  const applyAuthenticatedSession = useCallback((session: AuthSessionResponse): number => {
+    const generation = advanceSessionGeneration();
     setSessionToken(session.token ?? null);
     setMemberId(session.memberId);
     setRole(session.role);
@@ -105,25 +109,48 @@ export default function App() {
     setPermissions(session.permissions);
     setImpersonatedBy(session.impersonatedBy);
     setAuthenticated(true);
+    setError(null);
+    setToast(null);
+    return generation;
   }, []);
 
   const resetToAuthGate = useCallback(async () => {
+    const generation = advanceSessionGeneration();
     setSessionToken(null);
     setAuthenticated(false);
-    setSnapshot(null);
+    setMemberId('');
+    setRole('manager');
+    setUserName('');
+    setPermissions(ROLE_DEFINITIONS.manager.permissions);
     setImpersonatedBy(null);
+    setSnapshot(null);
     setActiveSection('catalog');
-    setAccountModalOpen(false);
+    setMobileMenuOpen(false);
+    setCurrencyMode('USD');
+    setWarehouseFilter('all');
+    setRefreshingFx(false);
+    setExportingCsv(false);
     setReserveModal(null);
     setTransferModal(null);
     setAdjustModal(null);
     setEditProductModal(null);
+    setAccountModalOpen(false);
+    setToast(null);
+    setError(null);
+    setAuthAccounts([]);
+    setSetupAccounts([]);
+    setNeedsInitialSetup(false);
+    setLoading(true);
+
     const boot = await api.getAuthBootstrap().catch(() => null);
+    if (!isSessionGenerationCurrent(generation)) return;
     if (boot) {
       setNeedsInitialSetup(boot.needsInitialSetup);
       setAuthAccounts(boot.accounts);
       setSetupAccounts(boot.setupAccounts);
     }
+    setAuthChecked(true);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -133,34 +160,46 @@ export default function App() {
     return () => setUnauthorizedHandler(null);
   }, [resetToAuthGate]);
 
-  const loadSnapshot = useCallback(async () => {
+  const loadSnapshot = useCallback(async (expectedGeneration = getSessionGeneration()) => {
+    if (!isSessionGenerationCurrent(expectedGeneration)) return false;
     const data = await api.getState();
+    if (!isSessionGenerationCurrent(expectedGeneration)) return false;
     setSnapshot(data);
+    return true;
   }, []);
 
   const bootstrap = useCallback(async () => {
+    let generation = getSessionGeneration();
     setLoading(true);
     setError(null);
     try {
       const boot = await api.getAuthBootstrap();
+      if (!isSessionGenerationCurrent(generation)) return;
       setNeedsInitialSetup(boot.needsInitialSetup);
       setAuthAccounts(boot.accounts);
       setSetupAccounts(boot.setupAccounts);
       if (boot.authenticated && boot.session) {
-        applyAuthenticatedSession(boot.session);
-        const data = await api.getState();
-        setSnapshot(data);
+        generation = applyAuthenticatedSession(boot.session);
+        await loadSnapshot(generation);
       } else {
         setSessionToken(null);
         setAuthenticated(false);
+        setMemberId('');
+        setRole('manager');
+        setUserName('');
+        setPermissions(ROLE_DEFINITIONS.manager.permissions);
+        setImpersonatedBy(null);
       }
     } catch (err) {
+      if (isStaleSessionRequestError(err) || !isSessionGenerationCurrent(generation)) return;
       setError(err instanceof Error ? err.message : 'Не удалось подключиться к серверу');
     } finally {
-      setAuthChecked(true);
-      setLoading(false);
+      if (isSessionGenerationCurrent(generation)) {
+        setAuthChecked(true);
+        setLoading(false);
+      }
     }
-  }, [applyAuthenticatedSession]);
+  }, [applyAuthenticatedSession, loadSnapshot]);
 
   useEffect(() => {
     void bootstrap();
@@ -177,11 +216,15 @@ export default function App() {
     directorPassword: string;
     memberPasswords: Record<string, string>;
   }) => {
+    const requestGeneration = getSessionGeneration();
     const session = await api.completeInitialSetup(payload);
-    applyAuthenticatedSession(session);
+    if (!isSessionGenerationCurrent(requestGeneration)) return;
+    const generation = applyAuthenticatedSession(session);
     setNeedsInitialSetup(false);
-    await loadSnapshot();
-    showToast(`Пароль Руководителя задан. Вход выполнен: ${session.userName}`);
+    await loadSnapshot(generation);
+    if (isSessionGenerationCurrent(generation)) {
+      showToast(`Пароль Руководителя задан. Вход выполнен: ${session.userName}`);
+    }
   };
 
   const handleLogin = async (payload: {
@@ -189,25 +232,35 @@ export default function App() {
     login?: string;
     password: string;
   }) => {
+    const requestGeneration = getSessionGeneration();
     const session = await api.login(payload);
-    applyAuthenticatedSession(session);
-    await loadSnapshot();
-    showToast(`Вход выполнен: ${session.userName} (${ROLE_DEFINITIONS[session.role].title})`);
+    if (!isSessionGenerationCurrent(requestGeneration)) return;
+    const generation = applyAuthenticatedSession(session);
+    await loadSnapshot(generation);
+    if (isSessionGenerationCurrent(generation)) {
+      showToast(`Вход выполнен: ${session.userName} (${ROLE_DEFINITIONS[session.role].title})`);
+    }
   };
 
   const handleImpersonate = async (targetMemberId: string) => {
+    const requestGeneration = getSessionGeneration();
     const session = await api.impersonateMember(targetMemberId);
-    applyAuthenticatedSession(session);
+    if (!isSessionGenerationCurrent(requestGeneration)) return;
+    const generation = applyAuthenticatedSession(session);
     setActiveSection('catalog');
-    await loadSnapshot();
-    showToast(
-      `Открыт профиль «${session.userName}» (${ROLE_DEFINITIONS[session.role].title})`,
-    );
+    await loadSnapshot(generation);
+    if (isSessionGenerationCurrent(generation)) {
+      showToast(
+        `Открыт профиль «${session.userName}» (${ROLE_DEFINITIONS[session.role].title})`,
+      );
+    }
   };
 
   const handleLogout = async () => {
-    await api.logout().catch(() => undefined);
+    // Dispatch logout with the current credential before invalidating its generation.
+    const logoutRequest = api.logout().catch(() => undefined);
     await resetToAuthGate();
+    await logoutRequest;
   };
 
   const handleRefreshFx = async () => {
@@ -217,6 +270,7 @@ export default function App() {
       setSnapshot((prev) => (prev ? { ...prev, fx } : prev));
       showToast(`Курс обновлён: 1 $ = ${fx.usdToRub.toFixed(2)} ₽`);
     } catch (err) {
+      if (isStaleSessionRequestError(err)) return;
       showToast(err instanceof Error ? err.message : 'Не удалось обновить курс');
     } finally {
       setRefreshingFx(false);
@@ -229,6 +283,7 @@ export default function App() {
       await api.downloadExportCsv();
       showToast('Выгрузка CSV сформирована');
     } catch (err) {
+      if (isStaleSessionRequestError(err)) return;
       showToast(err instanceof Error ? err.message : 'Не удалось выгрузить CSV');
     } finally {
       setExportingCsv(false);
@@ -517,6 +572,7 @@ export default function App() {
                       await loadSnapshot();
                       showToast('Перемещение принято на склад');
                     } catch (err) {
+                      if (isStaleSessionRequestError(err)) return;
                       showToast(err instanceof Error ? err.message : 'Не удалось принять перемещение');
                     }
                   }}
@@ -526,6 +582,7 @@ export default function App() {
                       await loadSnapshot();
                       showToast('Перемещение отменено, остаток возвращён');
                     } catch (err) {
+                      if (isStaleSessionRequestError(err)) return;
                       showToast(err instanceof Error ? err.message : 'Не удалось отменить перемещение');
                     }
                   }}
@@ -547,6 +604,7 @@ export default function App() {
                       await loadSnapshot();
                       showToast('Резерв снят, товар возвращён в свободный остаток');
                     } catch (err) {
+                      if (isStaleSessionRequestError(err)) return;
                       showToast(err instanceof Error ? err.message : 'Не удалось снять резерв');
                     }
                   }}
@@ -556,6 +614,7 @@ export default function App() {
                       await loadSnapshot();
                       showToast('Резерв отгружен со склада');
                     } catch (err) {
+                      if (isStaleSessionRequestError(err)) return;
                       showToast(err instanceof Error ? err.message : 'Не удалось отгрузить резерв');
                     }
                   }}
