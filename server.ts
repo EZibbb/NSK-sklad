@@ -10,13 +10,14 @@ import {
   type PriceTierKey,
   type RoleId,
   type RolePermissions,
+  type ServerIdentityContext,
   type WarehouseId,
 } from './shared/types.ts';
 import { serializeCatalogCsv } from './server/csvParser.ts';
 import { HttpError, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
-  auth?: {
+  auth?: ServerIdentityContext & {
     memberId: string;
     login: string;
     role: RoleId;
@@ -161,6 +162,9 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     return;
   }
   req.auth = {
+    userId: session.userId,
+    membershipId: session.membershipId,
+    tenantId: session.tenantId,
     memberId: session.memberId,
     login: session.login,
     role: session.role,
