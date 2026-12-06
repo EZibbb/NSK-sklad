@@ -828,6 +828,11 @@ const MIGRATIONS: Migration[] = [
           ON inbound_transit_review_items(tenant_id, status, created_at);
         CREATE INDEX idx_inbound_transit_review_sku
           ON inbound_transit_review_items(tenant_id, sku);
+
+        DROP TRIGGER IF EXISTS team_members_insert;
+        DROP TRIGGER IF EXISTS team_members_update;
+        DROP TRIGGER IF EXISTS team_members_delete;
+        DROP VIEW IF EXISTS team_members;
       `);
 
       for (const table of tables) {
