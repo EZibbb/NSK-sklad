@@ -1249,13 +1249,32 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 
 ### Current source checkpoint
 
-- Branch: `work/w1-tenant-data-01`.
-- Corrective source commit: `0d570d72b7f5754b18e8fec34781f398fe6b292d`.
-- `server/store.ts` blob after post-write fetch: `5b64a3e58d0755553318dab3b515dfef2bdc8fd9`; verified `completeInitialSetup` returns `tx.immediate()`.
-- No changes to `main`, no production DB access, no deployment.
-- SKU remains non-unique pending the approved duplicate-collision preflight/identity decision from §5.21; do not claim SKU AC closure.
+- Branch: `work/w1-tenant-data-01`; PR #25 remains OPEN / DRAFT / not merged.
+- Source head verified from PR #25: `f84bacbbb20cabdeaa7b0ad9aae5c2feac5f1a6d`.
+- CI #1129 / run `47701756767` on that exact head: SUCCESS. All workflow steps completed: TypeScript, server/store tests, auth integration, Playwright browser acceptance, production build and browser evidence upload.
+- CI log confirms 108 store tests passed; multi-process setup race returned one HTTP 200 and one HTTP 409; login rate-limit test returned 10 HTTP 401 and 10 HTTP 429; all 7 browser acceptance tests passed.
+- Latest `server/store.ts` blob: `89d8e3a0cbf4df0c3e05cd3d665f5ddb95c2fee4`. Verified that missing AsyncLocalStorage tenant scope throws `Verified tenant scope is required`; constructor bootstrap is explicitly scoped to `LEGACY_TENANT_ID`.
+- Latest `server/db.ts` blob: `04aaebe24d8586216bc632f983e2c59b37b14208`. Migration preflight rejects orphan `ledger.actor_id` membership references; ledger now has a composite `(tenant_id, actor_id)` FK to canonical memberships.
+- Latest `server/store.test.ts` blob: `0f7ed85e1b68c31b092f1c4dd79b83215097d88e`. Includes fail-closed unscoped-store assertion, orphan actor migration rejection, FK enforcement and duplicate-SKU inventory/preservation checks.
+- Startup FX sync and initial setup are explicitly bound to the bootstrap legacy tenant; request operations do not inherit a silent default tenant.
+- Duplicate SKU groups are inventoried and reported. The migration deliberately does not enforce tenant-unique SKU while the collision policy remains unresolved; no SKU AC closure is claimed.
+- No changes to `main`, no production DB access, no production migration or deployment.
+- Full AC/AT statuses remain unchanged; this bounded package CI is not full Wave 1 acceptance.
 
-### Next action
+### CI #1129 — verified result
 
-Run the complete CI against the corrective source + journal checkpoint. Require TypeScript, all server/store and auth integration tests (including multi-process setup race and login rate limit), browser acceptance, and production build to pass. Keep PR #25 draft until the migration rehearsal assertions and all package DoD evidence are complete.
+- Exact tested source head: `f84bacbbb20cabdeaa7b0ad9aae5c2feac5f1a6d`.
+- TypeScript check: SUCCESS.
+- Server/store tests: SUCCESS — 108 tests.
+- Auth integration: SUCCESS, including multi-process initial setup and login rate-limit tests.
+- Browser acceptance: SUCCESS — 7/7.
+- Production build: SUCCESS.
+- Browser evidence artifact uploaded: `w1-f-client-session-isolation-playwright`, artifact ID `16009667190`.
+- Non-blocking warnings in build: Vite native config loader notes `__dirname`; Node deprecation warnings from GitHub Actions dependencies. No failed workflow steps.
+
+### Remaining DoD / next action
+
+1. Perform a final requirement-by-requirement reconciliation of §5.21 against migration 0010, every tenant-owned table and every store/HTTP path. This is a bounded verification of the active package, not a new audit or document.
+2. Verify the populated legacy-database migration rehearsal assertions against the exact §5.21 backup/rollback and key-inventory requirements. CI tests cover populated migration and fail-closed orphan cases, but do not by themselves prove an operational backup/restore rehearsal.
+3. Keep PR #25 draft. Do not merge, provision a second tenant, access production data or claim AC/AT completion. Any remaining product-identity/SKU decision must be resolved only through the already approved §5.21 process, not by silently adding a unique constraint.
 
