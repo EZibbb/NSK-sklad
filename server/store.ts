@@ -1892,8 +1892,9 @@ export class WarehouseStore {
       `).get(params.memberId) as { membership_id: string; user_id: string } | undefined;
       if (!identity) throw new HttpError(401, 'Активное членство для входа не найдено');
       const activeMembershipCount = (this.db.prepare(`
-        SELECT COUNT(*) AS c FROM memberships
-        WHERE user_id = ? AND status = 'active'
+        SELECT COUNT(*) AS c FROM memberships m
+        JOIN tenants t ON t.tenant_id = m.tenant_id
+        WHERE m.user_id = ? AND m.status = 'active' AND t.status = 'active'
       `).get(identity.user_id) as { c: number }).c;
       if (activeMembershipCount !== 1) {
         throw new HttpError(401, 'Для учётной записи требуется однозначное активное членство');
@@ -1952,8 +1953,9 @@ export class WarehouseStore {
       | undefined;
     if (!identity) return null;
     const activeMembershipCount = (this.db.prepare(`
-      SELECT COUNT(*) AS c FROM memberships
-      WHERE user_id = ? AND status = 'active'
+      SELECT COUNT(*) AS c FROM memberships m
+      JOIN tenants t ON t.tenant_id = m.tenant_id
+      WHERE m.user_id = ? AND m.status = 'active' AND t.status = 'active'
     `).get(identity.user_id) as { c: number }).c;
     if (activeMembershipCount !== 1) return null;
 
