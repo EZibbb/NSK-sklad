@@ -2170,7 +2170,7 @@ console.log('Тесты склада (SQLite):');
       const aReserveBefore = sequenceValue('tenant-legacy-default', 'reserve');
       const bReserveBefore = sequenceValue('tenant-b', 'reserve');
       const aTransferBefore = sequenceValue('tenant-legacy-default', 'transfer');
-      const bTransferBefore = sequenceValue('tenant-b', 'transfer');
+      const bTransferSeqBefore = sequenceValue('tenant-b', 'transfer');
 
       const reserveA = runWithTenantScope('tenant-legacy-default', () => store.createReserve({
         productId: productA.id, warehouseId: 'msk', quantity: 1, clientName: 'A client',
@@ -2192,7 +2192,7 @@ console.log('Тесты склада (SQLite):');
       assert.equal(sequenceValue('tenant-legacy-default', 'reserve'), aReserveBefore + 1);
       assert.equal(sequenceValue('tenant-b', 'reserve'), bReserveBefore + 1);
       assert.equal(sequenceValue('tenant-legacy-default', 'transfer'), aTransferBefore + 1);
-      assert.equal(sequenceValue('tenant-b', 'transfer'), bTransferBefore + 1);
+      assert.equal(sequenceValue('tenant-b', 'transfer'), bTransferSeqBefore + 1);
       assert.match(reserveB.number, /^RES-501$/);
       assert.match(transferB.number, /^MOV-101$/);
 
