@@ -360,6 +360,20 @@ async function run(): Promise<void> {
   assert.equal(managerLogin.status, 200, 'manager password login should succeed');
   const managerSession = await managerLogin.json() as { token: string };
   assert.ok(managerSession.token);
+  const identityDb = new Database(dbPath);
+  try {
+    const identityRow = identityDb.prepare(
+      'SELECT user_id, active_membership_id FROM sessions WHERE token_hash = ?',
+    ).get(crypto.createHash('sha256').update(managerSession.token, 'utf8').digest('hex')) as
+      | { user_id: string; active_membership_id: string }
+      | undefined;
+    assert.deepEqual(identityRow, {
+      user_id: 'user:usr-manager-1',
+      active_membership_id: 'usr-manager-1',
+    }, 'HTTP login session is bound to server-resolved User and Membership');
+  } finally {
+    identityDb.close();
+  }
 
   const managerTeamRead = await request('/api/team', { token: managerSession.token });
   assert.equal(managerTeamRead.status, 403, 'manager cannot read the full team directory');
@@ -605,7 +619,25 @@ async function run(): Promise<void> {
     method: 'POST',
     body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
   });
-  assert.equal(deletedLogin.status, 401, 'deleted member cannot log in again');
+  assert.equal(deletedLogin.status, 401, 'deactivated membership cannot log in again');
+  const offboardingDb = new Database(dbPath);
+  try {
+    const retained = offboardingDb.prepare(`
+      SELECT m.membership_id, m.status, u.user_id
+      FROM memberships m JOIN users u ON u.user_id = m.user_id
+      WHERE m.membership_id = 'usr-storekeeper'
+    `).get() as { membership_id: string; status: string; user_id: string } | undefined;
+    assert.deepEqual(retained, {
+      membership_id: 'usr-storekeeper',
+      status: 'disabled',
+      user_id: 'user:usr-storekeeper',
+    }, 'DELETE compatibility route deactivates but preserves User and Membership');
+    assert.equal((offboardingDb.prepare(
+      "SELECT COUNT(*) AS c FROM ledger WHERE actor_id = 'usr-director' AND details LIKE '%деактивировано членство%'",
+    ).get() as { c: number }).c >= 1, true, 'deactivation is audited with the stable actor membership ID');
+  } finally {
+    offboardingDb.close();
+  }
 
   // Invalid credentials use the same public error response for unknown and known accounts.
   const unknownAccountLogin = await request('/api/auth/login', {
