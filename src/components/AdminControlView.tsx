@@ -1576,7 +1576,7 @@ export function AdminControlView({
                                   }}
                                   className="px-2 py-1 rounded bg-red-600 text-white text-[11px] font-medium"
                                 >
-                                  Удалить
+                                  Деактивировать
                                 </button>
                                 <button
                                   type="button"
@@ -1851,7 +1851,7 @@ export function AdminControlView({
                                     .then(() => setConfirmDeleteMemberId(null))
                                     .catch((err) =>
                                       setTeamError(
-                                        err instanceof Error ? err.message : 'Ошибка удаления',
+                                        err instanceof Error ? err.message : 'Ошибка деактивации',
                                       ),
                                     )
                                 }
@@ -1924,7 +1924,7 @@ export function AdminControlView({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteMemberId(m.id)}
-                                  title="Удалить сотрудника"
+                                  title="Деактивировать членство сотрудника"
                                   className="p-1.5 rounded border border-slate-200 text-slate-500 hover:text-red-600 hover:bg-slate-100"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
