@@ -1248,25 +1248,28 @@ export class WarehouseStore {
 
   getAuthBootstrapState(sessionToken?: string): AuthBootstrapResponse {
     const verified = this.verifySessionToken(sessionToken);
-    const needsInitialSetup = this.needsInitialSetup();
-    const accounts = this.getPublicAccountHints();
-    const setupAccounts = needsInitialSetup ? this.getInitialSetupAccountHints() : [];
-    return {
-      authenticated: Boolean(verified),
-      needsInitialSetup,
-      session: verified
-        ? {
-            memberId: verified.memberId,
-            login: verified.login,
-            role: verified.role,
-            userName: verified.userName,
-            permissions: ROLE_DEFINITIONS[verified.role].permissions,
-            impersonatedBy: verified.impersonatedBy,
-          }
-        : null,
-      accounts,
-      setupAccounts,
+    const build = (): AuthBootstrapResponse => {
+      const needsInitialSetup = this.needsInitialSetup();
+      const accounts = this.getPublicAccountHints();
+      const setupAccounts = needsInitialSetup ? this.getInitialSetupAccountHints() : [];
+      return {
+        authenticated: Boolean(verified),
+        needsInitialSetup,
+        session: verified
+          ? {
+              memberId: verified.memberId,
+              login: verified.login,
+              role: verified.role,
+              userName: verified.userName,
+              permissions: ROLE_DEFINITIONS[verified.role].permissions,
+              impersonatedBy: verified.impersonatedBy,
+            }
+          : null,
+        accounts,
+        setupAccounts,
+      };
     };
+    return verified ? runWithTenantScope(verified.tenantId, build) : build();
   }
 
   completeInitialSetup(params: {
@@ -1888,6 +1891,13 @@ export class WarehouseStore {
           AND u.status = 'active' AND t.status = 'active'
       `).get(params.memberId) as { membership_id: string; user_id: string } | undefined;
       if (!identity) throw new HttpError(401, 'Активное членство для входа не найдено');
+      const activeMembershipCount = (this.db.prepare(`
+        SELECT COUNT(*) AS c FROM memberships
+        WHERE user_id = ? AND status = 'active'
+      `).get(identity.user_id) as { c: number }).c;
+      if (activeMembershipCount !== 1) {
+        throw new HttpError(401, 'Для учётной записи требуется однозначное активное членство');
+      }
 
       this.db.prepare('DELETE FROM sessions WHERE revoked_at IS NOT NULL').run();
       this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso);
@@ -1941,6 +1951,11 @@ export class WarehouseStore {
       | { user_id: string; login: string; membership_id: string; tenant_id: string; display_name: string; role: string }
       | undefined;
     if (!identity) return null;
+    const activeMembershipCount = (this.db.prepare(`
+      SELECT COUNT(*) AS c FROM memberships
+      WHERE user_id = ? AND status = 'active'
+    `).get(identity.user_id) as { c: number }).c;
+    if (activeMembershipCount !== 1) return null;
 
     const currentRole = identity.role as RoleId;
     if (!ROLE_DEFINITIONS[currentRole]) return null;
