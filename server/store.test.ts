@@ -14,6 +14,8 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { inspectAndParseCatalogCsv, serializeCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
 import { WarehouseStore, HttpError } from './store.ts';
+import { openDatabase } from './db.ts';
+import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
 const ACTOR = { actorName: 'Тест', actorRole: 'admin' as const };
 
@@ -849,10 +851,13 @@ console.log('Тесты склада (SQLite):');
     INSERT INTO team_members VALUES ('usr-director', 'Руководитель', 'admin', 'Директор', NULL, 0, 1, '2026-01-01T00:00:00.000Z');
     INSERT INTO team_members VALUES ('usr-extra-1', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-02T00:00:00.000Z');
     INSERT INTO team_members VALUES ('usr-extra-2', 'Иван', 'manager', 'Менеджер', NULL, 0, 1, '2026-01-03T00:00:00.000Z');
+    INSERT INTO team_members VALUES ('usr-disabled', 'Мария', 'storekeeper', 'Кладовщик', NULL, 0, 0, '2026-01-03T12:00:00.000Z');
     INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
       VALUES ('legacy-session-hash', 'usr-extra-1', 'manager', 'Иван', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
     INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
       VALUES ('orphan-session-hash', 'usr-missing', 'manager', 'Unknown', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
+    INSERT INTO sessions (token_hash, member_id, role, user_name, created_at, expires_at, revoked_at)
+      VALUES ('disabled-session-hash', 'usr-disabled', 'storekeeper', 'Мария', '2026-01-04T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL);
   `);
   rawDb.close();
 
@@ -865,6 +870,7 @@ console.log('Тесты склада (SQLite):');
     assert.ok(logins.includes('director'));
     assert.ok(logins.includes('ivan'));
     assert.ok(logins.includes('ivan_2'));
+    assert.equal(logins.length, 4, 'all active and inactive legacy employees receive a unique login');
     assert.equal(migrated.needsInitialSetup(), true);
 
     const preLoginDb = new Database(dbPath);
@@ -875,6 +881,14 @@ console.log('Тесты склада (SQLite):');
       assert.equal(orphanSession.user_id, null);
       assert.equal(orphanSession.active_membership_id, null);
       assert.ok(orphanSession.revoked_at);
+      const disabledSession = preLoginDb.prepare(
+        "SELECT revoked_at FROM sessions WHERE token_hash = 'disabled-session-hash'",
+      ).get() as { revoked_at: string | null };
+      assert.ok(disabledSession.revoked_at);
+      assert.throws(
+        () => migrated.issueSession({ memberId: 'usr-disabled', role: 'storekeeper', userName: 'Мария' }),
+        (error) => error instanceof HttpError && error.status === 401,
+      );
     } finally {
       preLoginDb.close();
     }
@@ -903,7 +917,14 @@ console.log('Тесты склада (SQLite):');
       assert.equal(membership.status, 'disabled');
       assert.ok(membership.deactivated_at);
       assert.equal((verifyDb.prepare("SELECT COUNT(*) AS c FROM users WHERE user_id = 'user:usr-extra-2'").get() as { c: number }).c, 1);
+      const disabledMembership = verifyDb.prepare(`
+        SELECT m.status AS membership_status, u.status AS user_status
+        FROM memberships m JOIN users u ON u.user_id = m.user_id
+        WHERE m.membership_id = 'usr-disabled'
+      `).get() as { membership_status: string; user_status: string };
+      assert.deepEqual(disabledMembership, { membership_status: 'disabled', user_status: 'active' });
       assert.deepEqual(verifyDb.pragma('foreign_key_check'), []);
+      assert.deepEqual(verifyDb.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
       assert.throws(() => verifyDb.prepare(`
         INSERT INTO sessions
           (token_hash, member_id, user_id, active_membership_id, role, user_name, created_at, expires_at)
@@ -1661,6 +1682,94 @@ console.log('Тесты склада (SQLite):');
   });
   store.close();
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// 14. Migration 0009 legacy JSON import writes canonical User/Membership records idempotently.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-identity-legacy-import-'));
+  const db = openDatabase(path.join(dir, 'identity-import.sqlite'));
+  const jsonPath = path.join(dir, 'warehouse-db.json');
+  try {
+    db.prepare(`
+      INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('msk', 'MSK', 'Москва', 'Москва', '', 1, 0, '2026-01-01T00:00:00.000Z')
+    `).run();
+    const legacy = {
+      products: [{
+        id: 'legacy-product-1',
+        sku: 'LEGACY-1',
+        name: 'Legacy product',
+        category: 'Legacy',
+        pricesUsd: { stop: 10, partner: 12, wholesale: 15, retail: 20, site: 22 },
+        warehouses: { msk: { stock: 7, transit: 1, reserve: 2 } },
+        updatedAt: '2026-01-02T00:00:00.000Z',
+      }],
+      teamMembers: [
+        {
+          id: 'legacy-manager',
+          name: 'Legacy Manager',
+          login: 'legacy_manager',
+          role: 'manager' as const,
+          title: 'Manager',
+          hasPassword: true,
+          passwordHash: 'preserved-password-hash',
+          isActive: true,
+          createdAt: '2026-01-02T00:00:00.000Z',
+        },
+        {
+          id: 'legacy-disabled',
+          name: 'Legacy Disabled',
+          login: 'legacy_disabled',
+          role: 'storekeeper' as const,
+          title: 'Storekeeper',
+          isActive: false,
+          createdAt: '2026-01-02T00:00:00.000Z',
+        },
+      ],
+    };
+    fs.writeFileSync(jsonPath, JSON.stringify(legacy), 'utf8');
+    assert.equal(importLegacyJsonIfPresent(db, jsonPath), true);
+    const activeIdentity = db.prepare(`
+      SELECT u.user_id, u.login, u.password_hash, m.membership_id, m.tenant_id, m.status
+      FROM users u JOIN memberships m ON m.user_id = u.user_id
+      WHERE m.membership_id = 'legacy-manager'
+    `).get() as {
+      user_id: string; login: string; password_hash: string; membership_id: string; tenant_id: string; status: string;
+    };
+    assert.deepEqual(activeIdentity, {
+      user_id: 'user:legacy-manager',
+      login: 'legacy_manager',
+      password_hash: 'preserved-password-hash',
+      membership_id: 'legacy-manager',
+      tenant_id: 'tenant-legacy-default',
+      status: 'active',
+    });
+    const disabledIdentity = db.prepare(`
+      SELECT m.status AS membership_status, u.status AS user_status
+      FROM memberships m JOIN users u ON u.user_id = m.user_id
+      WHERE m.membership_id = 'legacy-disabled'
+    `).get() as { membership_status: string; user_status: string };
+    assert.deepEqual(disabledIdentity, { membership_status: 'disabled', user_status: 'active' });
+    assert.deepEqual(db.prepare(
+      "SELECT stock, transit, reserve FROM stock_levels WHERE product_id = 'legacy-product-1' AND warehouse_id = 'msk'",
+    ).get(), { stock: 7, transit: 1, reserve: 2 });
+    const before = {
+      users: (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c,
+      memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
+      products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
+    };
+    assert.equal(importLegacyJsonIfPresent(db, jsonPath), true);
+    assert.deepEqual({
+      users: (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c,
+      memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
+      products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
+    }, before);
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
