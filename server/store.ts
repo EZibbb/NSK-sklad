@@ -1863,9 +1863,6 @@ export class WarehouseStore {
     if (!row || row.revoked_at !== null) return null;
     if (row.expires_at <= new Date().toISOString()) return null;
 
-    const role = row.role as RoleId;
-    if (!ROLE_DEFINITIONS[role]) return null;
-
     if (!row.user_id || !row.active_membership_id || row.active_membership_id !== row.member_id) return null;
     const identity = this.db.prepare(`
       SELECT u.user_id, u.login, m.membership_id, m.tenant_id,
