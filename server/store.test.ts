@@ -2096,6 +2096,14 @@ console.log('Тесты склада (SQLite):');
       INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
       VALUES ('tenant-b', 'product-b', 'warehouse-b', 9, 0, 0)
     `).run();
+    db.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('warehouse-b2', 'tenant-b', 'TEN-B2', 'Tenant B city 2', 'B2', '', 1, 1, '2026-01-01T00:00:00.000Z')
+    `).run();
+    db.prepare(`
+      INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+      VALUES ('tenant-b', 'product-b', 'warehouse-b2', 0, 0, 0)
+    `).run();
     db.prepare("INSERT INTO settings (tenant_id, key, value) VALUES ('tenant-b', 'fx', ?)")
       .run(JSON.stringify({
         usdToRub: 98.5, cbrRate: 98.5, markupPercent: 0, manualOverride: null,
@@ -2107,6 +2115,16 @@ console.log('Тесты склада (SQLite):');
         product_id, sku, quantity_delta, details)
       VALUES ('tenant-b', 'ledger-tenant-b', '2026-01-01T00:00:00.000Z', 'stock_in',
         'Tenant B actor', 'manager', 'warehouse-b', 'product-b', 'TENANT-B-STORE-SCOPE', 9, 'B only')
+    `).run();
+    db.prepare(`
+      INSERT INTO inbound_transit_review_items
+        (id, tenant_id, source_hash, source_file_name, source_row, sku, product_name, quantity,
+         status, sender, destination_warehouse_id, created_at, updated_at)
+      VALUES
+        ('inbound-a', 'tenant-legacy-default', 'hash-a', 'a.csv', 1, 'A-SKU', 'A item', 2,
+         'requires_details', 'Supplier A', 'msk', '2026-01-02T00:00:00.000Z', '2026-01-02T00:00:00.000Z'),
+        ('inbound-b', 'tenant-b', 'hash-b', 'b.csv', 1, 'B-SKU', 'B item', 3,
+         'requires_details', 'Supplier B', 'warehouse-b', '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z')
     `).run();
 
     test('snapshot, catalogue, warehouses and ledger are isolated by the bound tenant', () => {
@@ -2144,6 +2162,85 @@ console.log('Тесты склада (SQLite):');
       assert.equal(runWithTenantScope('tenant-b', () => store.getCompanyProfile()).name, '');
       assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getCompanyProfile()).name, 'Tenant A Ltd');
       assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 0);
+    });
+
+    test('reservations, transfers, document sequences and FX settings stay tenant-local', () => {
+      const sequenceValue = (tenantId: string, name: string) =>
+        (db.prepare('SELECT value FROM sequences WHERE tenant_id = ? AND name = ?').get(tenantId, name) as { value: number }).value;
+      const aReserveBefore = sequenceValue('tenant-legacy-default', 'reserve');
+      const bReserveBefore = sequenceValue('tenant-b', 'reserve');
+      const aTransferBefore = sequenceValue('tenant-legacy-default', 'transfer');
+      const bTransferBefore = sequenceValue('tenant-b', 'transfer');
+
+      const reserveA = runWithTenantScope('tenant-legacy-default', () => store.createReserve({
+        productId: productA.id, warehouseId: 'msk', quantity: 1, clientName: 'A client',
+        priceTier: 'wholesale', comment: 'A reservation', ...ACTOR,
+      }));
+      const reserveB = runWithTenantScope('tenant-b', () => store.createReserve({
+        productId: 'product-b', warehouseId: 'warehouse-b', quantity: 1, clientName: 'B client',
+        priceTier: 'wholesale', comment: 'B reservation', ...ACTOR,
+      }));
+      const transferA = runWithTenantScope('tenant-legacy-default', () => store.createTransfer({
+        productId: productA.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 1,
+        comment: 'A transfer', ...ACTOR,
+      }));
+      const transferB = runWithTenantScope('tenant-b', () => store.createTransfer({
+        productId: 'product-b', fromWarehouse: 'warehouse-b', toWarehouse: 'warehouse-b2',
+        quantity: 1, comment: 'B transfer', ...ACTOR,
+      }));
+
+      assert.equal(sequenceValue('tenant-legacy-default', 'reserve'), aReserveBefore + 1);
+      assert.equal(sequenceValue('tenant-b', 'reserve'), bReserveBefore + 1);
+      assert.equal(sequenceValue('tenant-legacy-default', 'transfer'), aTransferBefore + 1);
+      assert.equal(sequenceValue('tenant-b', 'transfer'), bTransferBefore + 1);
+      assert.match(reserveB.number, /^RES-501$/);
+      assert.match(transferB.number, /^MOV-101$/);
+
+      const aSnapshot = runWithTenantScope('tenant-legacy-default', () => store.getSnapshot());
+      const bSnapshot = runWithTenantScope('tenant-b', () => store.getSnapshot());
+      assert.deepEqual(aSnapshot.reservations.map((item) => item.id), [reserveA.id]);
+      assert.deepEqual(bSnapshot.reservations.map((item) => item.id), [reserveB.id]);
+      assert.deepEqual(aSnapshot.transfers.map((item) => item.id), [transferA.id]);
+      assert.deepEqual(bSnapshot.transfers.map((item) => item.id), [transferB.id]);
+
+      const bStockBefore = db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-b', 'product-b', 'warehouse-b');
+      const bReservationBefore = db.prepare('SELECT status FROM reservations WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', reserveB.id);
+      const bTransferBefore = db.prepare('SELECT status FROM transfers WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', transferB.id);
+      const bLedgerBefore = (db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b'").get() as { c: number }).c;
+
+      assert.throws(() => runWithTenantScope('tenant-legacy-default', () => store.releaseReserve({
+        reservationId: reserveB.id, ...ACTOR,
+      })), (error) => error instanceof HttpError && error.status === 404);
+      assert.throws(() => runWithTenantScope('tenant-legacy-default', () => store.receiveTransfer({
+        transferId: transferB.id, ...ACTOR,
+      })), (error) => error instanceof HttpError && error.status === 404);
+      assert.deepEqual(db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-b', 'product-b', 'warehouse-b'), bStockBefore);
+      assert.deepEqual(db.prepare('SELECT status FROM reservations WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', reserveB.id), bReservationBefore);
+      assert.deepEqual(db.prepare('SELECT status FROM transfers WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', transferB.id), bTransferBefore);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b'").get() as { c: number }).c, bLedgerBefore);
+    });
+
+    test('FX history and inbound review rows remain isolated by tenant', () => {
+      runWithTenantScope('tenant-legacy-default', () => store.updateFxSettings({
+        manualOverride: 91, markupPercent: 0, ...ACTOR,
+      }));
+      runWithTenantScope('tenant-b', () => store.updateFxSettings({
+        manualOverride: 99, markupPercent: 0, ...ACTOR,
+      }));
+      assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getSnapshot().fx.manualOverride), 91);
+      assert.equal(runWithTenantScope('tenant-b', () => store.getSnapshot().fx.manualOverride), 99);
+      assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getFxHistory()).length, 1);
+      assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 1);
+      assert.deepEqual(runWithTenantScope('tenant-legacy-default', () => store.listInboundTransitReviewItems()).map((item) => item.id), ['inbound-a']);
+      assert.deepEqual(runWithTenantScope('tenant-b', () => store.listInboundTransitReviewItems()).map((item) => item.id), ['inbound-b']);
     });
 
     const tenantBCatalogue = runWithTenantScope('tenant-b', () => store.getProducts());
