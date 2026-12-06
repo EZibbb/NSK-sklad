@@ -109,8 +109,21 @@ export default function App() {
     setPermissions(session.permissions);
     setImpersonatedBy(session.impersonatedBy);
     setAuthenticated(true);
+    setSnapshot(null);
+    setLoading(true);
     setError(null);
     setToast(null);
+    setActiveSection('catalog');
+    setMobileMenuOpen(false);
+    setCurrencyMode('USD');
+    setWarehouseFilter('all');
+    setRefreshingFx(false);
+    setExportingCsv(false);
+    setReserveModal(null);
+    setTransferModal(null);
+    setAdjustModal(null);
+    setEditProductModal(null);
+    setAccountModalOpen(false);
     return generation;
   }, []);
 
@@ -162,10 +175,23 @@ export default function App() {
 
   const loadSnapshot = useCallback(async (expectedGeneration = getSessionGeneration()) => {
     if (!isSessionGenerationCurrent(expectedGeneration)) return false;
-    const data = await api.getState();
-    if (!isSessionGenerationCurrent(expectedGeneration)) return false;
-    setSnapshot(data);
-    return true;
+    setLoading(true);
+    try {
+      const data = await api.getState();
+      if (!isSessionGenerationCurrent(expectedGeneration)) return false;
+      setSnapshot(data);
+      setError(null);
+      setLoading(false);
+      return true;
+    } catch (err) {
+      if (isSessionGenerationCurrent(expectedGeneration)) {
+        setLoading(false);
+        if (!isStaleSessionRequestError(err)) {
+          setError(err instanceof Error ? err.message : 'Не удалось загрузить данные склада');
+        }
+      }
+      throw err;
+    }
   }, []);
 
   const bootstrap = useCallback(async () => {
