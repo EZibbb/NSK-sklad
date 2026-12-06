@@ -1222,9 +1222,32 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 6. No production DB access, deployment, tenant provisioning, warehouse grants, Warehousekeeper projection or CSV role/warehouse ACL.
 7. No AC or full AT status is promoted from partial package tests alone.
 
-### Current step
+### Implementation progress (2026-12-06)
 
-- Work branch created from main: `work/w1-tenant-data-01`.
-- Source implementation not yet changed at this log entry.
-- Next action: implement and rehearse migration 0010 on isolated test databases; then convert store/route scope and add cross-tenant HTTP regression tests.
+- PR #25 opened as draft: https://github.com/EZibbb/NSK-sklad/pull/25. It is intentionally not mergeable/merge-authorized while checks and direct HTTP validation remain incomplete.
+- `server/db.ts`: migration `0010_tenant_business_data` added. It preflights orphan product/warehouse references; copies all 10 tenant-owned tables; preserves row counts and stable key inventories; adds tenant FKs, composite product/warehouse FKs and tenant-scoped keys; removes the legacy `team_members` view/triggers after consumers are converted; runs foreign-key and integrity checks before migration completion.
+- `server/store.ts`: request-local AsyncLocalStorage tenant context added. Authenticated requests bind only the tenant resolved from the verified session. Business reads/writes, catalogue search/pagination, snapshots, ledger, warehouse/product/document operations, settings, FX, sequences, inbound review and CSV paths use the active tenant scope. Team lifecycle now reads/writes canonical users/memberships; membership deactivation is non-destructive.
+- `server/legacyImport.ts`: tenant-aware canonical User/Membership import and business-table writes; deterministic upserts replace destructive REPLACE behavior.
+- `server.ts`: authenticated middleware binds `req.auth.tenantId`; actor context carries server-resolved User/Membership/Tenant identifiers. Client-supplied tenant fields/query parameters are ignored as authority.
+- `replace_all` no longer hard-deletes products or stock rows that may be referenced by immutable ledger/history. It archives old products, zeroes their current buckets, closes active reservations/in-transit transfers, then imports the new active catalogue.
+- Tests added for migration 0010 backfill, stable identity, composite FK rejection, migration idempotency, store-level tenant isolation, no-side-effect foreign-ID rejection, and two-tenant direct HTTP tests covering login, snapshots, search/pagination, stock mutation, CSV export, body/query spoofing and ambiguous membership denial.
+- `shared/types.ts`: existing `ServerIdentityContext` already carried `userId`, `membershipId` and `tenantId`; implementation reuses it without introducing a client-trusted tenant field.
+
+### CI feedback and corrections
+
+- Run #1078 initially caught malformed nesting of the stable-key reconciliation code inside the SQL template; moved reconciliation into TypeScript between transactional SQL batches.
+- Run #1080: TypeScript passed; server tests caught a foreign-key failure caused by the old CSV replace-all hard-delete behavior. Replaced hard deletion with archive/zero-bucket semantics and added a regression assertion preserving ledger references.
+- Run #1086: TypeScript caught a test-only use of the better-sqlite3 namespace as a type; corrected to `ReturnType<typeof openDatabase>`.
+- Run #1087 is the current validation attempt at this journal revision; no successful result is claimed yet.
+
+### Current source checkpoint
+
+- Branch: `work/w1-tenant-data-01`.
+- Latest recorded commit at this entry: `10c5d96f3e855558d5bc89fe5618ce3110eaa212`.
+- No changes to `main`, no production DB access, no deployment.
+- SKU remains non-unique pending the approved duplicate-collision preflight/identity decision from §5.21; do not claim SKU AC closure.
+
+### Next action
+
+Wait for CI #1087. If TypeScript/server tests pass, inspect browser acceptance and production build results; fix any failure on this branch and rerun. Keep PR #25 draft until all package tests, migration rehearsal assertions, and post-merge CI requirements are met.
 
