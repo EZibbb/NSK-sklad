@@ -18,7 +18,7 @@ const rolePermissions = {
   },
 };
 
-function session(actor: 'a' | 'b') {
+function session(actor: 'a' | 'b', impersonatedBy: string | null = null) {
   const isA = actor === 'a';
   return {
     token: isA ? 'synthetic-token-a' : 'synthetic-token-b',
@@ -27,7 +27,7 @@ function session(actor: 'a' | 'b') {
     role: isA ? 'admin' : 'manager',
     userName: isA ? 'Actor A' : 'Actor B',
     permissions: isA ? rolePermissions.admin : rolePermissions.manager,
-    impersonatedBy: null,
+    impersonatedBy,
   };
 }
 
@@ -93,8 +93,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401) {
   });
 
   await page.route('**/api/auth/impersonate', async (route: Route) => {
-    const impersonated = session('b');
-    impersonated.impersonatedBy = 'Actor A';
+    const impersonated = session('b', 'Actor A');
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(impersonated) });
   });
 
