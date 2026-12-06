@@ -49,6 +49,16 @@ function test(name: string, fn: () => void): void {
   }
 }
 
+test('store operations fail closed when no verified tenant scope is present', () => {
+  const { store, cleanup } = makeStore();
+  try {
+    assert.throws(() => store.getProducts(), /Verified tenant scope is required/);
+  } finally {
+    store.close();
+    cleanup();
+  }
+});
+
 runWithTenantScope('tenant-legacy-default', () => {
 console.log('Тесты склада (SQLite):');
 
