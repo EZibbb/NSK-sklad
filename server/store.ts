@@ -2560,8 +2560,8 @@ export class WarehouseStore {
 
       const nowIso = new Date().toISOString();
       this.db
-        .prepare('UPDATE stock_levels SET stock = stock - ? WHERE product_id = ? AND warehouse_id = ?')
-        .run(qty, params.productId, params.fromWarehouse);
+        .prepare('UPDATE stock_levels SET stock = stock - ? WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+        .run(qty, this.tenantId, params.productId, params.fromWarehouse);
 
       if (params.instantReceive) {
         this.db
