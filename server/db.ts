@@ -583,7 +583,7 @@ const MIGRATIONS: Migration[] = [
       db.exec(`
         CREATE TABLE warehouses_tenant (
           id TEXT PRIMARY KEY,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           code TEXT NOT NULL,
           city TEXT NOT NULL,
           short_name TEXT NOT NULL,
@@ -597,7 +597,7 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE TABLE products_tenant (
           id TEXT PRIMARY KEY,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           sku TEXT NOT NULL,
           name TEXT NOT NULL,
           category TEXT NOT NULL DEFAULT '',
@@ -616,7 +616,7 @@ const MIGRATIONS: Migration[] = [
           FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
         );
         CREATE TABLE stock_levels_tenant (
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           product_id TEXT NOT NULL,
           warehouse_id TEXT NOT NULL,
           stock INTEGER NOT NULL DEFAULT 0,
@@ -628,7 +628,7 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE TABLE transfers_tenant (
           id TEXT PRIMARY KEY,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           number TEXT NOT NULL,
           product_id TEXT NOT NULL,
           sku TEXT NOT NULL,
@@ -652,7 +652,7 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE TABLE reservations_tenant (
           id TEXT PRIMARY KEY,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           number TEXT NOT NULL,
           product_id TEXT NOT NULL,
           sku TEXT NOT NULL,
@@ -675,7 +675,7 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE TABLE ledger_tenant (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           entry_uid TEXT NOT NULL UNIQUE,
           ts TEXT NOT NULL,
           action TEXT NOT NULL,
@@ -697,7 +697,7 @@ const MIGRATIONS: Migration[] = [
           FOREIGN KEY (tenant_id, target_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
         );
         CREATE TABLE settings_tenant (
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           key TEXT NOT NULL,
           value TEXT NOT NULL,
           PRIMARY KEY (tenant_id, key),
@@ -705,7 +705,7 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE TABLE fx_rates_tenant (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           cbr_rate REAL NOT NULL,
           source TEXT NOT NULL,
           rate_date TEXT NOT NULL,
@@ -718,7 +718,7 @@ const MIGRATIONS: Migration[] = [
           FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
         );
         CREATE TABLE sequences_tenant (
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           name TEXT NOT NULL,
           value INTEGER NOT NULL,
           PRIMARY KEY (tenant_id, name),
@@ -726,7 +726,7 @@ const MIGRATIONS: Migration[] = [
         );
         CREATE TABLE inbound_transit_review_items_tenant (
           id TEXT PRIMARY KEY,
-          tenant_id TEXT NOT NULL DEFAULT 'tenant-legacy-default',
+          tenant_id TEXT NOT NULL,
           source_hash TEXT NOT NULL,
           source_file_name TEXT NOT NULL,
           source_row INTEGER NOT NULL,
@@ -748,45 +748,45 @@ const MIGRATIONS: Migration[] = [
           FOREIGN KEY (tenant_id, destination_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
         );
 
-        INSERT INTO warehouses_tenant (id, code, city, short_name, address, is_active, sort_order, created_at)
-          SELECT id, code, city, short_name, address, is_active, sort_order, created_at FROM warehouses;
-        INSERT INTO products_tenant (id, sku, name, category, subgroup, subcategory,
+        INSERT INTO warehouses_tenant (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+          SELECT id, 'tenant-legacy-default', code, city, short_name, address, is_active, sort_order, created_at FROM warehouses;
+        INSERT INTO products_tenant (id, tenant_id, sku, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd,
           price_site_usd, is_archived, version, updated_at, min_stock)
-          SELECT id, sku, name, category, subgroup, subcategory, price_stop_usd,
+          SELECT id, 'tenant-legacy-default', sku, name, category, subgroup, subcategory, price_stop_usd,
           price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
           is_archived, version, updated_at, min_stock FROM products;
-        INSERT INTO stock_levels_tenant (product_id, warehouse_id, stock, transit, reserve)
-          SELECT product_id, warehouse_id, stock, transit, reserve FROM stock_levels;
-        INSERT INTO transfers_tenant (id, number, product_id, sku, product_name,
+        INSERT INTO stock_levels_tenant (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+          SELECT 'tenant-legacy-default', product_id, warehouse_id, stock, transit, reserve FROM stock_levels;
+        INSERT INTO transfers_tenant (id, tenant_id, number, product_id, sku, product_name,
           from_warehouse_id, to_warehouse_id, quantity, status, comment, created_by,
           created_by_role, created_at, completed_at, completed_by)
-          SELECT id, number, product_id, sku, product_name, from_warehouse_id,
+          SELECT id, 'tenant-legacy-default', number, product_id, sku, product_name, from_warehouse_id,
           to_warehouse_id, quantity, status, comment, created_by, created_by_role,
           created_at, completed_at, completed_by FROM transfers;
-        INSERT INTO reservations_tenant (id, number, product_id, sku, product_name,
+        INSERT INTO reservations_tenant (id, tenant_id, number, product_id, sku, product_name,
           warehouse_id, quantity, client_name, price_tier, comment, status, created_by,
           created_by_role, created_at, updated_at)
-          SELECT id, number, product_id, sku, product_name, warehouse_id, quantity,
+          SELECT id, 'tenant-legacy-default', number, product_id, sku, product_name, warehouse_id, quantity,
           client_name, price_tier, comment, status, created_by, created_by_role,
           created_at, updated_at FROM reservations;
-        INSERT INTO ledger_tenant (id, entry_uid, ts, action, actor_name, actor_role,
+        INSERT INTO ledger_tenant (id, tenant_id, entry_uid, ts, action, actor_name, actor_role,
           warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details,
           actor_id, impersonated_by, details_json)
-          SELECT id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
+          SELECT id, 'tenant-legacy-default', entry_uid, ts, action, actor_name, actor_role, warehouse_id,
           target_warehouse_id, product_id, sku, quantity_delta, details, actor_id,
           impersonated_by, details_json FROM ledger;
-        INSERT INTO settings_tenant (key, value) SELECT key, value FROM settings;
-        INSERT INTO fx_rates_tenant (id, cbr_rate, source, rate_date, fetched_at,
+        INSERT INTO settings_tenant (tenant_id, key, value) SELECT 'tenant-legacy-default', key, value FROM settings;
+        INSERT INTO fx_rates_tenant (id, tenant_id, cbr_rate, source, rate_date, fetched_at,
           effective_rate, manual_override, markup_percent, actor_name)
-          SELECT id, cbr_rate, source, rate_date, fetched_at, effective_rate,
+          SELECT id, 'tenant-legacy-default', cbr_rate, source, rate_date, fetched_at, effective_rate,
           manual_override, markup_percent, actor_name FROM fx_rates;
-        INSERT INTO sequences_tenant (name, value) SELECT name, value FROM sequences;
-        INSERT INTO inbound_transit_review_items_tenant (id, source_hash, source_file_name,
+        INSERT INTO sequences_tenant (tenant_id, name, value) SELECT 'tenant-legacy-default', name, value FROM sequences;
+        INSERT INTO inbound_transit_review_items_tenant (id, tenant_id, source_hash, source_file_name,
           source_row, sku, product_name, quantity, status, sender, destination_warehouse_id,
           shipment_date, expected_arrival_date, converted_shipment_id, closure_reason,
           created_at, updated_at)
-          SELECT id, source_hash, source_file_name, source_row, sku, product_name, quantity,
+          SELECT id, 'tenant-legacy-default', source_hash, source_file_name, source_row, sku, product_name, quantity,
           status, sender, destination_warehouse_id, shipment_date, expected_arrival_date,
           converted_shipment_id, closure_reason, created_at, updated_at
           FROM inbound_transit_review_items;
