@@ -568,6 +568,15 @@ const MIGRATIONS: Migration[] = [
            OR (l.target_warehouse_id IS NOT NULL AND wt.id IS NULL)
         LIMIT 1
       `, 'orphan ledger product/warehouse reference');
+
+      // actor_id is a canonical Membership ID; the remaining actor columns are immutable display/system snapshots.
+      assertNoRows(`
+        SELECT 1 FROM ledger l
+        LEFT JOIN memberships m
+          ON m.membership_id = l.actor_id AND m.tenant_id = '${tenantId}'
+        WHERE l.actor_id IS NOT NULL AND m.membership_id IS NULL
+        LIMIT 1
+      `, 'unclassified ledger actor_id membership reference');
       assertNoRows(`
         SELECT 1 FROM inbound_transit_review_items i
         LEFT JOIN warehouses w ON w.id = i.destination_warehouse_id
@@ -578,6 +587,19 @@ const MIGRATIONS: Migration[] = [
         'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
         'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
       ] as const;
+      // Inventory duplicate SKUs without rewriting identities or enforcing the unresolved tenant-unique SKU rule.
+      const duplicateSkuGroups = db.prepare(`
+        SELECT sku, COUNT(*) AS duplicate_count
+        FROM products
+        GROUP BY sku
+        HAVING COUNT(*) > 1
+      `).all() as Array<{ sku: string; duplicate_count: number }>;
+      if (duplicateSkuGroups.length > 0) {
+        console.warn(
+          `0010 SKU collision preflight: ${duplicateSkuGroups.length} duplicate SKU group(s); no unique SKU constraint is applied.`,
+        );
+      }
+
       const beforeCounts = Object.fromEntries(tables.map((table) => [table, count(table)]));
       // Preserve AUTOINCREMENT high-water marks, including IDs deleted before this migration.
       const beforeAutoIncrement = db.prepare(
