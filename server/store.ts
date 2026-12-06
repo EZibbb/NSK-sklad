@@ -1761,7 +1761,7 @@ export class WarehouseStore {
         throw new HttpError(404, 'Сотрудник не найден');
       }
       if (actor?.memberId && target.id === actor.memberId) {
-        throw new HttpError(409, 'Нельзя удалить собственный аккаунт');
+        throw new HttpError(409, 'Нельзя деактивировать собственное членство');
       }
       if (target.role === 'admin' && target.is_active === 1) {
         const otherActiveAdmins = (
@@ -1789,7 +1789,7 @@ export class WarehouseStore {
         productId: null,
         sku: null,
         quantityDelta: null,
-        details: `Удалён сотрудник ${target.name} (@${target.login ?? target.id})`,
+        details: `Деактивировано членство сотрудника ${target.name} (@${target.login ?? target.id}); историческая идентичность сохранена`,
       });
     });
     tx();
