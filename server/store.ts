@@ -3441,7 +3441,7 @@ export class WarehouseStore {
         for (const item of parsed) {
           const p = item.product;
           insertProduct.run(
-            p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '',
+            p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,
