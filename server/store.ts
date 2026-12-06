@@ -950,7 +950,7 @@ export class WarehouseStore {
 
   private writeFx(fx: FxRateInfo): void {
     this.db
-      .prepare("INSERT INTO settings (key, value) VALUES ('fx', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .prepare("INSERT INTO settings (key, value) VALUES ('fx', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value")
       .run(JSON.stringify(fx));
   }
 
