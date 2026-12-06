@@ -1920,7 +1920,7 @@ export function AdminControlView({
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
-                              {!isSelf && (
+                              {!isSelf && m.isActive && (
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeactivateMemberId(m.id)}
