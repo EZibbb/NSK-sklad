@@ -475,8 +475,8 @@ const MIGRATIONS: Migration[] = [
             password_hash = NEW.password_hash,
             has_password = NEW.has_password,
             pin_hash = NEW.pin_hash,
-            has_pin = NEW.has_pin,
-            WHERE user_id = 'user:' || OLD.id;
+            has_pin = NEW.has_pin
+          WHERE user_id = 'user:' || OLD.id;
 
           UPDATE memberships SET
             display_name = NEW.name,
