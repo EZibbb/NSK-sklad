@@ -1779,7 +1779,6 @@ console.log('Тесты склада (SQLite):');
   const dbPath = path.join(dir, 'tenant-data.sqlite');
   const store = new WarehouseStore(dbPath);
   const product = seedProduct(store, 'TENANT-A-PRODUCT', { msk: 7, spb: 2, rov: 0 });
-  const snapshotBefore = store.getSnapshot();
   store.close();
 
   const db = new Database(dbPath);
