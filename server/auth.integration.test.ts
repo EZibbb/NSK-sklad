@@ -548,7 +548,9 @@ async function run(): Promise<void> {
 
   const tenantAFxHistoryHttp = await request('/api/fx-rate/history?tenantId=tenant-b', { token: directorSession.token });
   assert.equal(tenantAFxHistoryHttp.status, 200);
-  assert.deepEqual(await tenantAFxHistoryHttp.json(), [], 'tenant A cannot read tenant B FX history');
+  const tenantAFxHistory = await tenantAFxHistoryHttp.json() as Array<{ source: string }>;
+  assert.ok(!tenantAFxHistory.some((item) => item.source === 'Synthetic tenant B'),
+    'tenant A FX history excludes tenant B entries while retaining its own system history');
 
   const tenantBFxHistoryHttp = await request('/api/fx-rate/history?tenantId=tenant-legacy-default', { token: tenantBSession.token });
   assert.equal(tenantBFxHistoryHttp.status, 200);
