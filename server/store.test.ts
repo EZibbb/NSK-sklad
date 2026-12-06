@@ -2091,6 +2091,12 @@ console.log('Тесты склада (SQLite):');
         const productIndexes = migrated.pragma('index_list(products)') as Array<{ name: string; unique: number }>;
         assert.equal(productIndexes.find((index) => index.name === 'idx_products_tenant_sku')?.unique, 0,
           'tenant SKU index remains non-unique pending explicit product-identity decision');
+        assert.throws(() => migrated.prepare(`
+          INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, actor_id)
+          VALUES ('tenant-legacy-default', 'unknown-actor-ledger', '2026-01-06T00:00:00.000Z',
+            'stock_in', 'Unknown actor snapshot', 'manager', 'missing-membership')
+        `).run(), /FOREIGN KEY constraint failed/, 'ledger actor_id must reference a canonical membership');
+        assert.equal((migrated.prepare("SELECT COUNT(*) AS c FROM ledger WHERE entry_uid = 'unknown-actor-ledger'").get() as { c: number }).c, 0);
         assert.deepEqual(migrated.pragma('foreign_key_check'), []);
         assert.deepEqual(migrated.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
       });
