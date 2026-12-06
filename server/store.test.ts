@@ -1843,6 +1843,7 @@ console.log('Тесты склада (SQLite):');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-legacy-rehearsal-'));
   const dbPath = path.join(dir, 'legacy-populated.sqlite');
   const orphanDbPath = path.join(dir, 'legacy-orphan.sqlite');
+  const orphanActorDbPath = path.join(dir, 'legacy-orphan-actor.sqlite');
   const legacy = new Database(dbPath);
   legacy.pragma('foreign_keys = ON');
   const tables = [
@@ -1855,6 +1856,19 @@ console.log('Тесты склада (SQLite):');
       CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
       CREATE TABLE tenants (
         tenant_id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE TABLE users (
+        user_id TEXT PRIMARY KEY, login TEXT NOT NULL COLLATE NOCASE UNIQUE, password_hash TEXT,
+        has_password INTEGER NOT NULL DEFAULT 0, pin_hash TEXT, has_pin INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL
+      );
+      CREATE TABLE memberships (
+        membership_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL,
+        display_name TEXT NOT NULL, role TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL, created_at TEXT NOT NULL, deactivated_at TEXT,
+        UNIQUE (tenant_id, user_id), UNIQUE (membership_id, user_id),
+        FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+        FOREIGN KEY (user_id) REFERENCES users(user_id)
       );
       CREATE TABLE warehouses (
         id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL, short_name TEXT NOT NULL,
@@ -1914,29 +1928,34 @@ console.log('Тесты склада (SQLite):');
         UNIQUE(source_hash, source_row)
       );
       INSERT INTO tenants VALUES ('tenant-legacy-default', 'Legacy tenant', 'active', '2026-01-01T00:00:00.000Z');
+      INSERT INTO users VALUES ('user:legacy-member-1', 'legacy_member_1', NULL, 0, NULL, 0, 'active', '2026-01-01T00:00:00.000Z');
+      INSERT INTO memberships VALUES ('legacy-member-1', 'tenant-legacy-default', 'user:legacy-member-1',
+        'Legacy member', 'manager', 'Manager', 'active', '2026-01-01T00:00:00.000Z', NULL);
       INSERT INTO warehouses VALUES
         ('legacy-wh-a', 'LEG-A', 'Legacy City A', 'A', 'Address A', 1, 1, '2026-01-01T00:00:00.000Z'),
         ('legacy-wh-b', 'LEG-B', 'Legacy City B', 'B', 'Address B', 1, 2, '2026-01-01T00:00:00.000Z');
       INSERT INTO products VALUES
-        ('legacy-product-1', 'LEGACY-SKU-1', 'Legacy product', 'Optics', 'SFP', '10G',
-          10.25, 11.5, 12.75, 14.0, 15.25, 1, 7, '2026-01-02T03:04:05.000Z', 3);
+        ('legacy-product-1', 'LEGACY-SKU-1', 'Legacy product (archived)', 'Optics', 'SFP', '10G',
+          10.25, 11.5, 12.75, 14.0, 15.25, 1, 7, '2026-01-02T03:04:05.000Z', 3),
+        ('legacy-product-2', 'LEGACY-SKU-1', 'Legacy active duplicate SKU', 'Optics', 'SFP', '10G',
+          20.25, 21.5, 22.75, 24.0, 25.25, 0, 2, '2026-01-02T04:04:05.000Z', 1);
       INSERT INTO stock_levels VALUES ('legacy-product-1', 'legacy-wh-a', 17, 4, 2);
       INSERT INTO transfers VALUES
         ('legacy-transfer-1', 'MOV-0007', 'legacy-product-1', 'LEGACY-SKU-1', 'Legacy product',
           'legacy-wh-a', 'legacy-wh-b', 4, 'in_transit', 'Preserve transfer comment',
-          'legacy-member-1', 'manager', '2026-01-03T00:00:00.000Z', NULL, NULL);
+          'Legacy transfer actor snapshot', 'manager', '2026-01-03T00:00:00.000Z', NULL, NULL);
       INSERT INTO reservations VALUES
         ('legacy-reservation-1', 'RES-0009', 'legacy-product-1', 'LEGACY-SKU-1', 'Legacy product',
           'legacy-wh-a', 2, 'Synthetic client', 'wholesale', 'Preserve reservation comment',
-          'active', 'legacy-member-1', 'manager', '2026-01-04T00:00:00.000Z',
+          'active', 'Legacy reservation actor snapshot', 'manager', '2026-01-04T00:00:00.000Z',
           '2026-01-04T01:00:00.000Z');
       INSERT INTO ledger
         (id, entry_uid, ts, action, actor_name, actor_role, warehouse_id, target_warehouse_id,
          product_id, sku, quantity_delta, details, actor_id, impersonated_by, details_json)
       VALUES
-        (71, 'legacy-ledger-71', '2026-01-05T00:00:00.000Z', 'stock_in', 'Legacy actor',
+        (71, 'legacy-ledger-71', '2026-01-05T00:00:00.000Z', 'stock_in', 'Legacy actor snapshot',
          'manager', 'legacy-wh-a', 'legacy-wh-b', 'legacy-product-1', 'LEGACY-SKU-1',
-         17, 'Preserve ledger snapshot', 'legacy-member-1', 'legacy-director',
+         17, 'Preserve ledger snapshot', 'legacy-member-1', 'Legacy director snapshot',
          '{"source":"migration-fixture","immutable":true}');
       INSERT INTO settings VALUES ('fx', '{"usdToRub":91.25,"source":"legacy-fixture"}');
       INSERT INTO fx_rates
@@ -1991,6 +2010,14 @@ console.log('Тесты склада (SQLite):');
     ).all();
     orphanDb.close();
 
+    fs.copyFileSync(dbPath, orphanActorDbPath);
+    const orphanActorDb = new Database(orphanActorDbPath);
+    orphanActorDb.prepare("UPDATE ledger SET actor_id = 'missing-membership' WHERE id = 71").run();
+    const actorRowsBefore = orphanActorDb.prepare(
+      'SELECT id, actor_id, actor_name, impersonated_by FROM ledger ORDER BY id',
+    ).all();
+    orphanActorDb.close();
+
     test('migration 0010 fails closed and preserves the populated legacy database on orphan references', () => {
       assert.throws(
         () => openDatabase(orphanDbPath),
@@ -2012,7 +2039,34 @@ console.log('Тесты склада (SQLite):');
       }
     });
 
-    const migrated = openDatabase(dbPath);
+    test('migration 0010 rejects unclassified canonical actor IDs without rewriting snapshots', () => {
+      assert.throws(
+        () => openDatabase(orphanActorDbPath),
+        /0010 preflight failed: unclassified ledger actor_id membership reference/,
+      );
+      const afterFailure = new Database(orphanActorDbPath);
+      try {
+        assert.deepEqual(afterFailure.prepare(
+          'SELECT id, actor_id, actor_name, impersonated_by FROM ledger ORDER BY id',
+        ).all(), actorRowsBefore);
+        assert.ok(!(afterFailure.pragma('table_info(products)') as Array<{ name: string }>).some((column) => column.name === 'tenant_id'));
+        assert.equal((afterFailure.prepare(
+          "SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'",
+        ).get() as { c: number }).c, 0);
+      } finally {
+        afterFailure.close();
+      }
+    });
+
+    const skuWarnings: string[] = [];
+    const originalWarn = console.warn;
+    let migrated: ReturnType<typeof openDatabase>;
+    console.warn = (...args: unknown[]) => { skuWarnings.push(args.map(String).join(' ')); };
+    try {
+      migrated = openDatabase(dbPath);
+    } finally {
+      console.warn = originalWarn;
+    }
     try {
       test('migration 0010 rehearses a populated legacy schema and preserves every business column', () => {
         for (const table of tables) {
@@ -2029,6 +2083,14 @@ console.log('Тесты склада (SQLite):');
         }
         assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
         assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
+        assert.ok(skuWarnings.some((warning) => warning.includes('1 duplicate SKU group(s)')),
+          'preflight inventories duplicate SKUs without applying a unique constraint');
+        assert.equal((migrated.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = ? AND sku = ?")
+          .get('tenant-legacy-default', 'LEGACY-SKU-1') as { c: number }).c, 2,
+          'active and archived duplicate SKU rows are preserved');
+        const productIndexes = migrated.pragma('index_list(products)') as Array<{ name: string; unique: number }>;
+        assert.equal(productIndexes.find((index) => index.name === 'idx_products_tenant_sku')?.unique, 0,
+          'tenant SKU index remains non-unique pending explicit product-identity decision');
         assert.deepEqual(migrated.pragma('foreign_key_check'), []);
         assert.deepEqual(migrated.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
       });
