@@ -1785,6 +1785,189 @@ console.log('Тесты склада (SQLite):');
 }
 
 
+// 18b. W1-TENANT-DATA-01: populated pre-0010 database migration rehearsal
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-legacy-rehearsal-'));
+  const dbPath = path.join(dir, 'legacy-populated.sqlite');
+  const legacy = new Database(dbPath);
+  legacy.pragma('foreign_keys = ON');
+  const tables = [
+    'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
+    'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
+  ] as const;
+
+  try {
+    legacy.exec(`
+      CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+      CREATE TABLE tenants (
+        tenant_id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE TABLE warehouses (
+        id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL, short_name TEXT NOT NULL,
+        address TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+      );
+      CREATE TABLE products (
+        id TEXT PRIMARY KEY, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '',
+        subgroup TEXT NOT NULL DEFAULT '', subcategory TEXT NOT NULL DEFAULT '',
+        price_stop_usd REAL, price_partner_usd REAL, price_wholesale_usd REAL,
+        price_retail_usd REAL, price_site_usd REAL, is_archived INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL, min_stock INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE stock_levels (
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        warehouse_id TEXT NOT NULL REFERENCES warehouses(id),
+        stock INTEGER NOT NULL DEFAULT 0, transit INTEGER NOT NULL DEFAULT 0,
+        reserve INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, warehouse_id)
+      );
+      CREATE TABLE transfers (
+        id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL,
+        sku TEXT NOT NULL, product_name TEXT NOT NULL, from_warehouse_id TEXT NOT NULL,
+        to_warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, status TEXT NOT NULL,
+        comment TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_by_role TEXT NOT NULL,
+        created_at TEXT NOT NULL, completed_at TEXT, completed_by TEXT
+      );
+      CREATE TABLE reservations (
+        id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL,
+        sku TEXT NOT NULL, product_name TEXT NOT NULL, warehouse_id TEXT NOT NULL,
+        quantity INTEGER NOT NULL, client_name TEXT NOT NULL, price_tier TEXT NOT NULL,
+        comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_by TEXT NOT NULL,
+        created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, entry_uid TEXT NOT NULL UNIQUE, ts TEXT NOT NULL,
+        action TEXT NOT NULL, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL,
+        warehouse_id TEXT, target_warehouse_id TEXT, product_id TEXT, sku TEXT,
+        quantity_delta REAL, details TEXT NOT NULL DEFAULT '', actor_id TEXT,
+        impersonated_by TEXT, details_json TEXT
+      );
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE fx_rates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, cbr_rate REAL NOT NULL, source TEXT NOT NULL,
+        rate_date TEXT NOT NULL, fetched_at TEXT NOT NULL, effective_rate REAL,
+        manual_override REAL, markup_percent REAL NOT NULL DEFAULT 0, actor_name TEXT
+      );
+      CREATE TABLE sequences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      CREATE TABLE inbound_transit_review_items (
+        id TEXT PRIMARY KEY, source_hash TEXT NOT NULL, source_file_name TEXT NOT NULL,
+        source_row INTEGER NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL,
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        status TEXT NOT NULL DEFAULT 'requires_details'
+          CHECK (status IN ('requires_details', 'converted_to_inbound_shipment', 'closed_without_shipment')),
+        sender TEXT, destination_warehouse_id TEXT REFERENCES warehouses(id),
+        shipment_date TEXT, expected_arrival_date TEXT, converted_shipment_id TEXT,
+        closure_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(source_hash, source_row)
+      );
+      INSERT INTO tenants VALUES ('tenant-legacy-default', 'Legacy tenant', 'active', '2026-01-01T00:00:00.000Z');
+      INSERT INTO warehouses VALUES
+        ('legacy-wh-a', 'LEG-A', 'Legacy City A', 'A', 'Address A', 1, 1, '2026-01-01T00:00:00.000Z'),
+        ('legacy-wh-b', 'LEG-B', 'Legacy City B', 'B', 'Address B', 1, 2, '2026-01-01T00:00:00.000Z');
+      INSERT INTO products VALUES
+        ('legacy-product-1', 'LEGACY-SKU-1', 'Legacy product', 'Optics', 'SFP', '10G',
+          10.25, 11.5, 12.75, 14.0, 15.25, 1, 7, '2026-01-02T03:04:05.000Z', 3);
+      INSERT INTO stock_levels VALUES ('legacy-product-1', 'legacy-wh-a', 17, 4, 2);
+      INSERT INTO transfers VALUES
+        ('legacy-transfer-1', 'MOV-0007', 'legacy-product-1', 'LEGACY-SKU-1', 'Legacy product',
+          'legacy-wh-a', 'legacy-wh-b', 4, 'in_transit', 'Preserve transfer comment',
+          'legacy-member-1', 'manager', '2026-01-03T00:00:00.000Z', NULL, NULL);
+      INSERT INTO reservations VALUES
+        ('legacy-reservation-1', 'RES-0009', 'legacy-product-1', 'LEGACY-SKU-1', 'Legacy product',
+          'legacy-wh-a', 2, 'Synthetic client', 'wholesale', 'Preserve reservation comment',
+          'active', 'legacy-member-1', 'manager', '2026-01-04T00:00:00.000Z',
+          '2026-01-04T01:00:00.000Z');
+      INSERT INTO ledger
+        (id, entry_uid, ts, action, actor_name, actor_role, warehouse_id, target_warehouse_id,
+         product_id, sku, quantity_delta, details, actor_id, impersonated_by, details_json)
+      VALUES
+        (71, 'legacy-ledger-71', '2026-01-05T00:00:00.000Z', 'stock_in', 'Legacy actor',
+         'manager', 'legacy-wh-a', 'legacy-wh-b', 'legacy-product-1', 'LEGACY-SKU-1',
+         17, 'Preserve ledger snapshot', 'legacy-member-1', 'legacy-director',
+         '{"source":"migration-fixture","immutable":true}');
+      INSERT INTO settings VALUES ('fx', '{"usdToRub":91.25,"source":"legacy-fixture"}');
+      INSERT INTO fx_rates
+        (id, cbr_rate, source, rate_date, fetched_at, effective_rate, manual_override, markup_percent, actor_name)
+      VALUES
+        (81, 91.25, 'legacy-fixture', '2026-01-05', '2026-01-05T00:00:00.000Z',
+         92.5, 90.0, 1.5, 'Legacy FX actor');
+      INSERT INTO sequences VALUES ('transfer', 107), ('reserve', 209);
+      INSERT INTO inbound_transit_review_items
+        (id, source_hash, source_file_name, source_row, sku, product_name, quantity, status,
+         sender, destination_warehouse_id, shipment_date, expected_arrival_date,
+         converted_shipment_id, closure_reason, created_at, updated_at)
+      VALUES
+        ('legacy-inbound-1', 'sha256-legacy-1', 'legacy.csv', 12, 'LEGACY-SKU-1',
+         'Legacy product', 6, 'requires_details', 'Synthetic supplier', 'legacy-wh-b',
+         '2026-01-06', '2026-01-10', NULL, NULL,
+         '2026-01-06T00:00:00.000Z', '2026-01-06T01:00:00.000Z');
+    `);
+    legacy.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(
+      '0001_init', '2026-01-01T00:00:00.000Z',
+    );
+    for (const id of [
+      '0002_auth_and_min_stock', '0003_fx_settings', '0004_audit_enhancements',
+      '0005_persistent_login_rate_limits', '0006_login_rate_limit_reservations',
+      '0007_session_cleanup_indexes', '0008_inbound_transit_review_registry',
+      '0009_tenant_identity_foundation',
+    ]) {
+      legacy.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(id, '2026-01-01T00:00:00.000Z');
+    }
+
+    const beforeColumns = Object.fromEntries(tables.map((table) => [
+      table,
+      (legacy.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name),
+    ])) as Record<(typeof tables)[number], string[]>;
+    const readRows = (db: Database.Database, table: (typeof tables)[number], columns: string[]) =>
+      db.prepare(`SELECT ${columns.map((column) => `"${column}"`).join(', ')} FROM "${table}" ORDER BY rowid`).all();
+    const beforeRows = Object.fromEntries(tables.map((table) => [table, readRows(legacy, table, beforeColumns[table])]));
+    legacy.close();
+
+    const migrated = openDatabase(dbPath);
+    try {
+      test('migration 0010 rehearses a populated legacy schema and preserves every business column', () => {
+        for (const table of tables) {
+          const columns = beforeColumns[table];
+          const afterColumns = (migrated.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name);
+          assert.ok(afterColumns.includes('tenant_id'), `${table} has tenant_id`);
+          const afterRows = readRows(migrated, table, columns);
+          assert.deepEqual(afterRows, beforeRows[table], `${table} values, IDs and snapshots are preserved`);
+          assert.equal(
+            (migrated.prepare(`SELECT COUNT(*) AS c FROM "${table}" WHERE tenant_id = ?`).get('tenant-legacy-default') as { c: number }).c,
+            beforeRows[table].length,
+            `${table} rows are backfilled exactly once`,
+          );
+        }
+        assert.deepEqual(migrated.pragma('foreign_key_check'), []);
+        assert.deepEqual(migrated.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+      });
+
+      test('migration 0010 is a no-op on a second open of the migrated populated database', () => {
+        const before = Object.fromEntries(tables.map((table) => [table, readRows(migrated, table, beforeColumns[table])]));
+        assert.equal(
+          (migrated.prepare("SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'").get() as { c: number }).c,
+          1,
+        );
+        migrated.close();
+        const reopened = openDatabase(dbPath);
+        try {
+          for (const table of tables) {
+            assert.deepEqual(readRows(reopened, table, beforeColumns[table]), before[table], `${table} unchanged after repeat open`);
+          }
+          assert.deepEqual(reopened.pragma('foreign_key_check'), []);
+          assert.deepEqual(reopened.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+        } finally {
+          reopened.close();
+        }
+      });
+    } finally {
+      try { migrated.close(); } catch { /* closed before idempotency reopen */ }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } finally {
+    try { legacy.close(); } catch { /* closed after pre-migration snapshot */ }
+  }
+}
+
 // 19. W1-TENANT-DATA-01: tenant-owned schema, preservation and composite-reference isolation
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-0010-'));
