@@ -1279,3 +1279,15 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 2. Keep PR #25 draft pending owner review. Do not merge, provision a second tenant, access production data or claim full AC/AT completion without the separate review/authorization and required post-merge CI.
 3. Keep the unresolved tenant-unique SKU policy visible: preserve duplicate identities; do not silently rewrite SKUs or enforce the unique index until the explicitly approved product-identity decision is made.
 
+
+### Follow-up hardening — mandatory tenant argument for legacy import
+
+- PR diff reconciliation found one remaining implicit fallback in `server/legacyImport.ts`: `tenantId = 'tenant-legacy-default'`. This contradicted the §5.21 no-fallback rule even though the main store getter already failed closed.
+- Removed the default argument. `importLegacyJsonIfPresent` now requires an explicit tenant ID and throws `Verified tenant scope is required for legacy import` for a missing/blank value, before checking whether the JSON file exists.
+- Updated all legacy import test call sites to pass an explicit tenant; added a regression assertion for a missing tenant. The production caller passes `this.tenantId` while constructor bootstrap is explicitly inside `runWithTenantScope(LEGACY_TENANT_ID, ...)`.
+- `server/legacyImport.ts` blob: `eb69d5cdbbcd999eeab58315d855536f064cb040`.
+- `server/store.test.ts` blob: `48c89e12815e11e8131d2b5f7843f13a1939edf2`.
+- CI #1134 / run `47703243627` failed at TypeScript only: one second idempotency-test call still used the old two-argument signature. Server tests, browser tests and build were skipped; this is recorded as a failed check, not a pass.
+- Corrected that final call in commit `3f11f504ca809b003ae24ed93bf220ce56416c41`; post-write fetch confirmed every import call site now passes an explicit tenant except the deliberate negative test that passes undefined to assert rejection.
+- CI #1135 / run `47703397753` is running against the corrected code commit. At last check, dependencies and Chromium setup completed and Chromium installation was in progress; TypeScript and later steps had not yet started.
+- Current package status remains `IN_PROGRESS`; PR #25 remains draft and unmerged. Do not close the task until CI #1135 (or a later run on the same code) passes and the final PR review is complete.
