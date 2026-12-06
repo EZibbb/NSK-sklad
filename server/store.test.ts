@@ -1831,6 +1831,7 @@ console.log('Тесты склада (SQLite):');
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-legacy-rehearsal-'));
   const dbPath = path.join(dir, 'legacy-populated.sqlite');
+  const orphanDbPath = path.join(dir, 'legacy-orphan.sqlite');
   const legacy = new Database(dbPath);
   legacy.pragma('foreign_keys = ON');
   const tables = [
@@ -1966,6 +1967,39 @@ console.log('Тесты склада (SQLite):');
       db.prepare(`SELECT ${columns.map((column) => `"${column}"`).join(', ')} FROM "${table}" ORDER BY rowid`).all();
     const beforeRows = Object.fromEntries(tables.map((table) => [table, readRows(legacy, table, beforeColumns[table])]));
     legacy.close();
+
+    // Clone the populated pre-0010 fixture and introduce one orphan with FK enforcement disabled.
+    fs.copyFileSync(dbPath, orphanDbPath);
+    const orphanDb = new Database(orphanDbPath);
+    orphanDb.pragma('foreign_keys = OFF');
+    orphanDb.prepare(
+      'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
+    ).run('missing-product', 'legacy-wh-a', 1, 0, 0);
+    const orphanRowsBefore = orphanDb.prepare(
+      'SELECT product_id, warehouse_id, stock, transit, reserve FROM stock_levels ORDER BY product_id',
+    ).all();
+    orphanDb.close();
+
+    test('migration 0010 fails closed and preserves the populated legacy database on orphan references', () => {
+      assert.throws(
+        () => openDatabase(orphanDbPath),
+        /0010 preflight failed: orphan stock_levels product\/warehouse reference/,
+      );
+      const afterFailure = new Database(orphanDbPath);
+      try {
+        const productColumns = afterFailure.pragma('table_info(products)') as Array<{ name: string }>;
+        assert.ok(!productColumns.some((column) => column.name === 'tenant_id'),
+          'legacy schema remains unchanged after preflight rejection');
+        assert.deepEqual(afterFailure.prepare(
+          'SELECT product_id, warehouse_id, stock, transit, reserve FROM stock_levels ORDER BY product_id',
+        ).all(), orphanRowsBefore, 'valid and orphan rows remain untouched');
+        assert.equal((afterFailure.prepare(
+          "SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'",
+        ).get() as { c: number }).c, 0, 'failed migration marker is not committed');
+      } finally {
+        afterFailure.close();
+      }
+    });
 
     const migrated = openDatabase(dbPath);
     try {
