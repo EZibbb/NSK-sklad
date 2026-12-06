@@ -566,3 +566,34 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 - Wait for and inspect the full CI run on head `65b2c2dce267061acee4e93b595d9e895a34359f`.
 - Require all browser scenarios and production build to pass; then repeat focused source review of stale mutation continuations.
 - Keep PR #21 open and unmerged. Do not start another Wave 1 package.
+
+
+## 5.12. W1-F-CLIENT-01 — correction after CI #1009
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** IN_PROGRESS — test interaction corrected; full CI rerun pending.
+
+### CI #1009
+- PR run: `47683912793`; push run: `47683908310`; tested PR merge commit: `1c84d8751ea19df6d615d2251e973454ad70c065`; head commit at run: `7552286ffa4b7b758b3e5a803bd138654b99c912`.
+- TypeScript: PASS.
+- Server tests: PASS — 91 store tests; HTTP auth integration and multi-process auth checks passed.
+- Browser suite: FAIL — 5/7 passed. Both failures were test interaction timeouts around the reserve modal, not assertion failures showing cross-session state leakage:
+  1. First reserve scenario clicked `Отмена`, which already closes/unmounts the modal, then incorrectly waited for a second `Закрыть окно` button that no longer existed.
+  2. Follow-up snapshot scenario left the reserve modal open, so its dialog overlay intercepted the logout click.
+- Production build: SKIPPED because browser tests failed.
+- Evidence artifact: `16002198695`; SHA256 `cc0fbd00d8bd799055d67457af98f5a9b9f5f143c8cac69b7a828d79d25dbfbd`.
+
+### Corrective test-only change
+- File: `e2e/session-isolation.spec.ts`.
+- First scenario: retain user-like `Отмена` action and assert the reserve dialog is gone; remove the redundant close-button click.
+- Follow-up snapshot scenario: explicitly close the still-open reserve modal with its accessible `Закрыть окно` control before logout, while keeping the follow-up snapshot held.
+- No application source, package scope, AC disposition, or SPEC-015 status changed.
+- Code commit: `19b5a2af28a2eb4f7fcfb4c73370fa102d69bfa7`.
+- Pre-write blob SHA: `1b7dae47d8bb45c6a97ec3f72fa39e91818cdc39`.
+- Post-write blob SHA: `6c0a9529e07818e576261eecc66392a9a2d38e6c`; exact replacement verified by fresh fetch.
+
+### Next step
+- Inspect CI on the latest branch head after this test-only correction.
+- Require all 7 browser tests and production build to pass; then perform the focused source review of stale mutation continuations.
+- Keep PR #21 open and unmerged. Do not start another Wave 1 package.
