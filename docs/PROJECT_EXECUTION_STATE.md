@@ -14,10 +14,10 @@
 - **Общий этап:** реализация Wave 1 — bounded package W1-F-CLIENT-01.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
 - **Активная задача:** `W1-F-CLIENT-01` — изоляция client state по поколениям сессии; PR #21.
-- **Статус:** `READY_FOR_REVIEW` — исправление stale mutation continuation подтверждено focused source review; полный CI PASS на актуальном HEAD. PR #21 ожидает owner review/решения о merge.
-- **Код:** владелец явно разрешил только W1-F-CLIENT-01; изменения изолированы в `feature/w1-f-client-session-isolation`, без merge в main.
+- **Статус:** `MERGED_PENDING_MAIN_CI` — PR #21 squash-merged владельцем в `main`; PR CI PASS на точном HEAD, post-merge main CI run #1016 ожидает завершения.
+- **Код:** W1-F-CLIENT-01 слит в `main` squash commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; PR #21 закрыт как merged.
 - **Тесты/build:** актуальный PR CI run `47684422477` PASS на HEAD `3476f52dd9ce7afd61ed19bf841d33376f67720d`: TypeScript, 91 store tests, HTTP auth integration, 7/7 Playwright, production build; browser evidence artifact `16002561615` (SHA256 `49f4a74a35d78f86bbc11def3dc036b928a7e647591f27f39286edba86df6759`).
-- **Следующий разрешённый шаг:** owner review PR #21 и отдельное явное решение о merge. До такого решения не сливать PR и не начинать следующий implementation package.
+- **Следующий разрешённый шаг:** дождаться post-merge CI run #1016 на merge commit `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`; при PASS закрыть W1-F-CLIENT-01 как DONE_VERIFIED и выбрать следующий bounded package из уже утверждённой Wave 1 без повторного аудита.
 
 ## 2. Подтверждённая исходная база
 
@@ -631,3 +631,25 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 ### Git
 - Branch HEAD: `3476f52dd9ce7afd61ed19bf841d33376f67720d`.
 - Journal pre-write blob SHA: `63fe9eab0375905a484cb39cc6eb3b6ced1545ae`.
+
+
+## 5.14. W1-F-CLIENT-01 — owner-approved squash merge
+
+**Дата:** 2026-12-06  
+**Task:** W1-F-CLIENT-01  
+**Статус:** MERGED_PENDING_MAIN_CI.
+
+- Владелец подтвердил: «ЕСЛИ ВСЕ ОК, ТО ДА» после проверки зелёного CI и готовности пакета.
+- Перед merge повторно проверены актуальный protocol и execution state, PR #21, точный head SHA и PR checks.
+- PR #21: CLOSED, MERGED; merge timestamp `2026-12-06T18:27:19Z`.
+- Merge method: squash.
+- Source HEAD: `954e3c79ad09cd1698bb1ab1860c8f3e00930056`.
+- Merge commit в `main`: `c17c8bf4b1016a1be12c4dbc9ca101a9c3d72076`.
+- PR CI run #1015 (`47685016244`) на source HEAD: SUCCESS.
+- Push CI run #1014 (`47685010019`) на source HEAD: SUCCESS.
+- После merge обнаружен post-merge main push CI run #1016 (`47685368014`) на merge commit; на момент записи QUEUED. Не объявлять пакет DONE_VERIFIED до его завершения.
+- Исторический review comment `4818067842` фиксировал stale continuation race; исправление подтверждено source review и 7/7 browser regression tests до merge.
+- Scope не расширялся; другие AC и Wave 1 пакеты не закрывались этим merge.
+
+### Git / журнал
+- Main journal pre-write blob SHA: `73d47c12a401127346790314d773ac46c0bc3e11`.
