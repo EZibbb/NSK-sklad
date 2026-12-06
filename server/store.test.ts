@@ -1917,7 +1917,7 @@ console.log('Тесты склада (SQLite):');
       table,
       (legacy.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name),
     ])) as Record<(typeof tables)[number], string[]>;
-    const readRows = (db: Database.Database, table: (typeof tables)[number], columns: string[]) =>
+    const readRows = (db: ReturnType<typeof openDatabase>, table: (typeof tables)[number], columns: string[]) =>
       db.prepare(`SELECT ${columns.map((column) => `"${column}"`).join(', ')} FROM "${table}" ORDER BY rowid`).all();
     const beforeRows = Object.fromEntries(tables.map((table) => [table, readRows(legacy, table, beforeColumns[table])]));
     legacy.close();
