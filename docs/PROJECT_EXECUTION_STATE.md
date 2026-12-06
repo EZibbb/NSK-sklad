@@ -687,7 +687,7 @@ Trigger a fresh PR CI run on the latest branch head. Review browser assertions a
 **Дата:** 2026-12-06  
 **Preparation task:** W1-PREP-02  
 **Proposed implementation task:** W1-AUTHZ-FXHIST-01  
-**Status:** IMPLEMENTATION_IN_PROGRESS — owner approved exact scope; route guard and direct HTTP tests committed; CI #1021 running.
+**Status:** DONE_VERIFIED — owner-approved route guard and HTTP regression tests committed; CI #1023 SUCCESS on current implementation and journal state.
 
 ### Основание и source evidence
 
@@ -740,5 +740,14 @@ This is a cohesive, low-dependency server-side authorization slice using an alre
 - Owner approved the exact package scope in conversation on 2026-12-06.
 - `server.ts`: added `requirePermission('canManageFx')` to `GET /api/fx-rate/history`. Commit `9f1403278f2af912cb3033dcbf5cbbc90672efb2`; verified post-write blob SHA `06df35f0b0fa13fe7572e3a7d197572f5c63a7cd`.
 - `server/auth.integration.test.ts`: added Director 200 + array-shape, Manager 403, Warehousekeeper 403, anonymous 401 assertions, including `limit=10`. Commit `227a98f4e735cee869cdf213a71f51c585b9f3e0`; verified post-write blob SHA `0112da4909b0a07873431adca0c2e55dabaa1c4f`.
-- GitHub Actions CI run #1021 (`47687714533`) on test commit `227a98f4e735cee869cdf213a71f51c585b9f3e0` was cancelled by the subsequent journal push before TypeScript/tests/build completed (not a test failure and not a pass). A fresh push-triggered CI run is required; no pass/fail conclusion is claimed.
+- GitHub Actions CI run #1021 (`47687714533`) on test commit `227a98f4e735cee869cdf213a71f51c585b9f3e0` was cancelled by subsequent pushes before TypeScript/tests/build completed (not a test failure and not a pass). The replacement run #1023 (`47687843316`) completed SUCCESS on commit `996787978017cdce0df131ff912cbcc8b9a8816b`; TypeScript check (`npm run lint`), server tests (`npm test`), browser acceptance (`npm run test:e2e`), production build (`npm run build`) and evidence upload all PASS.
 - No migrations or other implementation files were changed.
+
+
+### Verification closure
+
+- Package status: `DONE_VERIFIED` for the exact bounded route slice only.
+- CI run #1023: `47687843316`, SUCCESS; run URL: https://github.com/EZibbb/NSK-sklad/actions/runs/47687843316.
+- Verified on commit `996787978017cdce0df131ff912cbcc8b9a8816b`, which contains the approved route/test changes and the execution journal; no implementation changes followed the test commit.
+- No migrations, no additional endpoints, and no AC baseline promotion. Full `AC-CR-ACL-002` / `NEXORA-AT-085` remain NOT_VERIFIED beyond this bounded route proof.
+- Next Wave 1 package remains unselected; do not start another implementation scope without fresh journal review and explicit owner approval.
