@@ -414,7 +414,7 @@ export class WarehouseStore {
       tx();
     }
 
-    const fxRow = this.db.prepare("SELECT value FROM settings WHERE key = 'fx'").get() as { value: string } | undefined;
+    const fxRow = this.db.prepare("SELECT value FROM settings WHERE tenant_id = ? AND key = 'fx'").get(this.tenantId) as { value: string } | undefined;
     if (!fxRow) {
       const nowIso = new Date().toISOString();
       const fx: FxRateInfo = {
@@ -523,8 +523,8 @@ export class WarehouseStore {
 
   private nextSeq(name: 'transfer' | 'reserve'): number {
     const row = this.db
-      .prepare('UPDATE sequences SET value = value + 1 WHERE name = ? RETURNING value')
-      .get(name) as { value: number };
+      .prepare('UPDATE sequences SET value = value + 1 WHERE tenant_id = ? AND name = ? RETURNING value')
+      .get(this.tenantId, name) as { value: number };
     return row.value;
   }
 
@@ -542,11 +542,12 @@ export class WarehouseStore {
 
     this.db
       .prepare(`
-        INSERT INTO ledger (entry_uid, ts, action, actor_id, actor_name, actor_role,
+        INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_id, actor_name, actor_role,
           impersonated_by, warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details, details_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
+        this.tenantId,
         uid('ldg'),
         new Date().toISOString(),
         entry.action,
@@ -578,8 +579,8 @@ export class WarehouseStore {
 
   private getWarehouses(): WarehouseInfo[] {
     const rows = this.db
-      .prepare('SELECT * FROM warehouses ORDER BY sort_order, created_at')
-      .all() as WarehouseRow[];
+      .prepare('SELECT * FROM warehouses WHERE tenant_id = ? ORDER BY sort_order, created_at')
+      .all(this.tenantId) as WarehouseRow[];
     return rows.map((r) => this.rowToWarehouse(r));
   }
 
@@ -609,29 +610,29 @@ export class WarehouseStore {
 
     const tx = this.db.transaction((): WarehouseInfo => {
       const duplicate = this.db
-        .prepare('SELECT id FROM warehouses WHERE UPPER(code) = ? OR id = ?')
-        .get(code, id);
+        .prepare('SELECT id FROM warehouses WHERE tenant_id = ? AND (UPPER(code) = ? OR id = ?)')
+        .get(this.tenantId, code, id);
       if (duplicate) {
         throw new HttpError(409, `Склад с кодом «${code}» уже существует`);
       }
 
       const maxOrder = (
-        this.db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM warehouses').get() as { m: number }
+        this.db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM warehouses WHERE tenant_id = ?').get(this.tenantId) as { m: number }
       ).m;
       const sortOrder = maxOrder + 1;
       const nowIso = new Date().toISOString();
 
       this.db
         .prepare(
-          'INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+          'INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
         )
-        .run(id, code, city, shortName, address, sortOrder, nowIso);
+        .run(id, this.tenantId, code, city, shortName, address, sortOrder, nowIso);
 
       this.db
         .prepare(
-          'INSERT OR IGNORE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) SELECT id, ?, 0, 0, 0 FROM products',
+          'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) SELECT ?, id, ?, 0, 0, 0 FROM products WHERE tenant_id = ?',
         )
-        .run(id);
+        .run(this.tenantId, id, this.tenantId);
 
       this.addLedger({
         action: 'warehouse_create',
@@ -647,7 +648,7 @@ export class WarehouseStore {
         details: `Создан склад ${code} (${city})`,
       });
 
-      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(id) as WarehouseRow;
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE tenant_id = ? AND id = ?').get(this.tenantId, id) as WarehouseRow;
       return this.rowToWarehouse(row);
     });
 
@@ -676,8 +677,8 @@ export class WarehouseStore {
       }
 
       const duplicate = this.db
-        .prepare('SELECT id FROM warehouses WHERE UPPER(code) = ? AND id != ?')
-        .get(code, existing.id);
+        .prepare('SELECT id FROM warehouses WHERE tenant_id = ? AND UPPER(code) = ? AND id != ?')
+        .get(this.tenantId, code, existing.id);
       if (duplicate) {
         throw new HttpError(409, `Склад с кодом «${code}» уже существует`);
       }
@@ -707,9 +708,9 @@ export class WarehouseStore {
 
       this.db
         .prepare(
-          'UPDATE warehouses SET code = ?, city = ?, short_name = ?, address = ?, sort_order = ? WHERE id = ?',
+          'UPDATE warehouses SET code = ?, city = ?, short_name = ?, address = ?, sort_order = ? WHERE tenant_id = ? AND id = ?',
         )
-        .run(code, city, shortName, address, sortOrder, existing.id);
+        .run(code, city, shortName, address, sortOrder, this.tenantId, existing.id);
 
       this.addLedger({
         action: 'warehouse_update',
@@ -726,7 +727,7 @@ export class WarehouseStore {
         changes,
       });
 
-      const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(existing.id) as WarehouseRow;
+      const row = this.db.prepare('SELECT * FROM warehouses WHERE tenant_id = ? AND id = ?').get(this.tenantId, existing.id) as WarehouseRow;
       return this.rowToWarehouse(row);
     });
 
@@ -747,7 +748,7 @@ export class WarehouseStore {
       }
 
       const activeCount = (
-        this.db.prepare('SELECT COUNT(*) AS c FROM warehouses WHERE is_active = 1').get() as { c: number }
+        this.db.prepare('SELECT COUNT(*) AS c FROM warehouses WHERE tenant_id = ? AND is_active = 1').get(this.tenantId) as { c: number }
       ).c;
       if (activeCount <= 1) {
         throw new HttpError(409, 'В системе должен оставаться хотя бы один активный склад');
@@ -759,9 +760,9 @@ export class WarehouseStore {
             `SELECT COUNT(*) AS c
              FROM stock_levels sl
              JOIN products p ON p.id = sl.product_id
-             WHERE sl.warehouse_id = ? AND p.is_archived = 0 AND (sl.stock > 0 OR sl.transit > 0 OR sl.reserve > 0)`,
+             WHERE sl.tenant_id = ? AND p.tenant_id = ? AND w.tenant_id = ? AND sl.warehouse_id = ? AND p.is_archived = 0 AND (sl.stock > 0 OR sl.transit > 0 OR sl.reserve > 0)`,
           )
-          .get(existing.id) as { c: number }
+          .get(this.tenantId, this.tenantId, this.tenantId, existing.id) as { c: number }
       ).c;
       if (nonZeroStock > 0) {
         throw new HttpError(
@@ -783,14 +784,14 @@ export class WarehouseStore {
 
       const openReserves = (
         this.db
-          .prepare("SELECT COUNT(*) AS c FROM reservations WHERE status = 'active' AND warehouse_id = ?")
-          .get(existing.id) as { c: number }
+          .prepare("SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = ? AND status = 'active' AND warehouse_id = ?")
+          .get(this.tenantId, existing.id) as { c: number }
       ).c;
       if (openReserves > 0) {
         throw new HttpError(409, 'Нельзя архивировать склад с активными резервами');
       }
 
-      this.db.prepare('UPDATE warehouses SET is_active = 0 WHERE id = ?').run(existing.id);
+      this.db.prepare('UPDATE warehouses SET is_active = 0 WHERE tenant_id = ? AND id = ?').run(this.tenantId, existing.id);
 
       this.addLedger({
         action: 'warehouse_archive',
@@ -824,12 +825,12 @@ export class WarehouseStore {
     const tx = this.db.transaction((): WarehouseInfo => {
       const existing = this.requireWarehouse(params.warehouseId);
 
-      this.db.prepare('UPDATE warehouses SET is_active = 1 WHERE id = ?').run(existing.id);
+      this.db.prepare('UPDATE warehouses SET is_active = 1 WHERE tenant_id = ? AND id = ?').run(this.tenantId, existing.id);
       this.db
         .prepare(
-          'INSERT OR IGNORE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) SELECT id, ?, 0, 0, 0 FROM products',
+          'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) SELECT ?, id, ?, 0, 0, 0 FROM products WHERE tenant_id = ?',
         )
-        .run(existing.id);
+        .run(this.tenantId, existing.id, this.tenantId);
 
       this.addLedger({
         action: 'warehouse_update',
@@ -856,9 +857,9 @@ export class WarehouseStore {
   private assembleProducts(): Product[] {
     const warehouses = this.getWarehouses();
     const productRows = this.db
-      .prepare('SELECT * FROM products WHERE is_archived = 0 ORDER BY rowid')
-      .all() as ProductRow[];
-    const stockRows = this.db.prepare('SELECT * FROM stock_levels').all() as StockRow[];
+      .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 ORDER BY rowid')
+      .all(this.tenantId) as ProductRow[];
+    const stockRows = this.db.prepare('SELECT * FROM stock_levels WHERE tenant_id = ?').all(this.tenantId) as StockRow[];
 
     const stockByProduct = new Map<string, StockRow[]>();
     for (const row of stockRows) {
@@ -898,8 +899,8 @@ export class WarehouseStore {
 
   private getStockRow(productId: string, warehouseId: string): StockRow {
     const row = this.db
-      .prepare('SELECT * FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
-      .get(productId, warehouseId) as StockRow | undefined;
+      .prepare('SELECT * FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?')
+      .get(this.tenantId, productId, warehouseId) as StockRow | undefined;
     if (!row) {
       throw new HttpError(404, 'Остаток по указанному складу не найден');
     }
@@ -908,20 +909,20 @@ export class WarehouseStore {
 
   private touchProduct(productId: string, nowIso: string): void {
     this.db
-      .prepare('UPDATE products SET updated_at = ?, version = version + 1 WHERE id = ?')
-      .run(nowIso, productId);
+      .prepare('UPDATE products SET updated_at = ?, version = version + 1 WHERE tenant_id = ? AND id = ?')
+      .run(nowIso, this.tenantId, productId);
   }
 
   private requireProduct(productId: string): ProductRow {
     const row = this.db
-      .prepare('SELECT * FROM products WHERE id = ? AND is_archived = 0')
-      .get(productId) as ProductRow | undefined;
+      .prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ? AND is_archived = 0')
+      .get(this.tenantId, productId) as ProductRow | undefined;
     if (!row) throw new HttpError(404, 'Позиция не найдена');
     return row;
   }
 
   private requireWarehouse(warehouseId: string, requireActive = false): WarehouseRow {
-    const row = this.db.prepare('SELECT * FROM warehouses WHERE id = ?').get(warehouseId) as WarehouseRow | undefined;
+    const row = this.db.prepare('SELECT * FROM warehouses WHERE tenant_id = ? AND id = ?').get(this.tenantId, warehouseId) as WarehouseRow | undefined;
     if (!row) throw new HttpError(404, 'Склад не найден');
     if (requireActive && row.is_active !== 1) {
       throw new HttpError(409, `Склад «${row.city}» находится в архиве`);
@@ -933,8 +934,8 @@ export class WarehouseStore {
 
   getCompanyProfile(): CompanyProfile {
     const row = this.db
-      .prepare("SELECT value FROM settings WHERE key = 'company_profile'")
-      .get() as { value: string } | undefined;
+      .prepare("SELECT value FROM settings WHERE tenant_id = ? AND key = 'company_profile'")
+      .get(this.tenantId) as { value: string } | undefined;
     if (!row) return { name: '', inn: '', updatedAt: null };
     return JSON.parse(row.value) as CompanyProfile;
   }
@@ -950,8 +951,8 @@ export class WarehouseStore {
     }
     const profile: CompanyProfile = { name, inn, updatedAt: new Date().toISOString() };
     this.db
-      .prepare("INSERT INTO settings (key, value) VALUES ('company_profile', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value")
-      .run(JSON.stringify(profile));
+      .prepare("INSERT INTO settings (tenant_id, key, value) VALUES (?, 'company_profile', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value")
+      .run(this.tenantId, JSON.stringify(profile));
     return profile;
   }
 
@@ -964,8 +965,8 @@ export class WarehouseStore {
 
   private writeFx(fx: FxRateInfo): void {
     this.db
-      .prepare("INSERT INTO settings (key, value) VALUES ('fx', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value")
-      .run(JSON.stringify(fx));
+      .prepare("INSERT INTO settings (tenant_id, key, value) VALUES (?, 'fx', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value")
+      .run(this.tenantId, JSON.stringify(fx));
   }
 
   private recalcEffectiveFx(fx: FxRateInfo): FxRateInfo {
@@ -1141,8 +1142,8 @@ export class WarehouseStore {
   getFxHistory(limit = 30): FxRateHistoryEntry[] {
     const safeLimit = Math.min(100, Math.max(1, Math.round(limit)));
     const rows = this.db
-      .prepare('SELECT * FROM fx_rates ORDER BY id DESC LIMIT ?')
-      .all(safeLimit) as Array<{
+      .prepare('SELECT * FROM fx_rates WHERE tenant_id = ? ORDER BY id DESC LIMIT ?')
+      .all(this.tenantId, safeLimit) as Array<{
       id: number;
       cbr_rate: number;
       effective_rate: number | null;
