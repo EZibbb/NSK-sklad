@@ -556,6 +556,9 @@ const MIGRATIONS: Migration[] = [
         WHERE p.id IS NULL OR w.id IS NULL LIMIT 1
       `, 'orphan reservations product/warehouse reference');
       assertNoRows(`
+        SELECT 1 FROM transfers WHERE from_warehouse_id = to_warehouse_id LIMIT 1
+      `, 'transfer source and destination must be different warehouses');
+      assertNoRows(`
         SELECT 1 FROM ledger l
         LEFT JOIN products p ON p.id = l.product_id
         LEFT JOIN warehouses w ON w.id = l.warehouse_id
@@ -838,8 +841,11 @@ const MIGRATIONS: Migration[] = [
         CREATE INDEX idx_stock_levels_warehouse ON stock_levels(tenant_id, warehouse_id);
         CREATE INDEX idx_transfers_status ON transfers(tenant_id, status);
         CREATE INDEX idx_transfers_product ON transfers(tenant_id, product_id);
+        CREATE INDEX idx_transfers_from_warehouse ON transfers(tenant_id, from_warehouse_id);
+        CREATE INDEX idx_transfers_to_warehouse ON transfers(tenant_id, to_warehouse_id);
         CREATE INDEX idx_reservations_status ON reservations(tenant_id, status);
         CREATE INDEX idx_reservations_warehouse ON reservations(tenant_id, warehouse_id, status);
+        CREATE INDEX idx_reservations_product ON reservations(tenant_id, product_id);
         CREATE INDEX idx_ledger_ts ON ledger(tenant_id, ts);
         CREATE INDEX idx_ledger_product ON ledger(tenant_id, product_id);
         CREATE INDEX idx_ledger_action ON ledger(action, id DESC);
@@ -850,6 +856,8 @@ const MIGRATIONS: Migration[] = [
           ON inbound_transit_review_items(tenant_id, status, created_at);
         CREATE INDEX idx_inbound_transit_review_sku
           ON inbound_transit_review_items(tenant_id, sku);
+        CREATE INDEX idx_inbound_transit_review_destination
+          ON inbound_transit_review_items(tenant_id, destination_warehouse_id);
 
         DROP TRIGGER IF EXISTS team_members_insert;
         DROP TRIGGER IF EXISTS team_members_update;
