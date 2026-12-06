@@ -661,7 +661,7 @@ async function run(): Promise<void> {
       user_id: 'user:usr-storekeeper',
     }, 'DELETE compatibility route deactivates but preserves User and Membership');
     assert.equal((offboardingDb.prepare(
-      "SELECT COUNT(*) AS c FROM ledger WHERE actor_id = 'usr-director' AND details LIKE '%деактивировано членство%'",
+      "SELECT COUNT(*) AS c FROM ledger WHERE actor_id = 'usr-director' AND details LIKE '%Деактивировано членство%'",
     ).get() as { c: number }).c >= 1, true, 'deactivation is audited with the stable actor membership ID');
   } finally {
     offboardingDb.close();
