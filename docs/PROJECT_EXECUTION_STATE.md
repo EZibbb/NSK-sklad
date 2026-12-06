@@ -249,3 +249,63 @@
 - Ни один AC не повышен до `IMPLEMENTED_VERIFIED` этой записью.
 - Никакие миграции, код, тесты или deployment не изменены и не выполнены этой записью.
 - Подготовка implementation package не равна реализации.
+
+
+## 5.4. Read-only обследование Wave 1 — checkpoint 4: client session isolation package
+
+**Дата:** 2026-12-06  
+**Task:** W1-PREP-01  
+**Статус:** IN_PROGRESS — candidate package bounded; browser acceptance runner is an implementation prerequisite.
+
+### Основание выбора первого узкого пакета
+
+Вместо преждевременной tenant/ACL migration выбран независимый клиентский срез Wave 1: session-generation isolation + complete session-scoped UI reset. Он закрывает конкретный подтверждённый риск утечки старого snapshot между пользователями и не требует менять server session transport, tenant schema или impersonation return policy.
+
+### Подтверждённые source findings
+
+- `src/api.ts` SHA `580367bc22b72976ca1f50526fb64acbb5416811`: общий `apiRequest` добавляет текущий in-memory Bearer token, выполняет fetch и вызывает unauthorized handler на 401 (28–76); ответа/ошибки не связывает с generation запроса или сессии. Два export-метода выполняют отдельный raw `fetch` и также не имеют generation guard (около 301–355; второй export path найден поиском в том же файле).
+- `src/App.tsx` SHA `af64eff69e08f2410ba3ad663b19965c44fc48fa`: `applyAuthenticatedSession` задаёт token/member/role/name/permissions/impersonator (около 100–108); `resetToAuthGate` очищает token, authenticated, snapshot и часть модальных состояний, но не сбрасывает memberId, role, userName, permissions, currencyMode, warehouseFilter и некоторые transient UI flags (110–127); `loadSnapshot` безусловно применяет любой завершившийся ответ (136–139); bootstrap/login/setup/impersonation вызывают snapshot load (141–210).
+- `src/api.ts` не показывает общего response cache; поэтому не планировать выдуманное cache invalidation subsystem. Но все API response callbacks, включая raw export paths, должны быть привязаны к сессии.
+- `package.json` SHA `d10d8b411493c2d4ecaf53b09686388f9f938f08`: `npm test` запускает только `server/store.test.ts` и `server/auth.integration.test.ts`; browser/UI runner отсутствует.
+- `.github/workflows/ci.yml` SHA `bb5fc976c61188433832d04161280ef4d48887d3`: CI выполняет typecheck, существующие тесты и build, но browser acceptance suite не настроен.
+- SPEC-017 SHA `40b13bf43eca6527e698b9fb0c84f589a59a33bc`: L4 browser/UI automation = NOT_CONFIGURED; HG-10 OPEN; SPEC-017 прямо не предписывает конкретный browser automation продукт.
+
+### Точная нормативная трассировка кандидата
+
+- Wave 1 → Master Spec §7 (API/synchronization), §16 (security/session); client session isolation не меняет нерешённые server transport decisions.
+- `AC-CR-SYNC-003` → `NEXORA-AT-122`: request generation/out-of-order response; только если в пределах реализации затрагивается общий read-response guard.
+- `AC-CR-SYNC-004` → `NEXORA-AT-123`: session-generation isolation after logout/login/expiry/impersonation.
+- `AC-CR-SEC-004` → `NEXORA-AT-135`: reset actor/role/permissions/snapshot/forms/filters/selected IDs and reject delayed prior-session callbacks.
+- Fixture bundles: SPEC-016 `F-IDENTITY` + `F-SECURITY`; `F-COMMERCIAL`/`F-DOCUMENT` target-only overlays only where the fixture scenario requires them. Current source has no quote domain; do not pretend quote detail exists in the legacy app.
+- The test inventory rows for AT-122, AT-123 and AT-135 are `DESIGN_COMPLETE_BLOCKED`, not executed.
+
+### Bounded implementation candidate: W1-F-CLIENT-01
+
+**Goal:** no response or asynchronous callback created under session generation N can mutate/render state after the client has transitioned to generation N+1; logout/expiry/login/impersonation switch clears all session-scoped state before the next identity is rendered.
+
+**Candidate files (only):**
+1. `src/api.ts` — centralized session-generation token/capture/check; ensure both raw export fetch paths participate; prevent stale 401 from invalidating a newer session; provide deterministic test seam without exposing session token.
+2. `src/App.tsx` — advance generation at identity boundary; guard snapshot/bootstrap and async handlers before state writes/toasts; reset all identity-derived and session-scoped UI state; initialize the new identity from a fresh authoritative snapshot.
+3. Browser acceptance test file(s) under the existing test convention, plus minimal runner configuration/dependency and CI invocation only if owner approves the runner.
+4. `package.json` and lockfile / CI workflow only to wire the approved runner; no unrelated dependency upgrades.
+
+**Acceptance gate:**
+- AT-123: A starts request → logout/login B → resolve A; no A response, callback, toast, selected resource or data becomes visible under B.
+- AT-135: logout/expiry/login/impersonation reset actor identity, role, permissions, snapshot, modal/form state, selected IDs and session-scoped filters; new identity receives only its own fresh snapshot.
+- AT-122 (only if request-generation guard is included): response 2 resolves before response 1; response 1 cannot overwrite response 2. Search/filter/page response ordering must be exercised only for list surfaces actually included in this package.
+- Include positive and negative cases, controlled delayed network responses, and assert no stale side effects. Test evidence must include commit SHA and browser runner output; no status promotion from source presence.
+
+**Out of scope / blockers retained:**
+- No server cookie/Bearer redesign, no CSRF/Origin changes: NS-233 and SPEC-008 remain separate owner/ingress gates.
+- No impersonation exit/return grant design: NS-473 remains open.
+- No tenant/owner/warehouse ACL or database migration in this client-only slice.
+- No quote/detail/cache implementation invented where current source has none.
+- No code, tests, package manifest, lockfile, CI or build changed/run during preparation.
+
+### Test-runner prerequisite
+
+The acceptance contract explicitly requires browser/UI behavior. Existing test command has no browser runner; SPEC-017 HG-10 is OPEN and L4 is NOT_CONFIGURED. A browser runner must be selected and added to this bounded package before AT-123/135 can be marked executable. Do not claim that current HTTP auth tests substitute for browser session-isolation evidence. Candidate Playwright is not yet owner-approved and is not silently selected.
+
+### Next permitted action
+
+The client session-isolation package is now bounded at the requirement/file level, but is not READY_FOR_REVIEW until the route-wide async callback inventory and browser-runner decision are closed. Continue read-only enumeration of all async state-writing handlers/raw fetch callsites in `src/App.tsx` and `src/api.ts`; then present the final package and ask explicit authorization for code changes and the browser runner choice.
