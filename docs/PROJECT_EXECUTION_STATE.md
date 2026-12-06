@@ -133,6 +133,57 @@
 
 ---
 
+## 5.2. Read-only обследование Wave 1 — checkpoint 2: route coverage и release gates
+
+**Дата:** 2026-12-06  
+**Task:** W1-PREP-01  
+**Статус:** IN_PROGRESS.
+
+### Подтверждённая route-level картина
+
+- В `server.ts` обнаружено 42 регистрации `app.get/post/patch/delete` (включая fallback route); бизнес-маршруты в основном используют `requireAuth`, многие write/admin endpoints дополнительно используют `requirePermission`.
+- Это не эквивалентно целевой ACL: в текущем auth context присутствуют memberId/role/permissions/impersonatedBy, но tenant context, object owner/current assignee predicate и warehouse grant predicate в middleware не представлены (`server.ts:151–174)).
+- В частности, `GET /api/state` возвращает store snapshot после role-based projection (`server.ts:515–519)); `GET /api/warehouses` защищён только authentication (`522–524)); `GET /api/ledger` также использует только authentication (`634+)); ledger actors/export имеют дополнительный Director permission (`684–730)). Это требует полного route-by-route crosswalk, а не общего заявления «маршруты защищены».
+- SPEC-010 фиксирует конкретные object/warehouse gaps: reservation release без owner/current-assignee check; fulfilment/transfer/adjust без warehouse assignment check; impersonation без явного exit route; отсутствуют quote/seller/counterparty/artifact routes. Это source-inspected supporting evidence, а не новая повторная audit wave.
+- SPEC-004 задаёт deny-by-default порядок: session/active employee → server-derived tenant → role capability → tenant ownership → owner/current assignment → warehouse grants → field projection → resource state → export/artifact grant (SPEC-004:159). Master Spec §12:212–218 закрепляет этот порядок нормативно.
+- SPEC-006:13 запрещает доверять client-supplied tenant ID; SPEC-006:187 требует route-level contract для operationId, schema, tenant predicate, role/action, owner, warehouse, field projection, state, idempotency, expectedVersion, audit и тестов.
+
+### Архитектурные зависимости и ограничения
+
+1. **Tenant/ownership foundation** — блокирующая предпосылка для полноценного multi-tenant ACL и коммерческих доменов. До выбора миграции требуется полный inventory всех business tables, всех store query paths и однозначная стратегия backfill существующих записей в tenant.
+2. **Authorization enforcement** должен быть сквозным: list/detail/search/count/facets/export/download и mutation; middleware-only или UI-only исправление недостаточно.
+3. **Session transport нельзя самовольно перепроектировать:** Master Spec §5:102 оставляет cookie/Bearer/CSRF TBD; SPEC-008 имеет статус NOT APPROVED FOR IMPLEMENTATION; SPEC-018:59 требует owner approval и ingress decision для cookie-only proposal (NS-233). Существующий механизм не переписывать в рамках первого identity package.
+4. **Impersonation return нельзя додумывать:** NS-473 остаётся открытым; SPEC-018:60 — recommendation only. Двусторонний lifecycle зависит от явного решения владельца.
+5. **Tamper-evident audit нельзя объявить готовым по обычному ledger:** Master Spec §5:105 оставляет механизм/trust boundary TBD; SPEC-018:61 требует owner/operations approval checkpoint custodian, cadence/key custody/retention (NS-025). Обычный ledger и actor fields не равны immutable tamper-evident evidence.
+6. **Retention/privacy** зависит от NS-048 и qualified legal disposition; не закладывать сроки или anonymization semantics по предположению.
+
+### Кандидат на разбиение Wave 1 (предварительно, не утверждённый implementation scope)
+
+- **W1-A — tenant/actor/ownership data foundation:** каноническая tenant identity, membership, stable actor/creator/assignee references, warehouse grants, backfill и integrity constraints. Зависит от полного schema/query inventory; нельзя выпускать как изолированную миграцию с незакрытыми data access paths.
+- **W1-B — server-side ACL enforcement:** route/store query predicates, field projections, deny-by-default and non-disclosing errors; включает прямые API и alternate/export paths. Зависит от W1-A.
+- **W1-C — command contract:** requestId/error envelope, strict schemas, operationId/payload hash/idempotency, expectedVersion/conflict. Сначала определить общую инфраструктуру, затем подключать мутации по доменам; stock-specific adoption координировать с Wave 3.
+- **W1-D — audit attribution/integrity:** stable dual actor attribution и append-only event contract; tamper-evidence/checkpoint implementation остаётся заблокированной до закрытия NS-025/048 trust/retention gates.
+- **W1-E — session/impersonation lifecycle:** approved S1–S6 policy implementation; транспорт и return-grant details отдельно gated NS-233/473.
+- **W1-F — client synchronization/session isolation:** request-generation guards, session-generation guards, complete teardown and mutation reconciliation; частично независимо от серверной tenant migration, но интеграция зависит от API identity semantics.
+
+Это предварительная декомпозиция roadmap, а не создание новых Wave или новых acceptance criteria. Точные пакеты и AC coverage будут закреплены после завершения route/store/test crosswalk.
+
+### Проверенные supporting specs
+
+- Master Spec v1.0 blob SHA: `4a89e8af32b919902ea67c3c7735d86506bdcd3c`; ключевые sections §3 (стр. 35–47), §5 (92–107), §7 (123–124), §12 (208–218), §13, §16, §17.
+- SPEC-004 SHA: `be62b6e35b5942ddb56565e584b14d64a4a0eeb5`.
+- SPEC-006 SHA: `1f673fa68cb628087ec7a05d52dda2fb32bee897`.
+- SPEC-008 SHA: `d1a7ec4a6b27aea3618bbeab7ef8a16d26cb41c9` — proposal, NOT APPROVED FOR IMPLEMENTATION.
+- SPEC-010 SHA: `620a60807da228fd3ff35fbbd8ac1de976434954` — source-inspected route authorization audit.
+- SPEC-018 SHA: `e861c9db28433fe97984c9eb3b22fb3fa0ec3525` — recommendations only, owner/operations disposition pending.
+- Unified roadmap report SHA at inspection: `5878159346a5793d7ad22bc2d1c16462b459dc7b`.
+
+### Следующий разрешённый шаг
+
+Закончить read-only inventory таблиц и store methods: для каждой сущности зафиксировать tenant/owner/assignee/warehouse/actor columns, query methods, все вызывающие routes и mutation transaction boundaries. Затем проверить соответствующие AC/test rows по всем выбранным Wave 1 slices и определить один минимальный, безопасный первый implementation package. Код/миграции/тесты/build не менять/не запускать.
+
+---
+
 ## 5. Журнал изменений состояния
 
 | Дата | Task ID | Событие | Подтверждение | Статус после события |
