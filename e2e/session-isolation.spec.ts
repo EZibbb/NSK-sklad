@@ -108,6 +108,18 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   });
 
   await page.route('**/api/reserves', async (route: Route) => {
+    const payload = route.request().postDataJSON() as { clientName?: string };
+    if (
+      route.request().headers().authorization === 'Bearer synthetic-token-a' &&
+      payload.clientName === 'Expire session A'
+    ) {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Synthetic session expired during reserve submit' }),
+      });
+      return;
+    }
     if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
       markMutationStarted();
       await mutationGate;
@@ -232,8 +244,9 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await page.getByRole('button', { name: 'Поставить в резерв' }).click();
     await mocks.mutationStarted;
 
-    // The modal covers the sidebar; force only the underlying logout control to exercise the session boundary.
-    await page.getByRole('button', { name: 'Выйти' }).click({ force: true });
+    // Close the form as a user would; the submitted mutation remains in flight.
+    await page.getByRole('button', { name: 'Отмена' }).click();
+    await page.getByRole('button', { name: 'Выйти' }).click();
     await expect(page.getByRole('button', { name: /Actor B/ })).toBeVisible();
     await loginAs(page, 'b');
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
@@ -244,6 +257,26 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
     await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
+  test('AT-135: session expiry during form submit clears the open modal before the next login', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Expire session A');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+
+    await expect(page.getByRole('button', { name: /Actor A/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
+    await loginAs(page, 'b');
+    await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Постановка позиции в резерв' })).toHaveCount(0);
   });
 
   test('AT-135: a stale 401 from actor A cannot clear actor B or restore A permissions', async ({ page }) => {
