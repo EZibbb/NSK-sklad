@@ -49,6 +49,7 @@ function test(name: string, fn: () => void): void {
   }
 }
 
+runWithTenantScope('tenant-legacy-default', () => {
 console.log('Тесты склада (SQLite):');
 
 // 1. Инициализация: склады и команда засеяны
@@ -2343,6 +2344,8 @@ console.log('Тесты склада (SQLite):');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+});
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
