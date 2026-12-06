@@ -342,6 +342,7 @@ const MIGRATIONS: Migration[] = [
     id: '0009_tenant_identity_foundation',
     run: (db: SqliteDb) => {
       const nowIso = new Date().toISOString();
+      const originalSessionCount = (db.prepare('SELECT COUNT(*) AS c FROM sessions').get() as { c: number }).c;
       db.exec(`
         CREATE TABLE tenants (
           tenant_id TEXT PRIMARY KEY,
@@ -506,14 +507,14 @@ const MIGRATIONS: Migration[] = [
       const legacyMembers = (db.prepare('SELECT COUNT(*) AS c FROM team_members_legacy').get() as { c: number }).c;
       const migratedMemberships = (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c;
       const migratedUsers = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
-      const legacySessions = (db.prepare('SELECT COUNT(*) AS c FROM sessions').get() as { c: number }).c;
+      const migratedSessionCount = (db.prepare('SELECT COUNT(*) AS c FROM sessions').get() as { c: number }).c;
       if (legacyMembers !== migratedMemberships || legacyMembers !== migratedUsers) {
         throw new Error('0009 identity migration count reconciliation failed');
       }
       if (db.pragma('foreign_key_check').length > 0) {
         throw new Error('0009 identity migration foreign_key_check failed');
       }
-      if (legacySessions !== (db.prepare('SELECT COUNT(*) AS c FROM sessions').get() as { c: number }).c) {
+      if (originalSessionCount !== migratedSessionCount) {
         throw new Error('0009 session migration count reconciliation failed');
       }
       db.exec('DROP TABLE team_members_legacy;');
