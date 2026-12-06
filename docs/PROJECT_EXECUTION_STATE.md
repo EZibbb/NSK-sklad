@@ -1317,3 +1317,14 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - GitHub PR review API currently shows no submitted reviews and no inline review comments. Owner review remains outstanding. Post-merge CI cannot be claimed before an authorized merge.
 - No change to `main`; no merge; no production DB access, migration or deployment. Package remains `IN_PROGRESS` pending owner review and the required post-merge gate.
 - Next action: continue only the remaining bounded §5.21 review/reconciliation; preserve PR #25 as Draft until owner review/authorization. Do not repeat completed migration, isolation or CI checks absent a concrete regression or changed source.
+
+
+### CI #1140 — current head verification (2026-12-07)
+
+- PR #25 current head rechecked: `d0308cfa2c5e963d1cf3297d81742f4d56ee1832`; base `main` remains `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. PR remains OPEN / DRAFT / UNMERGED.
+- CI #1140 / run `47714286772` completed SUCCESS on that exact head (not merely on a previous code commit). The single workflow job completed every step successfully: dependency install, Chromium setup, TypeScript check, server tests, browser acceptance, production build and browser evidence upload.
+- Browser evidence artifact `w1-f-client-session-isolation-playwright`, artifact ID `16015180170`, is present and not expired.
+- PR review submissions, inline review threads and conversation comments were checked again: none are present. Owner review remains an external gate; no approval is inferred from CI.
+- Compare `main...${branch}`: 95 commits ahead, 0 behind; the bounded PR diff remains 8 files (execution-state journal plus the seven §5.21 implementation/test files). No additional audit/spec/tracker document was created.
+- The earlier final diff review remains applicable. Duplicate-SKU identity policy is still unresolved and deliberately not enforced; this package does not claim full AC/AT closure. No change to `main`, no merge, and no production DB access/migration/deployment.
+- Next permitted step: hold PR #25 as Draft for owner review; if owner review identifies concrete findings, address only those within §5.21 and rerun checks. Do not merge without explicit authorization.
