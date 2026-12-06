@@ -1293,3 +1293,15 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - CI #1137 / run `47703567188` SUCCESS on source head `4ea01880be7800792d264c1a4263d0e865eeaea4`: TypeScript SUCCESS; 109 store tests SUCCESS; auth integration SUCCESS; browser acceptance 7/7 SUCCESS; production build SUCCESS; browser evidence uploaded (artifact ID `16010725287`).
 - CI #1137 log explicitly confirms the §5.21 WAL-checkpoint backup/restore test, multi-process setup race (HTTP 200/409), and login rate limit (10 HTTP 401 / 10 HTTP 429).
 - Current package status remains `IN_PROGRESS`; PR #25 remains draft and unmerged. Technical CI is green on the current source head; final owner review and post-merge CI remain outstanding. Do not close the package or promote full AC/AT statuses based only on this bounded implementation.
+
+### Pause checkpoint — 2026-12-06
+
+- User requested to pause work and preserve the current state for a later continuation.
+- Active package: `W1-TENANT-DATA-01`, approved §5.21; branch `work/w1-tenant-data-01`; PR #25 remains OPEN / DRAFT / UNMERGED.
+- Latest PR head after execution-log update: `49ef5f5beb976a2034bbed280a0941e20c9511bc`. The code tested by CI #1137 is `4ea01880be7800792d264c1a4263d0e865eeaea4`; the subsequent head change only updates `docs/PROJECT_EXECUTION_STATE.md`.
+- CI #1137 / run `47703567188` on the code commit: SUCCESS — TypeScript, 109 server/store tests, auth integration, browser acceptance 7/7, production build, browser evidence artifact `16010725287`.
+- Mandatory tenant argument for legacy JSON import is implemented; missing/blank tenant scope fails closed. WAL-checkpoint backup/restore rehearsal is included in the 109 passing tests.
+- PR description was refreshed with CI #1137 evidence and remaining review gates.
+- No merge, no changes to `main`, no production database access, no production migration or deployment.
+- Outstanding work on resume: (1) final PR diff review against §5.21 and its DoD; (2) reconcile only the relevant AC/AT traceability without promoting catalogue statuses; (3) preserve unresolved duplicate-SKU/product-identity policy; (4) keep PR draft until owner review/authorization; (5) after authorized merge, verify post-merge CI.
+- Resume from this checkpoint. Do not repeat completed audits or create another status document; continue updating this execution-state file and existing trackers only.
