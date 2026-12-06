@@ -359,7 +359,7 @@ const MIGRATIONS: Migration[] = [
           has_password INTEGER NOT NULL DEFAULT 0 CHECK (has_password IN (0, 1)),
           pin_hash TEXT,
           has_pin INTEGER NOT NULL DEFAULT 0 CHECK (has_pin IN (0, 1)),
-          status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
           created_at TEXT NOT NULL
         );
 
@@ -382,7 +382,7 @@ const MIGRATIONS: Migration[] = [
 
         INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
         SELECT 'user:' || id, LOWER(login), password_hash, has_password, pin_hash, has_pin,
-          CASE WHEN is_active = 1 THEN 'active' ELSE 'disabled' END, created_at
+          'active', created_at
         FROM team_members ORDER BY created_at, rowid;
 
         INSERT INTO memberships
@@ -404,6 +404,7 @@ const MIGRATIONS: Migration[] = [
           revoked_at TEXT,
           impersonated_by TEXT,
           CHECK ((user_id IS NULL) = (active_membership_id IS NULL)),
+          CHECK (active_membership_id IS NULL OR member_id = active_membership_id),
           FOREIGN KEY (user_id) REFERENCES users(user_id),
           FOREIGN KEY (active_membership_id, user_id)
             REFERENCES memberships(membership_id, user_id)
@@ -475,8 +476,7 @@ const MIGRATIONS: Migration[] = [
             has_password = NEW.has_password,
             pin_hash = NEW.pin_hash,
             has_pin = NEW.has_pin,
-            status = CASE WHEN NEW.is_active = 1 THEN 'active' ELSE 'disabled' END
-          WHERE user_id = 'user:' || OLD.id;
+            WHERE user_id = 'user:' || OLD.id;
 
           UPDATE memberships SET
             display_name = NEW.name,
@@ -497,7 +497,6 @@ const MIGRATIONS: Migration[] = [
           UPDATE memberships SET status = 'disabled',
             deactivated_at = COALESCE(deactivated_at, '${nowIso}')
           WHERE membership_id = OLD.id;
-          UPDATE users SET status = 'disabled' WHERE user_id = 'user:' || OLD.id;
           UPDATE sessions SET revoked_at = '${nowIso}'
           WHERE active_membership_id = OLD.id AND revoked_at IS NULL;
         END;
