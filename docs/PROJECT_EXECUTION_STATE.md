@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `main`  
+**Рабочая ветка:** `work/w1-tenant-data-01`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; следующий bounded package W1-TENANT-DATA-01 ожидает owner approval.
+- **Общий этап:** реализация Wave 1 — W1-TENANT-DATA-01 = IN_PROGRESS; W1-ID-FOUNDATION-01 и W1-PREP-05 закрыты.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Следующая задача:** W1-TENANT-DATA-01 — owner review/approval bounded tenant-data migration package (§5.21); реализация не начата.
+- **Текущая задача:** W1-TENANT-DATA-01 — реализация tenant-owned business data и tenant-scoped persistence по утверждённому §5.21.
 - **Статус:** W1-PREP-05 = DONE_VERIFIED (§5.21, read-only design); W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** owner review и отдельное явное одобрение exact scope W1-TENANT-DATA-01 из §5.21; до него не менять код, схему, тесты, build или CI.
+- **Разрешение:** владелец явно утвердил W1-TENANT-DATA-01 2026-12-06; реализация и соответствующие проверки разрешены только в scope §5.21.
 
 ## 2. Подтверждённая исходная база
 
@@ -1186,4 +1186,45 @@ UI/src files не требуются: текущий клиент продолж
 ### Следующий разрешённый шаг
 
 Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. Until approval, no code, schema, migration, tests, build or CI changes. Full AC/AT statuses remain unchanged.
+
+## 5.22. W1-TENANT-DATA-01 — implementation execution log
+
+**Дата начала:** 2026-12-06.  
+**Статус:** IN_PROGRESS.  
+**Owner approval:** получено явное подтверждение реализации exact scope §5.21.  
+**Рабочая ветка:** `work/w1-tenant-data-01`; `main` не изменяется.
+
+### Разрешённый scope
+
+Реализация ограничена файлами из §5.21:
+- `server/db.ts` — transactional migration 0010 и tenant-consistent composite constraints;
+- `server/store.ts` — tenant-scoped business reads/writes, snapshots, filters, pagination, aggregates and commands;
+- `server/legacyImport.ts` — tenant-aware deterministic legacy import;
+- `server.ts` — tenant scope только из verified `req.auth.tenantId`, без client-supplied authority;
+- `shared/types.ts` — server-side tenant context/contracts;
+- `server/store.test.ts`, `server/auth.integration.test.ts` — migration, composite FK, cross-tenant and no-side-effect tests.
+
+### Baseline before implementation
+
+- Main baseline commit: `e560c8be14902f0976f1fce2e5890932b4b090d0`.
+- Existing migration 0009 establishes one technical tenant and identity/session linkage only; business tables remain global.
+- Existing source SHA values and detailed table/path inventory are recorded in §5.21.
+- Existing CI baseline: run `47692387781` SUCCESS on main commit above.
+- No production database or production records are available to this task; production migration/deployment is out of scope.
+
+### Execution controls
+
+1. Each schema change must be transactional and preserve row counts, stable IDs, quantities, snapshots, timestamps and actor values.
+2. Unknown/orphan references and unresolved uniqueness collisions must fail closed; no silent repair, reassignment or deletion.
+3. Tenant ID is always derived from the verified session. Request body/query/header values never select tenant scope.
+4. Every data path must be checked: direct ID lookup, list/search/filter, pagination/count, aggregate, snapshot, write, import and export selection.
+5. Tests must use isolated synthetic TEN-A/TEN-B fixtures and assert unchanged database state after denied cross-tenant operations.
+6. No production DB access, deployment, tenant provisioning, warehouse grants, Warehousekeeper projection or CSV role/warehouse ACL.
+7. No AC or full AT status is promoted from partial package tests alone.
+
+### Current step
+
+- Work branch created from main: `work/w1-tenant-data-01`.
+- Source implementation not yet changed at this log entry.
+- Next action: implement and rehearse migration 0010 on isolated test databases; then convert store/route scope and add cross-tenant HTTP regression tests.
 
