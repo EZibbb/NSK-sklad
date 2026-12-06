@@ -7,6 +7,9 @@ export interface ServerIdentityContext {
   tenantId: string;
 }
 
+/** Tenant scope accepted by server-side repositories only; never a client authority field. */
+export type VerifiedTenantScope = Pick<ServerIdentityContext, 'tenantId'>;
+
 // Склады — динамический справочник из БД (этап 2): id больше не ограничен msk/spb/rov
 export type WarehouseId = string;
 
