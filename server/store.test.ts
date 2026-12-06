@@ -1772,6 +1772,104 @@ console.log('Тесты склада (SQLite):');
   }
 }
 
+
+// 19. W1-TENANT-DATA-01: tenant-owned schema, preservation and composite-reference isolation
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-0010-'));
+  const dbPath = path.join(dir, 'tenant-data.sqlite');
+  const store = new WarehouseStore(dbPath);
+  const product = seedProduct(store, 'TENANT-A-PRODUCT', { msk: 7, spb: 2, rov: 0 });
+  const snapshotBefore = store.getSnapshot();
+  store.close();
+
+  const db = new Database(dbPath);
+  db.pragma('foreign_keys = ON');
+  try {
+    test('migration 0010 backfills existing business rows to the bootstrap tenant', () => {
+      for (const table of [
+        'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
+        'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
+      ]) {
+        const columns = db.pragma(`table_info(${table})`) as Array<{ name: string }>;
+        assert.ok(columns.some((column) => column.name === 'tenant_id'), `${table} has tenant_id`);
+        const foreignTenant = db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE tenant_id <> 'tenant-legacy-default'`).get() as { c: number };
+        assert.equal(foreignTenant.c, 0, `${table} backfill uses the bootstrap tenant`);
+      }
+      const persisted = db.prepare('SELECT id, sku FROM products WHERE id = ?').get(product.id) as { id: string; sku: string };
+      assert.deepEqual(persisted, { id: product.id, sku: 'TENANT-A-PRODUCT' });
+      assert.deepEqual(db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-legacy-default', product.id, 'msk'), { stock: 7, transit: 0, reserve: 0 });
+    });
+
+    test('composite product and warehouse foreign keys reject cross-tenant stock references', () => {
+      db.prepare(`INSERT INTO tenants (tenant_id, name, status, created_at)
+        VALUES ('tenant-b', 'Synthetic tenant B', 'active', '2026-01-01T00:00:00.000Z')`).run();
+      db.prepare(`INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+        VALUES ('warehouse-b', 'tenant-b', 'TEN-B', 'Test city', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')`).run();
+      db.prepare(`INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+        is_archived, version, updated_at, min_stock)
+        VALUES ('product-b', 'tenant-b', 'TEN-B-SKU', 'Tenant B product', '', '', '', 0, 1,
+          '2026-01-01T00:00:00.000Z', 0)`).run();
+
+      assert.throws(() => db.prepare(`
+        INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+        VALUES ('tenant-b', ?, 'warehouse-b', 1, 0, 0)
+      `).run(product.id), /FOREIGN KEY constraint failed/);
+      assert.throws(() => db.prepare(`
+        INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+        VALUES ('tenant-b', 'product-b', 'msk', 1, 0, 0)
+      `).run(), /FOREIGN KEY constraint failed/);
+    });
+
+    test('composite document foreign keys reject cross-tenant transfer and reservation links', () => {
+      assert.throws(() => db.prepare(`
+        INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name,
+          from_warehouse_id, to_warehouse_id, quantity, status, comment, created_by,
+          created_by_role, created_at)
+        VALUES ('transfer-cross', 'tenant-b', 'MOV-B-1', ?, 'X', 'X',
+          'warehouse-b', 'warehouse-b', 1, 'in_transit', '', 'actor-b', 'manager',
+          '2026-01-01T00:00:00.000Z')
+      `).run(product.id), /FOREIGN KEY constraint failed/);
+      assert.throws(() => db.prepare(`
+        INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name,
+          warehouse_id, quantity, client_name, price_tier, comment, status, created_by,
+          created_by_role, created_at, updated_at)
+        VALUES ('reservation-cross', 'tenant-b', 'RES-B-1', ?, 'X', 'X',
+          'warehouse-b', 1, 'Client', 'wholesale', '', 'active', 'actor-b', 'manager',
+          '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+      `).run(product.id), /FOREIGN KEY constraint failed/);
+    });
+
+    test('migration is idempotent and preserves tenant A rows after reopen', () => {
+      const before = {
+        products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
+        stock: (db.prepare('SELECT COUNT(*) AS c FROM stock_levels').get() as { c: number }).c,
+        ledger: (db.prepare('SELECT COUNT(*) AS c FROM ledger').get() as { c: number }).c,
+      };
+      assert.deepEqual(db.pragma('foreign_key_check'), []);
+      assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'").get() as { c: number }).c, 1);
+      db.close();
+
+      const reopened = openDatabase(dbPath);
+      try {
+        assert.deepEqual({
+          products: (reopened.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
+          stock: (reopened.prepare('SELECT COUNT(*) AS c FROM stock_levels').get() as { c: number }).c,
+          ledger: (reopened.prepare('SELECT COUNT(*) AS c FROM ledger').get() as { c: number }).c,
+        }, before);
+        assert.equal((reopened.prepare('SELECT COUNT(*) AS c FROM products WHERE id = ? AND tenant_id = ?').get(product.id, 'tenant-legacy-default') as { c: number }).c, 1);
+      } finally {
+        reopened.close();
+      }
+    });
+  } finally {
+    try { db.close(); } catch { /* closed in the idempotency assertion */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
 
