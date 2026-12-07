@@ -1498,8 +1498,6 @@ export function AdminControlView({
               </div>
             )}
 
-            {fxHistoryError && <p className="px-6 py-3 text-xs text-red-700" role="alert">{fxHistoryError}</p>}
-            {fxHistoryLoading && <p className="px-6 py-2 text-xs text-slate-500" role="status">Загрузка истории курса...</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -2443,6 +2441,8 @@ export function AdminControlView({
               </div>
             </div>
 
+            {fxHistoryError && <p className="px-6 py-3 text-xs text-red-700" role="alert">{fxHistoryError}</p>}
+            {fxHistoryLoading && <p className="px-6 py-2 text-xs text-slate-500" role="status">Загрузка истории курса...</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
