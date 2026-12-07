@@ -2210,3 +2210,43 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 
 
 - **Journal update verification:** updated existing `docs/PROJECT_EXECUTION_STATE.md` only; commit `6edc71d03c129fdb182ed285d56dd42c06caf778`; blob SHA `9faff4c4083348bc12f4323cc979fbe8900e8db9`. Post-write fetch confirmed §5.35 and the CI #1247 evidence are present.
+### 5.36 W1-SNAPSHOT-REQUEST-ORDER-01 — bounded client read-order package selected
+
+**Статус:** PLANNED. Это следующий bounded package Wave 1; реализация кода ещё не начата и не считается разрешённой этой записью.
+
+#### Основание и установленный gap
+
+- Roadmap: Wave 1, пункт 5 — client request-generation/stale-response protection; exit gate требует browser stale-request/concurrency tests.
+- Master Technical Specification: §7 (server source of truth, bounded API/client synchronization contract); §16 — только как соседняя session-identity граница, уже реализованная отдельно и не переоткрываемая этим пакетом.
+- src/App.tsx blob fca31a6329025fb3f73cfb7692e9ca11eadac0c5: loadSnapshot проверяет session generation до и после запроса, но не различает порядок двух параллельных snapshot-read запросов внутри одной и той же сессии.
+- src/api.ts blob ff5e359f2dc79aeb27fda90fa1c507a8bb01d8ac: общий request wrapper отвергает ответы предыдущей session generation; это не заменяет request generation для конкурирующих чтений одной сессии.
+- e2e/session-isolation.spec.ts blob 4008a6c76465c96c91ce9fc157287b811dcd3874: текущие browser tests проверяют межсессионную изоляцию AT-123/AT-135; теста, который возвращает два ответа одной сессии в обратном порядке, в просмотренном наборе нет.
+- AC-CR-SYNC-003 остаётся NOT_VERIFIED; SPEC-015 NEXORA-AT-122 задаёт точный positive/negative oracle для out-of-order read response. Полное AC и Wave 1 этим узким пакетом не закрываются.
+
+#### Нормативная трассировка
+
+- Wave 1 → Master Technical Specification §7.
+- AC: AC-CR-SYNC-003 (только bounded snapshot-read ordering slice; статус AC не повышать).
+- Test: NEXORA-AT-122 из SPEC-015.
+- Fixtures: SPEC-016 F-IDENTITY + F-STOCK / F-TRANSFER / F-RESERVATION как указано в строке AT-122; deterministic overlay NEXORA-AT-122; изолированная тестовая среда.
+
+#### Scope / out of scope
+
+- Предполагаемые файлы изменения: src/App.tsx, e2e/session-isolation.spec.ts, этот журнал.
+- Реализовать отдельную request-order generation для snapshot reads: более поздний запрос в той же session generation имеет приоритет; устаревший ответ и его ошибка не меняют snapshot/error/loading.
+- Добавить browser E2E: запустить два snapshot GET в одной сессии, завершить второй раньше первого и доказать, что состояние остаётся от второго ответа; негативный вариант — устаревший первый ответ/ошибка не затирает актуальное состояние.
+- Не менять src/api.ts без доказанной необходимости: его текущая session-generation защита сохраняется.
+- Out of scope: общая реализация всех AC-CR-SYNC-001–013, resource-specific list/search pagination, mutation semantics, server/API/schema/DB/migration, authorization, production data, deployment, SKU/catalogue/Wave 2.
+
+#### Definition of Done
+
+1. Порядок конкурирующих snapshot reads определяется request generation отдельно от session generation.
+2. Только последний актуальный запрос текущей сессии может менять snapshot, loading и error; устаревшие success/error не меняют UI state.
+3. Browser E2E покрывает обратный порядок ответов в одной сессии и stale error/no-overwrite сценарий с детерминированным контролем сети.
+4. Существующие session-isolation AT-123/AT-135 и остальные обязательные CI jobs не регрессируют.
+5. TypeScript, полный server/store/auth test suite, Playwright acceptance и production build проходят на точном PR head; evidence/CI фиксируются.
+6. Журнал повторно fetch-проверен; AC-CR-SYNC-003 и NEXORA-AT-122 остаются NOT_VERIFIED / DESIGN_COMPLETE_BLOCKED соответственно до полного критерия/исполнительного контракта.
+
+#### Разрешение и следующий шаг
+
+Read-only подготовка завершена. До изменения кода требуется отдельное явное разрешение владельца на этот конкретный scope согласно разделам 7–8 регламента. После разрешения: создать изолированную ветку от актуального main, реализовать только перечисленные файлы, прогнать требуемый CI, открыть PR и не выполнять merge без отдельного подтверждения.
