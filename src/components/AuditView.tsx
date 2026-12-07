@@ -353,7 +353,7 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
                   disabled={actorsLoading || Boolean(actorsError)}
                   className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20 disabled:opacity-50"
                 >
-                  <option value="all">Все сотрудники</option>
+                  <option value="all">{actorsLoading ? 'Загрузка сотрудников...' : 'Все сотрудники'}</option>
                   {actors.map((a) => {
                     const value = a.id ?? a.name;
                     const roleTitle = a.role ? ROLE_DEFINITIONS[a.role].title : null;
