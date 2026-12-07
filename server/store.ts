@@ -2358,6 +2358,69 @@ export class WarehouseStore {
     `).get(...values) as { c: number }).c;
   }
 
+  queryWarehousekeeperExportPage(params: {
+    membershipId: string; warehouseIds: string[]; filters: { search?: string; category?: string };
+    page?: number; limit?: number;
+  }): { items: WarehousekeeperProduct[]; total: number; page: number; limit: number; totalPages: number } {
+    const activeIds = this.listWarehousekeeperWarehouses(params.membershipId).map((w) => w.id);
+    if (!params.warehouseIds.length || params.warehouseIds.some((id) => !activeIds.includes(id))) {
+      throw new HttpError(403, 'Запрошен склад вне разрешённой области экспорта');
+    }
+    const page = Math.max(1, Math.round(params.page ?? 1));
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 200)));
+    const where = ['p.tenant_id = ?', 'p.is_archived = 0',
+      'EXISTS (SELECT 1 FROM stock_levels sx WHERE sx.tenant_id = p.tenant_id AND sx.product_id = p.id AND sx.warehouse_id IN (' +
+      params.warehouseIds.map(() => '?').join(',') + ') AND (sx.stock <> 0 OR sx.transit <> 0 OR sx.reserve <> 0))'];
+    const values: unknown[] = [this.tenantId, ...params.warehouseIds];
+    if (params.filters.category && params.filters.category !== 'all') {
+      where.push('p.category = ?'); values.push(params.filters.category);
+    }
+    const search = (params.filters.search ?? '').trim().toLowerCase();
+    if (search) {
+      where.push('(LOWER(p.sku) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.category) LIKE ? OR LOWER(p.subcategory) LIKE ?)');
+      const pattern = '%' + search + '%'; values.push(pattern, pattern, pattern, pattern);
+    }
+    const whereSql = where.join(' AND ');
+    const total = (this.db.prepare('SELECT COUNT(*) AS c FROM products p WHERE ' + whereSql)
+      .get(...values) as { c: number }).c;
+    const sql = 'WITH selected_products AS (' +
+      ' SELECT p.id, p.sku, p.name, p.category, p.subgroup, p.subcategory, p.min_stock, p.updated_at' +
+      ' FROM products p WHERE ' + whereSql +
+      ' ORDER BY p.sku ASC, p.id ASC LIMIT ? OFFSET ?' +
+      ') SELECT sp.*, sl.warehouse_id, sl.stock, sl.transit, sl.reserve' +
+      ' FROM selected_products sp' +
+      ' LEFT JOIN stock_levels sl ON sl.tenant_id = ? AND sl.product_id = sp.id' +
+      ' AND sl.warehouse_id IN (' + params.warehouseIds.map(() => '?').join(',') + ')' +
+      ' ORDER BY sp.sku ASC, sp.id ASC, sl.warehouse_id ASC';
+    const productRows = this.db.prepare(sql).all(
+      ...values, limit, (page - 1) * limit, this.tenantId, ...params.warehouseIds,
+    ) as Array<{
+      id: string; sku: string; name: string; category: string; subgroup: string;
+      subcategory: string; min_stock: number; updated_at: string;
+      warehouse_id: string | null; stock: number | null; transit: number | null; reserve: number | null;
+    }>;
+    const grouped = new Map<string, WarehousekeeperProduct>();
+    for (const row of productRows) {
+      let product = grouped.get(row.id);
+      if (!product) {
+        const buckets: WarehousekeeperProduct['warehouses'] = {};
+        for (const warehouseId of params.warehouseIds) buckets[warehouseId] = { stock: 0, transit: 0, reserve: 0 };
+        product = {
+          id: row.id, sku: row.sku, name: row.name, category: row.category,
+          subgroup: row.subgroup, subcategory: row.subcategory, minStock: row.min_stock,
+          warehouses: buckets, updatedAt: row.updated_at,
+        };
+        grouped.set(row.id, product);
+      }
+      if (row.warehouse_id) {
+        product.warehouses[row.warehouse_id] = {
+          stock: row.stock ?? 0, transit: row.transit ?? 0, reserve: row.reserve ?? 0,
+        };
+      }
+    }
+    return { items: [...grouped.values()], total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
   createCatalogExportJob(params: {
     jobId: string; requesterMembershipId: string; requesterRole: RoleId;
     operationId: string; payloadHash: string; filters: { search?: string; category?: string };
