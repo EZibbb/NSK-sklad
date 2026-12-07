@@ -2633,3 +2633,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Для запуска CI на точном исправленном head требуется новый commit в PR branch. Ни merge, ни deployment не выполнялись; main и production data не затронуты.
 - Статус W1-SYNC-AUX-RESOURCE-STATES-01 остаётся IN_PROGRESS; пакет не считается READY_FOR_REVIEW или DONE_VERIFIED. AC-CR-SYNC-008 остаётся NOT_VERIFIED; NEXORA-AT-127 остаётся DESIGN_COMPLETE_BLOCKED.
 - Следующий шаг: создать документальный commit в той же PR branch с этой записью, затем проверить, что GitHub создал новый pull_request CI run на полученный exact commit; проверить TypeScript, server tests, browser acceptance, build и artifact. Если новый run вновь завершится ошибкой — анализировать уже его лог и исправлять только подтверждённую причину.
+
+
+
+## 5.56. Перезапуск зависшего CI #1286 — 2026-12-08
+
+- По запросу владельца выполнена повторная проверка PR #32 и GitHub Actions. На момент действия PR #32 оставался OPEN / unmerged; head ветки `work/w1-sync-aux-resource-states-01` был `6ba01b523812db5f52007bdfffa378e9a76916db`.
+- CI #1286 / run `47900246226` на этом head оставался `QUEUED`, без созданных jobs; `created_at` и `updated_at` — `2026-12-07T19:22:22Z`. Workflow `.github/workflows/ci.yml` активен, но не объявляет `workflow_dispatch`.
+- Подключённый GitHub-инструментарий не предоставляет действие отмены queued workflow run. Вместо удаления запускается новый PR synchronize event документальным commit в той же ветке. В CI настроена concurrency-группа по workflow/ref с `cancel-in-progress: true`; ожидаемое поведение — GitHub отменит предыдущий run той же ветки при старте нового. Это ожидание подлежит проверке по фактическому статусу обоих run, не считается выполненным заранее.
+- В этом шаге изменяется только этот execution journal; application source, tests, workflow configuration, schema/migrations, production data и deployment не затрагиваются.
+- После commit необходимо проверить: новый run создан на точном новом head SHA; старый run #1286 перешёл в CANCELLED; новый run получил jobs и прошёл TypeScript, server tests, browser acceptance, build и artifact upload. Если GitHub не создаст новый run или старый не отменится, зафиксировать фактический статус и не заявлять перезапуск успешным.
+- Статус `W1-SYNC-AUX-RESOURCE-STATES-01` остаётся IN_PROGRESS до полного CI evidence и review. PR #32 остаётся без merge; отдельное подтверждение merge по-прежнему обязательно. `AC-CR-SYNC-008` остаётся PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` остаётся `DESIGN_COMPLETE_BLOCKED`.
