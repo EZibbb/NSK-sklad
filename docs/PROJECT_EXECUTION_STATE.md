@@ -2644,3 +2644,15 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - В этом шаге изменяется только этот execution journal; application source, tests, workflow configuration, schema/migrations, production data и deployment не затрагиваются.
 - После commit необходимо проверить: новый run создан на точном новом head SHA; старый run #1286 перешёл в CANCELLED; новый run получил jobs и прошёл TypeScript, server tests, browser acceptance, build и artifact upload. Если GitHub не создаст новый run или старый не отменится, зафиксировать фактический статус и не заявлять перезапуск успешным.
 - Статус `W1-SYNC-AUX-RESOURCE-STATES-01` остаётся IN_PROGRESS до полного CI evidence и review. PR #32 остаётся без merge; отдельное подтверждение merge по-прежнему обязательно. `AC-CR-SYNC-008` остаётся PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` остаётся `DESIGN_COMPLETE_BLOCKED`.
+
+
+## 5.57. CI #1287 result and failure diagnosis — 2026-12-08
+
+- Новый PR synchronize CI создан: run #1287 / `47924712775`, event `pull_request`, exact head `229ba545a6c484533859d0031c695472f12958a0`; завершился `FAILURE` в `2026-12-07T21:43:15Z`.
+- Jobs: один job `Typecheck, tests and build`. Checkout, Node setup, dependency install, Chromium install, TypeScript check и server tests — SUCCESS. Server suite: 133 tests; HTTP auth integration и API transport classification tests — SUCCESS.
+- Browser acceptance: 11 passed, 1 failed. Build был SKIPPED из-за browser test failure. Artifact upload — SUCCESS.
+- Точная причина единственного падения: `e2e/session-isolation.spec.ts:693`, assertion `getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера' })` разрешается в два alert-элемента: общий alert `Список сотрудников недоступен: Внутренняя ошибка сервера...` и отдельный alert `Внутренняя ошибка сервера...`. Playwright strict mode violation. Это неоднозначный test locator; лог не подтверждает дефект приложения.
+- Artifact: `w1-f-client-session-isolation-playwright`, ID `16105803752`, size 5,062,484 bytes, ZIP SHA-256 `f7b0f2b189cfa497e6fe0c0e3b56359bc9c98071e609550408442e47b7f0190a`.
+- Старый run #1286 / `47900246226` на предыдущем SHA `6ba01b523812db5f52007bdfffa378e9a76916db` при повторной проверке всё ещё `QUEUED`, conclusion null; несмотря на concurrency setting, он автоматически не отменился. Новый run #1287 фактически выполнился, значит перезапуск на новом commit состоялся, но удаление/отмена #1286 не состоялось.
+- В этом проверочном шаге исходники не менялись. Следующий разрешённый шаг — исправить только неоднозначный Playwright locator, зафиксировать изменение в том же PR branch и проверить новый CI. Отдельно решить проблему старого queued run через доступный GitHub Actions control path; не считать его удалённым. PR #32 остаётся OPEN / unmerged.
+- Статусы требований без изменений: `W1-SYNC-AUX-RESOURCE-STATES-01` IN_PROGRESS; `AC-CR-SYNC-008` PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` `DESIGN_COMPLETE_BLOCKED`. Ни merge, ни deployment не выполнялись.
