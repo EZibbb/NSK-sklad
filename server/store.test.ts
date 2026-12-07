@@ -2623,8 +2623,6 @@ console.log('Тесты склада (SQLite):');
     } finally { db.close(); store.close(); cleanup(); }
   }
 
-});
-
 
   // W1-WH-PROJECTION-01: least-privilege read projection and grant-derived scope.
   {
@@ -2710,6 +2708,9 @@ console.log('Тесты склада (SQLite):');
       });
     } finally { store.close(); cleanup(); }
   }
+
+
+});
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
