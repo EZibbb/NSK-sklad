@@ -2585,3 +2585,16 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - PR #32 is open and marked ready for review; it is not merged. No merge approval has been requested or inferred.
 - The initial PR-open/ready transition has not yet produced a GitHub Actions workflow run for the head commit `064c57da80a5f17c0c23a0dbde87ad4ef56cf3d9`; no CI result is claimed. This journal-only synchronization commit is intended to trigger the configured pull_request synchronize event. Verify the resulting run against its exact head SHA.
 - No additional source changes in this journal step. Full SPEC-016 fixture implementation remains blocked by its own NOT APPROVED FOR IMPLEMENTATION status; browser-only UI overlay is not DB-backed AT-127 evidence.
+
+
+## 5.52. CI findings and corrective changes — W1-SYNC-AUX-RESOURCE-STATES-01 — 2026-12-07
+
+- CI #1279 / run 47897376441 on `491fc6f1a8a6cd58bb181c0353cc4041367817dd`: TypeScript SUCCESS; server tests SUCCESS (133 store tests, HTTP auth integration, and API transport classification/unknown-code fallback); browser tests FAILED on a strict Playwright locator because the FX loading text was intentionally rendered both as a status indicator and the empty-table cell. Artifact ID `16094926173`, size 3,155,934 bytes, ZIP SHA-256 `3c38dada65fdcb6515bd1fcc2cf94c180109d78d5fa2ab20bd64bd35d5d746c6`.
+- CI #1281 / run 47897729776 on `a47249036f2b937395bf4c623dd90f292822aa54`: TypeScript SUCCESS; server tests SUCCESS; browser test reached transit review and found its empty-state condition still referenced the shared import/preview error instead of the dedicated list-load error. Artifact ID `16094998233`, size 4,700,254 bytes, ZIP SHA-256 `3815b31faf86d6f1c16e8323a6455b90b298fcba3f4f486b7199ecec3ea3d7f7`.
+- Corrective commits after those findings:
+  - `4f4efcc379254e22541252a4a5ddf1561c838174`: moved FX history loading/error UI into its own section.
+  - `edbd18985dfa1353311da7c4dde65f379176e0d0`: separated inbound-transit list error state from CSV preview/save errors.
+  - `a47249036f2b937395bf4c623dd90f292822aa54`: made Playwright target the unique status role.
+  - `541cbe4e4eba3fecc55afcd4d362374a376ca3c8`: renders the dedicated transit list error and uses it for the empty/error state.
+- CI #1282 / run 47898159425 was IN_PROGRESS on exact code commit `541cbe4e4eba3fecc55afcd4d362374a376ca3c8` when this journal update began. It is not counted as a pass. This journal-only update will cause a new PR synchronize run; verify the newest run on the resulting head SHA before claiming success.
+- Scope unchanged. No schema/migration or production changes. SPEC-016 remains NOT APPROVED FOR IMPLEMENTATION, so the browser overlay must not be represented as full DB-backed AT-127 fixture evidence. `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED and full `NEXORA-AT-127` remains DESIGN_COMPLETE_BLOCKED.
