@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `main` (PR #29 merged; no active implementation branch)  
+**Рабочая ветка:** `work/w1-snapshot-request-order-01` (PR #30 открыт; merge запрещён без отдельного подтверждения)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-STOCK-ADJUST-DIRECTOR-ACL-01 — DONE_VERIFIED в пределах bounded authorization package. Следующий пакет ещё не назначен; перед его выбором открыть соответствующую Wave roadmap и нормативные ссылки по обязательному протоколу.
+- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — IN_PROGRESS; PR #30 открыт, CI #1250 выявил два timeout в новых AT-122 browser tests. Исправление тестовой синхронизации внесено в рабочую ветку; требуется повторный CI.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -2245,6 +2245,16 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - `e2e/session-isolation.spec.ts`: добавлены два browser сценария AT-122 slice — обратный порядок двух GET в одной сессии и stale HTTP 500 после более нового успешного ответа; сетевые ответы управляются deferred gates, операции запускаются через две независимые synthetic reservations. Основной тестовый commit `86facfaf82184728033160417022ca24a02f2e8c`, первоначальный blob `7ec9387ffa6e93a5a0d1c49d31547f25137c1077`; уточнение fixture/navigation в commit `0e12149788cc9207e0ffa7874386e293bd7fb08d`, итоговый blob `f6acd75028d4428674de56fb8f1d647a4b4b289f`.
 - Повторное чтение GitHub подтвердило app blob `a25375684c14d8fa6bca3e80d3aed4b636c302c3`, test blob `f6acd75028d4428674de56fb8f1d647a4b4b289f` и две записи AT-122 в тестовом файле. Навигационная метка «Резервы» сверена с `src/components/Sidebar.tsx`.
 - Проверки TypeScript, Playwright, server tests и build на этой точке ещё НЕ запускались; до получения CI результата поведение не считается verified. Никаких AC/AT статусов не повышали.
+
+#### Проверка CI #1250 и корректировка browser tests — 2026-12-07
+
+- PR #30 открыт: https://github.com/EZibbb/NSK-sklad/pull/30; проверенный head 84bb67a7f10b23db50f4e677679bcc487e798dce; merge не выполнялся.
+- CI run #1250 (47830961995) завершился FAILURE на этом SHA. TypeScript check SUCCESS; server/store/auth suite SUCCESS (133 tests, HTTP auth integration и multi-process checks); Playwright — 7 passed / 2 failed; production build SKIPPED вследствие browser-test failure; upload browser evidence SUCCESS.
+- Artifact: w1-f-client-session-isolation-playwright, ID 16065530901, SHA-256 b0566cc846dfe06dca1343e2bc1cdf55e6d2873989991f79d11d07360dc34589.
+- Оба AT-122 теста завершились 30s timeout до assertions: первый не мог найти вторую кнопку «Снять» после первого действия, поскольку первый follow-up snapshot переводил основную область в loading state; второй использовал несуществующую подпись Sidebar «Резервы под заказы» вместо фактической «Резервы». Это дефект подготовки E2E сценариев; CI не доказал ни прохождение, ни отказ request-order logic.
+- Корректировка e2e/session-isolation.spec.ts: обе release mutation responses теперь удерживаются до запуска двух независимых UI actions; после освобождения обеих mutations возникают два конкурирующих snapshot GET, первый удерживается, второй завершается первым. Selector приведён к фактической метке Sidebar. Изменён только E2E test file; runtime scope не расширялся.
+- Fix commit: 9afd36cfebd4efd1cf76f8bb6f594118c1061052; новый test blob 887ecad7a131fd6426867a4d5001828972f96c5a. После commit GitHub fetch подтвердил gate helpers и selector; полный CI для этого commit ещё ожидается.
+- Статус задачи остаётся IN_PROGRESS. AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Следующий шаг: повторно проверить CI на актуальном PR head; не выполнять merge без отдельного подтверждения.
 
 #### Definition of Done
 
