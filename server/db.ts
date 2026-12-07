@@ -988,9 +988,12 @@ const MIGRATIONS: Migration[] = [
         export_kind TEXT NOT NULL, warehouse_scope_json TEXT NOT NULL, filters_json TEXT NOT NULL,
         schema_version TEXT NOT NULL, row_count INTEGER, byte_size INTEGER, outcome TEXT NOT NULL, created_at TEXT NOT NULL,
         FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
-        FOREIGN KEY (tenant_id, job_id) REFERENCES export_jobs(tenant_id, job_id),
         FOREIGN KEY (tenant_id, actor_membership_id) REFERENCES memberships(tenant_id, membership_id)
       );
+      CREATE TRIGGER export_audit_no_update BEFORE UPDATE ON export_audit
+        BEGIN SELECT RAISE(ABORT, 'export_audit is append-only'); END;
+      CREATE TRIGGER export_audit_no_delete BEFORE DELETE ON export_audit
+        BEGIN SELECT RAISE(ABORT, 'export_audit is append-only'); END;
       CREATE INDEX idx_export_audit_tenant_created ON export_audit(tenant_id, created_at DESC);
       CREATE INDEX idx_export_audit_job ON export_audit(tenant_id, job_id, created_at);
     `,
