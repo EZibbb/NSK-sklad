@@ -2190,7 +2190,8 @@ export class WarehouseStore {
     const allowed = new Set(warehouseIds);
     const productIds = warehouseIds.length
       ? new Set((this.db.prepare(`SELECT DISTINCT product_id FROM stock_levels
-          WHERE tenant_id = ? AND warehouse_id IN (${warehouseIds.map(() => '?').join(',')})`)
+          WHERE tenant_id = ? AND warehouse_id IN (${warehouseIds.map(() => '?').join(',')})
+            AND (stock > 0 OR transit > 0 OR reserve > 0)`)
           .all(this.tenantId, ...warehouseIds) as Array<{ product_id: string }>).map((row) => row.product_id))
       : new Set<string>();
 
