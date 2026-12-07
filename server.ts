@@ -345,6 +345,7 @@ async function processNextCatalogExport(): Promise<void> {
       if (role === 'admin') {
         const warehouses = warehouseStore.listWarehouses()
           .filter((w) => w.isActive && warehouseIds.includes(w.id));
+        if (warehouses.length !== warehouseIds.length) throw new Error('EXPORT_SCOPE_REVOKED');
         const firstPage = warehouseStore.queryProductsPaginated({
           page: 1, limit: 200, search: filters.search, category: filters.category,
         });
@@ -445,6 +446,19 @@ function startCatalogExportWorkers(): void {
           try { fs.rmSync(path.join(EXPORT_STORAGE_DIR, path.basename(key) + '.csv'), { force: true }); }
           catch { /* cleanup is retried on the next sweep */ }
         }
+      }
+      const retainedKeys = new Set(warehouseStore.listCatalogExportStorageKeys());
+      for (const name of fs.readdirSync(EXPORT_STORAGE_DIR)) {
+        const fullPath = path.join(EXPORT_STORAGE_DIR, name);
+        try {
+          const stat = fs.lstatSync(fullPath);
+          if (stat.isSymbolicLink() || !stat.isFile()) continue;
+          if (name.endsWith('.csv') && !retainedKeys.has(name.slice(0, -4))) {
+            fs.rmSync(fullPath, { force: true });
+          } else if (name.endsWith('.tmp') && Date.now() - stat.mtimeMs > 5 * 60 * 1000) {
+            fs.rmSync(fullPath, { force: true });
+          }
+        } catch { /* orphan cleanup is retried on the next sweep */ }
       }
     }, 60_000);
     exportCleanupTimer.unref?.();
@@ -1491,6 +1505,8 @@ async function startServer(): Promise<void> {
       }
       const filePath = path.join(EXPORT_STORAGE_DIR, path.basename(consumed.storage_key) + '.csv');
       if (!fs.existsSync(filePath)) { res.status(410).json({ error: 'Файл экспорта отсутствует' }); return; }
+      const fileStat = fs.lstatSync(filePath);
+      if (!fileStat.isFile() || fileStat.isSymbolicLink()) { res.status(410).json({ error: 'Файл экспорта имеет недопустимый тип' }); return; }
       const data = fs.readFileSync(filePath);
       if (data.length !== Number(consumed.byte_size) ||
         crypto.createHash('sha256').update(data).digest('hex') !== String(consumed.sha256)) {
