@@ -1294,6 +1294,9 @@ async function startServer(): Promise<void> {
   app.post('/api/csv/exports', requireAuth, (req: AuthenticatedRequest, res: Response) => {
     const role = req.auth!.role;
     if (!req.auth!.permissions.canExportCsv || (role !== 'admin' && role !== 'storekeeper')) {
+      warehouseStore.recordDeniedCatalogExport({
+        actorMembershipId: req.auth!.membershipId, actorRole: role, reason: 'ROLE_FORBIDDEN',
+      });
       res.status(403).json({ error: 'Экспорт для этой роли запрещён', code: 'EXPORT_FORBIDDEN' }); return;
     }
     const body = req.body as { operationId?: unknown; warehouseIds?: unknown; search?: unknown; category?: unknown };
@@ -1319,7 +1322,13 @@ async function startServer(): Promise<void> {
       res.setHeader('Location', '/api/csv/exports/' + String(job.job_id));
       res.status(202).json(safeExportJobDto(job));
     } catch (error) {
-      if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+      if (error instanceof HttpError) {
+        if (error.status === 403) warehouseStore.recordDeniedCatalogExport({
+          actorMembershipId: req.auth!.membershipId, actorRole: role,
+          requestedWarehouseIds, filters, reason: 'SCOPE_FORBIDDEN',
+        });
+        res.status(error.status).json({ error: error.message }); return;
+      }
       throw error;
     }
   });
