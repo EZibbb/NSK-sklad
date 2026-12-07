@@ -486,7 +486,8 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
   test('W1-API-ERROR-CONTRACT-01: browser client preserves safe API error metadata', async ({ page }) => {
     await page.goto('/');
     const result = await page.evaluate(async () => {
-      const client = await import('/src/api.ts');
+      const moduleUrl = new URL('/src/api.ts', window.location.origin).href;
+      const client = await import(/* @vite-ignore */ moduleUrl);
       const validResponse = new Response(JSON.stringify({
         error: {
           code: 'VALIDATION_ERROR',
