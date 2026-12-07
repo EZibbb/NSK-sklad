@@ -23,6 +23,9 @@ import {
   type WarehouseId,
   type WarehouseInfo,
   type WarehouseStateSnapshot,
+  type WarehousekeeperProduct,
+  type WarehousekeeperStateSnapshot,
+  type WarehousekeeperWarehouse,
 } from '../shared/types.ts';
 
 let authTokenInMemory: string | null = null;
@@ -269,11 +272,11 @@ export const api = {
     });
   },
 
-  getState(): Promise<WarehouseStateSnapshot> {
+  getState(): Promise<WarehouseStateSnapshot | WarehousekeeperStateSnapshot> {
     return apiRequest<WarehouseStateSnapshot>('/api/state');
   },
 
-  getWarehouses(): Promise<WarehouseInfo[]> {
+  getWarehouses(): Promise<Array<WarehouseInfo | WarehousekeeperWarehouse>> {
     return apiRequest<WarehouseInfo[]>('/api/warehouses');
   },
 
@@ -343,14 +346,14 @@ export const api = {
     search?: string;
     category?: string;
     deficitOnly?: boolean;
-  }): Promise<PaginatedResult<Product>> {
+  }): Promise<PaginatedResult<Product> | PaginatedResult<WarehousekeeperProduct>> {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.search?.trim()) qs.set('search', params.search.trim());
     if (params.category && params.category !== 'all') qs.set('category', params.category);
     if (params.deficitOnly) qs.set('deficitOnly', '1');
-    return apiRequest<PaginatedResult<Product>>(`/api/products?${qs.toString()}`);
+    return apiRequest<PaginatedResult<Product> | PaginatedResult<WarehousekeeperProduct>>(`/api/products?${qs.toString()}`);
   },
 
   getLedgerPage(params: {
