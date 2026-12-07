@@ -1499,6 +1499,7 @@ export function AdminControlView({
             )}
 
             {fxHistoryError && <p className="px-6 py-3 text-xs text-red-700" role="alert">{fxHistoryError}</p>}
+            {fxHistoryLoading && <p className="px-6 py-2 text-xs text-slate-500" role="status">Загрузка истории курса...</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -2397,6 +2398,7 @@ export function AdminControlView({
                   )}
                 </div>
               </div>
+              {transitReviewLoading && <p className="text-xs text-slate-500" role="status">Загрузка реестра транзита...</p>}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead><tr className="border-b border-slate-200 bg-slate-50 text-slate-600"><th className="py-2.5 px-3">Статус</th><th className="py-2.5 px-3">Артикул / Номенклатура</th><th className="py-2.5 px-3 text-right">Количество</th><th className="py-2.5 px-3">Источник</th><th className="py-2.5 px-3">Строка CSV</th></tr></thead>
