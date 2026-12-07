@@ -922,6 +922,36 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: '0011_warehouse_grants',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        CREATE TABLE warehouse_grants (
+          grant_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, membership_id TEXT NOT NULL,
+          warehouse_id TEXT NOT NULL, granted_by_membership_id TEXT NOT NULL, granted_at TEXT NOT NULL,
+          grant_reason TEXT NOT NULL CHECK (length(trim(grant_reason)) > 0),
+          revoked_by_membership_id TEXT, revoked_at TEXT, revoke_reason TEXT,
+          CHECK (
+            (revoked_by_membership_id IS NULL AND revoked_at IS NULL AND revoke_reason IS NULL)
+            OR (revoked_by_membership_id IS NOT NULL AND revoked_at IS NOT NULL
+              AND revoke_reason IS NOT NULL AND length(trim(revoke_reason)) > 0)
+          ),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, membership_id) REFERENCES memberships(tenant_id, membership_id),
+          FOREIGN KEY (tenant_id, warehouse_id) REFERENCES warehouses(tenant_id, id),
+          FOREIGN KEY (tenant_id, granted_by_membership_id) REFERENCES memberships(tenant_id, membership_id),
+          FOREIGN KEY (tenant_id, revoked_by_membership_id) REFERENCES memberships(tenant_id, membership_id)
+        );
+        CREATE UNIQUE INDEX idx_warehouse_grants_one_active
+          ON warehouse_grants(tenant_id, membership_id, warehouse_id) WHERE revoked_at IS NULL;
+        CREATE INDEX idx_warehouse_grants_membership_history
+          ON warehouse_grants(tenant_id, membership_id, granted_at DESC);
+        CREATE INDEX idx_warehouse_grants_warehouse
+          ON warehouse_grants(tenant_id, warehouse_id, revoked_at);
+      `);
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) throw new Error('0011 warehouse_grants foreign_key_check failed');
+    },
+  },
 ]; 
 
 export function openDatabase(dbPath?: string): SqliteDb {

@@ -20,10 +20,11 @@ import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
 const ACTOR = { actorName: 'Тест', actorRole: 'admin' as const };
 
-function makeStore(): { store: WarehouseStore; cleanup: () => void } {
+function makeStore(): { store: WarehouseStore; dbPath: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-test-'));
-  const store = new WarehouseStore(path.join(dir, 'test.sqlite'));
-  return { store, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  const dbPath = path.join(dir, 'test.sqlite');
+  const store = new WarehouseStore(dbPath);
+  return { store, dbPath, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
 function seedProduct(store: WarehouseStore, sku: string, stock: { msk: number; spb: number; rov: number }) {
@@ -2501,6 +2502,126 @@ console.log('Тесты склада (SQLite):');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+  // W1-WH-GRANTS-01: migration, lifecycle, offboarding and both-end transfer enforcement.
+  {
+    const { store, dbPath, cleanup } = makeStore();
+    const product = seedProduct(store, 'GRANT-TRANSFER-1', { msk: 12, spb: 0, rov: 0 });
+    const db = new Database(dbPath);
+    db.pragma('foreign_keys = ON');
+    try {
+      test('migration 0011 creates tenant-bound warehouse grants and partial active uniqueness', () => {
+        assert.ok(db.prepare("SELECT id FROM _migrations WHERE id = '0011_warehouse_grants'").get());
+        assert.deepEqual(db.pragma('foreign_key_check'), []);
+        const fks = db.pragma('foreign_key_list(warehouse_grants)') as Array<{ table: string; from: string; to: string }>;
+        assert.ok(fks.some((fk) => fk.table === 'memberships' && fk.from === 'membership_id'));
+        assert.ok(fks.some((fk) => fk.table === 'warehouses' && fk.from === 'warehouse_id'));
+        const indexes = db.pragma('index_list(warehouse_grants)') as Array<{ name: string; unique: number; partial: number }>;
+        assert.ok(indexes.some((index) => index.name === 'idx_warehouse_grants_one_active' && index.unique === 1 && index.partial === 1));
+        assert.deepEqual(store.listWarehouseGrants('usr-storekeeper'), []);
+      });
+      const sourceGrant = store.grantWarehouseAccess({
+        membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'Работа с исходным складом',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      test('Director can create an attributed active warehouse grant', () => {
+        assert.equal(sourceGrant.grantedByMembershipId, 'usr-director');
+        assert.equal(sourceGrant.revokedAt, null);
+        assert.equal(sourceGrant.grantReason, 'Работа с исходным складом');
+      });
+      test('duplicate active grant is idempotent', () => {
+        const duplicate = store.grantWarehouseAccess({
+          membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'Повторный запрос',
+          actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+        });
+        assert.equal(duplicate.grantId, sourceGrant.grantId);
+      });
+      test('Manager cannot administer warehouse grants', () => assert.throws(() => store.grantWarehouseAccess({
+        membershipId: 'usr-storekeeper', warehouseId: 'rov', reason: 'forbidden',
+        actorId: 'usr-manager-1', actorName: 'Менеджер', actorRole: 'manager',
+      }), (error) => error instanceof HttpError && error.status === 403));
+      const before = store.getProducts().find((item) => item.id === product.id)!;
+      const ledgerBefore = store.getSnapshot().ledgerCount;
+      test('source-only grant denies transfer before writes', () => {
+        assert.throws(() => store.createTransfer({
+          productId: product.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 2,
+          comment: 'source only', actorId: 'usr-storekeeper', actorName: 'Кладовщик', actorRole: 'storekeeper',
+        }), (error) => error instanceof HttpError && error.status === 403);
+        assert.deepEqual(store.getProducts().find((item) => item.id === product.id)!.warehouses, before.warehouses);
+        assert.equal(store.getSnapshot().transfers.length, 0);
+        assert.equal(store.getSnapshot().ledgerCount, ledgerBefore);
+      });
+      const dest = store.grantWarehouseAccess({
+        membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'Работа с целевым складом',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      const transfer = store.createTransfer({
+        productId: product.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 3,
+        comment: 'grant-backed transfer', actorId: 'usr-storekeeper', actorName: 'Кладовщик',
+        actorRole: 'storekeeper', membershipId: 'usr-storekeeper',
+      });
+      test('Warehousekeeper with both grants can dispatch', () => {
+        assert.equal(transfer.status, 'in_transit');
+        const after = store.getProducts().find((item) => item.id === product.id)!;
+        assert.equal(after.warehouses.msk.stock, 9); assert.equal(after.warehouses.spb.transit, 3);
+      });
+      store.revokeWarehouseGrant({ grantId: dest.grantId, reason: 'Проверка отзыва перед приёмкой',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin' });
+      const beforeDenied = store.getProducts().find((item) => item.id === product.id)!;
+      test('revoked destination grant denies receipt with no side effects', () => {
+        assert.throws(() => store.receiveTransfer({
+          transferId: transfer.id, actorId: 'usr-storekeeper', actorName: 'Кладовщик',
+          actorRole: 'storekeeper', membershipId: 'usr-storekeeper',
+        }), (error) => error instanceof HttpError && error.status === 403);
+        assert.deepEqual(store.getProducts().find((item) => item.id === product.id)!.warehouses, beforeDenied.warehouses);
+        assert.equal(store.getSnapshot().transfers.find((item) => item.id === transfer.id)?.status, 'in_transit');
+      });
+      store.grantWarehouseAccess({ membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'Повторное назначение',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin' });
+      store.receiveTransfer({ transferId: transfer.id, actorId: 'usr-storekeeper', actorName: 'Кладовщик',
+        actorRole: 'storekeeper', membershipId: 'usr-storekeeper' });
+      test('Warehousekeeper with both active grants can receive', () => {
+        const after = store.getProducts().find((item) => item.id === product.id)!;
+        assert.equal(after.warehouses.spb.stock, 3); assert.equal(after.warehouses.spb.transit, 0);
+      });
+      test('instantReceive is rejected before stock mutation', () => {
+        const beforeInstant = store.getProducts().find((item) => item.id === product.id)!;
+        assert.throws(() => store.createTransfer({ productId: product.id, fromWarehouse: 'msk', toWarehouse: 'rov',
+          quantity: 1, comment: 'instant', instantReceive: true, actorId: 'usr-director',
+          actorName: 'Руководитель', actorRole: 'admin' }), (error) => error instanceof HttpError && error.status === 409);
+        assert.deepEqual(store.getProducts().find((item) => item.id === product.id)!.warehouses, beforeInstant.warehouses);
+      });
+      store.grantWarehouseAccess({ membershipId: 'usr-storekeeper', warehouseId: 'rov', reason: 'Дополнительная зона',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin' });
+      store.updateTeamMember({ memberId: 'usr-storekeeper', isActive: false, actorMemberId: 'usr-director',
+        actorName: 'Руководитель', actorRole: 'admin' });
+      const offboarded = store.listWarehouseGrants('usr-storekeeper');
+      test('offboarding revokes grants and reactivation does not restore them', () => {
+        assert.equal(offboarded.filter((g) => g.revokedAt === null).length, 0);
+        const automaticallyRevoked = offboarded.filter((g) => g.revokeReason === 'Членство деактивировано');
+        assert.ok(automaticallyRevoked.length >= 2);
+        assert.ok(automaticallyRevoked.every((g) => g.revokedByMembershipId === 'usr-director'));
+        store.updateTeamMember({ memberId: 'usr-storekeeper', isActive: true, actorMemberId: 'usr-director',
+          actorName: 'Руководитель', actorRole: 'admin' });
+        assert.equal(store.listWarehouseGrants('usr-storekeeper').filter((g) => g.revokedAt === null).length, 0);
+      });
+      test('Warehousekeeper reserve create/release/fulfil are denied at store boundary', () => {
+        assert.throws(() => store.createReserve({ productId: product.id, warehouseId: 'msk', quantity: 1,
+          clientName: 'X', priceTier: 'wholesale', comment: '', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
+          (error) => error instanceof HttpError && error.status === 403);
+        assert.throws(() => store.releaseReserve({ reservationId: 'missing', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
+          (error) => error instanceof HttpError && error.status === 403);
+        assert.throws(() => store.fulfillReserve({ reservationId: 'missing', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
+          (error) => error instanceof HttpError && error.status === 403);
+      });
+      test('grant and revoke events remain attributed in ledger', () => {
+        const history = store.listWarehouseGrants('usr-storekeeper');
+        assert.ok(history.length >= 4);
+        const events = store.queryLedgerPaginated({ limit: 200 }).items.filter((entry) => entry.details.includes('назначение склада') || entry.details.includes('Назначен склад'));
+        assert.ok(events.length >= 4); assert.ok(events.every((entry) => entry.actorId === 'usr-director'));
+      });
+    } finally { db.close(); store.close(); cleanup(); }
+  }
 
 });
 

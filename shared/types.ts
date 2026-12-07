@@ -38,6 +38,7 @@ export interface RolePermissions {
   canManageFx: boolean;
   canImportCsv: boolean;
   canManageWarehouses: boolean;
+  canManageWarehouseGrants: boolean;
   canManageTeam: boolean;
 }
 
@@ -66,6 +67,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canManageFx: false,
       canImportCsv: false,
       canManageWarehouses: false,
+      canManageWarehouseGrants: false,
       canManageTeam: false,
     },
   },
@@ -73,11 +75,11 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     id: 'storekeeper',
     title: 'Кладовщик',
     defaultUserName: 'Кладовщик',
-    summary: 'Все права менеджера, приход/списание, перемещения между складами, отгрузка резервов.',
+    summary: 'Приход/списание и перемещения между назначенными складами; операции с резервами временно недоступны.',
     permissions: {
       canViewCatalog: true,
-      canReserve: true,
-      canFulfillReserve: true,
+      canReserve: false,
+      canFulfillReserve: false,
       canTransfer: true,
       canAdjustStock: true,
       canEditPrices: false,
@@ -85,6 +87,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canManageFx: false,
       canImportCsv: false,
       canManageWarehouses: false,
+      canManageWarehouseGrants: false,
       canManageTeam: false,
     },
   },
@@ -104,10 +107,17 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canManageFx: true,
       canImportCsv: true,
       canManageWarehouses: true,
+      canManageWarehouseGrants: true,
       canManageTeam: true,
     },
   },
 };
+
+export interface WarehouseGrant {
+  grantId: string; membershipId: string; warehouseId: WarehouseId;
+  grantedByMembershipId: string; grantedAt: string; grantReason: string;
+  revokedByMembershipId: string | null; revokedAt: string | null; revokeReason: string | null;
+}
 
 export interface WarehouseStockBucket {
   stock: number;

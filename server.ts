@@ -736,6 +736,27 @@ async function startServer(): Promise<void> {
     },
   );
 
+  // Director-only warehouse assignment lifecycle.
+  app.get('/api/warehouse-grants', requireAuth, requirePermission('canManageWarehouseGrants'), (req: AuthenticatedRequest, res: Response) => {
+    const membershipId = String(req.query.membershipId ?? '').trim();
+    if (!membershipId) { res.status(400).json({ error: 'Укажите membershipId' }); return; }
+    res.json(warehouseStore.listWarehouseGrants(membershipId));
+  });
+  app.post('/api/warehouse-grants', requireAuth, requirePermission('canManageWarehouseGrants'), (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as { membershipId?: unknown; warehouseId?: unknown; reason?: unknown };
+    if (typeof body.membershipId !== 'string' || typeof body.warehouseId !== 'string' || typeof body.reason !== 'string') {
+      res.status(400).json({ error: 'Укажите сотрудника, склад и причину назначения' }); return;
+    }
+    const grant = warehouseStore.grantWarehouseAccess({ ...actorCtx(req), membershipId: body.membershipId, warehouseId: body.warehouseId as WarehouseId, reason: body.reason });
+    res.status(201).json(grant);
+  });
+  app.post('/api/warehouse-grants/:id/revoke', requireAuth, requirePermission('canManageWarehouseGrants'), (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as { reason?: unknown };
+    if (typeof body.reason !== 'string') { res.status(400).json({ error: 'Укажите причину отзыва назначения' }); return; }
+    const grant = warehouseStore.revokeWarehouseGrant({ grantId: String(req.params.id ?? ''), reason: body.reason, ...actorCtx(req) });
+    res.json(grant);
+  });
+
   // Reservations (Manager+)
   app.post(
     '/api/reserves',
@@ -814,11 +835,13 @@ async function startServer(): Promise<void> {
         instantReceive?: boolean;
       };
 
-      if (!body.productId || !body.fromWarehouse || !body.toWarehouse) {
-        res.status(400).json({ error: 'Укажите позицию, склад отправления и склад назначения' });
+      if (body.instantReceive === true) {
+        res.status(409).json({ code: 'TRANSFER_INSTANT_RECEIVE_DISABLED', error: 'Мгновенная приёмка отключена; отправка и приёмка должны подтверждаться отдельно' });
         return;
       }
-
+      if (!body.productId || !body.fromWarehouse || !body.toWarehouse) {
+        res.status(400).json({ error: 'Укажите позицию, склад отправления и склад назначения' }); return;
+      }
       const order = warehouseStore.createTransfer({
         productId: body.productId,
         fromWarehouse: body.fromWarehouse,
@@ -851,13 +874,11 @@ async function startServer(): Promise<void> {
     '/api/transfers/:id/cancel',
     requireAuth,
     requirePermission('canTransfer'),
-    (req: AuthenticatedRequest, res: Response) => {
-      const id = String(req.params.id ?? '');
-      const updated = warehouseStore.cancelTransfer({
-        transferId: id,
-        ...actorCtx(req),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.status(409).json({
+        code: 'TRANSFER_RETURN_WORKFLOW_REQUIRED',
+        error: 'Отмена перемещения заблокирована до реализации и подтверждения физического возврата товара',
       });
-      res.json(updated);
     },
   );
 

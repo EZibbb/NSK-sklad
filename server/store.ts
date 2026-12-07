@@ -27,6 +27,7 @@ import {
   type RoleId,
   type TeamMember,
   type TransferOrder,
+  type WarehouseGrant,
   type WarehouseId,
   type WarehouseInfo,
   type WarehouseStateSnapshot,
@@ -154,6 +155,11 @@ function buildDefaultTeamMembers(): Array<{
 // Row types
 // ---------------------------------------------------------------------------
 
+interface WarehouseGrantRow {
+  grant_id: string; tenant_id: string; membership_id: string; warehouse_id: string;
+  granted_by_membership_id: string; granted_at: string; grant_reason: string;
+  revoked_by_membership_id: string | null; revoked_at: string | null; revoke_reason: string | null;
+}
 interface WarehouseRow {
   id: string;
   code: string;
@@ -607,8 +613,126 @@ export class WarehouseStore {
     return rows.map((r) => this.rowToWarehouse(r));
   }
 
-  listWarehouses(): WarehouseInfo[] {
-    return this.getWarehouses();
+  listWarehouses(): WarehouseInfo[] { return this.getWarehouses(); }
+
+  private rowToWarehouseGrant(row: WarehouseGrantRow): WarehouseGrant {
+    return {
+      grantId: row.grant_id, membershipId: row.membership_id, warehouseId: row.warehouse_id as WarehouseId,
+      grantedByMembershipId: row.granted_by_membership_id, grantedAt: row.granted_at, grantReason: row.grant_reason,
+      revokedByMembershipId: row.revoked_by_membership_id, revokedAt: row.revoked_at, revokeReason: row.revoke_reason,
+    };
+  }
+  private requireGrantAdministrator(actorId: string | undefined, actorRole: RoleId): string {
+    if (actorRole !== 'admin') throw new HttpError(403, 'Управлять назначениями складов может только Руководитель');
+    if (!actorId) throw new HttpError(401, 'Не определён сотрудник, выполняющий операцию');
+    const actor = this.db.prepare("SELECT membership_id FROM memberships WHERE tenant_id = ? AND membership_id = ? AND status = 'active'")
+      .get(this.tenantId, actorId) as { membership_id: string } | undefined;
+    if (!actor) throw new HttpError(401, 'Активное членство Руководителя не найдено');
+    return actor.membership_id;
+  }
+  listWarehouseGrants(membershipId: string): WarehouseGrant[] {
+    const target = this.db.prepare('SELECT membership_id FROM memberships WHERE tenant_id = ? AND membership_id = ?')
+      .get(this.tenantId, membershipId);
+    if (!target) throw new HttpError(404, 'Сотрудник не найден');
+    const rows = this.db.prepare('SELECT * FROM warehouse_grants WHERE tenant_id = ? AND membership_id = ? ORDER BY granted_at DESC, grant_id')
+      .all(this.tenantId, membershipId) as WarehouseGrantRow[];
+    return rows.map((row) => this.rowToWarehouseGrant(row));
+  }
+  grantWarehouseAccess(params: {
+    membershipId: string; warehouseId: WarehouseId; reason: string; actorId?: string;
+    actorName: string; actorRole: RoleId; impersonatedBy?: string | null;
+  }): WarehouseGrant {
+    const reason = params.reason.trim();
+    if (!reason || reason.length > 500) throw new HttpError(400, 'Укажите причину назначения склада (до 500 символов)');
+    const tx = this.db.transaction((): WarehouseGrant => {
+      const actorMembershipId = this.requireGrantAdministrator(params.actorId, params.actorRole);
+      const target = this.db.prepare("SELECT membership_id FROM memberships WHERE tenant_id = ? AND membership_id = ? AND status = 'active'")
+        .get(this.tenantId, params.membershipId);
+      if (!target) throw new HttpError(409, 'Назначить склад можно только активному сотруднику');
+      this.requireWarehouse(params.warehouseId, true);
+      const existing = this.db.prepare(`SELECT * FROM warehouse_grants
+        WHERE tenant_id = ? AND membership_id = ? AND warehouse_id = ? AND revoked_at IS NULL`)
+        .get(this.tenantId, params.membershipId, params.warehouseId) as WarehouseGrantRow | undefined;
+      if (existing) return this.rowToWarehouseGrant(existing);
+      const now = new Date().toISOString(), grantId = uid('wgr');
+      this.db.prepare(`INSERT INTO warehouse_grants
+        (grant_id, tenant_id, membership_id, warehouse_id, granted_by_membership_id, granted_at, grant_reason)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(grantId, this.tenantId, params.membershipId, params.warehouseId, actorMembershipId, now, reason);
+      this.addLedger({
+        action: 'team_update', actorId: actorMembershipId, actorName: params.actorName, actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null, warehouseId: params.warehouseId, targetWarehouseId: null,
+        productId: null, sku: null, quantityDelta: null,
+        details: `Назначен склад ${params.warehouseId} сотруднику ${params.membershipId}; причина: ${reason}`,
+      });
+      const row = this.db.prepare('SELECT * FROM warehouse_grants WHERE tenant_id = ? AND grant_id = ?')
+        .get(this.tenantId, grantId) as WarehouseGrantRow;
+      return this.rowToWarehouseGrant(row);
+    });
+    return tx();
+  }
+  revokeWarehouseGrant(params: {
+    grantId: string; reason: string; actorId?: string; actorName: string;
+    actorRole: RoleId; impersonatedBy?: string | null;
+  }): WarehouseGrant {
+    const reason = params.reason.trim();
+    if (!reason || reason.length > 500) throw new HttpError(400, 'Укажите причину отзыва назначения (до 500 символов)');
+    const tx = this.db.transaction((): WarehouseGrant => {
+      const actorMembershipId = this.requireGrantAdministrator(params.actorId, params.actorRole);
+      const grant = this.db.prepare('SELECT * FROM warehouse_grants WHERE tenant_id = ? AND grant_id = ?')
+        .get(this.tenantId, params.grantId) as WarehouseGrantRow | undefined;
+      if (!grant) throw new HttpError(404, 'Назначение склада не найдено');
+      if (grant.revoked_at) return this.rowToWarehouseGrant(grant);
+      const now = new Date().toISOString();
+      this.db.prepare(`UPDATE warehouse_grants SET revoked_by_membership_id = ?, revoked_at = ?, revoke_reason = ?
+        WHERE tenant_id = ? AND grant_id = ? AND revoked_at IS NULL`)
+        .run(actorMembershipId, now, reason, this.tenantId, grant.grant_id);
+      this.addLedger({
+        action: 'team_update', actorId: actorMembershipId, actorName: params.actorName, actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null, warehouseId: grant.warehouse_id as WarehouseId,
+        targetWarehouseId: null, productId: null, sku: null, quantityDelta: null,
+        details: `Отозвано назначение склада ${grant.warehouse_id} у сотрудника ${grant.membership_id}; причина: ${reason}`,
+      });
+      const row = this.db.prepare('SELECT * FROM warehouse_grants WHERE tenant_id = ? AND grant_id = ?')
+        .get(this.tenantId, grant.grant_id) as WarehouseGrantRow;
+      return this.rowToWarehouseGrant(row);
+    });
+    return tx();
+  }
+  private requireWarehouseGrant(membershipId: string | undefined, warehouseId: string): void {
+    if (!membershipId) throw new HttpError(403, 'Нет назначения на требуемый склад');
+    const member = this.db.prepare("SELECT membership_id FROM memberships WHERE tenant_id = ? AND membership_id = ? AND status = 'active'")
+      .get(this.tenantId, membershipId);
+    if (!member) throw new HttpError(403, 'Нет активного членства для операции со складом');
+    const grant = this.db.prepare(`SELECT grant_id FROM warehouse_grants
+      WHERE tenant_id = ? AND membership_id = ? AND warehouse_id = ? AND revoked_at IS NULL`)
+      .get(this.tenantId, membershipId, warehouseId);
+    if (!grant) throw new HttpError(403, 'Нет действующего назначения на один из складов перемещения');
+  }
+  private revokeActiveWarehouseGrantsForMembership(
+    membershipId: string,
+    actor: { memberId?: string; actorName?: string; actorRole?: RoleId; impersonatedBy?: string | null },
+  ): void {
+    const grants = this.db.prepare(`SELECT grant_id, warehouse_id FROM warehouse_grants
+      WHERE tenant_id = ? AND membership_id = ? AND revoked_at IS NULL`)
+      .all(this.tenantId, membershipId) as Array<{ grant_id: string; warehouse_id: string }>;
+    if (!grants.length) return;
+    if (!actor.memberId || !actor.actorName || !actor.actorRole) throw new HttpError(409, 'Для отзыва складских назначений требуется атрибутированный актор');
+    const actorActive = this.db.prepare("SELECT membership_id FROM memberships WHERE tenant_id = ? AND membership_id = ? AND status = 'active'")
+      .get(this.tenantId, actor.memberId);
+    if (!actorActive) throw new HttpError(409, 'Актор отзыва складских назначений неактивен');
+    const now = new Date().toISOString(), reason = 'Членство деактивировано';
+    for (const grant of grants) {
+      this.db.prepare(`UPDATE warehouse_grants SET revoked_by_membership_id = ?, revoked_at = ?, revoke_reason = ?
+        WHERE tenant_id = ? AND grant_id = ? AND revoked_at IS NULL`)
+        .run(actor.memberId, now, reason, this.tenantId, grant.grant_id);
+      this.addLedger({
+        action: 'team_update', actorId: actor.memberId, actorName: actor.actorName, actorRole: actor.actorRole,
+        impersonatedBy: actor.impersonatedBy ?? null, warehouseId: grant.warehouse_id as WarehouseId,
+        targetWarehouseId: null, productId: null, sku: null, quantityDelta: null,
+        details: `Автоматически отозвано назначение склада ${grant.warehouse_id} у ${membershipId}; причина: ${reason}`,
+      });
+    }
   }
 
   createWarehouse(params: {
@@ -1781,9 +1905,11 @@ export class WarehouseStore {
 
       const roleChanged = nextRole !== target.role;
       const deactivated = target.is_active === 1 && !nextIsActive;
-      if (roleChanged || deactivated || passwordChanged) {
-        this.revokeAllSessionsForMember(target.id);
-      }
+      if (roleChanged || deactivated || passwordChanged) this.revokeAllSessionsForMember(target.id);
+      if (deactivated) this.revokeActiveWarehouseGrantsForMembership(target.id, {
+        memberId: params.actorMemberId, actorName: params.actorName, actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy,
+      });
 
       const changes: string[] = [];
       const diffRows: AuditFieldDiff[] = [];
@@ -1857,6 +1983,7 @@ export class WarehouseStore {
         UPDATE memberships SET status = 'disabled', deactivated_at = COALESCE(deactivated_at, ?)
         WHERE tenant_id = ? AND membership_id = ?
       `).run(new Date().toISOString(), this.tenantId, memberId);
+      this.revokeActiveWarehouseGrantsForMembership(memberId, actor ?? {});
       this.revokeAllSessionsForMember(memberId);
 
       this.addLedger({
@@ -2375,6 +2502,7 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
+    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new HttpError(400, 'Количество должно быть больше нуля');
@@ -2456,6 +2584,7 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
+    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
       if (res.status !== 'active') {
@@ -2502,6 +2631,7 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
+    if (params.actorRole !== 'admin') throw new HttpError(403, 'Отгрузка резервов временно доступна только Руководителю');
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
       if (res.status !== 'active') {
@@ -2565,10 +2695,12 @@ export class WarehouseStore {
     comment: string;
     instantReceive?: boolean;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): TransferOrder {
+    if (params.instantReceive) throw new HttpError(409, 'Мгновенная приёмка отключена; отправка и приёмка должны подтверждаться отдельно');
     if (params.fromWarehouse === params.toWarehouse) {
       throw new HttpError(400, 'Склад отправления и склад назначения должны различаться');
     }
@@ -2581,6 +2713,10 @@ export class WarehouseStore {
       const product = this.requireProduct(params.productId);
       this.requireWarehouse(params.fromWarehouse, true);
       this.requireWarehouse(params.toWarehouse, true);
+      if (params.actorRole === 'storekeeper') {
+        this.requireWarehouseGrant(params.membershipId ?? params.actorId, params.fromWarehouse);
+        this.requireWarehouseGrant(params.membershipId ?? params.actorId, params.toWarehouse);
+      } else if (params.actorRole !== 'admin') throw new HttpError(403, 'Роль не может выполнять складское перемещение');
       const fromBucket = this.getStockRow(params.productId, params.fromWarehouse);
       const available = fromBucket.stock - fromBucket.reserve;
       if (available < qty) {
@@ -2661,16 +2797,18 @@ export class WarehouseStore {
   receiveTransfer(params: {
     transferId: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): TransferOrder {
     const tx = this.db.transaction((): TransferOrder => {
       const order = this.requireTransfer(params.transferId);
-      if (order.status !== 'in_transit') {
-        throw new HttpError(409, 'Перемещение уже завершено');
-      }
-
+      if (order.status !== 'in_transit') throw new HttpError(409, 'Перемещение уже завершено');
+      if (params.actorRole === 'storekeeper') {
+        this.requireWarehouseGrant(params.membershipId ?? params.actorId, order.from_warehouse_id);
+        this.requireWarehouseGrant(params.membershipId ?? params.actorId, order.to_warehouse_id);
+      } else if (params.actorRole !== 'admin') throw new HttpError(403, 'Роль не может выполнять складскую приёмку');
       const nowIso = new Date().toISOString();
       this.db
         .prepare(`
