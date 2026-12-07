@@ -1637,3 +1637,18 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - PR #25 остаётся merged. Pre-merge CI #1164 SUCCESS не заменяет post-merge CI на merge commit.
 - W1-TENANT-DATA-01 остаётся IN_PROGRESS. Production DB/deployment не затрагивались.
 - Следующий шаг: выяснить причину отмены/поведения runner по доступным данным GitHub Actions и только затем решать вопрос о повторном запуске. Не менять application code и не создавать новый PR ради этой отмены.
+
+
+### Post-merge CI verified — 2026-12-07
+
+- Successful run: CI #1169 / run `47790611619`, push event, completed SUCCESS.
+- The run's head SHA is `46c17056d3ceefae33c53f1f4eb2514144c81e01` (documentation-only execution-journal update after merge). The workflow checked out this exact main commit; application code remains the merged PR #25 code from merge commit `fe372a37981981bf37682947d44681ca54407a63`.
+- All job steps succeeded: Set up job, checkout, Node.js setup, dependency installation, Chromium installation, TypeScript check, server tests, browser acceptance, production build and evidence upload.
+- Server/store tests: 110 passed. Multi-process initial setup race: one HTTP 200 / one HTTP 409. Login rate-limit integration: 10 HTTP 401 / 10 HTTP 429. HTTP auth integration passed.
+- Playwright browser acceptance: 7/7 passed.
+- Production build: SUCCESS (Vite build completed).
+- Evidence artifact `w1-f-client-session-isolation-playwright`, ID `16045868901`, size 201,239 bytes, SHA-256 `66f515e8287c0c9803c7c28befd6bdda6b86bec71a1008b94d04c09237e4d7dc`, not expired at verification; expires 2026-12-21.
+- This successful run verifies the merged application code on main after the journal-only commit. It resolves the post-merge CI gate; it does not by itself complete all §5.21 Definition of Done or full AC/AT acceptance.
+- W1-TENANT-DATA-01 remains IN_PROGRESS pending reassessment against the full DoD. No production DB, production migration, hosting or deployment was touched.
+- CI cancellation cause: workflow concurrency group uses `cancel-in-progress: true`; the journal-only push to main superseded/cancelled the earlier run. No workflow configuration change was needed; this run completed successfully.
+- Next step: reassess the existing §5.21 DoD and acceptance evidence, update this same journal, and select one concrete next bounded task. Do not create another audit/status document.
