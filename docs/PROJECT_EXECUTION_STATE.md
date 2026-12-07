@@ -2296,3 +2296,71 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - PR #30 перепроверен: OPEN, `merged=false`; head совпадает с CI SHA `bf1a4dcdd66da59ac800df0faff9891d292a24e7`; base `main` на `59dff44af7cb13237477187767cfd9ba7d6c1387`. Merge не выполнялся, main не изменён.
 - Это подтверждает прохождение bounded implementation/test slice на данном commit. AC-CR-SYNC-003 остаётся NOT_VERIFIED, NEXORA-AT-122 — DESIGN_COMPLETE_BLOCKED на уровне полного нормативного контракта; Wave 1/production readiness не заявляются.
 - После этой записи журнала требуется новый CI на обновлённом PR head, поскольку изменение документа создаёт новый commit. Статус задачи остаётся IN_PROGRESS до проверки CI на конечном head и отдельного review/решения владельца по PR.
+
+
+## 5.37. Git branch inventory and execution-record audit — 2026-12-07
+
+**Основание:** явный запрос владельца провести анализ и очистку веток, а также проверить полноту фиксации работ по обязательному регламенту.
+
+### Проверенный инвентарь GitHub
+
+- Повторно получен полный список веток репозитория через GitHub API: **31 ветка всего** (включая `main`), а не 24; ранее сообщённое число 24 было ошибочным и исправлено владельцу.
+- `main` — основная ветка; её HEAD на момент аудита: `59dff44af7cb13237477187767cfd9ba7d6c1387`.
+- `work/w1-snapshot-request-order-01` — единственная незавершённая рабочая ветка, PR #30 OPEN / `merged=false`, head `bd95d2079face8e0c10f8d8b16794fb90f150ae9`. Сохранять; не удалять и не сливать без отдельного решения владельца.
+- Остальные **29 веток** сопоставлены с PR #1–#29; GitHub возвращает для каждого соответствующего PR `state=closed`, `merged=true`. Это кандидаты на удаление после проверки завершённости и post-merge evidence:
+  - `chore/remove-unused-dependencies` — PR #4
+  - `ci/add-github-actions` — PR #3
+  - `feat/inbound-transit-registry` — PR #20
+  - `feature/dynamic-warehouses` — PR #2
+  - `feature/sqlite-db` — PR #1
+  - `feature/w1-f-client-session-isolation` — PR #21
+  - `feature/w1-id-foundation-01` — PR #22
+  - `fix/auth-integration-ephemeral-ports` — PR #23
+  - `maintenance/cleanup-revoked-sessions` — PR #17
+  - `mvp/nscom-company-profile` — PR #18
+  - `mvp/strict-warehouse-csv-template` — PR #19
+  - `perf/omit-ledger-from-state-snapshot` — PR #5
+  - `security/account-wide-login-rate-limit` — PR #15
+  - `security/harden-login-rate-limit` — PR #10
+  - `security/minimize-account-metadata` — PR #9
+  - `security/password-minimum-8` — PR #11
+  - `security/persist-login-rate-limit-sqlite` — PR #16
+  - `test/auth-csrf-rate-limit-http` — PR #8
+  - `test/auth-http-integration` — PR #6
+  - `test/auth-session-lifecycle-http` — PR #7
+  - `test/identity-migration-coverage` — PR #24
+  - `test/initial-setup-bootstrap-guard` — PR #12
+  - `test/initial-setup-multiprocess-race` — PR #14
+  - `test/initial-setup-rollback-persistence` — PR #13
+  - `work/w1-csv-export-acl-01` — PR #28
+  - `work/w1-stock-adjust-director-acl-01` — PR #29
+  - `work/w1-tenant-data-01` — PR #25
+  - `work/w1-wh-grants-01` — PR #26
+  - `work/w1-wh-projection-01` — PR #27
+
+### Проверка полноты журнала и правил
+
+- Прочитан `docs/PROJECT_WORK_PROTOCOL.md` (текущий SHA при аудите: документ подтверждает обязательный цикл: регламент → актуальный журнал → roadmap/нормативная трассировка → точный scope → GitHub fetch/update → post-write verification → запись доказательств).
+- Прочитан `docs/PROJECT_EXECUTION_STATE.md` именно на активной ветке PR #30 (до этой записи blob SHA `b0d60893eeb9c4cff94b5a9945c7f21ae1b3691c`). Раздел 5.36 содержит цель, нормативную трассировку, AC/test/fixture, scope/out-of-scope, DoD, историю CI #1250/#1252/#1255/#1257, ошибки и исправления с commit/blob SHA.
+- Выявлен недостающий пункт фиксации: успешный CI #1258 на актуальном head `bd95d2079face8e0c10f8d8b16794fb90f150ae9` ещё отсутствовал в журнале. Настоящая запись закрывает этот пробел.
+- На `main` execution journal ожидаемо отстаёт от активной задачи: PR #30 не слит, поэтому его актуальный статус ведётся в журнале рабочей ветки; не переносить незавершённый статус в `main` и не менять `main` в обход PR.
+- По изученному разделу 5.36 обязательные элементы постановки задачи присутствуют; AC-CR-SYNC-003 и NEXORA-AT-122 не повышены до полного DONE/verified. Полная Wave 1 и production readiness не заявлены.
+- Регламент разделяет навигацию и фиксацию, но не содержит отдельного явного правила автоматического удаления ветки после merge. Не расширять текущий PR #30 изменением регламента; отдельное обновление регламента должно быть самостоятельным согласованным изменением.
+
+### CI #1258 — актуальный head подтверждён
+
+- Run `47874463803`, workflow run #1258, event `pull_request`, head SHA `bd95d2079face8e0c10f8d8b16794fb90f150ae9`, base `main` SHA `59dff44af7cb13237477187767cfd9ba7d6c1387`: `completed / success`.
+- Единственный job `Typecheck, tests and build` завершился SUCCESS; все шаги SUCCESS: checkout, dependency install, Chromium install, TypeScript check, server tests, browser acceptance tests, production build, evidence upload.
+- Artifact `w1-f-client-session-isolation-playwright`, ID `16083764285`, size 211906 bytes, SHA-256 `33105312751bbd0a2e0075f549392458a142854f5d6bc35cf4201d66c9de95ed`, expires `2026-12-21T17:06:47Z`.
+- Ранее CI #1257 подтвердил 9/9 Playwright и оба AT-122 сценария. CI #1258 на том же актуальном кодовом head завершился успешно; job включает browser acceptance tests. PR #30 остаётся OPEN / `merged=false`; merge commit не создан действием исполнителя, `main` не изменялся.
+
+### Результат очистки и ограничение инструмента
+
+- Безопасный список кандидатов сформирован: 29 merged-веток; 1 основная и 1 незавершённая рабочая ветка должны сохраниться.
+- Удаление веток фактически НЕ выполнено: доступный GitHub connector в этой сессии предоставляет чтение refs и операции создания/перемещения refs, но не предоставляет DELETE ref / delete-branch action; его `fetch` поддерживает только GET. Перемещать refs на `main` вместо удаления небезопасно и не является очисткой, поэтому этого не делал.
+- Никакие ветки, PR, commits, code или данные не удалялись; `main` не изменён.
+- Для завершения физической очистки требуется GitHub DELETE refs action/permission. До появления поддерживаемого удаления 29 веток остаются на месте, но классифицированы выше; сохраняются `main` и текущая ветка PR #30.
+
+### Следующий шаг
+
+- Сохранить PR #30 открытым до отдельного review/решения владельца. После merge и успешного post-merge CI удалить соответствующую рабочую ветку; затем удалить 29 уже слитых веток через поддерживаемый GitHub delete-ref механизм и повторно проверить, что остались только `main` и актуальная рабочая ветка (если она есть).
