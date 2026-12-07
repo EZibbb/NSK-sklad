@@ -326,72 +326,82 @@ async function processNextCatalogExport(): Promise<void> {
     const filters = JSON.parse(String(claimed.filters_json)) as { search?: string; category?: string };
     const started = Date.now();
 
-    const exportData = runWithTenantScope(tenantId, () => {
-      warehouseStore.assertCatalogExportRequester(membershipId, role);
-      if (role === 'admin') {
-        const allWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
-        const warehouses = allWarehouses.filter((w) => warehouseIds.includes(w.id));
-        const firstPage = warehouseStore.queryProductsPaginated({
-          page: 1, limit: 200, search: filters.search, category: filters.category,
-        });
-        if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
-        const products = [...firstPage.items];
-        for (let page = 2; page <= firstPage.totalPages; page += 1) {
-          products.push(...warehouseStore.queryProductsPaginated({
-            page, limit: 200, search: filters.search, category: filters.category,
-          }).items);
-        }
-        if (products.length !== firstPage.total) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
-        return {
-          products, warehouses, expectedCount: firstPage.total,
-          lines: iterateCatalogCsvLines(products, warehouses),
-        };
-      }
-      if (role === 'storekeeper') {
-        const expectedCount = warehouseStore.countWarehousekeeperExportProducts({
-          membershipId, warehouseIds, filters,
-        });
-        if (expectedCount > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
-        const snapshot = warehouseStore.getWarehousekeeperSnapshot(membershipId, warehouseIds);
-        const products = snapshot.products.filter((p) => {
-          if (filters.category && filters.category !== 'all' && p.category !== filters.category) return false;
-          if (filters.search) {
-            const q = filters.search.toLowerCase();
-            if (![p.sku, p.name, p.category, p.subcategory].some((v) => v.toLowerCase().includes(q))) return false;
-          }
-          return true;
-        });
-        if (products.length !== expectedCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
-        return {
-          products, warehouses: snapshot.warehouses, expectedCount,
-          lines: iterateWarehousekeeperCsvLines(products, snapshot.warehouses),
-        };
-      }
-      throw new Error('EXPORT_ROLE_DENIED');
-    });
-
-    const rowCount = exportData.products.length;
-    const columnCount = role === 'admin' ? 12 + exportData.warehouses.length : 8 + exportData.warehouses.length * 3;
-    if (rowCount > EXPORT_MAX_ROWS || rowCount !== exportData.expectedCount || columnCount > EXPORT_MAX_COLUMNS) {
-      throw new Error('RESOURCE_LIMIT');
-    }
-    const textCells = exportData.products.flatMap((p: any) => [p.sku, p.name, p.category, p.subcategory]);
-    textCells.push(...exportData.warehouses.map((w: any) => w.shortName));
-    if (textCells.some((cell) => Buffer.byteLength(String(cell ?? ''), 'utf8') > EXPORT_MAX_CELL_BYTES)) {
-      throw new Error('RESOURCE_LIMIT');
-    }
-
-
     ensurePrivateExportDirectory();
     const storageKey = crypto.randomUUID();
     tempPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.tmp');
     finalPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.csv');
-    warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, rowCount);
-    const output = writeCsvLinesToFile(tempPath, exportData.lines, started + EXPORT_MAX_RUNTIME_MS,
-      (processed) => warehouseStore.updateCatalogExportProgress(tenantId, jobId, processed, rowCount));
-    if (output.rowCount !== rowCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
-    fs.renameSync(tempPath, finalPath);
-    try { fs.chmodSync(finalPath, 0o600); } catch { /* platform may not support POSIX modes */ }
+
+    const output = runWithTenantScope(tenantId, () => {
+      warehouseStore.assertCatalogExportRequester(membershipId, role);
+      const checkCells = (products: Array<{ sku: string; name: string; category: string; subcategory: string }>,
+        warehouses: Array<{ shortName: string }>) => {
+        const cells = products.flatMap((p) => [p.sku, p.name, p.category, p.subcategory]);
+        cells.push(...warehouses.map((w) => w.shortName));
+        if (cells.some((cell) => Buffer.byteLength(String(cell ?? ''), 'utf8') > EXPORT_MAX_CELL_BYTES)) {
+          throw new Error('RESOURCE_LIMIT');
+        }
+      };
+      if (role === 'admin') {
+        const warehouses = warehouseStore.listWarehouses()
+          .filter((w) => w.isActive && warehouseIds.includes(w.id));
+        const firstPage = warehouseStore.queryProductsPaginated({
+          page: 1, limit: 200, search: filters.search, category: filters.category,
+        });
+        if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        const columnCount = 12 + warehouses.length;
+        if (columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
+        warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, firstPage.total);
+        const lines = function* (): Iterable<string> {
+          const totalPages = Math.max(1, firstPage.totalPages);
+          for (let page = 1; page <= totalPages; page += 1) {
+            const result = page === 1 ? firstPage : warehouseStore.queryProductsPaginated({
+              page, limit: 200, search: filters.search, category: filters.category,
+            });
+            checkCells(result.items, warehouses);
+            let firstLine = true;
+            for (const line of iterateCatalogCsvLines(result.items, warehouses)) {
+              if (page > 1 && firstLine) { firstLine = false; continue; }
+              firstLine = false;
+              yield line;
+            }
+          }
+        };
+        return writeCsvLinesToFile(tempPath, lines(), started + EXPORT_MAX_RUNTIME_MS,
+          (processed) => warehouseStore.updateCatalogExportProgress(tenantId, jobId, processed, firstPage.total));
+      }
+      if (role === 'storekeeper') {
+        const warehouses = warehouseStore.listWarehousekeeperWarehouses(membershipId)
+          .filter((w) => warehouseIds.includes(w.id));
+        const firstPage = warehouseStore.queryWarehousekeeperExportPage({
+          membershipId, warehouseIds, filters, page: 1, limit: 200,
+        });
+        if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        const columnCount = 8 + warehouses.length * 3;
+        if (columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
+        warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, firstPage.total);
+        const lines = function* (): Iterable<string> {
+          const totalPages = Math.max(1, firstPage.totalPages);
+          for (let page = 1; page <= totalPages; page += 1) {
+            const result = page === 1 ? firstPage : warehouseStore.queryWarehousekeeperExportPage({
+              membershipId, warehouseIds, filters, page, limit: 200,
+            });
+            checkCells(result.items, warehouses);
+            let firstLine = true;
+            for (const line of iterateWarehousekeeperCsvLines(result.items, warehouses)) {
+              if (page > 1 && firstLine) { firstLine = false; continue; }
+              firstLine = false;
+              yield line;
+            }
+          }
+        };
+        return writeCsvLinesToFile(tempPath, lines(), started + EXPORT_MAX_RUNTIME_MS,
+          (processed) => warehouseStore.updateCatalogExportProgress(tenantId, jobId, processed, firstPage.total));
+      }
+      throw new Error('EXPORT_ROLE_DENIED');
+    });
+
+    const rowCount = output.rowCount;
+
     const completed = warehouseStore.completeCatalogExportJob({
       tenantId, jobId, storageKey, rowCount, byteSize: output.byteSize, sha256: output.sha256,
     });
