@@ -227,7 +227,7 @@ export default function App() {
             accountOptions: [],
             teamMembers: [],
           }
-        : data;
+        : data as WarehouseStateSnapshot;
       setSnapshot(normalized);
       setError(null);
       setLoading(false);
