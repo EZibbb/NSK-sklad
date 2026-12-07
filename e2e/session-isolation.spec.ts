@@ -494,7 +494,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
 
     mocks.holdOutOfOrderSnapshotReads(200);
     mocks.holdReleaseMutations();
-    await page.getByRole('button', { name: 'Резервы', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Разделы склада' }).getByRole('button', { name: /^Резервы\\s/ }).click();
     await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
     // Hold both mutation responses so both UI actions can start before either
     // follow-up snapshot sets the page-level loading state.
@@ -523,7 +523,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
 
     mocks.holdOutOfOrderSnapshotReads(500);
     mocks.holdReleaseMutations();
-    await page.getByRole('button', { name: 'Резервы', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Разделы склада' }).getByRole('button', { name: /^Резервы\\s/ }).click();
     await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
     // Hold both mutation responses until both independent follow-up reads can start.
     await page.getByRole('button', { name: 'Снять' }).nth(0).click();
