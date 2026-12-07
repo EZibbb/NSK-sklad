@@ -408,6 +408,8 @@ async function processNextCatalogExport(): Promise<void> {
 
     const rowCount = output.rowCount;
     if (rowCount !== expectedRowCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
+    fs.renameSync(tempPath, finalPath);
+    try { fs.chmodSync(finalPath, 0o600); } catch { /* platform may not support POSIX modes */ }
 
     const completed = warehouseStore.completeCatalogExportJob({
       tenantId, jobId, storageKey, rowCount, byteSize: output.byteSize, sha256: output.sha256,
