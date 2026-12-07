@@ -2442,3 +2442,24 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Out of scope unchanged: durable idempotency/operationId, expectedVersion/If-Match, automatic retry/reconciliation, business/domain semantics, DB/schema/migrations, audit retention/tamper evidence, auth transport/impersonation policy, Wave 2/3, production data, Vercel/production deployment, and merge without separate owner confirmation.
 - Initial status: IN_PROGRESS. No source changes or tests have yet been recorded in this entry. Full AC-CR-SYNC-008 / NEXORA-AT-127 statuses will not be promoted by this bounded package.
 - Next step: implement and verify only the approved server/shared-type/client/test files on this branch, then update this same journal with exact commits, blob SHAs, CI evidence, residual risks and the next permitted step.
+
+## 5.43. Bounded API error contract implementation — source and test changes — 2026-12-07
+
+- Реализована первая версия утверждённого bounded package только в разрешённых файлах:
+  - server.ts: request middleware генерирует серверный UUID для каждого запроса, отдаёт X-Request-Id и нормализует JSON-ошибки в единый nested error envelope; HTTP status остаётся authoritative; 5xx message безопасен; сохраняются валидные machine codes; fieldErrors ограничиваются и нормализуются; retryAfterSeconds берётся из DTO/Retry-After; неизвестные /api маршруты получают JSON 404; test-only fault route доступен только при NODE_ENV=test и OPTICSTOCK_API_ONLY=1.
+  - shared/types.ts: добавлены ApiFieldError, ApiErrorEnvelope и ApiErrorResponse.
+  - src/api.ts: добавлены ApiError и parseApiErrorResponse; JSON API и raw CSV download используют общий parser; сохраняются status/code/requestId/fieldErrors/retryAfterSeconds; malformed/unknown error payloads используют безопасные fallback; 5xx response body не отображается пользователю. HTTP 422 code согласован со SPEC-006 как BUSINESS_RULE_VIOLATION.
+  - server/auth.integration.test.ts: добавлены client parser assertions (valid, unknown code, malformed/unsafe 5xx), HTTP envelope assertions для 400/401/403/404/409/429/500, correlation header/body equality и уникальность requestId; старые assertions обновлены на nested DTO.
+  - e2e/session-isolation.spec.ts: добавлен browser-side import реального client module и проверки сохранения status/code/requestId/fieldErrors и безопасного 5xx fallback.
+- Файлы проверены повторным fetch после каждого update. Текущие blob SHA:
+  - server.ts: c8bd5c782aa03de8eab9f4241e7a72e431843716
+  - shared/types.ts: c53774f8b1ec27ca4609baf9d5ed2b5cc1d9472d
+  - src/api.ts: 5d2dd347908152499474044ccc1571e1984fe1bf
+  - server/auth.integration.test.ts: 15bce038a6012fbe34e7ae6c8ff6031e8ce0bf3e
+  - e2e/session-isolation.spec.ts: 3d339c9911a3a5a43e60ca79af45828fa2da97e9
+- Implementation commits (sequential, branch-local): shared types 722edd72c4fab9f170e7a70fc02e89fe65f8644d; server middleware 0b6329349de3a25075c81532e3a1210eeed32161; client parser e89e827ed711cbb905b38e401b059d29e75ef28e; client import correction 2989361b040d25fb67e6730e7b6c7a23a25a305d; types comment correction 2a24b3e0cdd6058bdfca66e8317ec0a47e46cabd; HTTP/client tests aeaa66009bc845b47704c5224bc28cb7c1675eac; browser parser test 69bc67d3d658fec0fa5a9059f5b4327522a52348; SPEC-006 422 mapping correction server ab9dea440626691a6592dad45cdcf2d3136f76a0.
+- Current branch head at this checkpoint: ab9dea440626691a6592dad45cdcf2d3136f76a0. Start point remains main 4982e720638374975e5f57482b3aea82a59d0919. No main, DB, migration, production data or deployment changes.
+- Verification so far: GitHub fetch/post-write content verification only. Local test/build execution is unavailable in this repository-only workflow; CI is the executable verification gate and has not yet run for this branch. Do not claim tests pass until exact-head CI evidence exists.
+- Residual verification items: confirm TypeScript compatibility of Express res.json wrapper; confirm all existing integration expectations and Playwright browser import work in CI; verify 5xx suppression and route ordering under actual runtime.
+- Status remains IN_PROGRESS. AC-CR-SYNC-008 remains PARTIAL; full NEXORA-AT-127 remains DESIGN_COMPLETE_BLOCKED. No PR merge or deployment is authorized.
+- Next permitted step: open a review PR from this branch to main to trigger the repository CI, inspect all CI steps and artifacts, fix only failures within the approved scope, and update this journal with exact evidence. PR merge still requires separate explicit owner confirmation.
