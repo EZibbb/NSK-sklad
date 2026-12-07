@@ -2097,7 +2097,7 @@ The selected local storage and single-process worker are suitable only for the c
 - Branch: work/w1-csv-export-acl-01.
 - PR: https://github.com/EZibbb/NSK-sklad/pull/28.
 - Code head verified by CI #1234: bb49354c671c6de66bd0be69f00319ae06b959df.
-- After that green code run, only the already-authorized SPEC-015 AT-038/039 fixture alias correction was committed as docs-only change 8f1d3264cbc646a40ce2a6b10e05e5bcf948a183. A fresh CI run on this exact latest PR head is required before merge approval.
+- After that green code run, the already-authorized SPEC-015 AT-038/039 fixture alias correction and this execution-journal update were committed as docs-only changes. Latest PR head 4fe5c44b365f8ec02c4f9f2252f625acbec2a9b5 was independently verified by CI #1236 below.
 
 #### Implemented
 
@@ -2128,6 +2128,16 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Production build: SUCCESS.
 - Evidence artifact: w1-f-client-session-isolation-playwright, ID 16055899190, SHA-256 2b584b45d736f2dd8241bac7c3e28e44a5a6bd75767ce20d48b0bb30331f85e9.
 - This is repository CI evidence only, not a production deployment or external security certification.
+
+#### Latest-head verification CI #1236 / run 47815033713
+
+- Exact PR head: 4fe5c44b365f8ec02c4f9f2252f625acbec2a9b5.
+- TypeScript check: SUCCESS.
+- Server/store tests: SUCCESS, including the full asynchronous export HTTP flow, >10,000-row export, idempotency, append-only audit, formula neutralization, no business-state side effects, tenant isolation and Warehousekeeper scope.
+- Browser acceptance: 7/7 SUCCESS, including the adapted stale-download/session-isolation test.
+- Production build: SUCCESS.
+- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16057582917, SHA-256 6d980075c33b89fa0733e5565f22450d6077dac7281178ac8e96aaa0db2fc1b2, expires 2026-12-21T11:57:59Z.
+- PR #28 remains open and unmerged. Latest-head CI is green; separate owner approval is still required before merge.
 
 #### Remaining gates
 
