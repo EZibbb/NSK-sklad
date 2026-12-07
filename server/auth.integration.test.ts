@@ -748,6 +748,16 @@ async function run(): Promise<void> {
   for (const event of ['requested', 'started', 'succeeded', 'grant_issued', 'downloaded', 'denied']) {
     assert.ok(exportAudit.some((row) => row.event_type === event), 'export audit records ' + event);
   }
+  const auditIntegrityDb = new Database(dbPath);
+  assert.throws(
+    () => auditIntegrityDb.prepare("UPDATE export_audit SET outcome = 'tampered' WHERE tenant_id = ?").run('tenant-legacy-default'),
+    /append-only/,
+  );
+  assert.throws(
+    () => auditIntegrityDb.prepare("DELETE FROM export_audit WHERE tenant_id = ?").run('tenant-legacy-default'),
+    /append-only/,
+  );
+  auditIntegrityDb.close();
 
   const afterExportDb = new Database(dbPath);
   assert.deepEqual({
