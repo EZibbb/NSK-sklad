@@ -21,6 +21,7 @@ interface TransfersViewProps {
   onOpenNewTransfer: () => void;
   onReceiveTransfer: (id: string) => Promise<void>;
   onCancelTransfer: (id: string) => Promise<void>;
+  showActorDetails: boolean;
 }
 
 export function TransfersView({
@@ -30,6 +31,7 @@ export function TransfersView({
   onOpenNewTransfer,
   onReceiveTransfer,
   onCancelTransfer,
+  showActorDetails,
 }: TransfersViewProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | TransferStatus>('all');
   const [cityFilter, setCityFilter] = useState<'all' | string>('all');
@@ -137,7 +139,7 @@ export function TransfersView({
                 <th className="py-2.5 px-4 whitespace-nowrap">Маршрут</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Кол-во</th>
                 <th className="py-2.5 px-4 whitespace-nowrap">Статус</th>
-                <th className="py-2.5 px-4 whitespace-nowrap">Создал / Дата</th>
+                <th className="py-2.5 px-4 whitespace-nowrap">{showActorDetails ? 'Создал / Дата' : 'Дата'}</th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">Действия</th>
               </tr>
             </thead>
@@ -158,7 +160,7 @@ export function TransfersView({
                     <td className="py-3 px-4">
                       <div className="font-mono text-xs font-semibold text-slate-900">{t.sku}</div>
                       <div className="text-xs text-slate-600 line-clamp-1">{t.productName}</div>
-                      {t.comment && (
+                      {showActorDetails && t.comment && (
                         <div className="text-[11px] text-slate-400 mt-0.5">{t.comment}</div>
                       )}
                     </td>
@@ -197,7 +199,7 @@ export function TransfersView({
                     </td>
 
                     <td className="py-3 px-4 whitespace-nowrap text-xs">
-                      <div className="text-slate-700">{t.createdBy}</div>
+                      {showActorDetails && <div className="text-slate-700">{t.createdBy}</div>}
                       <div className="font-mono text-[11px] text-slate-400 tabular-nums">
                         {formatDateTime(t.createdAt)}
                       </div>
