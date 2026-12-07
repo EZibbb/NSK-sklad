@@ -236,6 +236,8 @@ function ensurePrivateExportDirectory(): void {
     throw new Error('EXPORT_STORAGE_DIR must be outside the application repository');
   }
   fs.mkdirSync(EXPORT_STORAGE_DIR, { recursive: true, mode: 0o700 });
+  const storageStat = fs.lstatSync(EXPORT_STORAGE_DIR);
+  if (storageStat.isSymbolicLink() || !storageStat.isDirectory()) throw new Error('Export storage must be a real private directory');
   try { fs.chmodSync(EXPORT_STORAGE_DIR, 0o700); } catch { /* platform may not support POSIX modes */ }
 }
 
@@ -324,9 +326,10 @@ async function processNextCatalogExport(): Promise<void> {
     const sha256 = crypto.createHash('sha256').update(exportData.csv, 'utf8').digest('hex');
     fs.renameSync(tempPath, finalPath);
     try { fs.chmodSync(finalPath, 0o600); } catch { /* platform may not support POSIX modes */ }
-    warehouseStore.completeCatalogExportJob({
+    const completed = warehouseStore.completeCatalogExportJob({
       tenantId, jobId, storageKey, rowCount, byteSize: bytes, sha256,
     });
+    if (!completed) { fs.rmSync(finalPath, { force: true }); }
     tempPath = '';
     finalPath = '';
   } catch (error) {
