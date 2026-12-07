@@ -586,14 +586,27 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
 });
 
 
-test('AT-127 bounded UI resource states expose safe errors and retry read requests', async ({ page }) => {
+test('AT-127 bounded UI resource states expose loading, safe errors, empty and retry', async ({ page }) => {
   const mocks = await installSessionMocks(page, 200);
-  const attempts: Record<string, number> = {
+  const keys = ['company', 'products', 'fxHistory', 'transit', 'actors', 'ledger'] as const;
+  type ResourceKey = typeof keys[number];
+  const attempts: Record<ResourceKey, number> = {
     company: 0, products: 0, fxHistory: 0, transit: 0, actors: 0, ledger: 0,
   };
-  const failOnce = async (route: Route, key: keyof typeof attempts) => {
+  const gates = Object.fromEntries(keys.map((key) => {
+    let markStarted!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    return [key, { started, markStarted, waiting, release }];
+  })) as Record<ResourceKey, {
+    started: Promise<void>; markStarted: () => void; waiting: Promise<void>; release: () => void;
+  }>;
+  const failOnce = async (route: Route, key: ResourceKey) => {
     attempts[key] += 1;
     if (attempts[key] === 1) {
+      gates[key].markStarted();
+      await gates[key].waiting;
       await route.fulfill({
         status: 503,
         contentType: 'application/json',
@@ -639,19 +652,29 @@ test('AT-127 bounded UI resource states expose safe errors and retry read reques
 
   await page.getByRole('button', { name: 'Настройки управления' }).click();
 
+  await gates.company.started;
+  await expect(page.getByText('Загрузка профиля компании...')).toBeVisible();
+  gates.company.release();
   await expect(page.getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Повторить загрузку' })).toBeVisible();
   await expect(page.locator('#company-name')).toBeDisabled();
   await page.getByRole('button', { name: 'Повторить загрузку' }).click();
   await expect(page.locator('#company-name')).toHaveValue('Synthetic Demo LLC');
   await expect(page.locator('#company-inn')).toHaveValue('0000000000');
 
   await page.getByRole('button', { name: /Позиции, цены и мин\. остатки/ }).click();
+  await gates.products.started;
+  await expect(page.getByText('Загрузка позиций каталога...')).toBeVisible();
+  gates.products.release();
   await expect(page.getByText('Внутренняя ошибка сервера').first()).toBeVisible();
   await page.getByRole('button', { name: 'Повторить загрузку' }).click();
   await expect(page.getByText('По заданным фильтрам позиции не найдены.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Курс, CSV и права' }).click();
+  await Promise.all([gates.fxHistory.started, gates.transit.started]);
+  await expect(page.getByText('Загрузка истории курса...')).toBeVisible();
+  await expect(page.getByText('Загрузка реестра транзита...')).toBeVisible();
+  gates.fxHistory.release();
+  gates.transit.release();
   await expect(page.getByText('История курса недоступна.')).toBeVisible();
   await expect(page.getByText('Не удалось загрузить записи.')).toBeVisible();
   const fxRetries = page.getByRole('button', { name: 'Повторить загрузку' });
@@ -661,6 +684,11 @@ test('AT-127 bounded UI resource states expose safe errors and retry read reques
   await expect(page.getByText('Записей пока нет.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Журнал движения и аудита' }).click();
+  await Promise.all([gates.actors.started, gates.ledger.started]);
+  await expect(page.getByRole('option', { name: 'Загрузка сотрудников...' })).toBeAttached();
+  await expect(page.getByText('Загрузка записей журнала...')).toBeVisible();
+  gates.actors.release();
+  gates.ledger.release();
   await expect(page.getByText(/Список сотрудников недоступен/)).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера' })).toBeVisible();
   const auditRetries = page.getByRole('button', { name: 'Повторить загрузку' });
