@@ -2286,3 +2286,13 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Точная причина обоих AT-122 failures установлена по job log: Playwright strict-mode violation для `getByText('A-new private inventory', { exact: true })`; locator находит два одинаковых видимых описания (по одному для каждой synthetic reservation row). Это не timeout и не доказательство ошибки request-order guard: assertion locator не был однозначным.
 - Исправлен только `e2e/session-isolation.spec.ts`: четыре проверки этого повторяющегося текста используют `.first()`, сохраняя проверку наличия актуального значения; проверка отсутствия старого значения и stale error остаётся отдельной. Commit `e3c7dc55593a035c24f4f5b51ce984de744642ba`, test blob `b308b2fb36222cc28594336309c03c47f5ea72c8`.
 - Runtime-код не менялся. AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Статус задачи остаётся IN_PROGRESS; следующий шаг — зафиксировать этот CI failure/fix и проверить полный CI на новом PR head. Merge запрещён без отдельного подтверждения владельца.
+
+
+#### Проверка CI #1257 — полный успех на актуальном PR head — 2026-12-07
+
+- CI #1257 / run `47847634878` завершился SUCCESS на точном PR head `bf1a4dcdd66da59ac800df0faff9891d292a24e7` (commit журнала, включающий E2E locator fix). Все шаги единственного job `Typecheck, tests and build` завершились SUCCESS: TypeScript check, server tests, browser acceptance tests, production build, upload browser test evidence.
+- Playwright job log подтверждает `9 passed (19.5s)`; оба целевых теста прошли: `AT-122: newer same-session snapshot response wins when requests finish out of order` и `AT-122: stale same-session snapshot error cannot replace newer state`.
+- Artifact: `w1-f-client-session-isolation-playwright`, ID `16070688984`, size 211304 bytes, SHA-256 `852a136fb57f39718ac9655647e616e6f686d1af5d8d2fcd93627f82c82fdb5b`, expires `2026-12-21T14:57:27Z`.
+- PR #30 перепроверен: OPEN, `merged=false`; head совпадает с CI SHA `bf1a4dcdd66da59ac800df0faff9891d292a24e7`; base `main` на `59dff44af7cb13237477187767cfd9ba7d6c1387`. Merge не выполнялся, main не изменён.
+- Это подтверждает прохождение bounded implementation/test slice на данном commit. AC-CR-SYNC-003 остаётся NOT_VERIFIED, NEXORA-AT-122 — DESIGN_COMPLETE_BLOCKED на уровне полного нормативного контракта; Wave 1/production readiness не заявляются.
+- После этой записи журнала требуется новый CI на обновлённом PR head, поскольку изменение документа создаёт новый commit. Статус задачи остаётся IN_PROGRESS до проверки CI на конечном head и отдельного review/решения владельца по PR.
