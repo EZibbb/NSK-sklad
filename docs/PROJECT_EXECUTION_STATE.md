@@ -2474,3 +2474,16 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Текущий branch head после исправления: 84587184c56413cea13455d2792ad82f174b7286. Journal update выполняется отдельным commit и после него требуется повторный exact-head CI.
 - Статус остаётся IN_PROGRESS. CI #1265 не прошёл; серверные тесты, Playwright и build на этом run не запускались. Нельзя объявлять package verified.
 - Следующий шаг: обновить PR head journal evidence и дождаться повторного CI; при новых ошибках исправлять только в согласованном scope.
+
+
+## 5.45. PR #31 merge and exact-head CI verification — 2026-12-07
+
+- Владелец отдельно подтвердил merge после сообщения о необходимости отдельного разрешения. PR #31 W1-API-ERROR-CONTRACT-01 принят squash merge.
+- PR #31: CLOSED / MERGED. Head SHA: d383eb9088ca42b4b7e37052dea89b3b40efe99b. Merge commit: f397375a6ffac66db2c8a91b867aa68eb35eaa19. Повторная проверка подтвердила, что main указывает ровно на merge commit f397375a6ffac66db2c8a91b867aa68eb35eaa19.
+- Exact PR-head CI #1267 / run 47890983959 на SHA d383eb9088ca42b4b7e37052dea89b3b40efe99b: COMPLETED / SUCCESS. Все шаги SUCCESS: setup, checkout, Node.js, dependency install, Chromium install, TypeScript check, server tests, browser acceptance tests, production build, browser evidence upload.
+- Browser evidence artifact: w1-f-client-session-isolation-playwright, ID 16090684294, size 216385 bytes, SHA-256 ef23f909b5e8ab81a4cbfeaf24cf1d9f879c4a2f5fd01c9e004a6cdbdafd87d0, expires 2026-12-21T18:30:57Z.
+- Предыдущая CI проблема #1265 (TS2307 для статического /src/api.ts import в Playwright evaluate) исправлена bounded способом; exact-head #1267 подтверждает прохождение TypeScript и всех последующих шагов. Run #1266 был cancelled при переходе на следующий head, не считается verification.
+- Package W1-API-ERROR-CONTRACT-01 может считаться DONE_VERIFIED только в согласованном bounded implementation scope: server envelope, requestId, typed client parser, JSON/CSV client error handling и перечисленные HTTP/browser assertions. Это не означает полную Wave 1 readiness.
+- Нормативные статусы не повышаются: AC-CR-SYNC-008 остаётся PARTIAL; полный NEXORA-AT-127 остаётся DESIGN_COMPLETE_BLOCKED. Другие AC и Wave 1 критерии не объявляются выполненными.
+- Deployment/Vercel/production data не затрагивались.
+- Post-merge main CI #1268 / run 47891881098 автоматически поставлен в QUEUED на merge commit f397375a6ffac66db2c8a91b867aa68eb35eaa19; результат ещё не получен. Следующий шаг — проверить #1268 и зафиксировать его итог в этом же execution journal.
