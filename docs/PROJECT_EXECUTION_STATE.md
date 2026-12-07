@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; W1-TENANT-DATA-01 = IN_PROGRESS по подтверждённому owner approval от 2026-12-06.
-- **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Текущая задача:** W1-TENANT-DATA-01 — bounded tenant-data migration package (§5.21); PR #25 слит в `main` 2026-12-07, post-merge CI ожидается/проверяется.
-- **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
-- **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
-- **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** проверить post-merge CI на commit `fe372a37981981bf37682947d44681ca54407a63`; W1-TENANT-DATA-01 остаётся IN_PROGRESS до выполнения полного Definition of Done. Repo-only разбор пяти CSV collision groups завершён и зафиксирован ниже как подготовительное evidence для Wave 2; не расширять W1 PR изменениями product identity/CSV. Следующий шаг по W1 — owner review и отдельное решение о merge; после разрешённого merge обязателен post-merge CI. Для Wave 2 использовать подготовленную SKU mapping, но до отдельного bounded package не менять CSV/parser/store/schema, product IDs или исторические ссылки. Не запрашивать отсутствующую БД; production DB/deployment вне scope.
+- **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
+- **Текущая Wave:** Wave 1.
+- **Текущая задача:** W1-WH-GRANTS-01 — PLANNED, только подготовка bounded implementation package; кодирование не начато и не одобрено.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded tenant-data package; SKU uniqueness enforcement явно отложен в product-identity/CSV scope Wave 2 и не считается закрытым AC); W1-WH-GRANTS-01 = PLANNED (read-only package preparation only); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
+- **Проверки:** post-merge CI #1169 / run `47790611619` SUCCESS on main journal-only commit `46c17056d3ceefae33c53f1f4eb2514144c81e01`; application code is PR #25 merge commit above. TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build and evidence upload all passed.
+- **Следующий разрешённый шаг:** read-only подготовить bounded implementation package W1-WH-GRANTS-01 по существующей подготовке §5.18: точные AC/test/fixture slices, tenant-scoped grant schema/lifecycle, Director-only grant/revoke, actor/time/reason/history, one end-to-end warehouse-scoped operation, direct HTTP positive/negative tests and rollback boundary. Не менять код/схему/тесты и не запускать build до отдельного owner approval конкретного package.
 
 ## 2. Подтверждённая исходная база
 
@@ -1652,3 +1652,39 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - W1-TENANT-DATA-01 remains IN_PROGRESS pending reassessment against the full DoD. No production DB, production migration, hosting or deployment was touched.
 - CI cancellation cause: workflow concurrency group uses `cancel-in-progress: true`; the journal-only push to main superseded/cancelled the earlier run. No workflow configuration change was needed; this run completed successfully.
 - Next step: reassess the existing §5.21 DoD and acceptance evidence, update this same journal, and select one concrete next bounded task. Do not create another audit/status document.
+
+
+## 5.23. Reassessment and closure — W1-TENANT-DATA-01 — 2026-12-07
+
+**Decision:** `W1-TENANT-DATA-01 = DONE_VERIFIED` for the exact approved, bounded §5.21 tenant-data migration package. This is package-level closure only; it does not close Wave 1 as a whole, promote any full AC/AT status, or claim production migration/deployment.
+
+### Definition of Done reconciliation
+
+| §5.21 requirement | Evidence on main | Assessment |
+|---|---|---|
+| Transactional migration 0010; tenant ownership for all 10 existing business tables; tenant-consistent composite references and scoped keys | PR #25 merged at `fe372a37981981bf37682947d44681ca54407a63`; final source review and migration tests | VERIFIED |
+| Preserve existing business rows, stable IDs/keys, quantities, actor/history snapshots and sequence high-water marks; fail closed on orphan/unclassified references; repeat-open idempotency | Populated synthetic legacy DB migration tests, orphan/actor negative tests, inventory reconciliation, FK/integrity checks and repeat-open test | VERIFIED in synthetic rehearsal; no real/production DB was available or touched |
+| Backup/rollback rehearsal | §5.21 WAL-checkpoint backup/restore test passed in the server test suite; populated DB restored for clean rehearsal | VERIFIED in synthetic rehearsal only |
+| Tenant scope derived only from verified session; missing scope fails closed; tenant predicates on business reads/writes, snapshots, search/count/pagination/aggregates and CSV data selection | Final source review of `server.ts`, `server/store.ts`, `server/db.ts`; AsyncLocalStorage scope bound from `requireAuth`; unscoped store access fails closed | VERIFIED within reviewed §5.21 surface |
+| Tenant-aware legacy import; explicit tenant argument; foreign global-user collision rejected before writes | `server/legacyImport.ts` mandatory tenant guard and cross-tenant identity-collision regression; 110-test suite passed | VERIFIED |
+| Direct HTTP positive/negative tenant A/B checks, spoofed tenant input rejection and no-side-effect assertions | Auth integration tests cover login, snapshots, search/pagination, stock mutation, CSV export, body/query spoofing, ambiguous membership denial and foreign identity collision | VERIFIED for bounded scenarios; not the full ACL matrix |
+| API protection against destructive CSV `replace_all` | `/api/csv/import` rejects `replace_all` with 409 / `CSV_REPLACE_ALL_DISABLED` before store mutation; HTTP regression checks unchanged product/stock/reservation/transfer/ledger state | VERIFIED; internal store-level `replace_all` remains available to internal callers/tests |
+| TypeScript, server tests, auth integration, browser acceptance, build and post-merge CI on main | CI #1169 / run `47790611619`: SUCCESS; 110 server/store tests; multi-process setup race 200/409; login rate limit 10×401/10×429; Playwright 7/7; production build and evidence upload passed | VERIFIED |
+| Evidence artifact retained | `w1-f-client-session-isolation-playwright`, artifact ID `16045868901`, SHA-256 `66f515e8287c0c9803c7c28befd6bdda6b86bec71a1008b94d04c09237e4d7dc`; expiry 2026-12-21 | VERIFIED at 2026-12-07 checkpoint |
+
+### Explicit non-claims and deferred requirements
+
+- No production DB, deployment or live warehouse data exists in the available project context; no production migration or deployment was performed. All migration/backup evidence is from disposable synthetic SQLite fixtures.
+- No tenant provisioning/switch UI or multi-membership selection was added; ambiguous active memberships fail closed.
+- Warehouse grant lifecycle, Warehousekeeper field projection and CSV role/warehouse/export ACL remain separate follow-on work.
+- The tenant-unique SKU index was deliberately not applied. Repository CSV inventory contains five SKU collision groups; the approved policy requires distinct technical variants to have unique SKUs, but stable product identity and safe CSV/import continuity belong to Wave 2. The package records/preserves collisions and does not rewrite SKU, product IDs or historical references. **No SKU uniqueness AC is claimed complete by this task.**
+- AC/AT catalogue baseline statuses remain unchanged. Executed NEXORA-AT-084/085/091/094/095 coverage consists of bounded subsets, not full acceptance of those tests or parent ACs.
+- Full Wave 1 exit gate remains open: role × action × field × tenant matrix, warehouse grants/projection, complete ACL/security/audit/idempotency/versioning and remaining Wave 1 packages are not closed by this tenant-data package.
+
+### Next planned work — W1-WH-GRANTS-01
+
+- Prior preparation exists in §5.18 (W1-PREP-03); tenant/membership and tenant-owned warehouse prerequisites are now implemented by W1-ID-FOUNDATION-01 and W1-TENANT-DATA-01.
+- Next action is **read-only package preparation**, not implementation: define the smallest end-to-end Director-managed warehouse grant lifecycle and one warehouse-scoped operation; trace exact AC-CR-ACL slices (including the existing §5.18 references to AC-CR-ACL-002/007/011/012), SPEC-015 tests (NEXORA-AT-085/090/094/095 as applicable), SPEC-016 fixtures, touched files/tables, transaction/revocation behavior, positive/negative direct HTTP tests, no-side-effect assertions and rollback.
+- W1-WH-GRANTS-01 is PLANNED only. No code/schema/test/build change is authorized by this reassessment. Request separate owner approval after the bounded package is documented.
+- Do not revisit completed migration/tenant-isolation checks absent a concrete regression. Do not request a DB file, change SKU/catalogue data, or touch production.
+
