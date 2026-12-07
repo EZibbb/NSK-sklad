@@ -75,6 +75,20 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
       if (existing && (existing.tenant_id !== tenantId || existing.user_id !== userId)) {
         throw new Error(`Legacy import membership identity conflicts with an existing tenant: ${member.id}`);
       }
+      const existingUser = db.prepare('SELECT user_id FROM users WHERE user_id = ?')
+        .get(userId) as { user_id: string } | undefined;
+      if (existingUser) {
+        const userMemberships = db.prepare(
+          'SELECT membership_id, tenant_id FROM memberships WHERE user_id = ?',
+        ).all(userId) as Array<{ membership_id: string; tenant_id: string }>;
+        if (
+          userMemberships.length !== 1 ||
+          userMemberships[0].tenant_id !== tenantId ||
+          userMemberships[0].membership_id !== member.id
+        ) {
+          throw new Error(`Legacy import user identity belongs to another tenant or membership: ${userId}`);
+        }
+      }
     }
 
     const insertProduct = db.prepare(`
