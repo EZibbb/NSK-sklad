@@ -2706,6 +2706,16 @@ console.log('Тесты склада (SQLite):');
         assert.deepEqual(empty.transfers, []);
         assert.deepEqual(empty.reservations, []);
       });
+      store.updateTeamMember({
+        memberId: 'usr-storekeeper', isActive: false, actorMemberId: 'usr-director',
+        actorName: 'Руководитель', actorRole: 'admin',
+      });
+      test('inactive membership cannot obtain the Warehousekeeper projection', () => {
+        assert.throws(
+          () => store.getWarehousekeeperSnapshot('usr-storekeeper'),
+          (error) => error instanceof HttpError && error.status === 403,
+        );
+      });
     } finally { store.close(); cleanup(); }
   }
 
