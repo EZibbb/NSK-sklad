@@ -926,7 +926,6 @@ const MIGRATIONS: Migration[] = [
     id: '0011_warehouse_grants',
     run: (db: SqliteDb) => {
       db.exec(`
-        CREATE UNIQUE INDEX idx_memberships_tenant_membership ON memberships(tenant_id, membership_id);
         CREATE TABLE warehouse_grants (
           grant_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, membership_id TEXT NOT NULL,
           warehouse_id TEXT NOT NULL, granted_by_membership_id TEXT NOT NULL, granted_at TEXT NOT NULL,

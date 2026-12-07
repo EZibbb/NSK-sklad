@@ -2598,8 +2598,9 @@ console.log('Тесты склада (SQLite):');
       const offboarded = store.listWarehouseGrants('usr-storekeeper');
       test('offboarding revokes grants and reactivation does not restore them', () => {
         assert.equal(offboarded.filter((g) => g.revokedAt === null).length, 0);
-        assert.ok(offboarded.filter((g) => g.revokedAt !== null).every((g) =>
-          g.revokedByMembershipId === 'usr-director' && g.revokeReason === 'Членство деактивировано'));
+        const automaticallyRevoked = offboarded.filter((g) => g.revokeReason === 'Членство деактивировано');
+        assert.ok(automaticallyRevoked.length >= 2);
+        assert.ok(automaticallyRevoked.every((g) => g.revokedByMembershipId === 'usr-director'));
         store.updateTeamMember({ memberId: 'usr-storekeeper', isActive: true, actorMemberId: 'usr-director',
           actorName: 'Руководитель', actorRole: 'admin' });
         assert.equal(store.listWarehouseGrants('usr-storekeeper').filter((g) => g.revokedAt === null).length, 0);

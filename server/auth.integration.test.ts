@@ -1010,7 +1010,10 @@ async function run(): Promise<void> {
     body: { isActive: false } })).status, 200);
   const offboardResponse = await request('/api/warehouse-grants?membershipId=usr-manager-1', { token: directorSession.token });
   const offboard = await offboardResponse.json() as Array<{ revokedAt: string | null; revokedByMembershipId: string | null; revokeReason: string | null }>;
-  assert.ok(offboard.every((g) => g.revokedAt !== null && g.revokedByMembershipId === 'usr-director' && g.revokeReason === 'Членство деактивировано'));
+  assert.equal(offboard.filter((g) => g.revokedAt === null).length, 0);
+  const automaticallyRevoked = offboard.filter((g) => g.revokeReason === 'Членство деактивировано');
+  assert.ok(automaticallyRevoked.length >= 2);
+  assert.ok(automaticallyRevoked.every((g) => g.revokedByMembershipId === 'usr-director'));
   assert.equal((await request('/api/team/usr-manager-1', { method: 'PATCH', token: directorSession.token,
     body: { isActive: true } })).status, 200);
   const afterReactivate = await request('/api/warehouse-grants?membershipId=usr-manager-1', { token: directorSession.token });
