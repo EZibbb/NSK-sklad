@@ -1359,6 +1359,9 @@ async function startServer(): Promise<void> {
     try {
       const job = warehouseStore.getCatalogExportJob(String(req.params.jobId), req.auth!.membershipId, req.auth!.role);
       if (!job || job.state !== 'succeeded') { res.status(409).json({ error: 'Файл экспорта недоступен' }); return; }
+      if (!req.auth!.permissions.canExportCsv || (req.auth!.role !== 'admin' && req.auth!.role !== job.requester_role)) {
+        res.status(403).json({ error: 'Текущая роль больше не имеет права на этот экспорт' }); return;
+      }
       const jobWarehouses = JSON.parse(String(job.warehouse_ids_json)) as string[];
       const currentWarehouses = req.auth!.role === 'storekeeper'
         ? warehouseStore.listWarehousekeeperWarehouses(req.auth!.membershipId).map((w) => w.id)
@@ -1385,6 +1388,9 @@ async function startServer(): Promise<void> {
     try {
       const job = warehouseStore.getCatalogExportJob(String(req.params.jobId), req.auth!.membershipId, req.auth!.role);
       if (!job || job.state !== 'succeeded') { res.status(404).json({ error: 'Файл экспорта не найден' }); return; }
+      if (!req.auth!.permissions.canExportCsv || (req.auth!.role !== 'admin' && req.auth!.role !== job.requester_role)) {
+        res.status(403).json({ error: 'Текущая роль больше не имеет права на этот экспорт' }); return;
+      }
       const jobWarehouses = JSON.parse(String(job.warehouse_ids_json)) as string[];
       const currentWarehouses = req.auth!.role === 'storekeeper'
         ? warehouseStore.listWarehousekeeperWarehouses(req.auth!.membershipId).map((w) => w.id)
