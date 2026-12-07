@@ -1566,3 +1566,30 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - PR #25 remains OPEN / DRAFT / UNMERGED. The PR discussion/review timeline returned no comments or review submissions at this check; absence of comments is not approval.
 - No merge to `main`, production DB access, production migration or deployment occurred. W1-TENANT-DATA-01 remains IN_PROGRESS; CI success does not close owner review, merge authorization, full AC/AT acceptance or post-merge CI gates.
 - Next W1 step: owner review and a separate explicit merge decision. Do not merge automatically. Once separately authorized and merged, run and verify post-merge CI on the exact main commit.
+
+### Final technical review — PR #25 / W1-TENANT-DATA-01 — 2026-12-07
+
+**Review basis:** re-read the mandatory work protocol and active §5.21 package; compared the complete PR diff (8 files) against the §5.21 scope, Master Technical Specification tenant invariants, the relevant AC catalogue, SPEC-015 and SPEC-016. Reviewed migration 0010, tenant scope propagation, business-table query predicates, legacy import, direct HTTP isolation tests and the replace_all API guard. This is a bounded implementation review, not full product acceptance.
+
+**Finding and correction**
+- Found a cross-tenant identity collision gap in server/legacyImport.ts: the importer rejected a reused foreign membership_id, but did not reject a legacy member whose derived global user_id already had a membership in another tenant. The later ON CONFLICT(user_id) DO UPDATE could therefore replace that user's global login/password hash.
+- Added a fail-closed preflight: an existing global User is accepted only when it has exactly the same single Membership in the requested tenant; otherwise the import aborts before any writes.
+- Added a regression test that creates a User/Membership in tenant B, attempts to import the same derived user ID into tenant A with replacement credentials and a new product, then asserts the import rejects and the original login/hash, memberships and product table remain unchanged.
+- Fix commit: ebab293ef14dc585036c95099682072d82827a10; regression-test commit/current tested head: 829f0421f2d33a18fbde02c3a75a3a63ae097098. Post-write fetch verified both source files and the new assertions.
+
+**Review of remaining W1 controls**
+- Migration 0010 backfills the 10 existing tenant-owned business tables to tenant-legacy-default, preserves row/value/key inventories and AUTOINCREMENT high-water marks, and applies composite tenant references. Preflight rejects orphan references and unclassified canonical ledger actor IDs; repeat-open is idempotent.
+- Store tenant scope is AsyncLocalStorage-bound only from the verified session in requireAuth; store access without scope fails closed. Reviewed the main product/warehouse/stock/reservation/transfer/ledger/FX/settings/sequences/inbound-review and CSV paths for tenant predicates.
+- /api/csv/import rejects replace_all with 409 / CSV_REPLACE_ALL_DISABLED before calling the mutating store branch. The HTTP regression checks that product/stock, active reservations, in-transit transfers and ledger state are unchanged. This is the owner-authorized temporary API block; the internal store-level replace_all remains available to internal callers/tests and is not described as disabled.
+- No additional blocking finding was identified within the bounded §5.21 package. Known exclusions remain exclusions: no tenant provisioning/switch UI, no multi-membership selection (ambiguous active memberships fail closed), no warehouse grants/role projection, and no production DB/deployment work.
+- AC/AT catalogue statuses remain unchanged. The executed tests are bounded subsets of NEXORA-AT-084/085/091/094/095, not complete acceptance of those tests or their parent ACs.
+
+**CI evidence for exact tested code head**
+- CI #1163 / run 47784715679 completed SUCCESS for 829f0421f2d33a18fbde02c3a75a3a63ae097098.
+- TypeScript: SUCCESS; server/store tests: SUCCESS — 110 tests, including the new cross-tenant legacy-user collision regression; HTTP auth integration: SUCCESS; multi-process setup race: one HTTP 200 / one HTTP 409; login rate limit: 10 HTTP 401 / 10 HTTP 429; Playwright: 7/7; production build: SUCCESS; browser evidence upload: SUCCESS.
+- Artifact w1-f-client-session-isolation-playwright, ID 16044262878, present and not expired at this checkpoint.
+- Branch compare against main: 109 ahead / 0 behind; GitHub reports mergeable. PR #25 remains OPEN / DRAFT / UNMERGED; no review submission/comments are present.
+
+**Status and next gate**
+- W1-TENANT-DATA-01 = IN_PROGRESS, not DONE_VERIFIED. Technical review and current-head CI are complete; owner review, separate explicit merge authorization, full acceptance gates and post-merge CI remain outstanding.
+- Do not mark the PR ready, merge it into main, provision a second tenant, or touch production data without the applicable separate owner decision.
