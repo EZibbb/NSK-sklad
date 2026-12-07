@@ -650,6 +650,49 @@ async function run(): Promise<void> {
   assert.ok(tenantBCsvText.includes('HTTP-TENANT-B-ONLY'));
   assert.ok(!tenantBCsvText.includes('HTTP-TENANT-A-ONLY'));
 
+  // Destructive CSV replace-all is disabled at the HTTP boundary until preview/validate/confirm exists.
+  const readReplaceAllState = () => {
+    const snapshotDb = new Database(dbPath);
+    try {
+      return {
+        product: snapshotDb.prepare(`
+          SELECT p.sku, p.is_archived, sl.stock, sl.transit, sl.reserve
+          FROM products p
+          JOIN stock_levels sl ON sl.tenant_id = p.tenant_id AND sl.product_id = p.id
+          WHERE p.tenant_id = 'tenant-legacy-default' AND p.id = ?
+          ORDER BY sl.warehouse_id
+        `).all(tenantAProduct.id),
+        activeReservations: (snapshotDb.prepare(
+          "SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = 'tenant-legacy-default' AND status = 'active'",
+        ).get() as { c: number }).c,
+        inTransitTransfers: (snapshotDb.prepare(
+          "SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = 'tenant-legacy-default' AND status = 'in_transit'",
+        ).get() as { c: number }).c,
+        ledgerEntries: (snapshotDb.prepare(
+          "SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'",
+        ).get() as { c: number }).c,
+      };
+    } finally {
+      snapshotDb.close();
+    }
+  };
+  const replaceAllStateBefore = readReplaceAllState();
+  const blockedReplaceAll = await request('/api/csv/import', {
+    method: 'POST',
+    token: directorSession.token,
+    body: {
+      csvText: 'Артикул,Наименование\\nREPLACE-ALL-ATTEMPT,Must not import',
+      mode: 'replace_all',
+    },
+  });
+  assert.equal(blockedReplaceAll.status, 409, 'replace_all is rejected before reaching the mutating store operation');
+  assert.deepEqual(await blockedReplaceAll.json(), {
+    error: 'Полная замена каталога временно отключена до реализации безопасного подтверждения импорта',
+    code: 'CSV_REPLACE_ALL_DISABLED',
+  });
+  assert.deepEqual(readReplaceAllState(), replaceAllStateBefore,
+    'blocked replace_all leaves products, stock, reservations, transfers and ledger unchanged');
+
   // A second active membership makes login/session resolution ambiguous; the existing session fails closed.
   const ambiguityDb = new Database(dbPath);
   ambiguityDb.prepare(`
