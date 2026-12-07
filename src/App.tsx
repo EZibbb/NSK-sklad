@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   BookmarkPlus,
@@ -53,6 +53,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
 };
 
 export default function App() {
+  const snapshotRequestOrderRef = useRef(0);
   const [activeSection, setActiveSection] = useState<NavSection>('catalog');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -184,10 +185,11 @@ export default function App() {
 
   const loadSnapshot = useCallback(async (expectedGeneration = getSessionGeneration()) => {
     if (!isSessionGenerationCurrent(expectedGeneration)) return false;
+    const requestOrder = ++snapshotRequestOrderRef.current;
     setLoading(true);
     try {
       const data = await api.getState();
-      if (!isSessionGenerationCurrent(expectedGeneration)) return false;
+      if (!isSessionGenerationCurrent(expectedGeneration) || requestOrder !== snapshotRequestOrderRef.current) return false;
       const normalized: WarehouseStateSnapshot = 'role' in data && data.role === 'storekeeper'
         ? {
             products: data.products.map((product) => ({
@@ -234,6 +236,7 @@ export default function App() {
       setLoading(false);
       return true;
     } catch (err) {
+      if (isSessionGenerationCurrent(expectedGeneration) && requestOrder !== snapshotRequestOrderRef.current) return false;
       if (isSessionGenerationCurrent(expectedGeneration)) {
         setLoading(false);
         if (!isStaleSessionRequestError(err)) {

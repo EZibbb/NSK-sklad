@@ -46,7 +46,23 @@ function snapshot(label: string) {
       updatedAt: '2026-01-15T10:00:00.000Z',
     }],
     transfers: [],
-    reservations: [],
+    reservations: label.startsWith('A') ? ['old', 'new'].map((suffix) => ({
+      id: `reserve-${suffix}`,
+      number: `RSV-${suffix.toUpperCase()}`,
+      productId: `product-${label}`,
+      sku: `SKU-${label}`,
+      productName: `${label} private inventory`,
+      warehouseId: 'fixture',
+      quantity: 1,
+      clientName: `Synthetic client ${suffix}`,
+      priceTier: 'wholesale',
+      comment: '',
+      status: 'active' as const,
+      createdBy: 'Actor A',
+      createdByRole: 'admin' as const,
+      createdAt: '2026-01-15T10:00:00.000Z',
+      updatedAt: '2026-01-15T10:00:00.000Z',
+    })) : [],
     ledgerCount: 0,
     fx: {
       usdToRub: 90, cbrRate: 90, markupPercent: 0, manualOverride: null,
@@ -73,6 +89,16 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   let markFollowupSnapshotStarted!: () => void;
   let markFollowupSnapshotFinished!: () => void;
   let actorAStateRequests = 0;
+  let holdOutOfOrderSnapshots = false;
+  let outOfOrderFirstStatus: 200 | 500 = 200;
+  let releaseOutOfOrderFirst!: () => void;
+  let markOutOfOrderFirstStarted!: () => void;
+  let markOutOfOrderFirstFinished!: () => void;
+  let markOutOfOrderSecondFinished!: () => void;
+  const outOfOrderFirstGate = new Promise<void>((resolve) => { releaseOutOfOrderFirst = resolve; });
+  const outOfOrderFirstStarted = new Promise<void>((resolve) => { markOutOfOrderFirstStarted = resolve; });
+  const outOfOrderFirstFinished = new Promise<void>((resolve) => { markOutOfOrderFirstFinished = resolve; });
+  const outOfOrderSecondFinished = new Promise<void>((resolve) => { markOutOfOrderSecondFinished = resolve; });
   const mutationGate = new Promise<void>((resolve) => { releaseMutation = resolve; });
   const mutationStarted = new Promise<void>((resolve) => { markMutationStarted = resolve; });
   const mutationFinished = new Promise<void>((resolve) => { markMutationFinished = resolve; });
@@ -113,6 +139,22 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
 
   await page.route('**/api/auth/logout', async (route: Route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+  });
+
+  let holdReleaseMutations = false;
+  let releaseMutationRequests = 0;
+  let releaseReleaseMutations!: () => void;
+  let markTwoReleaseMutationsStarted!: () => void;
+  const releaseMutationGate = new Promise<void>((resolve) => { releaseReleaseMutations = resolve; });
+  const twoReleaseMutationsStarted = new Promise<void>((resolve) => { markTwoReleaseMutationsStarted = resolve; });
+
+  await page.route('**/api/reserves/*/release', async (route: Route) => {
+    if (holdReleaseMutations) {
+      releaseMutationRequests += 1;
+      if (releaseMutationRequests === 2) markTwoReleaseMutationsStarted();
+      await releaseMutationGate;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'released', status: 'released' }) });
   });
 
   await page.route('**/api/reserves', async (route: Route) => {
@@ -182,6 +224,22 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     const authorization = route.request().headers().authorization;
     if (authorization === 'Bearer synthetic-token-a') {
       actorAStateRequests += 1;
+      if (holdOutOfOrderSnapshots && actorAStateRequests === 2) {
+        markOutOfOrderFirstStarted();
+        await outOfOrderFirstGate;
+        if (outOfOrderFirstStatus === 500) {
+          await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Synthetic stale snapshot failure' }) });
+        } else {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshot('A-old')) });
+        }
+        markOutOfOrderFirstFinished();
+        return;
+      }
+      if (holdOutOfOrderSnapshots && actorAStateRequests === 3) {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshot('A-new')) });
+        markOutOfOrderSecondFinished();
+        return;
+      }
       if (actorAStateRequests === 2 && holdFollowupSnapshot) {
         markFollowupSnapshotStarted();
         await followupSnapshotGate;
@@ -232,6 +290,17 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     releaseMutation, mutationStarted, mutationFinished,
     holdNextFollowupSnapshot: () => { holdFollowupSnapshot = true; },
     releaseFollowupSnapshot, followupSnapshotStarted, followupSnapshotFinished,
+    holdOutOfOrderSnapshotReads: (firstStatus: 200 | 500) => {
+      holdOutOfOrderSnapshots = true;
+      outOfOrderFirstStatus = firstStatus;
+    },
+    holdReleaseMutations: () => { holdReleaseMutations = true; },
+    releaseTwoReleaseMutations: releaseReleaseMutations,
+    twoReleaseMutationsStarted,
+    releaseOutOfOrderFirstSnapshot: releaseOutOfOrderFirst,
+    outOfOrderFirstSnapshotStarted: outOfOrderFirstStarted,
+    outOfOrderFirstSnapshotFinished: outOfOrderFirstFinished,
+    outOfOrderSecondSnapshotFinished: outOfOrderSecondFinished,
   };
 }
 
@@ -412,6 +481,64 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
     await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
+  });
+
+  test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    mocks.holdOutOfOrderSnapshotReads(200);
+    mocks.holdReleaseMutations();
+    await page.getByRole('navigation', { name: 'Разделы склада' }).getByRole('button', { name: /^Резервы\s/ }).click();
+    await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
+    // Hold both mutation responses so both UI actions can start before either
+    // follow-up snapshot sets the page-level loading state.
+    await page.getByRole('button', { name: 'Снять' }).nth(0).click();
+    await page.getByRole('button', { name: 'Снять' }).nth(1).click();
+    await mocks.twoReleaseMutationsStarted;
+    mocks.releaseTwoReleaseMutations();
+    await mocks.outOfOrderFirstSnapshotStarted;
+    await mocks.outOfOrderSecondSnapshotFinished;
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
+
+    mocks.releaseOutOfOrderFirstSnapshot();
+    await mocks.outOfOrderFirstSnapshotFinished;
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('A-old private inventory', { exact: true })).toHaveCount(0);
+  });
+
+  test('AT-122: stale same-session snapshot error cannot replace newer state', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    mocks.holdOutOfOrderSnapshotReads(500);
+    mocks.holdReleaseMutations();
+    await page.getByRole('navigation', { name: 'Разделы склада' }).getByRole('button', { name: /^Резервы\s/ }).click();
+    await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
+    // Hold both mutation responses until both independent follow-up reads can start.
+    await page.getByRole('button', { name: 'Снять' }).nth(0).click();
+    await page.getByRole('button', { name: 'Снять' }).nth(1).click();
+    await mocks.twoReleaseMutationsStarted;
+    mocks.releaseTwoReleaseMutations();
+    await mocks.outOfOrderFirstSnapshotStarted;
+    await mocks.outOfOrderSecondSnapshotFinished;
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
+
+    mocks.releaseOutOfOrderFirstSnapshot();
+    await mocks.outOfOrderFirstSnapshotFinished;
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Не удалось загрузить данные склада')).toHaveCount(0);
+    await expect(page.getByText('Synthetic stale snapshot failure')).toHaveCount(0);
   });
 
 });

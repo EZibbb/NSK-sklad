@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `main` (PR #29 merged; no active implementation branch)  
+**Рабочая ветка:** `work/w1-snapshot-request-order-01` (PR #30 открыт; merge запрещён без отдельного подтверждения)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-STOCK-ADJUST-DIRECTOR-ACL-01 — DONE_VERIFIED в пределах bounded authorization package. Следующий пакет ещё не назначен; перед его выбором открыть соответствующую Wave roadmap и нормативные ссылки по обязательному протоколу.
+- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — READY_FOR_REVIEW; PR #30 открыт, актуальный head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`; CI #1257, #1258, #1259 и #1260 завершились SUCCESS. Реализация и bounded browser tests прошли полный CI; ожидается отдельное решение владельца по review/merge.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -2212,7 +2212,7 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - **Journal update verification:** updated existing `docs/PROJECT_EXECUTION_STATE.md` only; commit `6edc71d03c129fdb182ed285d56dd42c06caf778`; blob SHA `9faff4c4083348bc12f4323cc979fbe8900e8db9`. Post-write fetch confirmed §5.35 and the CI #1247 evidence are present.
 ### 5.36 W1-SNAPSHOT-REQUEST-ORDER-01 — bounded client read-order package selected
 
-**Статус:** PLANNED. Это следующий bounded package Wave 1; реализация кода ещё не начата и не считается разрешённой этой записью.
+**Статус:** IN_PROGRESS. Владелец явно разрешил реализацию данного bounded scope в ответе от 2026-12-07. Ветка: `work/w1-snapshot-request-order-01`, создана от main `59dff44af7cb13237477187767cfd9ba7d6c1387`.
 
 #### Основание и установленный gap
 
@@ -2238,6 +2238,33 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Не менять src/api.ts без доказанной необходимости: его текущая session-generation защита сохраняется.
 - Out of scope: общая реализация всех AC-CR-SYNC-001–013, resource-specific list/search pagination, mutation semantics, server/API/schema/DB/migration, authorization, production data, deployment, SKU/catalogue/Wave 2.
 
+#### Журнал исполнения — 2026-12-07
+
+- Ветка `work/w1-snapshot-request-order-01` создана от main `59dff44af7cb13237477187767cfd9ba7d6c1387` после явного разрешения владельца.
+- `src/App.tsx`: добавлен отдельный monotonic request-order ref для `loadSnapshot`; только ответ с актуальным request order и session generation может менять snapshot/loading/error. Устаревший success игнорируется; устаревшая ошибка возвращает `false` без изменения UI state. Commit `f2a210074d16233a84635e114e7618e9bd710c42`, blob `a25375684c14d8fa6bca3e80d3aed4b636c302c3`.
+- `e2e/session-isolation.spec.ts`: добавлены два browser сценария AT-122 slice — обратный порядок двух GET в одной сессии и stale HTTP 500 после более нового успешного ответа; сетевые ответы управляются deferred gates, операции запускаются через две независимые synthetic reservations. Основной тестовый commit `86facfaf82184728033160417022ca24a02f2e8c`, первоначальный blob `7ec9387ffa6e93a5a0d1c49d31547f25137c1077`; уточнение fixture/navigation в commit `0e12149788cc9207e0ffa7874386e293bd7fb08d`, итоговый blob `f6acd75028d4428674de56fb8f1d647a4b4b289f`.
+- Повторное чтение GitHub подтвердило app blob `a25375684c14d8fa6bca3e80d3aed4b636c302c3`, test blob `f6acd75028d4428674de56fb8f1d647a4b4b289f` и две записи AT-122 в тестовом файле. Навигационная метка «Резервы» сверена с `src/components/Sidebar.tsx`.
+- Проверки TypeScript, Playwright, server tests и build на этой точке ещё НЕ запускались; до получения CI результата поведение не считается verified. Никаких AC/AT статусов не повышали.
+
+#### Проверка CI #1250 и корректировка browser tests — 2026-12-07
+
+- PR #30 открыт: https://github.com/EZibbb/NSK-sklad/pull/30; проверенный head 84bb67a7f10b23db50f4e677679bcc487e798dce; merge не выполнялся.
+- CI run #1250 (47830961995) завершился FAILURE на этом SHA. TypeScript check SUCCESS; server/store/auth suite SUCCESS (133 tests, HTTP auth integration и multi-process checks); Playwright — 7 passed / 2 failed; production build SKIPPED вследствие browser-test failure; upload browser evidence SUCCESS.
+- Artifact: w1-f-client-session-isolation-playwright, ID 16065530901, SHA-256 b0566cc846dfe06dca1343e2bc1cdf55e6d2873989991f79d11d07360dc34589.
+- Оба AT-122 теста завершились 30s timeout до assertions: первый не мог найти вторую кнопку «Снять» после первого действия, поскольку первый follow-up snapshot переводил основную область в loading state; второй использовал несуществующую подпись Sidebar «Резервы под заказы» вместо фактической «Резервы». Это дефект подготовки E2E сценариев; CI не доказал ни прохождение, ни отказ request-order logic.
+- Корректировка e2e/session-isolation.spec.ts: обе release mutation responses теперь удерживаются до запуска двух независимых UI actions; после освобождения обеих mutations возникают два конкурирующих snapshot GET, первый удерживается, второй завершается первым. Selector приведён к фактической метке Sidebar. Изменён только E2E test file; runtime scope не расширялся.
+- Fix commit: 9afd36cfebd4efd1cf76f8bb6f594118c1061052; новый test blob 887ecad7a131fd6426867a4d5001828972f96c5a. После commit GitHub fetch подтвердил gate helpers и selector; полный CI для этого commit ещё ожидается.
+- Статус задачи остаётся IN_PROGRESS. AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Следующий шаг: повторно проверить CI на актуальном PR head; не выполнять merge без отдельного подтверждения.
+
+#### Проверка CI #1252 и исправление navigation matcher — 2026-12-07
+
+- CI #1252 / run 47834066874 завершился FAILURE на PR head 1aff00b7c24fe1e344d8b62dab45c12ac985c806. TypeScript SUCCESS; server/store/auth tests SUCCESS (133); Playwright 7 passed / 2 failed; build SKIPPED; evidence upload SUCCESS. CI #1251 на предшествующем test commit 9afd36cfebd4efd1cf76f8bb6f594118c1061052 отменён новым запуском после docs commit.
+- Причина обоих AT-122 timeout установлена по Playwright error-context artifact: доступное имя nav-кнопки — "Резервы 2" (label + dynamic count), а не точная строка "Резервы". Поэтому exact:true исключал реальную кнопку. Предыдущий regex matcher также был неверен, так как ожидал несуществующий текст "Резервы под заказы".
+- Artifact #1252: w1-f-client-session-isolation-playwright, ID 16066253903, SHA-256 cb965d9b6c5fa558ce228688ffb88a2790bbe51a73b8da93e2622b4737cd003b. Error-context snapshot подтверждает, что Sidebar отображалась и содержала кнопку "Резервы 2"; оба теста падали только на matcher.
+- Исправление: оба AT-122 теста выбирают кнопку внутри navigation "Разделы склада" по regex /^Резервы\s/, учитывая счётчик. Изменён только e2e/session-isolation.spec.ts; production/runtime код не менялся.
+- Fix commit: 7e70443a2c694a6ebc39e30ed678ffe7964a16cd; test blob SHA 279154ad2bd2432c1f28a8de081c7a5d82d62182. После записи выполнен fetch; оба selectors проверены.
+- Задача остаётся IN_PROGRESS; AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Следующий шаг: проверить CI на новом PR head; merge в main не выполнять без отдельного разрешения.
+
 #### Definition of Done
 
 1. Порядок конкурирующих snapshot reads определяется request generation отдельно от session generation.
@@ -2249,4 +2276,113 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 
 #### Разрешение и следующий шаг
 
-Read-only подготовка завершена. До изменения кода требуется отдельное явное разрешение владельца на этот конкретный scope согласно разделам 7–8 регламента. После разрешения: создать изолированную ветку от актуального main, реализовать только перечисленные файлы, прогнать требуемый CI, открыть PR и не выполнять merge без отдельного подтверждения.
+Разрешение получено. Текущий разрешённый шаг: реализовать request-order guard и детерминированные browser E2E в указанном scope. После каждого изменения обновлять этот журнал с commit/blob SHA и проверкой. Затем выполнить CI, открыть PR; merge не выполнять без отдельного подтверждения.
+
+
+#### Проверка CI #1255 и исправление неоднозначного E2E locator — 2026-12-07
+
+- CI #1255 / run 47845215169 завершился FAILURE на PR head `1abb98d9e299b8e97de6c1f8903e76f31bc46713`. TypeScript SUCCESS; server/store/auth tests SUCCESS (133); Playwright 7 passed / 2 failed; production build SKIPPED; browser evidence upload SUCCESS.
+- Artifact: `w1-f-client-session-isolation-playwright`, ID `16070587263`, SHA-256 `09ae92c2f366767065d15f24ad93546a4ad8ee079824cb7c0e483ae917571e47`, expires `2026-12-21T14:44:26Z`.
+- Точная причина обоих AT-122 failures установлена по job log: Playwright strict-mode violation для `getByText('A-new private inventory', { exact: true })`; locator находит два одинаковых видимых описания (по одному для каждой synthetic reservation row). Это не timeout и не доказательство ошибки request-order guard: assertion locator не был однозначным.
+- Исправлен только `e2e/session-isolation.spec.ts`: четыре проверки этого повторяющегося текста используют `.first()`, сохраняя проверку наличия актуального значения; проверка отсутствия старого значения и stale error остаётся отдельной. Commit `e3c7dc55593a035c24f4f5b51ce984de744642ba`, test blob `b308b2fb36222cc28594336309c03c47f5ea72c8`.
+- Runtime-код не менялся. AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Статус задачи остаётся IN_PROGRESS; следующий шаг — зафиксировать этот CI failure/fix и проверить полный CI на новом PR head. Merge запрещён без отдельного подтверждения владельца.
+
+
+#### Проверка CI #1257 — полный успех на актуальном PR head — 2026-12-07
+
+- CI #1257 / run `47847634878` завершился SUCCESS на точном PR head `bf1a4dcdd66da59ac800df0faff9891d292a24e7` (commit журнала, включающий E2E locator fix). Все шаги единственного job `Typecheck, tests and build` завершились SUCCESS: TypeScript check, server tests, browser acceptance tests, production build, upload browser test evidence.
+- Playwright job log подтверждает `9 passed (19.5s)`; оба целевых теста прошли: `AT-122: newer same-session snapshot response wins when requests finish out of order` и `AT-122: stale same-session snapshot error cannot replace newer state`.
+- Artifact: `w1-f-client-session-isolation-playwright`, ID `16070688984`, size 211304 bytes, SHA-256 `852a136fb57f39718ac9655647e616e6f686d1af5d8d2fcd93627f82c82fdb5b`, expires `2026-12-21T14:57:27Z`.
+- PR #30 перепроверен: OPEN, `merged=false`; head совпадает с CI SHA `bf1a4dcdd66da59ac800df0faff9891d292a24e7`; base `main` на `59dff44af7cb13237477187767cfd9ba7d6c1387`. Merge не выполнялся, main не изменён.
+- Это подтверждает прохождение bounded implementation/test slice на данном commit. AC-CR-SYNC-003 остаётся NOT_VERIFIED, NEXORA-AT-122 — DESIGN_COMPLETE_BLOCKED на уровне полного нормативного контракта; Wave 1/production readiness не заявляются.
+- После этой записи журнала требуется новый CI на обновлённом PR head, поскольку изменение документа создаёт новый commit. Статус задачи остаётся IN_PROGRESS до проверки CI на конечном head и отдельного review/решения владельца по PR.
+
+
+## 5.37. Git branch inventory and execution-record audit — 2026-12-07
+
+**Основание:** явный запрос владельца провести анализ и очистку веток, а также проверить полноту фиксации работ по обязательному регламенту.
+
+### Проверенный инвентарь GitHub
+
+- Повторно получен полный список веток репозитория через GitHub API: **31 ветка всего** (включая `main`), а не 24; ранее сообщённое число 24 было ошибочным и исправлено владельцу.
+- `main` — основная ветка; её HEAD на момент аудита: `59dff44af7cb13237477187767cfd9ba7d6c1387`.
+- `work/w1-snapshot-request-order-01` — единственная незавершённая рабочая ветка, PR #30 OPEN / `merged=false`, head `bd95d2079face8e0c10f8d8b16794fb90f150ae9`. Сохранять; не удалять и не сливать без отдельного решения владельца.
+- Остальные **29 веток** сопоставлены с PR #1–#29; GitHub возвращает для каждого соответствующего PR `state=closed`, `merged=true`. Это кандидаты на удаление после проверки завершённости и post-merge evidence:
+  - `chore/remove-unused-dependencies` — PR #4
+  - `ci/add-github-actions` — PR #3
+  - `feat/inbound-transit-registry` — PR #20
+  - `feature/dynamic-warehouses` — PR #2
+  - `feature/sqlite-db` — PR #1
+  - `feature/w1-f-client-session-isolation` — PR #21
+  - `feature/w1-id-foundation-01` — PR #22
+  - `fix/auth-integration-ephemeral-ports` — PR #23
+  - `maintenance/cleanup-revoked-sessions` — PR #17
+  - `mvp/nscom-company-profile` — PR #18
+  - `mvp/strict-warehouse-csv-template` — PR #19
+  - `perf/omit-ledger-from-state-snapshot` — PR #5
+  - `security/account-wide-login-rate-limit` — PR #15
+  - `security/harden-login-rate-limit` — PR #10
+  - `security/minimize-account-metadata` — PR #9
+  - `security/password-minimum-8` — PR #11
+  - `security/persist-login-rate-limit-sqlite` — PR #16
+  - `test/auth-csrf-rate-limit-http` — PR #8
+  - `test/auth-http-integration` — PR #6
+  - `test/auth-session-lifecycle-http` — PR #7
+  - `test/identity-migration-coverage` — PR #24
+  - `test/initial-setup-bootstrap-guard` — PR #12
+  - `test/initial-setup-multiprocess-race` — PR #14
+  - `test/initial-setup-rollback-persistence` — PR #13
+  - `work/w1-csv-export-acl-01` — PR #28
+  - `work/w1-stock-adjust-director-acl-01` — PR #29
+  - `work/w1-tenant-data-01` — PR #25
+  - `work/w1-wh-grants-01` — PR #26
+  - `work/w1-wh-projection-01` — PR #27
+
+### Проверка полноты журнала и правил
+
+- Прочитан `docs/PROJECT_WORK_PROTOCOL.md` (текущий SHA при аудите: документ подтверждает обязательный цикл: регламент → актуальный журнал → roadmap/нормативная трассировка → точный scope → GitHub fetch/update → post-write verification → запись доказательств).
+- Прочитан `docs/PROJECT_EXECUTION_STATE.md` именно на активной ветке PR #30 (до этой записи blob SHA `b0d60893eeb9c4cff94b5a9945c7f21ae1b3691c`). Раздел 5.36 содержит цель, нормативную трассировку, AC/test/fixture, scope/out-of-scope, DoD, историю CI #1250/#1252/#1255/#1257, ошибки и исправления с commit/blob SHA.
+- Выявлен недостающий пункт фиксации: успешный CI #1258 на актуальном head `bd95d2079face8e0c10f8d8b16794fb90f150ae9` ещё отсутствовал в журнале. Настоящая запись закрывает этот пробел.
+- На `main` execution journal ожидаемо отстаёт от активной задачи: PR #30 не слит, поэтому его актуальный статус ведётся в журнале рабочей ветки; не переносить незавершённый статус в `main` и не менять `main` в обход PR.
+- По изученному разделу 5.36 обязательные элементы постановки задачи присутствуют; AC-CR-SYNC-003 и NEXORA-AT-122 не повышены до полного DONE/verified. Полная Wave 1 и production readiness не заявлены.
+- Регламент разделяет навигацию и фиксацию, но не содержит отдельного явного правила автоматического удаления ветки после merge. Не расширять текущий PR #30 изменением регламента; отдельное обновление регламента должно быть самостоятельным согласованным изменением.
+
+### CI #1258 — актуальный head подтверждён
+
+- Run `47874463803`, workflow run #1258, event `pull_request`, head SHA `bd95d2079face8e0c10f8d8b16794fb90f150ae9`, base `main` SHA `59dff44af7cb13237477187767cfd9ba7d6c1387`: `completed / success`.
+- Единственный job `Typecheck, tests and build` завершился SUCCESS; все шаги SUCCESS: checkout, dependency install, Chromium install, TypeScript check, server tests, browser acceptance tests, production build, evidence upload.
+- Artifact `w1-f-client-session-isolation-playwright`, ID `16083764285`, size 211906 bytes, SHA-256 `33105312751bbd0a2e0075f549392458a142854f5d6bc35cf4201d66c9de95ed`, expires `2026-12-21T17:06:47Z`.
+- Ранее CI #1257 подтвердил 9/9 Playwright и оба AT-122 сценария. CI #1258 на том же актуальном кодовом head завершился успешно; job включает browser acceptance tests. PR #30 остаётся OPEN / `merged=false`; merge commit не создан действием исполнителя, `main` не изменялся.
+
+### Результат очистки и ограничение инструмента
+
+- Безопасный список кандидатов сформирован: 29 merged-веток; 1 основная и 1 незавершённая рабочая ветка должны сохраниться.
+- Удаление веток фактически НЕ выполнено: доступный GitHub connector в этой сессии предоставляет чтение refs и операции создания/перемещения refs, но не предоставляет DELETE ref / delete-branch action; его `fetch` поддерживает только GET. Перемещать refs на `main` вместо удаления небезопасно и не является очисткой, поэтому этого не делал.
+- Никакие ветки, PR, commits, code или данные не удалялись; `main` не изменён.
+- Для завершения физической очистки требуется GitHub DELETE refs action/permission. До появления поддерживаемого удаления 29 веток остаются на месте, но классифицированы выше; сохраняются `main` и текущая ветка PR #30.
+
+### Следующий шаг
+
+- Сохранить PR #30 открытым до отдельного review/решения владельца. После merge и успешного post-merge CI удалить соответствующую рабочую ветку; затем удалить 29 уже слитых веток через поддерживаемый GitHub delete-ref механизм и повторно проверить, что остались только `main` и актуальная рабочая ветка (если она есть).
+
+
+## 5.38. Final CI verification and review handoff — 2026-12-07
+
+- CI #1259 / run `47878283190` завершился `completed / success` на точном PR head `699095559c869384e485763d43cefae0a457ffda`; base `main` — `59dff44af7cb13237477187767cfd9ba7d6c1387`.
+- Единственный job `Typecheck, tests and build` завершился SUCCESS. Все обязательные шаги SUCCESS: TypeScript check, server tests, browser acceptance tests, production build, upload browser test evidence.
+- Artifact `w1-f-client-session-isolation-playwright`, ID `16087255327`, size 214325 bytes, SHA-256 `f114cf5ff4e8f3557ef8a46606289d9d5169bfd8e24b87ab3019f78220ee6ad1`, expires `2026-12-21T17:25:20Z`.
+- PR #30 повторно проверен: OPEN / `merged=false`; head совпадает с CI SHA `699095559c869384e485763d43cefae0a457ffda`; base `main` не изменился. Никакого merge не выполнялось.
+- Актуализирована стартовая сводка этого журнала: предыдущая формулировка о продолжающихся ошибках CI #1250/#1252 устарела. Текущий статус задачи установлен `READY_FOR_REVIEW`: bounded implementation и DoD проверки выполнены, но PR ожидает отдельного review/решения владельца. Это не означает автоматическое разрешение на merge.
+- Границы нормативного статуса сохранены: AC-CR-SYNC-003 остаётся `NOT_VERIFIED`; NEXORA-AT-122 остаётся `DESIGN_COMPLETE_BLOCKED` на уровне полного нормативного контракта. Wave 1 и production readiness не объявляются.
+- Следующий разрешённый шаг: review PR #30 и отдельное подтверждение владельца перед merge. После merge — post-merge CI; только затем переход к следующей задаче по roadmap.
+
+
+## 5.39. Exact-head CI #1260 confirmation and review handoff — 2026-12-07
+
+- Повторно проверен CI #1260 / run `47884302542`: статус `completed / success` на точном PR head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`; base `main` — `59dff44af7cb13237477187767cfd9ba7d6c1387`.
+- Единственный job `Typecheck, tests and build` завершился SUCCESS; все обязательные шаги SUCCESS: TypeScript check, server tests, browser acceptance tests, production build, upload browser test evidence.
+- Artifact `w1-f-client-session-isolation-playwright`, ID `16088532838`, size 214810 bytes, SHA-256 `89f704880bb6b945aee9faa9e4b5995ec33a460b68905b5f842e57e10d7247e5`, expires `2026-12-21T17:55:16Z`.
+- PR #30 остаётся OPEN / `merged=false`; head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`, mergeable без конфликтов; `main` не изменён. Merge не выполнялся.
+- Статус задачи остаётся `READY_FOR_REVIEW`. Успешный CI подтверждает bounded package на указанном head, но не повышает AC-CR-SYNC-003 / NEXORA-AT-122 до полного нормативного verified и не означает Wave 1 / production readiness.
+- Решение о тестовом deployment на Vercel не принято и deployment не выполнялся; владелец решил продолжить работу без развёртывания. Deployment остаётся вне текущего scope.
+- **Следующий разрешённый шаг:** review PR #30 и отдельное явное подтверждение владельца перед merge. После merge — post-merge CI; только затем переход к следующей задаче roadmap.
