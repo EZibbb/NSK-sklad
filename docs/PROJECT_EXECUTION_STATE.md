@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — IN_PROGRESS; PR #30 открыт, CI #1250 выявил два timeout в новых AT-122 browser tests. Исправление тестовой синхронизации внесено в рабочую ветку; требуется повторный CI.
+- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — IN_PROGRESS; PR #30 открыт, CI #1250 и #1252 выявили ошибки selectors в новых AT-122 browser tests. Исправление навигационного matcher внесено; ожидается повторный CI.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -2255,6 +2255,15 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Корректировка e2e/session-isolation.spec.ts: обе release mutation responses теперь удерживаются до запуска двух независимых UI actions; после освобождения обеих mutations возникают два конкурирующих snapshot GET, первый удерживается, второй завершается первым. Selector приведён к фактической метке Sidebar. Изменён только E2E test file; runtime scope не расширялся.
 - Fix commit: 9afd36cfebd4efd1cf76f8bb6f594118c1061052; новый test blob 887ecad7a131fd6426867a4d5001828972f96c5a. После commit GitHub fetch подтвердил gate helpers и selector; полный CI для этого commit ещё ожидается.
 - Статус задачи остаётся IN_PROGRESS. AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Следующий шаг: повторно проверить CI на актуальном PR head; не выполнять merge без отдельного подтверждения.
+
+#### Проверка CI #1252 и исправление navigation matcher — 2026-12-07
+
+- CI #1252 / run 47834066874 завершился FAILURE на PR head 1aff00b7c24fe1e344d8b62dab45c12ac985c806. TypeScript SUCCESS; server/store/auth tests SUCCESS (133); Playwright 7 passed / 2 failed; build SKIPPED; evidence upload SUCCESS. CI #1251 на предшествующем test commit 9afd36cfebd4efd1cf76f8bb6f594118c1061052 отменён новым запуском после docs commit.
+- Причина обоих AT-122 timeout установлена по Playwright error-context artifact: доступное имя nav-кнопки — "Резервы 2" (label + dynamic count), а не точная строка "Резервы". Поэтому exact:true исключал реальную кнопку. Предыдущий regex matcher также был неверен, так как ожидал несуществующий текст "Резервы под заказы".
+- Artifact #1252: w1-f-client-session-isolation-playwright, ID 16066253903, SHA-256 cb965d9b6c5fa558ce228688ffb88a2790bbe51a73b8da93e2622b4737cd003b. Error-context snapshot подтверждает, что Sidebar отображалась и содержала кнопку "Резервы 2"; оба теста падали только на matcher.
+- Исправление: оба AT-122 теста выбирают кнопку внутри navigation "Разделы склада" по regex /^Резервы\s/, учитывая счётчик. Изменён только e2e/session-isolation.spec.ts; production/runtime код не менялся.
+- Fix commit: 7e70443a2c694a6ebc39e30ed678ffe7964a16cd; test blob SHA 279154ad2bd2432c1f28a8de081c7a5d82d62182. После записи выполнен fetch; оба selectors проверены.
+- Задача остаётся IN_PROGRESS; AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Следующий шаг: проверить CI на новом PR head; merge в main не выполнять без отдельного разрешения.
 
 #### Definition of Done
 
