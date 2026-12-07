@@ -20,10 +20,11 @@ import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
 const ACTOR = { actorName: 'Тест', actorRole: 'admin' as const };
 
-function makeStore(): { store: WarehouseStore; cleanup: () => void } {
+function makeStore(): { store: WarehouseStore; dbPath: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-test-'));
-  const store = new WarehouseStore(path.join(dir, 'test.sqlite'));
-  return { store, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  const dbPath = path.join(dir, 'test.sqlite');
+  const store = new WarehouseStore(dbPath);
+  return { store, dbPath, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
 function seedProduct(store: WarehouseStore, sku: string, stock: { msk: number; spb: number; rov: number }) {
@@ -2504,10 +2505,21 @@ console.log('Тесты склада (SQLite):');
 
   // W1-WH-GRANTS-01: migration, lifecycle, offboarding and both-end transfer enforcement.
   {
-    const { store, cleanup } = makeStore();
+    const { store, dbPath, cleanup } = makeStore();
     const product = seedProduct(store, 'GRANT-TRANSFER-1', { msk: 12, spb: 0, rov: 0 });
+    const db = new Database(dbPath);
+    db.pragma('foreign_keys = ON');
     try {
-      test('migration 0011 creates tenant-bound warehouse grants', () => assert.deepEqual(store.listWarehouseGrants('usr-storekeeper'), []));
+      test('migration 0011 creates tenant-bound warehouse grants and partial active uniqueness', () => {
+        assert.ok(db.prepare("SELECT id FROM _migrations WHERE id = '0011_warehouse_grants'").get());
+        assert.deepEqual(db.pragma('foreign_key_check'), []);
+        const fks = db.pragma('foreign_key_list(warehouse_grants)') as Array<{ table: string; from: string; to: string }>;
+        assert.ok(fks.some((fk) => fk.table === 'memberships' && fk.from === 'membership_id'));
+        assert.ok(fks.some((fk) => fk.table === 'warehouses' && fk.from === 'warehouse_id'));
+        const indexes = db.pragma('index_list(warehouse_grants)') as Array<{ name: string; unique: number; partial: number }>;
+        assert.ok(indexes.some((index) => index.name === 'idx_warehouse_grants_one_active' && index.unique === 1 && index.partial === 1));
+        assert.deepEqual(store.listWarehouseGrants('usr-storekeeper'), []);
+      });
       const sourceGrant = store.grantWarehouseAccess({
         membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'Работа с исходным складом',
         actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
@@ -2537,7 +2549,7 @@ console.log('Тесты склада (SQLite):');
         }), (error) => error instanceof HttpError && error.status === 403);
         assert.deepEqual(store.getProducts().find((item) => item.id === product.id)!.warehouses, before.warehouses);
         assert.equal(store.getSnapshot().transfers.length, 0);
-        assert.equal(store.getSnapshot().ledger.length, ledgerBefore);
+        assert.equal(store.getSnapshot().ledgerCount, ledgerBefore);
       });
       const dest = store.grantWarehouseAccess({
         membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'Работа с целевым складом',
@@ -2607,7 +2619,7 @@ console.log('Тесты склада (SQLite):');
         const events = store.queryLedgerPaginated({ limit: 200 }).items.filter((entry) => entry.details.includes('назначение склада') || entry.details.includes('Назначен склад'));
         assert.ok(events.length >= 4); assert.ok(events.every((entry) => entry.actorId === 'usr-director'));
       });
-    } finally { store.close(); cleanup(); }
+    } finally { db.close(); store.close(); cleanup(); }
   }
 
 });
