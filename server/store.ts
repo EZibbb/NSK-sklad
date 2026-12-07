@@ -2526,6 +2526,11 @@ export class WarehouseStore {
     return row;
   }
 
+  listCatalogExportStorageKeys(): string[] {
+    return (this.db.prepare('SELECT storage_key FROM export_jobs WHERE storage_key IS NOT NULL')
+      .all() as Array<{ storage_key: string }>).map((row) => row.storage_key);
+  }
+
   listCatalogExportTenantIds(): string[] {
     return (this.db.prepare("SELECT DISTINCT tenant_id FROM export_jobs WHERE state IN ('succeeded', 'expired', 'failed', 'cancelled')")
       .all() as Array<{ tenant_id: string }>).map((row) => row.tenant_id);
