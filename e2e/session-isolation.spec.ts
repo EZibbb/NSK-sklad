@@ -683,7 +683,7 @@ test('AT-127 bounded UI resource states expose loading, safe errors, empty and r
   await expect(page.getByText('Записей об изменениях курса пока нет.')).toBeVisible();
   await expect(page.getByText('Записей пока нет.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Журнал движения и аудита' }).click();
+  await page.getByRole('navigation', { name: 'Разделы склада' }).getByRole('button', { name: /^Движение и аудит\\s/ }).click();
   await Promise.all([gates.actors.started, gates.ledger.started]);
   await expect(page.getByRole('option', { name: 'Загрузка сотрудников...' })).toBeAttached();
   await expect(page.getByText('Загрузка записей журнала...')).toBeVisible();
