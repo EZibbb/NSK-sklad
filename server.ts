@@ -470,6 +470,70 @@ function startCatalogExportWorkers(): void {
 async function startServer(): Promise<void> {
   const app = express();
   app.set('trust proxy', 1);
+  // Assign one server-generated correlation ID before body parsing and route handling.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestId = crypto.randomUUID();
+    res.locals.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    const sendJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (res.statusCode < 400) return sendJson(body);
+      const record = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+      const nestedError = record.error && typeof record.error === 'object'
+        ? record.error as Record<string, unknown> : undefined;
+      const rawMessage = typeof record.error === 'string' ? record.error
+        : typeof nestedError?.message === 'string' ? nestedError.message
+          : typeof record.message === 'string' ? record.message : undefined;
+      const status = res.statusCode;
+      const codeByStatus: Record<number, string> = {
+        400: 'VALIDATION_ERROR',
+        401: 'AUTH_REQUIRED',
+        403: 'FORBIDDEN',
+        404: 'NOT_FOUND',
+        409: 'STATE_CONFLICT',
+        413: 'PAYLOAD_TOO_LARGE',
+        415: 'UNSUPPORTED_MEDIA_TYPE',
+        422: 'BUSINESS_RULE_VIOLATION',
+        429: 'RATE_LIMITED',
+        503: 'SERVICE_UNAVAILABLE',
+      };
+      const candidateCode = typeof record.code === 'string' ? record.code
+        : typeof nestedError?.code === 'string' ? nestedError.code : undefined;
+      const code = candidateCode && /^[A-Z][A-Z0-9_]{1,63}$/.test(candidateCode)
+        ? candidateCode
+        : codeByStatus[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
+      const safeMessage = status >= 500 ? 'Внутренняя ошибка сервера'
+        : status === 404 ? 'Ресурс не найден'
+          : rawMessage ?? (status === 401 ? 'Требуется авторизация сессии'
+            : status === 403 ? 'Недостаточно прав' : 'Не удалось выполнить запрос');
+      const rawFieldErrors = Array.isArray(record.fieldErrors) ? record.fieldErrors
+        : Array.isArray(nestedError?.fieldErrors) ? nestedError.fieldErrors : [];
+      const fieldErrors = rawFieldErrors.flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const field = (item as Record<string, unknown>).field;
+        const fieldCode = (item as Record<string, unknown>).code;
+        const message = (item as Record<string, unknown>).message;
+        if (typeof field !== 'string' || typeof fieldCode !== 'string' || typeof message !== 'string') return [];
+        return [{ field: field.slice(0, 160), code: fieldCode.slice(0, 64), message: message.slice(0, 500) }];
+      });
+      const rawRetryAfter = nestedError?.retryAfterSeconds ?? record.retryAfterSeconds;
+      const headerRetryAfter = Number(res.getHeader('Retry-After'));
+      const retryAfterSeconds = typeof rawRetryAfter === 'number' && Number.isFinite(rawRetryAfter) && rawRetryAfter >= 0
+        ? Math.floor(rawRetryAfter)
+        : Number.isFinite(headerRetryAfter) && headerRetryAfter >= 0 && res.getHeader('Retry-After') !== undefined
+          ? Math.floor(headerRetryAfter) : null;
+      return sendJson({
+        error: {
+          code,
+          message: safeMessage,
+          requestId,
+          fieldErrors,
+          retryAfterSeconds,
+        },
+      });
+    }) as Response['json'];
+    next();
+  });
   app.use(express.json({ limit: '5mb' }));
 
   startCatalogExportWorkers();
@@ -1599,6 +1663,18 @@ async function startServer(): Promise<void> {
       res.json(result);
     },
   );
+
+  // Test-only fault injection is unavailable in normal application startup.
+  if (process.env.NODE_ENV === 'test' && process.env.OPTICSTOCK_API_ONLY === '1') {
+    app.get('/api/__test/error', () => {
+      throw new Error('synthetic stack secret must never reach the client');
+    });
+  }
+
+  // Keep unknown API routes inside the same JSON error contract.
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Ресурс не найден' });
+  });
 
   // Error handler
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

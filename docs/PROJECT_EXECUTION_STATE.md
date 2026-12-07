@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `work/w1-snapshot-request-order-01` (PR #30 закрыт после squash merge; ветка сохранена до отдельной проверки очистки)  
+**Рабочая ветка:** `work/w1-api-error-contract-01` (изолированная ветка текущего пакета; предыдущая `work/w1-snapshot-request-order-01` сохранена до отдельной проверки очистки)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,8 +13,8 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** `W1-API-ERROR-CONTRACT-01` — PLANNED; подготовлен bounded proposal для нормализации API error envelope в рамках W1-C. Реализация не одобрена и не начата. Предыдущая `W1-SNAPSHOT-REQUEST-ORDER-01` закрыта как DONE_VERIFIED только в bounded scope; PR #30 merged commit `ccc3f449f7f92f83e596e05991a5640cdacfe9ad`, post-merge CI #1262 SUCCESS. `AC-CR-SYNC-003` / `NEXORA-AT-122` остаются открытыми.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17). Текущая задача W1-API-ERROR-CONTRACT-01 = PLANNED (owner approval for implementation pending).
+- **Текущая задача:** `W1-API-ERROR-CONTRACT-01` — IN_PROGRESS; владелец явно одобрил bounded implementation package 2026-12-07; работа ведётся в `work/w1-api-error-contract-01` от `main` commit `4982e720638374975e5f57482b3aea82a59d0919`. Предыдущая `W1-SNAPSHOT-REQUEST-ORDER-01` закрыта как DONE_VERIFIED только в bounded scope; PR #30 merged commit `ccc3f449f7f92f83e596e05991a5640cdacfe9ad`, post-merge CI #1262 SUCCESS. `AC-CR-SYNC-003` / `NEXORA-AT-122` остаются открытыми.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17). Текущая задача W1-API-ERROR-CONTRACT-01 = IN_PROGRESS (owner approved exact bounded package; implementation branch `work/w1-api-error-contract-01`).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
@@ -2427,3 +2427,50 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - **Status:** `PLANNED` — source/spec reconciliation sufficient to select the package; implementation is NOT approved and NOT started. No branch, source changes, tests or build were created/run for this package.
 - **Next permitted step:** owner review and explicit approval of this exact bounded implementation package. After approval, create an isolated branch from current `main`, implement only the listed scope, run the specified tests/CI, and open a PR; do not merge without separate explicit confirmation.
 
+
+
+## 5.42. Owner approval and implementation start — W1-API-ERROR-CONTRACT-01 — 2026-12-07
+
+- Владелец явно согласовал предложенный bounded implementation package W1-API-ERROR-CONTRACT-01; разрешение относится только к перечисленному scope, а не ко всему W1-C.
+- Перед началом повторно прочитаны обязательный PROJECT_WORK_PROTOCOL.md (blob SHA c3c85dd74634c02a5d0f9e806e484011010f44d6) и текущий журнал. Сверены unified roadmap (Wave 1 build item 3), Master Specification §7, SPEC-006 §§5/13, SPEC-002 AC-CR-SYNC-008, SPEC-015 NEXORA-AT-127, SPEC-016 F-IDENTITY / F-SECURITY и применимые domain overlays.
+- Нормативная трассировка: Wave 1 → Master Specification §7 → AC-CR-SYNC-008 (bounded error-envelope/parser slice only; baseline remains PARTIAL) → NEXORA-AT-127 (bounded envelope/parser assertions only; full test remains DESIGN_COMPLETE_BLOCKED) → F-IDENTITY / F-SECURITY and relevant F-STOCK / F-TRANSFER / F-RESERVATION overlays where applicable.
+- Подтверждённые нормативные детали: SPEC-006 §5 defines stable HTTP/code meanings and the nested error DTO error.code/message/requestId/fieldErrors/retryAfterSeconds; §13 mandates server-generated requestId and the envelope for auth, validation, upload/download and job routes, safe field errors, and no sensitive-value echo. HTTP status remains authoritative.
+- Source baseline (main at start): server.ts blob 4195eb7f922ee267f02c467f1928bb6c6149a6aa; shared/types.ts fa3e4f8e570ecd1d980ca2c1e212dca980bdb42e; src/api.ts ff5e359f2dc79aeb27fda90fa1c507a8bb01d8ac; server/auth.integration.test.ts 38b3574da05462c9bc6dc23bad6e585222dcccee; e2e/session-isolation.spec.ts b308b2fb36222cc28594336309c03c47f5ea72c8.
+- Branch work/w1-api-error-contract-01 created from exact current main commit 4982e720638374975e5f57482b3aea82a59d0919; main is not modified by implementation.
+- Approved files only: server.ts, shared/types.ts, src/api.ts, server/auth.integration.test.ts, e2e/session-isolation.spec.ts, and this journal.
+- Definition of Done: server-generated requestId and normalized stable error envelope for handled API errors; safe fallback for 5xx; typed client error retaining HTTP status/code/requestId/fieldErrors/retryAfterSeconds; shared parsing for JSON and raw CSV errors; direct HTTP assertions for representative 400/401/403/404/409/429/5xx and correlation/uniqueness; browser/client assertions for valid/malformed/unknown envelopes and sensitive-detail suppression; existing success response shapes and session-generation protections unchanged; exact-head CI green.
+- Out of scope unchanged: durable idempotency/operationId, expectedVersion/If-Match, automatic retry/reconciliation, business/domain semantics, DB/schema/migrations, audit retention/tamper evidence, auth transport/impersonation policy, Wave 2/3, production data, Vercel/production deployment, and merge without separate owner confirmation.
+- Initial status: IN_PROGRESS. No source changes or tests have yet been recorded in this entry. Full AC-CR-SYNC-008 / NEXORA-AT-127 statuses will not be promoted by this bounded package.
+- Next step: implement and verify only the approved server/shared-type/client/test files on this branch, then update this same journal with exact commits, blob SHAs, CI evidence, residual risks and the next permitted step.
+
+## 5.43. Bounded API error contract implementation — source and test changes — 2026-12-07
+
+- Реализована первая версия утверждённого bounded package только в разрешённых файлах:
+  - server.ts: request middleware генерирует серверный UUID для каждого запроса, отдаёт X-Request-Id и нормализует JSON-ошибки в единый nested error envelope; HTTP status остаётся authoritative; 5xx message безопасен; сохраняются валидные machine codes; fieldErrors ограничиваются и нормализуются; retryAfterSeconds берётся из DTO/Retry-After; неизвестные /api маршруты получают JSON 404; test-only fault route доступен только при NODE_ENV=test и OPTICSTOCK_API_ONLY=1.
+  - shared/types.ts: добавлены ApiFieldError, ApiErrorEnvelope и ApiErrorResponse.
+  - src/api.ts: добавлены ApiError и parseApiErrorResponse; JSON API и raw CSV download используют общий parser; сохраняются status/code/requestId/fieldErrors/retryAfterSeconds; malformed/unknown error payloads используют безопасные fallback; 5xx response body не отображается пользователю. HTTP 422 code согласован со SPEC-006 как BUSINESS_RULE_VIOLATION.
+  - server/auth.integration.test.ts: добавлены client parser assertions (valid, unknown code, malformed/unsafe 5xx), HTTP envelope assertions для 400/401/403/404/409/429/500, correlation header/body equality и уникальность requestId; старые assertions обновлены на nested DTO.
+  - e2e/session-isolation.spec.ts: добавлен browser-side import реального client module и проверки сохранения status/code/requestId/fieldErrors и безопасного 5xx fallback.
+- Файлы проверены повторным fetch после каждого update. Текущие blob SHA:
+  - server.ts: c8bd5c782aa03de8eab9f4241e7a72e431843716
+  - shared/types.ts: c53774f8b1ec27ca4609baf9d5ed2b5cc1d9472d
+  - src/api.ts: 5d2dd347908152499474044ccc1571e1984fe1bf
+  - server/auth.integration.test.ts: 15bce038a6012fbe34e7ae6c8ff6031e8ce0bf3e
+  - e2e/session-isolation.spec.ts: 3d339c9911a3a5a43e60ca79af45828fa2da97e9
+- Implementation commits (sequential, branch-local): shared types 722edd72c4fab9f170e7a70fc02e89fe65f8644d; server middleware 0b6329349de3a25075c81532e3a1210eeed32161; client parser e89e827ed711cbb905b38e401b059d29e75ef28e; client import correction 2989361b040d25fb67e6730e7b6c7a23a25a305d; types comment correction 2a24b3e0cdd6058bdfca66e8317ec0a47e46cabd; HTTP/client tests aeaa66009bc845b47704c5224bc28cb7c1675eac; browser parser test 69bc67d3d658fec0fa5a9059f5b4327522a52348; SPEC-006 422 mapping correction server ab9dea440626691a6592dad45cdcf2d3136f76a0.
+- Current branch head at this checkpoint: ab9dea440626691a6592dad45cdcf2d3136f76a0. Start point remains main 4982e720638374975e5f57482b3aea82a59d0919. No main, DB, migration, production data or deployment changes.
+- Verification so far: GitHub fetch/post-write content verification only. Local test/build execution is unavailable in this repository-only workflow; CI is the executable verification gate and has not yet run for this branch. Do not claim tests pass until exact-head CI evidence exists.
+- Residual verification items: confirm TypeScript compatibility of Express res.json wrapper; confirm all existing integration expectations and Playwright browser import work in CI; verify 5xx suppression and route ordering under actual runtime.
+- Status remains IN_PROGRESS. AC-CR-SYNC-008 remains PARTIAL; full NEXORA-AT-127 remains DESIGN_COMPLETE_BLOCKED. No PR merge or deployment is authorized.
+- Next permitted step: open a review PR from this branch to main to trigger the repository CI, inspect all CI steps and artifacts, fix only failures within the approved scope, and update this journal with exact evidence. PR merge still requires separate explicit owner confirmation.
+
+
+## 5.44. CI #1265 TypeScript failure and bounded correction — 2026-12-07
+
+- PR #31 CI #1265 / run 47890687358 на head 3849e1164d0ca907e297154cedd9fc71a2ba1ec2 завершился FAILURE на шаге TypeScript check. До проверки TypeScript успешно завершились setup, checkout, Node.js, dependency install и Chromium install; server tests, browser tests и build были skipped из-за fail-fast.
+- Точная ошибка из job log: e2e/session-isolation.spec.ts(489,35): TS2307 — TypeScript не смог разрешить статический module specifier /src/api.ts внутри page.evaluate.
+- Исправление ограничено только e2e/session-isolation.spec.ts: browser test теперь формирует URL через new URL('/src/api.ts', window.location.origin) и выполняет динамический import(moduleUrl) с vite-ignore. Сам client parser и scope проверок сохранены; тест не удалён и не ослаблен.
+- Post-write fetch подтвердил обновлённый e2e blob SHA c3b8cb9122c332f6847d727a9f3c7619c93f75c0. Исправление commit 84587184c56413cea13455d2792ad82f174b7286.
+- Текущий branch head после исправления: 84587184c56413cea13455d2792ad82f174b7286. Journal update выполняется отдельным commit и после него требуется повторный exact-head CI.
+- Статус остаётся IN_PROGRESS. CI #1265 не прошёл; серверные тесты, Playwright и build на этом run не запускались. Нельзя объявлять package verified.
+- Следующий шаг: обновить PR head journal evidence и дождаться повторного CI; при новых ошибках исправлять только в согласованном scope.

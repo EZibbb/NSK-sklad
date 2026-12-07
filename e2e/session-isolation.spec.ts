@@ -483,6 +483,47 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('A private inventory', { exact: true })).toHaveCount(0);
   });
 
+  test('W1-API-ERROR-CONTRACT-01: browser client preserves safe API error metadata', async ({ page }) => {
+    await page.goto('/');
+    const result = await page.evaluate(async () => {
+      const moduleUrl = new URL('/src/api.ts', window.location.origin).href;
+      const client = await import(/* @vite-ignore */ moduleUrl);
+      const validResponse = new Response(JSON.stringify({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid field',
+          requestId: 'browser-request-1',
+          fieldErrors: [{ field: 'name', code: 'REQUIRED', message: 'Name is required' }],
+          retryAfterSeconds: null,
+        },
+      }), { status: 400, headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'browser-request-1' } });
+      const valid = await client.parseApiErrorResponse(validResponse);
+      const unsafeResponse = new Response(JSON.stringify({
+        error: { code: 'INTERNAL_ERROR', message: 'stack trace secret token=abc', requestId: 'browser-request-2' },
+      }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      const unsafe = await client.parseApiErrorResponse(unsafeResponse);
+      return {
+        status: valid.status,
+        code: valid.code,
+        requestId: valid.requestId,
+        fieldErrors: valid.fieldErrors,
+        retryAfterSeconds: valid.retryAfterSeconds,
+        serverFailureStatus: unsafe.status,
+        serverFailureMessage: unsafe.message,
+        serverFailureCode: unsafe.code,
+      };
+    });
+    expect(result.status).toBe(400);
+    expect(result.code).toBe('VALIDATION_ERROR');
+    expect(result.requestId).toBe('browser-request-1');
+    expect(result.fieldErrors).toEqual([{ field: 'name', code: 'REQUIRED', message: 'Name is required' }]);
+    expect(result.retryAfterSeconds).toBeNull();
+    expect(result.serverFailureStatus).toBe(500);
+    expect(result.serverFailureCode).toBe('INTERNAL_ERROR');
+    expect(result.serverFailureMessage).toBe('Внутренняя ошибка сервера');
+    expect(result.serverFailureMessage).not.toContain('secret');
+  });
+
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
     const mocks = await installSessionMocks(page, 200);
     await page.goto('/');

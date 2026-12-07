@@ -1,5 +1,23 @@
 export type RoleId = 'manager' | 'storekeeper' | 'admin';
 
+export interface ApiFieldError {
+  field: string;
+  code: string;
+  message: string;
+}
+
+export interface ApiErrorEnvelope {
+  code: string;
+  message: string;
+  requestId: string;
+  fieldErrors: ApiFieldError[];
+  retryAfterSeconds: number | null;
+}
+
+export interface ApiErrorResponse {
+  error: ApiErrorEnvelope;
+}
+
 /** Server-derived identity scope. Never accept these values as client authority. */
 export interface ServerIdentityContext {
   userId: string;
