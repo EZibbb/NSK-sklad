@@ -2355,6 +2355,24 @@ export class WarehouseStore {
     return this.getCatalogExportJob(params.jobId, params.requesterMembershipId, params.requesterRole)!;
   }
 
+  recordDeniedCatalogExport(params: {
+    actorMembershipId: string; actorRole: RoleId; requestedWarehouseIds?: string[];
+    filters?: { search?: string; category?: string }; reason: string;
+  }): void {
+    this.writeExportAudit({
+      actorMembershipId: params.actorMembershipId,
+      actorRole: params.actorRole,
+      eventType: 'denied',
+      exportKind: params.actorRole === 'storekeeper' ? 'warehouse_operational' : 'catalog_full',
+      warehouseIds: params.requestedWarehouseIds ?? [],
+      filtersJson: JSON.stringify({
+        search: String(params.filters?.search ?? '').slice(0, 200),
+        category: String(params.filters?.category ?? '').slice(0, 120),
+      }),
+      outcome: params.reason.slice(0, 120),
+    });
+  }
+
   private writeExportAudit(params: {
     jobId?: string | null; actorMembershipId?: string | null; actorRole: string;
     eventType: string; exportKind: string; warehouseIds: string[];
