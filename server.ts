@@ -242,6 +242,8 @@ function ensurePrivateExportDirectory(): void {
 }
 
 function safeExportJobDto(row: Record<string, unknown>) {
+  const warehouseIds = JSON.parse(String(row.warehouse_ids_json ?? '[]')) as string[];
+  const operational = row.export_kind === 'warehouse_operational';
   return {
     jobId: row.job_id,
     state: row.state,
@@ -254,6 +256,13 @@ function safeExportJobDto(row: Record<string, unknown>) {
     byteSize: row.byte_size,
     errorCode: row.error_code,
     schemaVersion: row.schema_version,
+    purpose: operational ? 'read-only warehouse operations' : 'authorized tenant catalogue',
+    exportKind: row.export_kind,
+    warehouseIds,
+    archivePolicy: 'active-products-only',
+    fields: operational
+      ? ['sku', 'name', 'category', 'subcategory', 'minStock', 'grantedWarehouse.stock', 'grantedWarehouse.transit', 'grantedWarehouse.reserve']
+      : ['sku', 'name', 'category', 'subcategory', 'pricesUsd.*', 'selectedWarehouse.stock', 'selectedWarehouse.transit', 'selectedWarehouse.reserve'],
   };
 }
 
