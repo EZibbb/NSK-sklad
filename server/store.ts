@@ -2289,6 +2289,281 @@ export class WarehouseStore {
     return { items: filtered.slice(offset, offset + limit), total, page, limit, totalPages };
   }
 
+
+  createCatalogExportJob(params: {
+    jobId: string; requesterMembershipId: string; requesterRole: RoleId;
+    operationId: string; payloadHash: string; filters: { search?: string; category?: string };
+    requestedWarehouseIds?: string[];
+  }): Record<string, unknown> {
+    const member = this.db.prepare(`
+      SELECT role, status FROM memberships WHERE tenant_id = ? AND membership_id = ?
+    `).get(this.tenantId, params.requesterMembershipId) as { role: string; status: string } | undefined;
+    if (!member || member.status !== 'active' || member.role !== params.requesterRole) {
+      throw new HttpError(403, 'Активное членство для экспорта не подтверждено');
+    }
+    if (params.requesterRole !== 'admin' && params.requesterRole !== 'storekeeper') {
+      throw new HttpError(403, 'Экспорт для этой роли запрещён');
+    }
+    const available = params.requesterRole === 'admin'
+      ? this.listWarehouses().filter((w) => w.isActive)
+      : this.listWarehousekeeperWarehouses(params.requesterMembershipId);
+    const requested = params.requestedWarehouseIds;
+    const warehouseIds = requested === undefined
+      ? available.map((w) => w.id)
+      : [...new Set(requested)];
+    const allowed = new Set(available.map((w) => w.id));
+    if (warehouseIds.length === 0 || warehouseIds.some((id) => !allowed.has(id))) {
+      throw new HttpError(403, 'Запрошен склад вне разрешённой области экспорта');
+    }
+    const filters = {
+      search: String(params.filters.search ?? '').trim().slice(0, 200),
+      category: String(params.filters.category ?? '').trim().slice(0, 120),
+    };
+    const exportKind = params.requesterRole === 'admin' ? 'catalog_full' : 'warehouse_operational';
+    const filtersJson = JSON.stringify(filters);
+    const warehousesJson = JSON.stringify(warehouseIds);
+    const existing = this.db.prepare(`
+      SELECT * FROM export_jobs WHERE tenant_id = ? AND requester_membership_id = ? AND operation_id = ?
+    `).get(this.tenantId, params.requesterMembershipId, params.operationId) as Record<string, unknown> | undefined;
+    if (existing) {
+      if (existing.payload_hash !== params.payloadHash) {
+        throw new HttpError(409, 'Ключ операции уже использован с другим содержимым');
+      }
+      return existing;
+    }
+    const activeCount = (this.db.prepare(`
+      SELECT COUNT(*) AS c FROM export_jobs WHERE tenant_id = ? AND state IN ('queued', 'running')
+    `).get(this.tenantId) as { c: number }).c;
+    if (activeCount >= 2) throw new HttpError(429, 'Достигнут лимит активных экспортов для организации');
+    const now = new Date().toISOString();
+    this.db.prepare(`
+      INSERT INTO export_jobs (
+        job_id, tenant_id, requester_membership_id, requester_role, export_kind,
+        filters_json, warehouse_ids_json, schema_version, operation_id, payload_hash,
+        state, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'catalog-export-v1', ?, ?, 'queued', ?, ?)
+    `).run(params.jobId, this.tenantId, params.requesterMembershipId, params.requesterRole,
+      exportKind, filtersJson, warehousesJson, params.operationId, params.payloadHash, now, now);
+    this.writeExportAudit({
+      jobId: params.jobId, actorMembershipId: params.requesterMembershipId,
+      actorRole: params.requesterRole, eventType: 'requested', exportKind,
+      warehouseIds, filtersJson, outcome: 'queued',
+    });
+    return this.getCatalogExportJob(params.jobId, params.requesterMembershipId, params.requesterRole)!;
+  }
+
+  private writeExportAudit(params: {
+    jobId?: string | null; actorMembershipId?: string | null; actorRole: string;
+    eventType: string; exportKind: string; warehouseIds: string[];
+    filtersJson: string; outcome: string; rowCount?: number | null; byteSize?: number | null;
+  }): void {
+    this.db.prepare(`
+      INSERT INTO export_audit (
+        tenant_id, job_id, actor_membership_id, actor_role, event_type, export_kind,
+        warehouse_scope_json, filters_json, schema_version, row_count, byte_size, outcome, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'catalog-export-v1', ?, ?, ?, ?)
+    `).run(this.tenantId, params.jobId ?? null, params.actorMembershipId ?? null, params.actorRole,
+      params.eventType, params.exportKind, JSON.stringify(params.warehouseIds), params.filtersJson,
+      params.rowCount ?? null, params.byteSize ?? null, params.outcome, new Date().toISOString());
+  }
+
+  getCatalogExportJob(jobId: string, requesterMembershipId: string, requesterRole: RoleId): Record<string, unknown> | null {
+    const row = this.db.prepare('SELECT * FROM export_jobs WHERE tenant_id = ? AND job_id = ?')
+      .get(this.tenantId, jobId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    if (row.requester_membership_id !== requesterMembershipId && requesterRole !== 'admin') {
+      throw new HttpError(404, 'Задание экспорта не найдено');
+    }
+    return row;
+  }
+
+  claimNextCatalogExportJob(): Record<string, unknown> | null {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const lease = new Date(now.getTime() + 150_000).toISOString();
+    const tx = this.db.transaction(() => {
+      const row = this.db.prepare(`
+        SELECT * FROM export_jobs WHERE state = 'queued' AND attempt_count < 3
+        ORDER BY created_at ASC LIMIT 1
+      `).get() as Record<string, unknown> | undefined;
+      if (!row) return null;
+      const updated = this.db.prepare(`
+        UPDATE export_jobs SET state = 'running', attempt_count = attempt_count + 1,
+          started_at = COALESCE(started_at, ?), updated_at = ?, lease_until = ?
+        WHERE tenant_id = ? AND job_id = ? AND state = 'queued'
+      `).run(nowIso, nowIso, lease, row.tenant_id, row.job_id);
+      if (updated.changes !== 1) return null;
+      return this.db.prepare('SELECT * FROM export_jobs WHERE tenant_id = ? AND job_id = ?')
+        .get(row.tenant_id, row.job_id) as Record<string, unknown>;
+    });
+    return tx.immediate();
+  }
+
+  getCatalogExportJobForWorker(tenantId: string, jobId: string): Record<string, unknown> | null {
+    return this.db.prepare('SELECT * FROM export_jobs WHERE tenant_id = ? AND job_id = ?')
+      .get(tenantId, jobId) as Record<string, unknown> | null;
+  }
+
+  completeCatalogExportJob(params: {
+    tenantId: string; jobId: string; storageKey: string; rowCount: number;
+    byteSize: number; sha256: string;
+  }): void {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+    const tx = this.db.transaction(() => {
+      const job = this.getCatalogExportJobForWorker(params.tenantId, params.jobId);
+      if (!job || job.state !== 'running') return;
+      this.db.prepare(`
+        UPDATE export_jobs SET state = 'succeeded', updated_at = ?, finished_at = ?,
+          expires_at = ?, lease_until = NULL, progress_processed = ?, progress_total = ?,
+          row_count = ?, byte_size = ?, sha256 = ?, storage_key = ?, error_code = NULL
+        WHERE tenant_id = ? AND job_id = ? AND state = 'running'
+      `).run(nowIso, nowIso, expires, params.rowCount, params.rowCount, params.rowCount,
+        params.byteSize, params.sha256, params.storageKey, params.tenantId, params.jobId);
+      this.db.prepare(`
+        INSERT INTO export_audit (tenant_id, job_id, actor_membership_id, actor_role, event_type,
+          export_kind, warehouse_scope_json, filters_json, schema_version, row_count, byte_size, outcome, created_at)
+        VALUES (?, ?, ?, ?, 'succeeded', ?, ?, ?, 'catalog-export-v1', ?, ?, 'complete', ?)
+      `).run(params.tenantId, params.jobId, job.requester_membership_id, job.requester_role,
+        job.export_kind, job.warehouse_ids_json, job.filters_json, params.rowCount, params.byteSize, nowIso);
+    });
+    tx.immediate();
+  }
+
+  failCatalogExportJob(tenantId: string, jobId: string, errorCode: string): void {
+    const tx = this.db.transaction(() => {
+      const job = this.getCatalogExportJobForWorker(tenantId, jobId);
+      if (!job || job.state !== 'running') return;
+      const terminal = Number(job.attempt_count) >= 3;
+      const nextState = terminal ? 'failed' : 'queued';
+      const now = new Date().toISOString();
+      this.db.prepare(`
+        UPDATE export_jobs SET state = ?, updated_at = ?, finished_at = ?, lease_until = NULL, error_code = ?
+        WHERE tenant_id = ? AND job_id = ? AND state = 'running'
+      `).run(nextState, now, terminal ? now : null, errorCode, tenantId, jobId);
+      this.db.prepare(`
+        INSERT INTO export_audit (tenant_id, job_id, actor_membership_id, actor_role, event_type,
+          export_kind, warehouse_scope_json, filters_json, schema_version, outcome, created_at)
+        VALUES (?, ?, ?, ?, 'failed', ?, ?, ?, 'catalog-export-v1', ?, ?)
+      `).run(tenantId, jobId, job.requester_membership_id, job.requester_role,
+        job.export_kind, job.warehouse_ids_json, job.filters_json, terminal ? errorCode : 'retry:' + errorCode, now);
+    });
+    tx.immediate();
+  }
+
+  recoverInterruptedCatalogExportJobs(): void {
+    const now = new Date().toISOString();
+    this.db.prepare(`
+      UPDATE export_jobs SET state = CASE WHEN attempt_count >= 3 THEN 'failed' ELSE 'queued' END,
+        updated_at = ?, finished_at = CASE WHEN attempt_count >= 3 THEN ? ELSE NULL END,
+        lease_until = NULL, error_code = 'WORKER_RESTARTED'
+      WHERE state = 'running'
+    `).run(now, now);
+  }
+
+  cancelCatalogExportJob(jobId: string, membershipId: string, role: RoleId): boolean {
+    const job = this.getCatalogExportJob(jobId, membershipId, role);
+    if (!job || !['queued', 'running'].includes(String(job.state))) return false;
+    const now = new Date().toISOString();
+    const changed = this.db.prepare(`
+      UPDATE export_jobs SET state = 'cancelled', updated_at = ?, finished_at = ?, lease_until = NULL
+      WHERE tenant_id = ? AND job_id = ? AND state IN ('queued', 'running')
+    `).run(now, now, this.tenantId, jobId).changes;
+    if (changed) {
+      this.writeExportAudit({ jobId, actorMembershipId: membershipId, actorRole: role,
+        eventType: 'cancelled', exportKind: String(job.export_kind),
+        warehouseIds: JSON.parse(String(job.warehouse_ids_json)), filtersJson: String(job.filters_json), outcome: 'cancelled' });
+    }
+    return changed > 0;
+  }
+
+  issueCatalogExportGrant(params: { jobId: string; membershipId: string; role: RoleId; grantHash: string }): Record<string, unknown> {
+    const job = this.getCatalogExportJob(params.jobId, params.membershipId, params.role);
+    if (!job || job.state !== 'succeeded' || !job.sha256 || !job.expires_at || Date.parse(String(job.expires_at)) <= Date.now()) {
+      throw new HttpError(409, 'Файл экспорта больше недоступен');
+    }
+    const now = new Date();
+    const expires = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+    this.db.prepare(`
+      INSERT INTO export_download_grants (grant_hash, tenant_id, job_id, membership_id, artifact_sha256, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(params.grantHash, this.tenantId, params.jobId, params.membershipId, job.sha256, now.toISOString(), expires);
+    this.writeExportAudit({ jobId: params.jobId, actorMembershipId: params.membershipId, actorRole: params.role,
+      eventType: 'grant_issued', exportKind: String(job.export_kind),
+      warehouseIds: JSON.parse(String(job.warehouse_ids_json)), filtersJson: String(job.filters_json), outcome: 'grant_issued' });
+    return { expiresAt: expires };
+  }
+
+  consumeCatalogExportGrant(params: { jobId: string; membershipId: string; grantHash: string }): Record<string, unknown> | null {
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      const grant = this.db.prepare(`
+        SELECT g.*, j.storage_key, j.sha256, j.state, j.expires_at, j.export_kind,
+          j.warehouse_ids_json, j.filters_json, j.requester_role
+        FROM export_download_grants g JOIN export_jobs j
+          ON j.tenant_id = g.tenant_id AND j.job_id = g.job_id
+        WHERE g.grant_hash = ? AND g.tenant_id = ? AND g.job_id = ? AND g.membership_id = ?
+          AND g.consumed_at IS NULL AND g.revoked_at IS NULL AND g.expires_at > ?
+          AND j.state = 'succeeded' AND j.expires_at > ? AND g.artifact_sha256 = j.sha256
+      `).get(params.grantHash, this.tenantId, params.jobId, params.membershipId, now, now) as Record<string, unknown> | undefined;
+      if (!grant) return null;
+      const updated = this.db.prepare(`
+        UPDATE export_download_grants SET consumed_at = ?
+        WHERE grant_hash = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+      `).run(now, params.grantHash, now);
+      if (updated.changes !== 1) return null;
+      this.db.prepare(`
+        INSERT INTO export_audit (tenant_id, job_id, actor_membership_id, actor_role, event_type,
+          export_kind, warehouse_scope_json, filters_json, schema_version, row_count, byte_size, outcome, created_at)
+        SELECT tenant_id, job_id, ?, ?, 'downloaded', export_kind, warehouse_ids_json, filters_json,
+          schema_version, row_count, byte_size, 'downloaded', ?
+        FROM export_jobs WHERE tenant_id = ? AND job_id = ?
+      `).run(params.membershipId, String(grant.requester_role), now, this.tenantId, params.jobId);
+      return grant;
+    });
+    return tx.immediate();
+  }
+
+  listCatalogExportAudit(limit = 100): Array<Record<string, unknown>> {
+    return this.db.prepare(`
+      SELECT audit_id, job_id, actor_membership_id, actor_role, event_type, export_kind,
+        warehouse_scope_json, filters_json, schema_version, row_count, byte_size, outcome, created_at
+      FROM export_audit WHERE tenant_id = ? ORDER BY audit_id DESC LIMIT ?
+    `).all(this.tenantId, Math.min(500, Math.max(1, limit))) as Array<Record<string, unknown>>;
+  }
+
+  expireCatalogExportJobs(): string[] {
+    const now = new Date().toISOString();
+    const expired = this.db.prepare(`
+      SELECT job_id, storage_key, requester_membership_id, requester_role, export_kind,
+        warehouse_ids_json, filters_json FROM export_jobs
+      WHERE state = 'succeeded' AND expires_at <= ? AND storage_key IS NOT NULL
+    `).all(now) as Array<Record<string, unknown>>;
+    const tx = this.db.transaction(() => {
+      for (const job of expired) {
+        this.db.prepare(`
+          UPDATE export_jobs SET state = 'expired', storage_key = NULL, updated_at = ?
+          WHERE tenant_id = ? AND job_id = ? AND state = 'succeeded'
+        `).run(now, this.tenantId, job.job_id);
+        this.db.prepare(`
+          UPDATE export_download_grants SET revoked_at = ?
+          WHERE tenant_id = ? AND job_id = ? AND revoked_at IS NULL
+        `).run(now, this.tenantId, job.job_id);
+        this.writeExportAudit({ jobId: String(job.job_id), actorMembershipId: null,
+          actorRole: String(job.requester_role), eventType: 'expired', exportKind: String(job.export_kind),
+          warehouseIds: JSON.parse(String(job.warehouse_ids_json)), filtersJson: String(job.filters_json), outcome: 'expired' });
+      }
+      this.db.prepare(`
+        DELETE FROM export_jobs WHERE state IN ('expired', 'failed', 'cancelled') AND updated_at <= ?
+      `).run(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+      this.db.prepare('DELETE FROM export_audit WHERE tenant_id = ? AND created_at <= ?')
+        .run(this.tenantId, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+    });
+    tx.immediate();
+    return expired.map((job) => String(job.storage_key));
+  }
+
   getProducts(): Product[] {
     return this.assembleProducts();
   }
