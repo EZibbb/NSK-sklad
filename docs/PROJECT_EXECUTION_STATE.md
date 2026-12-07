@@ -1187,3 +1187,41 @@ UI/src files не требуются: текущий клиент продолж
 
 Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. Until approval, no code, schema, migration, tests, build or CI changes. Full AC/AT statuses remain unchanged.
 
+### Read-only checkpoint — SKU catalogue collision inventory
+
+**Дата:** 2026-12-07.  
+**В рамках:** W1-PREP-05 / подготовка W1-TENANT-DATA-01.  
+**Статус задачи не меняется:** W1-PREP-05 = DONE_VERIFIED; W1-TENANT-DATA-01 по-прежнему ожидает отдельного owner approval. Это дополнительное source evidence, а не разрешение на implementation или data repair.
+
+**Проверенный файл:** `public/assets/aistudio/__________________-_TDSheet_260fa5ba.csv`, main blob SHA `1885ba7fb915d67c82c9716f71d8ef5a93488086`.
+
+**Повторяемый read-only результат CSV parsing:**
+- 539 строк данных после заголовка; 485 строк с непустым SKU; 479 различных точных значений SKU.
+- 5 групп повторяющихся SKU, всего 11 строк.
+- 54 строки без SKU не классифицировались как товары: файл содержит строки категорий/подкатегорий, и отсутствие артикула само по себе не доказывает дефект.
+- Точные значения SKU чувствительны к регистру; ниже приведены значения из CSV без нормализации.
+
+| SKU из CSV | Строки файла | Номенклатура / различие | Поля количества из CSV |
+|---|---:|---|---|
+| `NSK-SFP-C61-10LC` | 118, 221 | Одинаковое название в обеих строках | количества не заполнены |
+| `NSK-SFP+-DAC2m` | 302, 303 | 24AWG толстый кабель / 30AWG тонкий кабель | строка 303: склад 0,00 |
+| `NSK-SFP+-DAC5m` | 305–307 | 24AWG толстый / 26AWG / 30AWG тонкий кабель | строка 307: склад 5,00 |
+| `NSK-SFP-RJ45` | 489, 490 | Marrvell / обычное исполнение | строка 490: склад 10,00 |
+| `NSK-SFP+-RJ45 (30m)` | 493, 494 | Marrvell / обычное исполнение | строка 494: склад 2,00 |
+
+**Source cross-check (main):**
+- Master Spec v1.0 §4.1: product identity is independent of SKU/display name; SKU MUST be unique within tenant across active and archived products and never reused.
+- `server/db.ts`, blob SHA `1c8729430458705ecd6c00ee607a832a597ab6d2`: `idx_products_sku` is explicitly non-unique.
+- `server/store.ts`, blob SHA `5a4a5f1c7fc41438781df405e47afe5c6b794980`: catalogue seed inserts parsed CSV product rows directly; manual creation checks only the active `sku + name` pair, not SKU uniqueness. These are source-level facts, not a runtime test result.
+- The CSV is a repository catalogue/seed source. It is not a SQLite database backup and does not prove current production records, active/archive flags, authoritative stock, reservations, transfers, ledger history or document links.
+
+**Interpretation / required handling:**
+1. Five collision groups are confirmed in this repository CSV only. They are not confirmed production/database duplicate groups.
+2. `NSK-SFP-C61-10LC` is a candidate same-product duplicate; identity still requires owner/product-source confirmation.
+3. The DAC and RJ45 groups contain visibly different variants/names; they must not be auto-merged. Each distinct product requires a separately assigned unique SKU under the approved product policy.
+4. Numeric stock cells in this CSV are source-file values only; they are not reconciled warehouse balances and must not be used to update stock.
+5. No SKU, product row, stock quantity, migration, code, test, build, CI or production data was changed by this checkpoint.
+
+**Blocker remains:** before migration 0010 can add the archived-inclusive tenant SKU uniqueness constraint, the actual authoritative database must be inspected on an authorized disposable copy, all collision identities and references must be reconciled, and a concrete SKU reassignment plan must be separately approved. No automatic merge, deletion, reassignment or production access is authorized by this checkpoint.
+
+**Следующий разрешённый шаг:** owner review/explicit approval of the exact W1-TENANT-DATA-01 implementation scope; obtain an authorized disposable DB copy for row-level duplicate/reference inventory before any SKU repair design is finalized.
