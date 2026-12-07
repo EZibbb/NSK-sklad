@@ -2277,3 +2277,12 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 #### Разрешение и следующий шаг
 
 Разрешение получено. Текущий разрешённый шаг: реализовать request-order guard и детерминированные browser E2E в указанном scope. После каждого изменения обновлять этот журнал с commit/blob SHA и проверкой. Затем выполнить CI, открыть PR; merge не выполнять без отдельного подтверждения.
+
+
+#### Проверка CI #1255 и исправление неоднозначного E2E locator — 2026-12-07
+
+- CI #1255 / run 47845215169 завершился FAILURE на PR head `1abb98d9e299b8e97de6c1f8903e76f31bc46713`. TypeScript SUCCESS; server/store/auth tests SUCCESS (133); Playwright 7 passed / 2 failed; production build SKIPPED; browser evidence upload SUCCESS.
+- Artifact: `w1-f-client-session-isolation-playwright`, ID `16070587263`, SHA-256 `09ae92c2f366767065d15f24ad93546a4ad8ee079824cb7c0e483ae917571e47`, expires `2026-12-21T14:44:26Z`.
+- Точная причина обоих AT-122 failures установлена по job log: Playwright strict-mode violation для `getByText('A-new private inventory', { exact: true })`; locator находит два одинаковых видимых описания (по одному для каждой synthetic reservation row). Это не timeout и не доказательство ошибки request-order guard: assertion locator не был однозначным.
+- Исправлен только `e2e/session-isolation.spec.ts`: четыре проверки этого повторяющегося текста используют `.first()`, сохраняя проверку наличия актуального значения; проверка отсутствия старого значения и stale error остаётся отдельной. Commit `e3c7dc55593a035c24f4f5b51ce984de744642ba`, test blob `b308b2fb36222cc28594336309c03c47f5ea72c8`.
+- Runtime-код не менялся. AC-CR-SYNC-003 и NEXORA-AT-122 не повышались. Статус задачи остаётся IN_PROGRESS; следующий шаг — зафиксировать этот CI failure/fix и проверить полный CI на новом PR head. Merge запрещён без отдельного подтверждения владельца.
