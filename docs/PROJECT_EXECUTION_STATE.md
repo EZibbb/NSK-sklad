@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `work/w1-tenant-data-01`  
+**Рабочая ветка:** `work/w1-wh-grants-01`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,12 +13,12 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-WH-GRANTS-01 — PLANNED, только подготовка bounded implementation package; кодирование не начато и не одобрено.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded tenant-data package; SKU uniqueness enforcement явно отложен в product-identity/CSV scope Wave 2 и не считается закрытым AC); W1-WH-GRANTS-01 = PLANNED (read-only package preparation only); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-WH-GRANTS-01 — IN_PROGRESS; exact bounded package §5.24 approved by owner on 2026-12-07; implementation in `work/w1-wh-grants-01`.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded tenant-data package; SKU uniqueness enforcement явно отложен в product-identity/CSV scope Wave 2 и не считается закрытым AC); W1-WH-GRANTS-01 = IN_PROGRESS (owner-approved bounded implementation package §5.24); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
-- **Следующий разрешённый шаг:** bounded package W1-WH-GRANTS-01 подготовлен в §5.24 и ожидает отдельного owner approval. До такого approval не менять код/схему/тесты и не запускать build.
+- **Следующий разрешённый шаг:** реализовать и проверить только утверждённый bounded package §5.24 в `work/w1-wh-grants-01`; не расширять scope, не менять production и не выполнять deployment.
 
 ## 2. Подтверждённая исходная база
 
@@ -1768,3 +1768,14 @@ Approve or amend this exact first slice, especially:
 - API-only grant administration in this slice, with UI/projection deferred.
 
 Until explicit approval, this remains a design proposal only. No code, schema, tests, UI or build changes are authorized.
+
+
+### Owner approval and implementation start — W1-WH-GRANTS-01 — 2026-12-07
+
+- Владелец явно утвердил ровно bounded implementation package §5.24, включая: warehouse grants на source + destination; временный запрет Warehousekeeper reservation create/release/fulfil; запрет instantReceive; блокировку текущего cancellation route до отдельного физически подтверждённого return workflow; API-only grant administration без UI.
+- CI #1172 / run `47792269124` завершился SUCCESS на commit `2a4151a920277e78bbecd6e72842020ad036080e`: TypeScript, server tests, browser acceptance, build и evidence upload прошли. Это исходная baseline-проверка перед реализацией, не доказательство нового кода.
+- Создана рабочая ветка `work/w1-wh-grants-01` от актуального `main`; `main` не изменялся.
+- W1-WH-GRANTS-01 переведён в IN_PROGRESS. Реализация будет ограничена §5.24; production DB, deployment, SKU/catalogue, stock/history data и широкая Warehousekeeper DTO projection не затрагиваются.
+- Acceptance AC/AT statuses остаются без изменений до полного выполнения их контрактов.
+
+**Следующий шаг:** реализация migration 0011, grant lifecycle, transaction-time transfer enforcement, approved deny boundaries and bounded regression tests; затем CI на точном branch head.
