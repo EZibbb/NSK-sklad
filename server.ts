@@ -15,7 +15,7 @@ import {
   type ServerIdentityContext,
   type WarehouseId,
 } from './shared/types.ts';
-import { serializeCatalogCsv, serializeWarehousekeeperCsv } from './server/csvParser.ts';
+import { iterateCatalogCsvLines, iterateWarehousekeeperCsvLines } from './server/csvParser.ts';
 import { HttpError, LEGACY_TENANT_ID, runWithTenantScope, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
@@ -266,6 +266,46 @@ function safeExportJobDto(row: Record<string, unknown>) {
   };
 }
 
+function writeCsvLinesToFile(
+  filePath: string,
+  lines: Iterable<string>,
+  deadline: number,
+): { rowCount: number; byteSize: number; sha256: string } {
+  const fd = fs.openSync(filePath, 'wx', 0o600);
+  const hash = crypto.createHash('sha256');
+  let byteSize = 0;
+  let lineIndex = 0;
+  let rowCount = 0;
+  const writeChunk = (value: string) => {
+    const buffer = Buffer.from(value, 'utf8');
+    if (byteSize + buffer.length > EXPORT_MAX_BYTES) throw new Error('RESOURCE_LIMIT');
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += fs.writeSync(fd, buffer, offset, buffer.length - offset);
+    }
+    hash.update(buffer);
+    byteSize += buffer.length;
+  };
+  try {
+    writeChunk('\uFEFF');
+    for (const line of lines) {
+      if (Date.now() > deadline) throw new Error('RESOURCE_LIMIT');
+      if (lineIndex > 0) {
+        writeChunk('\r\n');
+        rowCount += 1;
+        if (rowCount > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+      }
+      writeChunk(line);
+      lineIndex += 1;
+    }
+    if (lineIndex === 0) throw new Error('EMPTY_EXPORT');
+    fs.fsyncSync(fd);
+    return { rowCount, byteSize, sha256: hash.digest('hex') };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 async function processNextCatalogExport(): Promise<void> {
   if (exportWorkerBusy) return;
   exportWorkerBusy = true;
@@ -287,19 +327,28 @@ async function processNextCatalogExport(): Promise<void> {
       if (role === 'admin') {
         const allWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
         const warehouses = allWarehouses.filter((w) => warehouseIds.includes(w.id));
-        const products = warehouseStore.getProducts().filter((p) => {
-          if (filters.category && filters.category !== 'all' && p.category !== filters.category) return false;
-          if (filters.search) {
-            const q = filters.search.toLowerCase();
-            if (![p.sku, p.name, p.category, p.subgroup, p.subcategory].some((v) => v.toLowerCase().includes(q))) return false;
-          }
-          return true;
+        const firstPage = warehouseStore.queryProductsPaginated({
+          page: 1, limit: 200, search: filters.search, category: filters.category,
         });
-        return { products, warehouses, csv: serializeCatalogCsv(products, warehouses) };
+        if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        const products = [...firstPage.items];
+        for (let page = 2; page <= firstPage.totalPages; page += 1) {
+          products.push(...warehouseStore.queryProductsPaginated({
+            page, limit: 200, search: filters.search, category: filters.category,
+          }).items);
+        }
+        if (products.length !== firstPage.total) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
+        return {
+          products, warehouses, expectedCount: firstPage.total,
+          lines: iterateCatalogCsvLines(products, warehouses),
+        };
       }
       if (role === 'storekeeper') {
-        const snapshot = warehouseStore.getWarehousekeeperSnapshot(membershipId);
-        const warehouses = snapshot.warehouses.filter((w) => warehouseIds.includes(w.id));
+        const expectedCount = warehouseStore.countWarehousekeeperExportProducts({
+          membershipId, warehouseIds, filters,
+        });
+        if (expectedCount > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        const snapshot = warehouseStore.getWarehousekeeperSnapshot(membershipId, warehouseIds);
         const products = snapshot.products.filter((p) => {
           if (filters.category && filters.category !== 'all' && p.category !== filters.category) return false;
           if (filters.search) {
@@ -307,36 +356,38 @@ async function processNextCatalogExport(): Promise<void> {
             if (![p.sku, p.name, p.category, p.subcategory].some((v) => v.toLowerCase().includes(q))) return false;
           }
           return true;
-        }).map((p) => ({
-          ...p,
-          warehouses: Object.fromEntries(warehouses.map((w) => [w.id, p.warehouses[w.id] ?? { stock: 0, transit: 0, reserve: 0 }])),
-        }));
-        return { products, warehouses, csv: serializeWarehousekeeperCsv(products, warehouses) };
+        });
+        if (products.length !== expectedCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
+        return {
+          products, warehouses: snapshot.warehouses, expectedCount,
+          lines: iterateWarehousekeeperCsvLines(products, snapshot.warehouses),
+        };
       }
       throw new Error('EXPORT_ROLE_DENIED');
     });
 
     const rowCount = exportData.products.length;
     const columnCount = role === 'admin' ? 12 + exportData.warehouses.length : 8 + exportData.warehouses.length * 3;
-    if (rowCount > EXPORT_MAX_ROWS || columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
+    if (rowCount > EXPORT_MAX_ROWS || rowCount !== exportData.expectedCount || columnCount > EXPORT_MAX_COLUMNS) {
+      throw new Error('RESOURCE_LIMIT');
+    }
     const textCells = exportData.products.flatMap((p: any) => [p.sku, p.name, p.category, p.subcategory]);
+    textCells.push(...exportData.warehouses.map((w: any) => w.shortName));
     if (textCells.some((cell) => Buffer.byteLength(String(cell ?? ''), 'utf8') > EXPORT_MAX_CELL_BYTES)) {
       throw new Error('RESOURCE_LIMIT');
     }
-    const bytes = Buffer.byteLength(exportData.csv, 'utf8');
-    if (bytes > EXPORT_MAX_BYTES) throw new Error('RESOURCE_LIMIT');
-    if (Date.now() - started > EXPORT_MAX_RUNTIME_MS) throw new Error('RESOURCE_LIMIT');
+    const started = Date.now();
 
     ensurePrivateExportDirectory();
     const storageKey = crypto.randomUUID();
     tempPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.tmp');
     finalPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.csv');
-    fs.writeFileSync(tempPath, exportData.csv, { flag: 'wx', mode: 0o600 });
-    const sha256 = crypto.createHash('sha256').update(exportData.csv, 'utf8').digest('hex');
+    const output = writeCsvLinesToFile(tempPath, exportData.lines, started + EXPORT_MAX_RUNTIME_MS);
+    if (output.rowCount !== rowCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
     fs.renameSync(tempPath, finalPath);
     try { fs.chmodSync(finalPath, 0o600); } catch { /* platform may not support POSIX modes */ }
     const completed = warehouseStore.completeCatalogExportJob({
-      tenantId, jobId, storageKey, rowCount, byteSize: bytes, sha256,
+      tenantId, jobId, storageKey, rowCount, byteSize: output.byteSize, sha256: output.sha256,
     });
     if (!completed) { fs.rmSync(finalPath, { force: true }); }
     tempPath = '';
