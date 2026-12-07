@@ -141,7 +141,19 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
   });
 
+  let holdReleaseMutations = false;
+  let releaseMutationRequests = 0;
+  let releaseReleaseMutations!: () => void;
+  let markTwoReleaseMutationsStarted!: () => void;
+  const releaseMutationGate = new Promise<void>((resolve) => { releaseReleaseMutations = resolve; });
+  const twoReleaseMutationsStarted = new Promise<void>((resolve) => { markTwoReleaseMutationsStarted = resolve; });
+
   await page.route('**/api/reserves/*/release', async (route: Route) => {
+    if (holdReleaseMutations) {
+      releaseMutationRequests += 1;
+      if (releaseMutationRequests === 2) markTwoReleaseMutationsStarted();
+      await releaseMutationGate;
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'released', status: 'released' }) });
   });
 
@@ -282,6 +294,9 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
       holdOutOfOrderSnapshots = true;
       outOfOrderFirstStatus = firstStatus;
     },
+    holdReleaseMutations: () => { holdReleaseMutations = true; },
+    releaseTwoReleaseMutations: releaseReleaseMutations,
+    twoReleaseMutationsStarted,
     releaseOutOfOrderFirstSnapshot: releaseOutOfOrderFirst,
     outOfOrderFirstSnapshotStarted: outOfOrderFirstStarted,
     outOfOrderFirstSnapshotFinished: outOfOrderFirstFinished,
@@ -478,11 +493,16 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
 
     mocks.holdOutOfOrderSnapshotReads(200);
-    await page.getByRole('button', { name: /Резервы/ }).click();
+    mocks.holdReleaseMutations();
+    await page.getByRole('button', { name: 'Резервы', exact: true }).click();
     await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
+    // Hold both mutation responses so both UI actions can start before either
+    // follow-up snapshot sets the page-level loading state.
     await page.getByRole('button', { name: 'Снять' }).nth(0).click();
-    await mocks.outOfOrderFirstSnapshotStarted;
     await page.getByRole('button', { name: 'Снять' }).nth(1).click();
+    await mocks.twoReleaseMutationsStarted;
+    mocks.releaseTwoReleaseMutations();
+    await mocks.outOfOrderFirstSnapshotStarted;
     await mocks.outOfOrderSecondSnapshotFinished;
     await expect(page.getByText('A-new private inventory', { exact: true })).toBeVisible();
 
@@ -502,11 +522,15 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
 
     mocks.holdOutOfOrderSnapshotReads(500);
-    await page.getByRole('button', { name: /Резервы под заказы/ }).click();
+    mocks.holdReleaseMutations();
+    await page.getByRole('button', { name: 'Резервы', exact: true }).click();
     await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
+    // Hold both mutation responses until both independent follow-up reads can start.
     await page.getByRole('button', { name: 'Снять' }).nth(0).click();
-    await mocks.outOfOrderFirstSnapshotStarted;
     await page.getByRole('button', { name: 'Снять' }).nth(1).click();
+    await mocks.twoReleaseMutationsStarted;
+    mocks.releaseTwoReleaseMutations();
+    await mocks.outOfOrderFirstSnapshotStarted;
     await mocks.outOfOrderSecondSnapshotFinished;
     await expect(page.getByText('A-new private inventory', { exact: true })).toBeVisible();
 
