@@ -1,5 +1,6 @@
 import {
-  type ApiFieldError,\n  type AuthBootstrapResponse,
+  type ApiFieldError,
+  type AuthBootstrapResponse,
   type AuthSessionResponse,
   type CsvDistributionStrategy,
   type CompanyProfile,
