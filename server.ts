@@ -520,14 +520,20 @@ async function startServer(): Promise<void> {
 
   // Read state snapshot
   app.get('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (req.auth!.role === 'storekeeper') {
+      res.json(warehouseStore.getWarehousekeeperSnapshot(req.auth!.membershipId));
+      return;
+    }
     await warehouseStore.syncFxRate(false);
     const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam);
     res.json(snapshot);
   });
 
   // Warehouses directory (dynamic since stage 2)
-  app.get('/api/warehouses', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
-    res.json(warehouseStore.listWarehouses());
+  app.get('/api/warehouses', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    res.json(req.auth!.role === 'storekeeper'
+      ? warehouseStore.listWarehousekeeperWarehouses(req.auth!.membershipId)
+      : warehouseStore.listWarehouses());
   });
 
   app.post(
@@ -600,6 +606,10 @@ async function startServer(): Promise<void> {
 
   // Live FX rate endpoint (CBR / ExchangeRate API)
   app.get('/api/fx-rate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (req.auth!.role === 'storekeeper') {
+      res.status(403).json({ error: 'Доступ к курсу валют кладовщику запрещён' });
+      return;
+    }
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
     const fx = await warehouseStore.syncFxRate(force);
     res.json(fx);
@@ -639,6 +649,10 @@ async function startServer(): Promise<void> {
   });
 
   app.get('/api/ledger', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    if (req.auth!.role === 'storekeeper') {
+      res.status(403).json({ error: 'Доступ к журналу аудита кладовщику запрещён' });
+      return;
+    }
     const page = Number(req.query.page ?? 1);
     const limit = Number(req.query.limit ?? 50);
     const action = typeof req.query.action === 'string' ? req.query.action : undefined;
@@ -925,15 +939,16 @@ async function startServer(): Promise<void> {
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
     const deficitOnly = req.query.deficitOnly === '1' || req.query.deficitOnly === 'true';
-    res.json(
-      warehouseStore.queryProductsPaginated({
-        page: Number.isFinite(page) ? page : 1,
-        limit: Number.isFinite(limit) ? limit : 50,
-        search,
-        category,
-        deficitOnly,
-      }),
-    );
+    const params = {
+      page: Number.isFinite(page) ? page : 1,
+      limit: Number.isFinite(limit) ? limit : 50,
+      search,
+      category,
+      deficitOnly,
+    };
+    res.json(req.auth!.role === 'storekeeper'
+      ? warehouseStore.queryWarehousekeeperProductsPaginated(params, req.auth!.membershipId)
+      : warehouseStore.queryProductsPaginated(params));
   });
 
   app.post(
@@ -1112,7 +1127,11 @@ async function startServer(): Promise<void> {
   );
 
   // CSV Export & Import
-  app.get('/api/csv/export', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/csv/export', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    if (req.auth!.role === 'storekeeper') {
+      res.status(403).json({ error: 'Экспорт коммерческого каталога кладовщику запрещён' });
+      return;
+    }
     const activeWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
     const csv = serializeCatalogCsv(warehouseStore.getProducts(), activeWarehouses);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

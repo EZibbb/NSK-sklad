@@ -372,6 +372,63 @@ export interface CompanyProfile {
   updatedAt: string | null;
 }
 
+export interface WarehousekeeperProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  subgroup: string;
+  subcategory: string;
+  minStock: number;
+  warehouses: Partial<Record<WarehouseId, WarehouseStockBucket>>;
+  updatedAt: string;
+}
+
+export interface WarehousekeeperWarehouse {
+  id: WarehouseId;
+  code: string;
+  city: string;
+  shortName: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface WarehousekeeperTransfer {
+  id: string;
+  number: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  fromWarehouse: WarehouseId;
+  toWarehouse: WarehouseId;
+  quantity: number;
+  status: TransferStatus;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface WarehousekeeperReservation {
+  id: string;
+  number: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: WarehouseId;
+  quantity: number;
+  status: ReservationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Server-enforced operational read model. Commercial, FX, directory and audit fields are absent. */
+export interface WarehousekeeperStateSnapshot {
+  role: 'storekeeper';
+  products: WarehousekeeperProduct[];
+  transfers: WarehousekeeperTransfer[];
+  reservations: WarehousekeeperReservation[];
+  warehouses: WarehousekeeperWarehouse[];
+}
+
 export interface WarehouseStateSnapshot {
   products: Product[];
   transfers: TransferOrder[];

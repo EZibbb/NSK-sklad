@@ -31,6 +31,11 @@ import {
   type WarehouseId,
   type WarehouseInfo,
   type WarehouseStateSnapshot,
+  type WarehousekeeperProduct,
+  type WarehousekeeperReservation,
+  type WarehousekeeperStateSnapshot,
+  type WarehousekeeperTransfer,
+  type WarehousekeeperWarehouse,
   type VerifiedTenantScope,
 } from '../shared/types.ts';
 
@@ -2153,6 +2158,135 @@ export class WarehouseStore {
       accountOptions: this.getPublicAccountHints(),
       teamMembers: includeTeamMembers ? this.getTeamMembers() : [],
     };
+  }
+
+  private getWarehousekeeperWarehouseIds(membershipId: string): string[] {
+    const membership = this.db.prepare(`SELECT membership_id FROM memberships
+      WHERE tenant_id = ? AND membership_id = ? AND role = 'storekeeper' AND status = 'active'`)
+      .get(this.tenantId, membershipId);
+    if (!membership) throw new HttpError(403, 'Нет активного членства кладовщика');
+    return (this.db.prepare(`SELECT wg.warehouse_id
+      FROM warehouse_grants wg
+      JOIN warehouses w ON w.tenant_id = wg.tenant_id AND w.id = wg.warehouse_id
+      WHERE wg.tenant_id = ? AND wg.membership_id = ? AND wg.revoked_at IS NULL AND w.is_active = 1
+      ORDER BY w.sort_order, w.created_at`)
+      .all(this.tenantId, membershipId) as Array<{ warehouse_id: string }>).map((row) => row.warehouse_id);
+  }
+
+  listWarehousekeeperWarehouses(membershipId: string): WarehousekeeperWarehouse[] {
+    const allowed = new Set(this.getWarehousekeeperWarehouseIds(membershipId));
+    return this.getWarehouses().filter((warehouse) => allowed.has(warehouse.id)).map((warehouse) => ({
+      id: warehouse.id,
+      code: warehouse.code,
+      city: warehouse.city,
+      shortName: warehouse.shortName,
+      isActive: warehouse.isActive,
+      sortOrder: warehouse.sortOrder,
+    }));
+  }
+
+  getWarehousekeeperSnapshot(membershipId: string): WarehousekeeperStateSnapshot {
+    const warehouseIds = this.getWarehousekeeperWarehouseIds(membershipId);
+    const allowed = new Set(warehouseIds);
+    const productIds = warehouseIds.length
+      ? new Set((this.db.prepare(`SELECT DISTINCT product_id FROM stock_levels
+          WHERE tenant_id = ? AND warehouse_id IN (${warehouseIds.map(() => '?').join(',')})
+            AND (stock > 0 OR transit > 0 OR reserve > 0)`)
+          .all(this.tenantId, ...warehouseIds) as Array<{ product_id: string }>).map((row) => row.product_id))
+      : new Set<string>();
+
+    const products: WarehousekeeperProduct[] = this.assembleProducts()
+      .filter((product) => productIds.has(product.id))
+      .map((product) => {
+        const buckets: WarehousekeeperProduct['warehouses'] = {};
+        for (const warehouseId of warehouseIds) {
+          buckets[warehouseId] = product.warehouses[warehouseId] ?? { stock: 0, transit: 0, reserve: 0 };
+        }
+        return {
+          id: product.id,
+          sku: product.sku,
+          name: product.name,
+          category: product.category,
+          subgroup: product.subgroup,
+          subcategory: product.subcategory,
+          minStock: product.minStock,
+          warehouses: buckets,
+          updatedAt: product.updatedAt,
+        };
+      });
+
+    const transfers: WarehousekeeperTransfer[] = (this.db
+      .prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
+      .all(this.tenantId) as TransferRow[])
+      .map(rowToTransfer)
+      .filter((transfer) => allowed.has(transfer.fromWarehouse) && allowed.has(transfer.toWarehouse))
+      .map((transfer) => ({
+        id: transfer.id,
+        number: transfer.number,
+        productId: transfer.productId,
+        sku: transfer.sku,
+        productName: transfer.productName,
+        fromWarehouse: transfer.fromWarehouse,
+        toWarehouse: transfer.toWarehouse,
+        quantity: transfer.quantity,
+        status: transfer.status,
+        createdAt: transfer.createdAt,
+        completedAt: transfer.completedAt,
+      }));
+
+    const reservations: WarehousekeeperReservation[] = (this.db
+      .prepare('SELECT * FROM reservations WHERE tenant_id = ? ORDER BY rowid DESC')
+      .all(this.tenantId) as ReservationRow[])
+      .map(rowToReservation)
+      .filter((reservation) => allowed.has(reservation.warehouseId))
+      .map((reservation) => ({
+        id: reservation.id,
+        number: reservation.number,
+        productId: reservation.productId,
+        sku: reservation.sku,
+        productName: reservation.productName,
+        warehouseId: reservation.warehouseId,
+        quantity: reservation.quantity,
+        status: reservation.status,
+        createdAt: reservation.createdAt,
+        updatedAt: reservation.updatedAt,
+      }));
+
+    return {
+      role: 'storekeeper',
+      products,
+      transfers,
+      reservations,
+      warehouses: this.listWarehousekeeperWarehouses(membershipId),
+    };
+  }
+
+  queryWarehousekeeperProductsPaginated(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: string;
+    deficitOnly?: boolean;
+  }, membershipId: string): PaginatedResult<WarehousekeeperProduct> {
+    const scoped = this.getWarehousekeeperSnapshot(membershipId).products;
+    const search = (params.search ?? '').trim().toLowerCase();
+    const filtered = scoped.filter((product) => {
+      if (params.category && params.category !== 'all' && product.category !== params.category) return false;
+      if (search && ![product.sku, product.name, product.category, product.subcategory]
+        .some((value) => value.toLowerCase().includes(search))) return false;
+      if (params.deficitOnly) {
+        const available = Object.values(product.warehouses)
+          .reduce((sum, bucket) => sum + Math.max(0, (bucket?.stock ?? 0) - (bucket?.reserve ?? 0)), 0);
+        if (product.minStock <= 0 || available > product.minStock) return false;
+      }
+      return true;
+    });
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(1, Math.round(params.page ?? 1)), totalPages);
+    const offset = (page - 1) * limit;
+    return { items: filtered.slice(offset, offset + limit), total, page, limit, totalPages };
   }
 
   getProducts(): Product[] {

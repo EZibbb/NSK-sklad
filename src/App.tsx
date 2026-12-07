@@ -12,6 +12,7 @@ import {
   type AuthSessionResponse,
   type CsvDistributionStrategy,
   type CurrencyMode,
+  type FxRateInfo,
   type Product,
   type PublicAccountHint,
   type RoleId,
@@ -187,7 +188,48 @@ export default function App() {
     try {
       const data = await api.getState();
       if (!isSessionGenerationCurrent(expectedGeneration)) return false;
-      setSnapshot(data);
+      const normalized: WarehouseStateSnapshot = 'role' in data && data.role === 'storekeeper'
+        ? {
+            products: data.products.map((product) => ({
+              ...product,
+              warehouses: product.warehouses as Product['warehouses'],
+              pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
+            })),
+            transfers: data.transfers.map((transfer) => ({
+              ...transfer,
+              comment: '',
+              createdBy: '',
+              createdByRole: 'storekeeper',
+              completedBy: null,
+            })),
+            reservations: data.reservations.map((reservation) => ({
+              ...reservation,
+              clientName: '',
+              priceTier: 'wholesale',
+              comment: '',
+              createdBy: '',
+              createdByRole: 'storekeeper',
+            })),
+            ledgerCount: 0,
+            fx: {
+              usdToRub: 0,
+              cbrRate: 0,
+              markupPercent: 0,
+              manualOverride: null,
+              source: 'not-available',
+              updatedAt: '',
+              cbrDate: '',
+            } satisfies FxRateInfo,
+            warehouses: data.warehouses.map((warehouse, index) => ({
+              ...warehouse,
+              address: '',
+              sortOrder: index,
+            })),
+            accountOptions: [],
+            teamMembers: [],
+          }
+        : data as WarehouseStateSnapshot;
+      setSnapshot(normalized);
       setError(null);
       setLoading(false);
       return true;
@@ -252,7 +294,8 @@ export default function App() {
 
   // If active user switches to a non-admin role, leave the Admin Control section
   useEffect(() => {
-    if (role !== 'admin' && activeSection === 'admin') {
+    if ((role !== 'admin' && activeSection === 'admin') ||
+        (role === 'storekeeper' && activeSection === 'audit')) {
       setActiveSection('catalog');
     }
   }, [role, activeSection]);
@@ -606,6 +649,7 @@ export default function App() {
                   }
                   onOpenEditProduct={(product) => setEditProductModal({ product })}
                   onOpenCreateProduct={() => setEditProductModal({ product: null })}
+                  showCommercialFields={role !== 'storekeeper'}
                 />
               )}
 
@@ -639,6 +683,7 @@ export default function App() {
                       showToast(err instanceof Error ? err.message : 'Не удалось отменить перемещение');
                     }
                   }}
+                  showActorDetails={role !== 'storekeeper'}
                 />
               )}
 
@@ -675,6 +720,7 @@ export default function App() {
                       showToast(err instanceof Error ? err.message : 'Не удалось отгрузить резерв');
                     }
                   }}
+                  showCommercialFields={role !== 'storekeeper'}
                 />
               )}
 

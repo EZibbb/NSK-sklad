@@ -2623,6 +2623,103 @@ console.log('Тесты склада (SQLite):');
     } finally { db.close(); store.close(); cleanup(); }
   }
 
+
+  // W1-WH-PROJECTION-01: least-privilege read projection and grant-derived scope.
+  {
+    const { store, cleanup } = makeStore();
+    try {
+      const assignedProduct = seedProduct(store, 'WH-PROJECTION-ASSIGNED', { msk: 10, spb: 4, rov: 0 });
+      seedProduct(store, 'WH-PROJECTION-UNASSIGNED', { msk: 0, spb: 0, rov: 7 });
+      const sourceGrant = store.grantWarehouseAccess({
+        membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'Projection source',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      const destinationGrant = store.grantWarehouseAccess({
+        membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'Projection destination',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      const transfer = store.createTransfer({
+        productId: assignedProduct.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 2,
+        comment: 'private transfer note', actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+        actorName: 'Кладовщик', actorRole: 'storekeeper',
+      });
+      const reservation = store.createReserve({
+        productId: assignedProduct.id, warehouseId: 'msk', quantity: 1, clientName: 'Private customer',
+        priceTier: 'wholesale', comment: 'private reservation note',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      const ledgerBeforeRead = store.getSnapshot().ledgerCount;
+      const snapshot = store.getWarehousekeeperSnapshot('usr-storekeeper');
+      test('Warehousekeeper projection is grant-scoped and excludes unassigned-only products', () => {
+        assert.deepEqual(snapshot.warehouses.map((w) => w.id), ['msk', 'spb']);
+        assert.deepEqual(snapshot.products.map((p) => p.id), [assignedProduct.id]);
+        assert.deepEqual(Object.keys(snapshot.products[0].warehouses).sort(), ['msk', 'spb']);
+        assert.ok(!('pricesUsd' in snapshot.products[0]));
+        assert.ok(!('address' in snapshot.warehouses[0]));
+        assert.ok(!('fx' in snapshot) && !('ledgerCount' in snapshot));
+        assert.ok(!('teamMembers' in snapshot) && !('accountOptions' in snapshot));
+      });
+      test('Warehousekeeper transfer and reservation DTOs omit actor, customer and commercial fields', () => {
+        assert.deepEqual(snapshot.transfers.map((t) => t.id), [transfer.id]);
+        assert.ok(!('comment' in snapshot.transfers[0]) && !('createdBy' in snapshot.transfers[0]));
+        assert.deepEqual(snapshot.reservations.map((r) => r.id), [reservation.id]);
+        assert.ok(!('clientName' in snapshot.reservations[0]));
+        assert.ok(!('priceTier' in snapshot.reservations[0]));
+        assert.ok(!('comment' in snapshot.reservations[0]));
+        assert.ok(!('createdBy' in snapshot.reservations[0]));
+      });
+      test('Warehousekeeper paginated product search and counts use assigned operational scope', () => {
+        const hidden = store.queryWarehousekeeperProductsPaginated({
+          search: 'WH-PROJECTION-UNASSIGNED', page: 1, limit: 10,
+        }, 'usr-storekeeper');
+        assert.equal(hidden.total, 0);
+        const visible = store.queryWarehousekeeperProductsPaginated({
+          search: 'WH-PROJECTION-ASSIGNED', page: 1, limit: 10,
+        }, 'usr-storekeeper');
+        assert.equal(visible.total, 1);
+        assert.ok(!('pricesUsd' in visible.items[0]));
+      });
+      test('Warehousekeeper read projection has no database side effects', () => {
+        store.getWarehousekeeperSnapshot('usr-storekeeper');
+        store.listWarehousekeeperWarehouses('usr-storekeeper');
+        store.queryWarehousekeeperProductsPaginated({}, 'usr-storekeeper');
+        assert.equal(store.getSnapshot().ledgerCount, ledgerBeforeRead);
+      });
+      store.revokeWarehouseGrant({
+        grantId: destinationGrant.grantId, reason: 'Destination revoked',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      const afterRevoke = store.getWarehousekeeperSnapshot('usr-storekeeper');
+      test('revoked destination grant removes warehouse and cross-warehouse transfer visibility', () => {
+        assert.deepEqual(afterRevoke.warehouses.map((w) => w.id), ['msk']);
+        assert.deepEqual(afterRevoke.transfers, []);
+        assert.deepEqual(Object.keys(afterRevoke.products[0].warehouses), ['msk']);
+      });
+      store.revokeWarehouseGrant({
+        grantId: sourceGrant.grantId, reason: 'Source revoked',
+        actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+      });
+      test('no active grants yields an empty operational projection', () => {
+        const empty = store.getWarehousekeeperSnapshot('usr-storekeeper');
+        assert.deepEqual(empty.warehouses, []);
+        assert.deepEqual(empty.products, []);
+        assert.deepEqual(empty.transfers, []);
+        assert.deepEqual(empty.reservations, []);
+      });
+      store.updateTeamMember({
+        memberId: 'usr-storekeeper', isActive: false, actorMemberId: 'usr-director',
+        actorName: 'Руководитель', actorRole: 'admin',
+      });
+      test('inactive membership cannot obtain the Warehousekeeper projection', () => {
+        assert.throws(
+          () => store.getWarehousekeeperSnapshot('usr-storekeeper'),
+          (error) => error instanceof HttpError && error.status === 403,
+        );
+      });
+    } finally { store.close(); cleanup(); }
+  }
+
+
 });
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
