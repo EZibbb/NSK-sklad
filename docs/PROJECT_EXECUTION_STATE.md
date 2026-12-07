@@ -2487,3 +2487,15 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Нормативные статусы не повышаются: AC-CR-SYNC-008 остаётся PARTIAL; полный NEXORA-AT-127 остаётся DESIGN_COMPLETE_BLOCKED. Другие AC и Wave 1 критерии не объявляются выполненными.
 - Deployment/Vercel/production data не затрагивались.
 - Post-merge main CI #1268 / run 47891881098 автоматически поставлен в QUEUED на merge commit f397375a6ffac66db2c8a91b867aa68eb35eaa19; результат ещё не получен. Следующий шаг — проверить #1268 и зафиксировать его итог в этом же execution journal.
+
+
+## 5.46. Post-merge CI and journal-commit verification — 2026-12-07
+
+- Проверен post-merge CI #1268 / run 47891881098 на merge commit f397375a6ffac66db2c8a91b867aa68eb35eaa19: итог COMPLETED / CANCELLED. Run был остановлен до завершения полного набора проверок; это НЕ считается успешной post-merge verification и не трактуется как code failure.
+- После обновления этого журнала GitHub автоматически запустил CI #1269 / run 47891975906 на commit fb109c504fd9c2b31ab7bc2342ce273511f9793a (документальный commit, непосредственный parent — merge commit PR #31). Итог COMPLETED / SUCCESS.
+- CI #1269 job 146884507717: все шаги SUCCESS — setup, checkout, Node.js, dependency install, Chromium install, TypeScript check, server tests, browser acceptance tests, application build, browser evidence upload.
+- Artifact #1269: w1-f-client-session-isolation-playwright, ID 16092711476, size 203883 bytes, SHA-256 0c0ed5aad6f71c8f62fc33fb7dbc447cdb1e43ecfdf29e4f844fe5d591448569, expires 2026-12-21T18:37:01Z.
+- Branch main проверена: HEAD fb109c504fd9c2b31ab7bc2342ce273511f9793a; его parent — merge commit f397375a6ffac66db2c8a91b867aa68eb35eaa19. Таким образом, полный CI прошёл на текущем main с неизменённым кодом PR #31 и последующим изменением только execution journal. Отдельный CI #1268 отменён и не является доказательством.
+- W1-API-ERROR-CONTRACT-01: DONE_VERIFIED в bounded scope, опираясь на exact PR-head CI #1267 и полный CI #1269 на descendant main commit. AC-CR-SYNC-008 остаётся PARTIAL; полный NEXORA-AT-127 остаётся DESIGN_COMPLETE_BLOCKED. Wave 1 / production readiness не объявляется.
+- Deployment/Vercel, production data, schema и migrations не затрагивались.
+- Следующий разрешённый шаг: перечитать roadmap и нормативные ссылки для следующего незакрытого Wave 1 item и определить ровно одну следующую задачу; до этого не начинать реализацию.
