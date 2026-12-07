@@ -166,21 +166,28 @@ export function AdminControlView({
   const [companyName, setCompanyName] = useState('');
   const [companyInn, setCompanyInn] = useState('');
   const [companyBusy, setCompanyBusy] = useState(false);
+  const [companyLoading, setCompanyLoading] = useState(false);
+  const [companyReloadKey, setCompanyReloadKey] = useState(0);
+  const [companyLoadError, setCompanyLoadError] = useState<string | null>(null);
   const [companyMessage, setCompanyMessage] = useState<string | null>(null);
   const [companyError, setCompanyError] = useState<string | null>(null);
 
   useEffect(() => {
     if (subTab !== 'company') return;
     let cancelled = false;
+    setCompanyLoading(true);
+    setCompanyLoadError(null);
     api.getCompanyProfile().then((profile) => {
       if (cancelled) return;
       setCompanyName(profile.name);
       setCompanyInn(profile.inn);
     }).catch((err) => {
-      if (!cancelled) setCompanyError(err instanceof Error ? err.message : 'Не удалось загрузить профиль компании');
+      if (!cancelled) setCompanyLoadError(err instanceof Error ? err.message : 'Не удалось загрузить профиль компании');
+    }).finally(() => {
+      if (!cancelled) setCompanyLoading(false);
     });
     return () => { cancelled = true; };
-  }, [subTab]);
+  }, [subTab, companyReloadKey]);
 
   const handleSaveCompanyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -223,6 +230,7 @@ export function AdminControlView({
   const [prodPage, setProdPage] = useState(1);
   const [prodPageData, setProdPageData] = useState<PaginatedResult<Product> | null>(null);
   const [prodLoading, setProdLoading] = useState(false);
+  const [prodReloadKey, setProdReloadKey] = useState(0);
   const [prodLoadError, setProdLoadError] = useState<string | null>(null);
   const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
   const [prodError, setProdError] = useState<string | null>(null);
@@ -269,6 +277,8 @@ export function AdminControlView({
   const [fxError, setFxError] = useState<string | null>(null);
   const [fxHistory, setFxHistory] = useState<FxRateHistoryEntry[]>([]);
   const [fxHistoryLoading, setFxHistoryLoading] = useState(false);
+  const [fxHistoryError, setFxHistoryError] = useState<string | null>(null);
+  const [fxHistoryReloadKey, setFxHistoryReloadKey] = useState(0);
 
   const activeWarehouses = useMemo(
     () => warehouses.filter((w) => w.isActive),
@@ -286,6 +296,8 @@ export function AdminControlView({
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [transitReviewItems, setTransitReviewItems] = useState<InboundTransitReviewItem[]>([]);
+  const [transitReviewLoading, setTransitReviewLoading] = useState(false);
+  const [transitReviewReloadKey, setTransitReviewReloadKey] = useState(0);
   const [transitSourceDraft, setTransitSourceDraft] = useState<{ fileName: string; csvText: string; preview: InboundTransitSourcePreview } | null>(null);
   const [transitPreviewing, setTransitPreviewing] = useState(false);
   const [transitSaving, setTransitSaving] = useState(false);
@@ -337,18 +349,21 @@ export function AdminControlView({
     return () => {
       cancelled = true;
     };
-  }, [subTab, prodPage, debouncedProdSearch, prodCategoryFilter, deficitOnly, products]);
+  }, [subTab, prodPage, debouncedProdSearch, prodCategoryFilter, deficitOnly, products, prodReloadKey]);
 
   useEffect(() => {
     if (subTab !== 'fx_csv') return;
     let cancelled = false;
     setFxHistoryLoading(true);
+    setFxHistoryError(null);
     api
       .getFxHistory(25)
       .then((rows) => {
         if (!cancelled) setFxHistory(rows);
       })
-      .catch(() => undefined)
+      .catch((err) => {
+        if (!cancelled) setFxHistoryError(err instanceof Error ? err.message : 'Не удалось загрузить историю курса');
+      })
       .finally(() => {
         if (!cancelled) setFxHistoryLoading(false);
       });
@@ -356,18 +371,22 @@ export function AdminControlView({
     return () => {
       cancelled = true;
     };
-  }, [subTab, fx.updatedAt]);
+  }, [subTab, fx.updatedAt, fxHistoryReloadKey]);
 
   useEffect(() => {
     if (subTab !== 'fx_csv') return;
     let cancelled = false;
+    setTransitReviewLoading(true);
+    setTransitError(null);
     api.getInboundTransitReview().then((items) => {
       if (!cancelled) setTransitReviewItems(items);
     }).catch((err) => {
       if (!cancelled) setTransitError(err instanceof Error ? err.message : 'Не удалось загрузить реестр транзита');
+    }).finally(() => {
+      if (!cancelled) setTransitReviewLoading(false);
     });
     return () => { cancelled = true; };
-  }, [subTab]);
+  }, [subTab, transitReviewReloadKey]);
 
   const handleTransitSourceFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -834,6 +853,13 @@ export function AdminControlView({
               <p className="text-xs text-slate-500 mt-1">
                 Реквизиты организации, от имени которой ведётся складской учёт.
               </p>
+              {companyLoading && <p className="text-xs text-slate-500" role="status">Загрузка профиля компании...</p>}
+              {companyLoadError && (
+                <div className="mt-2 flex items-center gap-3 text-xs text-red-700" role="alert">
+                  <span>{companyLoadError}</span>
+                  <button type="button" onClick={() => setCompanyReloadKey((key) => key + 1)} className="underline font-medium">Повторить загрузку</button>
+                </div>
+              )}
             </div>
             <form onSubmit={handleSaveCompanyProfile} className="p-6 space-y-4 max-w-2xl">
               <div>
@@ -846,6 +872,7 @@ export function AdminControlView({
                   minLength={2}
                   maxLength={160}
                   value={companyName}
+                  disabled={companyLoading || Boolean(companyLoadError)}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="Например, ООО «НСКом»"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
@@ -862,6 +889,7 @@ export function AdminControlView({
                   pattern="[0-9]{10}|[0-9]{12}"
                   maxLength={12}
                   value={companyInn}
+                  disabled={companyLoading || Boolean(companyLoadError)}
                   onChange={(e) => setCompanyInn(e.target.value.replace(/\D/g, '').slice(0, 12))}
                   placeholder="10 или 12 цифр"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-mono"
@@ -872,7 +900,7 @@ export function AdminControlView({
               {companyMessage && <div className="text-xs text-emerald-700 font-medium">{companyMessage}</div>}
               <button
                 type="submit"
-                disabled={companyBusy}
+                disabled={companyBusy || companyLoading || Boolean(companyLoadError)}
                 className="px-4 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-medium hover:bg-[#0c3f6b] disabled:opacity-50"
               >
                 {companyBusy ? 'Сохранение...' : 'Сохранить профиль компании'}
@@ -1446,12 +1474,23 @@ export function AdminControlView({
             {(prodError || prodLoadError) && (
               <div className="px-6 py-2.5 bg-red-50 border-b border-red-200 text-xs text-red-700 font-medium flex items-center justify-between gap-2">
                 <span>{prodError ?? prodLoadError}</span>
+                {prodLoadError && (
+                  <button
+                    type="button"
+                    onClick={() => setProdReloadKey((key) => key + 1)}
+                    disabled={prodLoading}
+                    className="underline font-semibold whitespace-nowrap"
+                  >
+                    Повторить загрузку
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     setProdError(null);
                     setProdLoadError(null);
                   }}
+                  aria-label="Скрыть сообщение об ошибке"
                   className="text-red-600 hover:text-red-800"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1459,6 +1498,7 @@ export function AdminControlView({
               </div>
             )}
 
+            {fxHistoryError && <p className="px-6 py-3 text-xs text-red-700" role="alert">{fxHistoryError}</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -2348,14 +2388,21 @@ export function AdminControlView({
 
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold text-slate-900">Сохранённые записи</h3>
-                <span className="text-xs text-slate-500">Всего: {transitReviewItems.length}</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-slate-500">Всего: {transitReviewItems.length}</span>
+                  {transitError && (
+                    <button type="button" onClick={() => setTransitReviewReloadKey((key) => key + 1)} disabled={transitReviewLoading} className="text-xs font-semibold underline">
+                      Повторить загрузку
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead><tr className="border-b border-slate-200 bg-slate-50 text-slate-600"><th className="py-2.5 px-3">Статус</th><th className="py-2.5 px-3">Артикул / Номенклатура</th><th className="py-2.5 px-3 text-right">Количество</th><th className="py-2.5 px-3">Источник</th><th className="py-2.5 px-3">Строка CSV</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {transitReviewItems.length === 0 ? (
-                      <tr><td colSpan={5} className="py-5 px-3 text-center text-slate-500">Записей пока нет.</td></tr>
+                      <tr><td colSpan={5} className="py-5 px-3 text-center text-slate-500">{transitReviewLoading ? 'Загрузка реестра транзита...' : transitError ? 'Не удалось загрузить записи.' : 'Записей пока нет.'}</td></tr>
                     ) : transitReviewItems.map((item) => (
                       <tr key={item.id}>
                         <td className="py-2.5 px-3"><span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-medium text-amber-800">Требует оформления</span></td>
@@ -2382,9 +2429,16 @@ export function AdminControlView({
                   Синхронизации с ЦБ РФ и ручные корректировки рабочего курса с наценкой.
                 </p>
               </div>
-              <span className="text-xs text-slate-500 font-mono tabular-nums">
-                Записей: {fxHistory.length}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-slate-500 font-mono tabular-nums">
+                  Записей: {fxHistory.length}
+                </span>
+                {fxHistoryError && (
+                  <button type="button" onClick={() => setFxHistoryReloadKey((key) => key + 1)} disabled={fxHistoryLoading} className="text-xs font-semibold underline">
+                    Повторить загрузку
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -2403,7 +2457,7 @@ export function AdminControlView({
                   {fxHistory.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-6 px-4 text-center text-slate-500">
-                        {fxHistoryLoading ? 'Загрузка истории курса...' : 'Записей об изменениях курса пока нет.'}
+                        {fxHistoryLoading ? 'Загрузка истории курса...' : fxHistoryError ? 'История курса недоступна.' : 'Записей об изменениях курса пока нет.'}
                       </td>
                     </tr>
                   ) : (
