@@ -270,6 +270,7 @@ function writeCsvLinesToFile(
   filePath: string,
   lines: Iterable<string>,
   deadline: number,
+  onProgress?: (processed: number) => void,
 ): { rowCount: number; byteSize: number; sha256: string } {
   const fd = fs.openSync(filePath, 'wx', 0o600);
   const hash = crypto.createHash('sha256');
@@ -294,11 +295,13 @@ function writeCsvLinesToFile(
         writeChunk('\r\n');
         rowCount += 1;
         if (rowCount > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        if (rowCount % 500 === 0) onProgress?.(rowCount);
       }
       writeChunk(line);
       lineIndex += 1;
     }
     if (lineIndex === 0) throw new Error('EMPTY_EXPORT');
+    onProgress?.(rowCount);
     fs.fsyncSync(fd);
     return { rowCount, byteSize, sha256: hash.digest('hex') };
   } finally {
@@ -324,6 +327,7 @@ async function processNextCatalogExport(): Promise<void> {
     const started = Date.now();
 
     const exportData = runWithTenantScope(tenantId, () => {
+      warehouseStore.assertCatalogExportRequester(membershipId, role);
       if (role === 'admin') {
         const allWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
         const warehouses = allWarehouses.filter((w) => warehouseIds.includes(w.id));
@@ -382,7 +386,9 @@ async function processNextCatalogExport(): Promise<void> {
     const storageKey = crypto.randomUUID();
     tempPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.tmp');
     finalPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.csv');
-    const output = writeCsvLinesToFile(tempPath, exportData.lines, started + EXPORT_MAX_RUNTIME_MS);
+    warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, rowCount);
+    const output = writeCsvLinesToFile(tempPath, exportData.lines, started + EXPORT_MAX_RUNTIME_MS,
+      (processed) => warehouseStore.updateCatalogExportProgress(tenantId, jobId, processed, rowCount));
     if (output.rowCount !== rowCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
     fs.renameSync(tempPath, finalPath);
     try { fs.chmodSync(finalPath, 0o600); } catch { /* platform may not support POSIX modes */ }
@@ -396,8 +402,10 @@ async function processNextCatalogExport(): Promise<void> {
     if (tempPath) { try { fs.rmSync(tempPath, { force: true }); } catch { /* best effort */ } }
     if (finalPath) { try { fs.rmSync(finalPath, { force: true }); } catch { /* best effort */ } }
     if (claimed) {
-      const code = error instanceof Error && ['RESOURCE_LIMIT', 'EXPORT_ROLE_DENIED'].includes(error.message)
-        ? error.message : 'EXPORT_PROCESSING_FAILED';
+      const code = error instanceof HttpError && error.status === 403
+        ? 'EXPORT_SCOPE_REVOKED'
+        : error instanceof Error && ['RESOURCE_LIMIT', 'EXPORT_ROLE_DENIED'].includes(error.message)
+          ? error.message : 'EXPORT_PROCESSING_FAILED';
       warehouseStore.failCatalogExportJob(String(claimed.tenant_id), String(claimed.job_id), code);
     }
   } finally {
