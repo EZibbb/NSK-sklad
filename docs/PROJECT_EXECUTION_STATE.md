@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — READY_FOR_REVIEW; PR #30 открыт, актуальный head `699095559c869384e485763d43cefae0a457ffda`; CI #1257, #1258 и #1259 завершились SUCCESS. Реализация и bounded browser tests прошли полный CI; ожидается отдельное решение владельца по review/merge.
+- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — READY_FOR_REVIEW; PR #30 открыт, актуальный head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`; CI #1257, #1258, #1259 и #1260 завершились SUCCESS. Реализация и bounded browser tests прошли полный CI; ожидается отдельное решение владельца по review/merge.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -2375,3 +2375,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Актуализирована стартовая сводка этого журнала: предыдущая формулировка о продолжающихся ошибках CI #1250/#1252 устарела. Текущий статус задачи установлен `READY_FOR_REVIEW`: bounded implementation и DoD проверки выполнены, но PR ожидает отдельного review/решения владельца. Это не означает автоматическое разрешение на merge.
 - Границы нормативного статуса сохранены: AC-CR-SYNC-003 остаётся `NOT_VERIFIED`; NEXORA-AT-122 остаётся `DESIGN_COMPLETE_BLOCKED` на уровне полного нормативного контракта. Wave 1 и production readiness не объявляются.
 - Следующий разрешённый шаг: review PR #30 и отдельное подтверждение владельца перед merge. После merge — post-merge CI; только затем переход к следующей задаче по roadmap.
+
+
+## 5.39. Exact-head CI #1260 confirmation and review handoff — 2026-12-07
+
+- Повторно проверен CI #1260 / run `47884302542`: статус `completed / success` на точном PR head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`; base `main` — `59dff44af7cb13237477187767cfd9ba7d6c1387`.
+- Единственный job `Typecheck, tests and build` завершился SUCCESS; все обязательные шаги SUCCESS: TypeScript check, server tests, browser acceptance tests, production build, upload browser test evidence.
+- Artifact `w1-f-client-session-isolation-playwright`, ID `16088532838`, size 214810 bytes, SHA-256 `89f704880bb6b945aee9faa9e4b5995ec33a460b68905b5f842e57e10d7247e5`, expires `2026-12-21T17:55:16Z`.
+- PR #30 остаётся OPEN / `merged=false`; head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`, mergeable без конфликтов; `main` не изменён. Merge не выполнялся.
+- Статус задачи остаётся `READY_FOR_REVIEW`. Успешный CI подтверждает bounded package на указанном head, но не повышает AC-CR-SYNC-003 / NEXORA-AT-122 до полного нормативного verified и не означает Wave 1 / production readiness.
+- Решение о тестовом deployment на Vercel не принято и deployment не выполнялся; владелец решил продолжить работу без развёртывания. Deployment остаётся вне текущего scope.
+- **Следующий разрешённый шаг:** review PR #30 и отдельное явное подтверждение владельца перед merge. После merge — post-merge CI; только затем переход к следующей задаче roadmap.
