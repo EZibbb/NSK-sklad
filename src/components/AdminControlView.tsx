@@ -2397,13 +2397,14 @@ export function AdminControlView({
                   )}
                 </div>
               </div>
+              {transitReviewError && <p className="text-xs text-red-700" role="alert">{transitReviewError}</p>}
               {transitReviewLoading && <p className="text-xs text-slate-500" role="status">Загрузка реестра транзита...</p>}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead><tr className="border-b border-slate-200 bg-slate-50 text-slate-600"><th className="py-2.5 px-3">Статус</th><th className="py-2.5 px-3">Артикул / Номенклатура</th><th className="py-2.5 px-3 text-right">Количество</th><th className="py-2.5 px-3">Источник</th><th className="py-2.5 px-3">Строка CSV</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {transitReviewItems.length === 0 ? (
-                      <tr><td colSpan={5} className="py-5 px-3 text-center text-slate-500">{transitReviewLoading ? 'Загрузка реестра транзита...' : transitError ? 'Не удалось загрузить записи.' : 'Записей пока нет.'}</td></tr>
+                      <tr><td colSpan={5} className="py-5 px-3 text-center text-slate-500">{transitReviewLoading ? 'Загрузка реестра транзита...' : transitReviewError ? 'Не удалось загрузить записи.' : 'Записей пока нет.'}</td></tr>
                     ) : transitReviewItems.map((item) => (
                       <tr key={item.id}>
                         <td className="py-2.5 px-3"><span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-medium text-amber-800">Требует оформления</span></td>
