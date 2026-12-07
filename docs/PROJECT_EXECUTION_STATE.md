@@ -1613,7 +1613,8 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 **Post-merge verification**
 - GitHub PR metadata re-fetch confirmed `state=CLOSED`, `merged=true`, `merged_at=2026-12-07T09:10:06Z`, merge commit `fe372a37981981bf37682947d44681ca54407a63`.
 - The merge commit is the current `main` base SHA returned by GitHub compare.
-- Post-merge CI #1165 / run `47787220450` was created for the exact merge commit `fe372a37981981bf37682947d44681ca54407a63` (push event). At the latest check it was IN_PROGRESS: dependency installation and setup completed; Chromium installation was running; TypeScript, server tests, browser tests, build and evidence upload were pending. Therefore post-merge CI is NOT YET VERIFIED. Pre-merge CI #1164 must not be mislabeled as post-merge CI.
+- Post-merge CI #1165 / run `47787220450` was created for exact merge commit `fe372a37981981bf37682947d44681ca54407a63` (push event), but the job was CANCELLED during Chromium installation; TypeScript, server tests, browser tests and build were skipped. This is not a test failure and provides no post-merge verification.
+- The cancelled job `146520312942` was explicitly re-run through GitHub Actions; the API returned `success=true` for the re-run request. The retry's completion/result is pending. Post-merge CI is therefore NOT YET VERIFIED. Pre-merge CI #1164 must not be mislabeled as post-merge CI.
 - The old work branch compares as diverged after squash (main contains the squash commit; work branch retains its original commit chain). Do not merge the work branch back or create a duplicate PR.
 
 **Scope and status**
