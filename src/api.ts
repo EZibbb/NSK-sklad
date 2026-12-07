@@ -1,5 +1,5 @@
 import {
-  type AuthBootstrapResponse,
+  type ApiFieldError,\n  type AuthBootstrapResponse,
   type AuthSessionResponse,
   type CsvDistributionStrategy,
   type CompanyProfile,
@@ -31,6 +31,85 @@ import {
 let authTokenInMemory: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 let sessionGeneration = 0;
+
+const SAFE_SERVER_ERROR_MESSAGE = 'Внутренняя ошибка сервера';
+
+function defaultApiErrorCode(status: number): string {
+  const codes: Record<number, string> = {
+    400: 'VALIDATION_ERROR',
+    401: 'AUTH_REQUIRED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'STATE_CONFLICT',
+    413: 'PAYLOAD_TOO_LARGE',
+    415: 'UNSUPPORTED_MEDIA_TYPE',
+    422: 'VALIDATION_ERROR',
+    429: 'RATE_LIMITED',
+    503: 'SERVICE_UNAVAILABLE',
+  };
+  return codes[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string | null;
+  readonly fieldErrors: ApiFieldError[];
+  readonly retryAfterSeconds: number | null;
+
+  constructor(params: {
+    message: string;
+    status: number;
+    code: string;
+    requestId: string | null;
+    fieldErrors: ApiFieldError[];
+    retryAfterSeconds: number | null;
+  }) {
+    super(params.message);
+    this.name = 'ApiError';
+    this.status = params.status;
+    this.code = params.code;
+    this.requestId = params.requestId;
+    this.fieldErrors = params.fieldErrors;
+    this.retryAfterSeconds = params.retryAfterSeconds;
+  }
+}
+
+export async function parseApiErrorResponse(response: Response, fallbackMessage?: string): Promise<ApiError> {
+  let payload: Record<string, unknown> = {};
+  try {
+    const parsed = await response.json() as unknown;
+    if (parsed && typeof parsed === 'object') payload = parsed as Record<string, unknown>;
+  } catch {
+    // Malformed/non-JSON error bodies intentionally fall back to a safe message.
+  }
+  const nested = payload.error && typeof payload.error === 'object'
+    ? payload.error as Record<string, unknown> : undefined;
+  const rawMessage = typeof payload.error === 'string' ? payload.error
+    : typeof nested?.message === 'string' ? nested.message
+      : typeof payload.message === 'string' ? payload.message : undefined;
+  const status = response.status;
+  const message = status >= 500 ? (fallbackMessage ?? SAFE_SERVER_ERROR_MESSAGE)
+    : rawMessage ?? fallbackMessage ?? `Ошибка запроса (${status})`;
+  const rawCode = typeof payload.code === 'string' ? payload.code
+    : typeof nested?.code === 'string' ? nested.code : undefined;
+  const code = rawCode && /^[A-Z][A-Z0-9_]{1,63}$/.test(rawCode)
+    ? rawCode : defaultApiErrorCode(status);
+  const rawRequestId = typeof nested?.requestId === 'string' ? nested.requestId
+    : typeof payload.requestId === 'string' ? payload.requestId : response.headers.get('X-Request-Id');
+  const rawFieldErrors = Array.isArray(nested?.fieldErrors) ? nested.fieldErrors
+    : Array.isArray(payload.fieldErrors) ? payload.fieldErrors : [];
+  const fieldErrors = rawFieldErrors.flatMap((item): ApiFieldError[] => {
+    if (!item || typeof item !== 'object') return [];
+    const value = item as Record<string, unknown>;
+    if (typeof value.field !== 'string' || typeof value.code !== 'string' || typeof value.message !== 'string') return [];
+    return [{ field: value.field, code: value.code, message: value.message }];
+  });
+  const rawRetry = nested?.retryAfterSeconds ?? payload.retryAfterSeconds;
+  const retryAfterSeconds = typeof rawRetry === 'number' && Number.isFinite(rawRetry) && rawRetry >= 0
+    ? rawRetry : null;
+  return new ApiError({ message, status, code, requestId: rawRequestId, fieldErrors, retryAfterSeconds });
+}
 
 export class StaleSessionRequestError extends Error {
   constructor() {
@@ -109,13 +188,7 @@ async function apiRequest<T>(
   assertSessionGeneration(requestGeneration);
 
   if (!response.ok) {
-    let message = `Ошибка запроса (${response.status})`;
-    try {
-      const data = (await response.json()) as { error?: string };
-      if (data?.error) message = data.error;
-    } catch {
-      // Ignore parse error
-    }
+    const apiError = await parseApiErrorResponse(response);
     assertSessionGeneration(requestGeneration);
     if (
       response.status === 401 &&
@@ -125,7 +198,7 @@ async function apiRequest<T>(
       authTokenInMemory = null;
       unauthorizedHandler?.();
     }
-    throw new Error(message);
+    throw apiError;
   }
   const data = await awaitSessionResult(response.json() as Promise<T>, requestGeneration);
   assertSessionGeneration(requestGeneration);
@@ -145,19 +218,13 @@ async function downloadCsvFile(url: string, fileName: string, errorMessage: stri
   const response = await awaitSessionResult(fetch(url, { credentials: 'include', headers }), requestGeneration);
   assertSessionGeneration(requestGeneration);
   if (!response.ok) {
-    let message = errorMessage;
-    try {
-      const data = (await response.json()) as { error?: string };
-      if (data?.error) message = data.error;
-    } catch {
-      // Ignore parse error
-    }
+    const apiError = await parseApiErrorResponse(response, errorMessage);
     assertSessionGeneration(requestGeneration);
     if (response.status === 401 && authTokenInMemory === requestToken) {
       authTokenInMemory = null;
       unauthorizedHandler?.();
     }
-    throw new Error(message);
+    throw apiError;
   }
 
   const blob = await awaitSessionResult(response.blob(), requestGeneration);
