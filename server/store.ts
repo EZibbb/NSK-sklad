@@ -2188,8 +2188,14 @@ export class WarehouseStore {
     }));
   }
 
-  getWarehousekeeperSnapshot(membershipId: string): WarehousekeeperStateSnapshot {
-    const warehouseIds = this.getWarehousekeeperWarehouseIds(membershipId);
+  getWarehousekeeperSnapshot(membershipId: string, requestedWarehouseIds?: string[]): WarehousekeeperStateSnapshot {
+    const grantedWarehouseIds = this.getWarehousekeeperWarehouseIds(membershipId);
+    const warehouseIds = requestedWarehouseIds === undefined
+      ? grantedWarehouseIds
+      : [...new Set(requestedWarehouseIds)];
+    if (warehouseIds.some((id) => !grantedWarehouseIds.includes(id))) {
+      throw new HttpError(403, 'Запрошен склад вне разрешённой области доступа');
+    }
     const allowed = new Set(warehouseIds);
     const productIds = warehouseIds.length
       ? new Set((this.db.prepare(`SELECT DISTINCT product_id FROM stock_levels
@@ -2260,7 +2266,7 @@ export class WarehouseStore {
       products,
       transfers,
       reservations,
-      warehouses: this.listWarehousekeeperWarehouses(membershipId),
+      warehouses: this.listWarehousekeeperWarehouses(membershipId).filter((warehouse) => allowed.has(warehouse.id)),
     };
   }
 
