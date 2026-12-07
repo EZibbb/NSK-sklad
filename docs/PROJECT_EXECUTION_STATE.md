@@ -19,7 +19,7 @@
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
 - **Код W1-WH-GRANTS-01:** implementation commits `8cde71270abe2efbadcba5da49973bc7319b029d`, `3dbe386e55da972164608c22be2527afecc15641`, `c405ef6012965b3119980cbe85c459b44876ffc5`, `e56d4502a03a4ab2270a475ce93138dddfbdf070` in `work/w1-wh-grants-01`; PR #26 open; CI #1174 SUCCESS.
-- **PR:** #26 open, head `e56d4502a03a4ab2270a475ce93138dddfbdf070`; implementation CI #1174 SUCCESS. Await owner review/merge decision; do not merge without explicit approval.
+- **PR:** #26 open; implementation code commit `e56d4502a03a4ab2270a475ce93138dddfbdf070` passed CI #1174. Await owner review/merge decision; do not merge without explicit approval.
 
 ## 2. Подтверждённая исходная база
 
