@@ -43,6 +43,7 @@ interface CatalogViewProps {
   onOpenAdjustStock: (product: Product, warehouse?: WarehouseId) => void;
   onOpenEditProduct: (product: Product) => void;
   onOpenCreateProduct: () => void;
+  showCommercialFields: boolean;
 }
 
 interface TreeStats {
@@ -116,6 +117,7 @@ export function CatalogView({
   onOpenAdjustStock,
   onOpenEditProduct,
   onOpenCreateProduct,
+  showCommercialFields,
 }: CatalogViewProps) {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -346,7 +348,7 @@ export function CatalogView({
   };
 
   // 7 базовых колонок + N складов (+ итог) + транзит/резерв/действия
-  const totalColumnsCount = 7 + (warehouseFilter === 'all' ? warehouses.length + 1 : 1) + 3;
+  const totalColumnsCount = 2 + (showCommercialFields ? 5 : 0) + (warehouseFilter === 'all' ? warehouses.length + 1 : 1) + 3;
 
   const renderProductRow = (p: Product, indentLevel: number) => {
     const nums = getStockNumbers(p);
@@ -379,6 +381,8 @@ export function CatalogView({
           </div>
         </td>
 
+        {showCommercialFields && (
+          <>
         <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap">
           {renderPriceCell(p.pricesUsd.stop)}
         </td>
@@ -394,6 +398,8 @@ export function CatalogView({
         <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap">
           {renderPriceCell(p.pricesUsd.site)}
         </td>
+          </>
+        )}
 
         {warehouseFilter === 'all' ? (
           <>
@@ -531,7 +537,7 @@ export function CatalogView({
         </td>
 
         <td
-          colSpan={6}
+          colSpan={showCommercialFields ? 6 : 1}
           className="py-1.5 px-2.5 border-r border-slate-200"
         >
           <span>{params.label}</span>
@@ -649,6 +655,8 @@ export function CatalogView({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {showCommercialFields && (
+              <>
             <div className="flex items-center gap-2 text-xs text-slate-600">
               <span className="text-slate-500">Курс ЦБ:</span>
               <span className="font-mono font-semibold text-slate-900 tabular-nums">
@@ -699,6 +707,8 @@ export function CatalogView({
               <Download className="w-3.5 h-3.5" />
               <span>{exportingCsv ? 'Выгрузка...' : 'Выгрузить CSV'}</span>
             </button>
+              </>
+            )}
 
             {permissions.canEditProducts && (
               <button
@@ -823,21 +833,433 @@ export function CatalogView({
                 <th className="py-2 px-2.5 border-r border-slate-200 min-w-[240px]">
                   Номенклатура
                 </th>
+                {showCommercialFields && (
+                  <>
                 <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                  Стоп {currencyMode === 'RUB' ? '₽' : '$'}
+                  Стоп {currencyMode === 'RUB' ? '₽' : '
+                {warehouseFilter === 'all' ? (
+                  <>
+                    {warehouses.map((w) => (
+                      <th
+                        key={w.id}
+                        className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap"
+                        title={w.city}
+                      >
+                        {w.code}
+                      </th>
+                    ))}
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Склад
+                    </th>
+                  </>
+                ) : (
+                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                    Склад
+                  </th>
+                )}
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                  Транзит
+                </th>
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap text-red-600">
+                  Резерв
+                </th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                  Действия
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tree.length === 0 ? (
+                <tr>
+                  <td colSpan={totalColumnsCount} className="py-12 px-4 text-center text-sm text-slate-500">
+                    По выбранным фильтрам позиции не найдены.
+                  </td>
+                </tr>
+              ) : (
+                tree.map((cat) => {
+                  const catCollapsed = !isFiltering && collapsedKeys.has(cat.key);
+                  return (
+                    <Fragment key={cat.key}>
+                      {renderGroupRow({
+                        key: cat.key,
+                        label: cat.label,
+                        level: 1,
+                        stats: cat.stats,
+                        collapsed: catCollapsed,
+                      })}
+                      {!catCollapsed && (
+                        <>
+                          {cat.directProducts.map((p) => renderProductRow(p, 0))}
+                          {cat.subgroups.map((sg) => {
+                            const sgCollapsed = !isFiltering && collapsedKeys.has(sg.key);
+                            return (
+                              <Fragment key={sg.key}>
+                                {renderGroupRow({
+                                  key: sg.key,
+                                  label: sg.label,
+                                  level: 2,
+                                  stats: sg.stats,
+                                  collapsed: sgCollapsed,
+                                })}
+                                {!sgCollapsed && (
+                                  <>
+                                    {sg.directProducts.map((p) => renderProductRow(p, 1))}
+                                    {sg.subcategories.map((sc) => {
+                                      const scCollapsed = !isFiltering && collapsedKeys.has(sc.key);
+                                      return (
+                                        <Fragment key={sc.key}>
+                                          {renderGroupRow({
+                                            key: sc.key,
+                                            label: sc.label,
+                                            level: 3,
+                                            stats: sc.stats,
+                                            collapsed: scCollapsed,
+                                          })}
+                                          {!scCollapsed &&
+                                            sc.products.map((p) => renderProductRow(p, 2))}
+                                        </Fragment>
+                                      );
+                                    })}
+                                  </>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                        </>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+}
                 </th>
                 <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                  Партнер {currencyMode === 'RUB' ? '₽' : '$'}
+                  Партнер {currencyMode === 'RUB' ? '₽' : '
+                {warehouseFilter === 'all' ? (
+                  <>
+                    {warehouses.map((w) => (
+                      <th
+                        key={w.id}
+                        className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap"
+                        title={w.city}
+                      >
+                        {w.code}
+                      </th>
+                    ))}
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Склад
+                    </th>
+                  </>
+                ) : (
+                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                    Склад
+                  </th>
+                )}
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                  Транзит
+                </th>
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap text-red-600">
+                  Резерв
+                </th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                  Действия
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tree.length === 0 ? (
+                <tr>
+                  <td colSpan={totalColumnsCount} className="py-12 px-4 text-center text-sm text-slate-500">
+                    По выбранным фильтрам позиции не найдены.
+                  </td>
+                </tr>
+              ) : (
+                tree.map((cat) => {
+                  const catCollapsed = !isFiltering && collapsedKeys.has(cat.key);
+                  return (
+                    <Fragment key={cat.key}>
+                      {renderGroupRow({
+                        key: cat.key,
+                        label: cat.label,
+                        level: 1,
+                        stats: cat.stats,
+                        collapsed: catCollapsed,
+                      })}
+                      {!catCollapsed && (
+                        <>
+                          {cat.directProducts.map((p) => renderProductRow(p, 0))}
+                          {cat.subgroups.map((sg) => {
+                            const sgCollapsed = !isFiltering && collapsedKeys.has(sg.key);
+                            return (
+                              <Fragment key={sg.key}>
+                                {renderGroupRow({
+                                  key: sg.key,
+                                  label: sg.label,
+                                  level: 2,
+                                  stats: sg.stats,
+                                  collapsed: sgCollapsed,
+                                })}
+                                {!sgCollapsed && (
+                                  <>
+                                    {sg.directProducts.map((p) => renderProductRow(p, 1))}
+                                    {sg.subcategories.map((sc) => {
+                                      const scCollapsed = !isFiltering && collapsedKeys.has(sc.key);
+                                      return (
+                                        <Fragment key={sc.key}>
+                                          {renderGroupRow({
+                                            key: sc.key,
+                                            label: sc.label,
+                                            level: 3,
+                                            stats: sc.stats,
+                                            collapsed: scCollapsed,
+                                          })}
+                                          {!scCollapsed &&
+                                            sc.products.map((p) => renderProductRow(p, 2))}
+                                        </Fragment>
+                                      );
+                                    })}
+                                  </>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                        </>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+}
                 </th>
                 <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                  Опт {currencyMode === 'RUB' ? '₽' : '$'}
+                  Опт {currencyMode === 'RUB' ? '₽' : '
+                {warehouseFilter === 'all' ? (
+                  <>
+                    {warehouses.map((w) => (
+                      <th
+                        key={w.id}
+                        className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap"
+                        title={w.city}
+                      >
+                        {w.code}
+                      </th>
+                    ))}
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Склад
+                    </th>
+                  </>
+                ) : (
+                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                    Склад
+                  </th>
+                )}
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                  Транзит
+                </th>
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap text-red-600">
+                  Резерв
+                </th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                  Действия
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tree.length === 0 ? (
+                <tr>
+                  <td colSpan={totalColumnsCount} className="py-12 px-4 text-center text-sm text-slate-500">
+                    По выбранным фильтрам позиции не найдены.
+                  </td>
+                </tr>
+              ) : (
+                tree.map((cat) => {
+                  const catCollapsed = !isFiltering && collapsedKeys.has(cat.key);
+                  return (
+                    <Fragment key={cat.key}>
+                      {renderGroupRow({
+                        key: cat.key,
+                        label: cat.label,
+                        level: 1,
+                        stats: cat.stats,
+                        collapsed: catCollapsed,
+                      })}
+                      {!catCollapsed && (
+                        <>
+                          {cat.directProducts.map((p) => renderProductRow(p, 0))}
+                          {cat.subgroups.map((sg) => {
+                            const sgCollapsed = !isFiltering && collapsedKeys.has(sg.key);
+                            return (
+                              <Fragment key={sg.key}>
+                                {renderGroupRow({
+                                  key: sg.key,
+                                  label: sg.label,
+                                  level: 2,
+                                  stats: sg.stats,
+                                  collapsed: sgCollapsed,
+                                })}
+                                {!sgCollapsed && (
+                                  <>
+                                    {sg.directProducts.map((p) => renderProductRow(p, 1))}
+                                    {sg.subcategories.map((sc) => {
+                                      const scCollapsed = !isFiltering && collapsedKeys.has(sc.key);
+                                      return (
+                                        <Fragment key={sc.key}>
+                                          {renderGroupRow({
+                                            key: sc.key,
+                                            label: sc.label,
+                                            level: 3,
+                                            stats: sc.stats,
+                                            collapsed: scCollapsed,
+                                          })}
+                                          {!scCollapsed &&
+                                            sc.products.map((p) => renderProductRow(p, 2))}
+                                        </Fragment>
+                                      );
+                                    })}
+                                  </>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                        </>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+}
                 </th>
                 <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                  Розница {currencyMode === 'RUB' ? '₽' : '$'}
+                  Розница {currencyMode === 'RUB' ? '₽' : '
+                {warehouseFilter === 'all' ? (
+                  <>
+                    {warehouses.map((w) => (
+                      <th
+                        key={w.id}
+                        className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap"
+                        title={w.city}
+                      >
+                        {w.code}
+                      </th>
+                    ))}
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Склад
+                    </th>
+                  </>
+                ) : (
+                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                    Склад
+                  </th>
+                )}
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                  Транзит
+                </th>
+                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap text-red-600">
+                  Резерв
+                </th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                  Действия
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tree.length === 0 ? (
+                <tr>
+                  <td colSpan={totalColumnsCount} className="py-12 px-4 text-center text-sm text-slate-500">
+                    По выбранным фильтрам позиции не найдены.
+                  </td>
+                </tr>
+              ) : (
+                tree.map((cat) => {
+                  const catCollapsed = !isFiltering && collapsedKeys.has(cat.key);
+                  return (
+                    <Fragment key={cat.key}>
+                      {renderGroupRow({
+                        key: cat.key,
+                        label: cat.label,
+                        level: 1,
+                        stats: cat.stats,
+                        collapsed: catCollapsed,
+                      })}
+                      {!catCollapsed && (
+                        <>
+                          {cat.directProducts.map((p) => renderProductRow(p, 0))}
+                          {cat.subgroups.map((sg) => {
+                            const sgCollapsed = !isFiltering && collapsedKeys.has(sg.key);
+                            return (
+                              <Fragment key={sg.key}>
+                                {renderGroupRow({
+                                  key: sg.key,
+                                  label: sg.label,
+                                  level: 2,
+                                  stats: sg.stats,
+                                  collapsed: sgCollapsed,
+                                })}
+                                {!sgCollapsed && (
+                                  <>
+                                    {sg.directProducts.map((p) => renderProductRow(p, 1))}
+                                    {sg.subcategories.map((sc) => {
+                                      const scCollapsed = !isFiltering && collapsedKeys.has(sc.key);
+                                      return (
+                                        <Fragment key={sc.key}>
+                                          {renderGroupRow({
+                                            key: sc.key,
+                                            label: sc.label,
+                                            level: 3,
+                                            stats: sc.stats,
+                                            collapsed: scCollapsed,
+                                          })}
+                                          {!scCollapsed &&
+                                            sc.products.map((p) => renderProductRow(p, 2))}
+                                        </Fragment>
+                                      );
+                                    })}
+                                  </>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                        </>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+}
                 </th>
                 <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
                   Сайт
                 </th>
+                  </>
+                )}
                 {warehouseFilter === 'all' ? (
                   <>
                     {warehouses.map((w) => (
