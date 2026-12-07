@@ -2415,13 +2415,13 @@ export class WarehouseStore {
   completeCatalogExportJob(params: {
     tenantId: string; jobId: string; storageKey: string; rowCount: number;
     byteSize: number; sha256: string;
-  }): void {
+  }): boolean {
     const now = new Date();
     const nowIso = now.toISOString();
     const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
     const tx = this.db.transaction(() => {
       const job = this.getCatalogExportJobForWorker(params.tenantId, params.jobId);
-      if (!job || job.state !== 'running') return;
+      if (!job || job.state !== 'running') return false;
       this.db.prepare(`
         UPDATE export_jobs SET state = 'succeeded', updated_at = ?, finished_at = ?,
           expires_at = ?, lease_until = NULL, progress_processed = ?, progress_total = ?,
@@ -2435,15 +2435,16 @@ export class WarehouseStore {
         VALUES (?, ?, ?, ?, 'succeeded', ?, ?, ?, 'catalog-export-v1', ?, ?, 'complete', ?)
       `).run(params.tenantId, params.jobId, job.requester_membership_id, job.requester_role,
         job.export_kind, job.warehouse_ids_json, job.filters_json, params.rowCount, params.byteSize, nowIso);
+      return true;
     });
-    tx.immediate();
+    return tx.immediate();
   }
 
   failCatalogExportJob(tenantId: string, jobId: string, errorCode: string): void {
     const tx = this.db.transaction(() => {
       const job = this.getCatalogExportJobForWorker(tenantId, jobId);
       if (!job || job.state !== 'running') return;
-      const terminal = Number(job.attempt_count) >= 3;
+      const terminal = Number(job.attempt_count) >= 3 || errorCode === 'RESOURCE_LIMIT' || errorCode === 'EXPORT_ROLE_DENIED';
       const nextState = terminal ? 'failed' : 'queued';
       const now = new Date().toISOString();
       this.db.prepare(`
