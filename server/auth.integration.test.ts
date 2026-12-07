@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import { ApiError, parseApiErrorResponse } from '../src/api.ts';
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opticstock-auth-http-'));
 const dbPath = path.join(tempDir, 'auth-test.sqlite');
@@ -294,8 +295,71 @@ async function runMultiprocessInitialSetupRace(): Promise<void> {
   console.log('Multi-process initial setup race test passed (one HTTP 200, one HTTP 409).');
 }
 
+async function assertApiErrorEnvelope(response: Response, expectedStatus: number, expectedCode: string): Promise<{
+  code: string; message: string; requestId: string; fieldErrors: unknown[]; retryAfterSeconds: number | null;
+}> {
+  assert.equal(response.status, expectedStatus);
+  const payload = await response.json() as { error: Record<string, unknown> };
+  assert.ok(payload.error && typeof payload.error === 'object', 'error response uses the nested envelope');
+  assert.deepEqual(Object.keys(payload.error).sort(),
+    ['code', 'fieldErrors', 'message', 'requestId', 'retryAfterSeconds']);
+  assert.equal(payload.error.code, expectedCode);
+  assert.equal(typeof payload.error.message, 'string');
+  assert.equal(typeof payload.error.requestId, 'string');
+  assert.equal(payload.error.requestId, response.headers.get('X-Request-Id'));
+  assert.ok(Array.isArray(payload.error.fieldErrors));
+  assert.ok(payload.error.retryAfterSeconds === null || typeof payload.error.retryAfterSeconds === 'number');
+  return payload.error as {
+    code: string; message: string; requestId: string; fieldErrors: unknown[]; retryAfterSeconds: number | null;
+  };
+}
+
+async function testApiErrorClientParser(): Promise<void> {
+  const valid = await parseApiErrorResponse(new Response(JSON.stringify({
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid field',
+      requestId: 'client-test-request',
+      fieldErrors: [{ field: 'name', code: 'REQUIRED', message: 'Name is required' }],
+      retryAfterSeconds: null,
+    },
+  }), { status: 400, headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'client-test-request' } }));
+  assert.ok(valid instanceof ApiError);
+  assert.equal(valid.status, 400);
+  assert.equal(valid.code, 'VALIDATION_ERROR');
+  assert.equal(valid.requestId, 'client-test-request');
+  assert.deepEqual(valid.fieldErrors, [{ field: 'name', code: 'REQUIRED', message: 'Name is required' }]);
+
+  const unknown = await parseApiErrorResponse(new Response(JSON.stringify({
+    error: { code: 'not a stable code', message: 'Bad request', requestId: 'unknown-code-request' },
+  }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+  assert.equal(unknown.code, 'VALIDATION_ERROR', 'unknown error codes fall back to the status contract');
+
+  const malformedServerError = await parseApiErrorResponse(new Response(
+    JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'stack trace secret token=abc', requestId: 'server-failure' } }),
+    { status: 500, headers: { 'Content-Type': 'application/json' } },
+  ));
+  assert.equal(malformedServerError.message, 'Внутренняя ошибка сервера');
+  assert.ok(!malformedServerError.message.includes('secret'));
+  const malformedBody = await parseApiErrorResponse(new Response('not-json stack secret', { status: 502 }));
+  assert.equal(malformedBody.code, 'INTERNAL_ERROR');
+  assert.equal(malformedBody.message, 'Внутренняя ошибка сервера');
+}
+
 async function run(): Promise<void> {
   await waitForServer();
+  await testApiErrorClientParser();
+  const badRequest = await request('/api/auth/login', { method: 'POST', body: { memberId: 7, password: 8 } });
+  const badRequestError = await assertApiErrorEnvelope(badRequest, 400, 'VALIDATION_ERROR');
+  const missingRoute = await request('/api/does-not-exist');
+  const missingRouteError = await assertApiErrorEnvelope(missingRoute, 404, 'NOT_FOUND');
+  assert.notEqual(badRequestError.requestId, missingRouteError.requestId,
+    'each request receives a distinct correlation ID');
+  const internalFailure = await request('/api/__test/error');
+  const internalFailureError = await assertApiErrorEnvelope(internalFailure, 500, 'INTERNAL_ERROR');
+  assert.equal(internalFailureError.message, 'Внутренняя ошибка сервера');
+  assert.ok(!JSON.stringify(internalFailureError).includes('synthetic stack secret'));
+
   await runMultiprocessInitialSetupRace();
 
   const publicBootstrapResponse = await request('/api/auth/bootstrap');
@@ -317,6 +381,7 @@ async function run(): Promise<void> {
 
   const unauthenticated = await request('/api/team');
   assert.equal(unauthenticated.status, 401, 'unauthenticated API request must be rejected');
+  await assertApiErrorEnvelope(unauthenticated, 401, 'AUTH_REQUIRED');
 
   const shortDirectorSetup = await request('/api/auth/setup', {
     method: 'POST',
@@ -399,6 +464,8 @@ async function run(): Promise<void> {
   assert.equal(managerLogin.status, 200, 'manager password login should succeed');
   const managerSession = await managerLogin.json() as { token: string };
   assert.ok(managerSession.token);
+  const forbidden = await request('/api/warehouse-grants', { token: managerSession.token });
+  await assertApiErrorEnvelope(forbidden, 403, 'FORBIDDEN');
   const identityDb = new Database(dbPath);
   try {
     const identityRow = identityDb.prepare(
@@ -832,10 +899,9 @@ async function run(): Promise<void> {
     },
   });
   assert.equal(blockedReplaceAll.status, 409, 'replace_all is rejected before reaching the mutating store operation');
-  assert.deepEqual(await blockedReplaceAll.json(), {
-    error: 'Полная замена каталога временно отключена до реализации безопасного подтверждения импорта',
-    code: 'CSV_REPLACE_ALL_DISABLED',
-  });
+  const blockedReplaceAllError = await assertApiErrorEnvelope(blockedReplaceAll, 409, 'CSV_REPLACE_ALL_DISABLED');
+  assert.equal(blockedReplaceAllError.message,
+    'Полная замена каталога временно отключена до реализации безопасного подтверждения импорта');
   assert.deepEqual(readReplaceAllState(), replaceAllStateBefore,
     'blocked replace_all leaves products, stock, reservations, transfers and ledger unchanged');
 
@@ -1337,7 +1403,8 @@ async function run(): Promise<void> {
   const instant = await request('/api/transfers', { method: 'POST', token: storekeeperSession.token,
     body: { productId: 'grant-test-product', fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 1, instantReceive: true } });
   assert.equal(instant.status, 409);
-  assert.equal((await instant.json() as { code: string }).code, 'TRANSFER_INSTANT_RECEIVE_DISABLED');
+  const instantError = await assertApiErrorEnvelope(instant, 409, 'TRANSFER_INSTANT_RECEIVE_DISABLED');
+  assert.ok(instantError.requestId);
 
   const sent = await request('/api/transfers', { method: 'POST', token: storekeeperSession.token,
     body: { productId: 'grant-test-product', fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 2 } });
@@ -1346,7 +1413,8 @@ async function run(): Promise<void> {
   assert.equal(transfer.status, 'in_transit');
   const cancel = await request(`/api/transfers/${transfer.id}/cancel`, { method: 'POST', token: storekeeperSession.token });
   assert.equal(cancel.status, 409);
-  assert.equal((await cancel.json() as { code: string }).code, 'TRANSFER_RETURN_WORKFLOW_REQUIRED');
+  const cancelError = await assertApiErrorEnvelope(cancel, 409, 'TRANSFER_RETURN_WORKFLOW_REQUIRED');
+  assert.ok(cancelError.requestId);
 
   assert.equal((await request(`/api/warehouse-grants/${destination.grantId}/revoke`, { method: 'POST',
     token: directorSession.token, body: { reason: 'Temporary revoke' } })).status, 200);
@@ -1448,8 +1516,12 @@ async function run(): Promise<void> {
   });
   assert.equal(unknownAccountLogin.status, 401);
   assert.equal(knownAccountWrongPassword.status, 401);
-  assert.deepEqual(await unknownAccountLogin.json(), await knownAccountWrongPassword.json(),
+  const unknownAccountError = await assertApiErrorEnvelope(unknownAccountLogin, 401, 'AUTH_REQUIRED');
+  const knownAccountError = await assertApiErrorEnvelope(knownAccountWrongPassword, 401, 'AUTH_REQUIRED');
+  assert.equal(unknownAccountError.message, knownAccountError.message,
     'unknown account and wrong password return the same public error');
+  assert.notEqual(unknownAccountError.requestId, knownAccountError.requestId,
+    'independent login failures receive independent correlation IDs');
 
   // One real account shares its failure counter across IPs and login identifier forms.
   for (let i = 0; i < 10; i += 1) {
@@ -1486,6 +1558,8 @@ async function run(): Promise<void> {
     body: { memberId: 'rate-limit-single-key', password: 'Wrong-Password-2026!' },
   });
   assert.equal(blockedAttempt.status, 429, 'the 11th failed attempt for one key is rate-limited');
+  const rateLimitError = await assertApiErrorEnvelope(blockedAttempt, 429, 'RATE_LIMITED');
+  assert.equal(rateLimitError.retryAfterSeconds, null);
 
   // Distinct caller-supplied identifiers create distinct buckets for the same client IP.
   for (let i = 0; i < 11; i += 1) {
