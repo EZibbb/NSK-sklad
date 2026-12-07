@@ -14,7 +14,7 @@ import {
   type WarehouseId,
 } from './shared/types.ts';
 import { serializeCatalogCsv } from './server/csvParser.ts';
-import { HttpError, warehouseStore } from './server/store.ts';
+import { HttpError, LEGACY_TENANT_ID, runWithTenantScope, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
   auth?: ServerIdentityContext & {
@@ -49,6 +49,9 @@ const VALID_LEDGER_GROUPS = new Set<LedgerActionGroup>([
 function actorCtx(req: AuthenticatedRequest) {
   return {
     actorId: req.auth!.memberId,
+    userId: req.auth!.userId,
+    membershipId: req.auth!.membershipId,
+    tenantId: req.auth!.tenantId,
     actorName: req.auth!.userName,
     actorRole: req.auth!.role,
     impersonatedBy: req.auth!.impersonatedBy,
@@ -174,7 +177,7 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     token,
     source,
   };
-  next();
+  runWithTenantScope(req.auth, next);
 }
 
 function requirePermission(perm: keyof RolePermissions) {
@@ -218,7 +221,7 @@ async function startServer(): Promise<void> {
   app.use(express.json({ limit: '5mb' }));
 
   // Initial FX sync on startup (non-blocking if offline)
-  warehouseStore.syncFxRate(false).catch(() => undefined);
+  runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.syncFxRate(false)).catch(() => undefined);
 
   // Auth bootstrap (checks active cookie/Bearer session + whether initial setup is needed)
   app.get('/api/auth/bootstrap', (req: Request, res: Response) => {
@@ -236,13 +239,13 @@ async function startServer(): Promise<void> {
       directorPassword?: unknown;
       memberPasswords?: Record<string, string>;
     };
-    const authResult = warehouseStore.completeInitialSetup({
+    const authResult = runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.completeInitialSetup({
       directorPassword: typeof body?.directorPassword === 'string' ? body.directorPassword : '',
       memberPasswords:
         body?.memberPasswords && typeof body.memberPasswords === 'object'
           ? body.memberPasswords
           : undefined,
-    });
+    }));
     const token = warehouseStore.issueSession({
       memberId: authResult.memberId,
       role: authResult.role,
@@ -1140,7 +1143,15 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const mode = body.mode === 'replace_all' ? 'replace_all' : 'update_prices';
+      if (body.mode === 'replace_all') {
+        res.status(409).json({
+          error: 'Полная замена каталога временно отключена до реализации безопасного подтверждения импорта',
+          code: 'CSV_REPLACE_ALL_DISABLED',
+        });
+        return;
+      }
+
+      const mode = 'update_prices';
       const distribution =
         body.distribution && VALID_DISTRIBUTIONS.has(body.distribution as CsvDistributionStrategy)
           ? (body.distribution as CsvDistributionStrategy)

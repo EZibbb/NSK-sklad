@@ -17,7 +17,7 @@
 - **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** поскольку владелец подтвердил, что доступен только GitHub-репозиторий и размещённой/production DB нет, продолжить bounded review на синтетических SQLite fixtures и source CSV; не запрашивать отсутствующую DB-копию повторно. Реальные складские остатки/документы не выводить из CSV. Завершить final PR diff review, отдельно разрешить риск `replace_all` и согласовать синхронизацию PR #25 с актуальным `main`; merge/rebase без отдельного подтверждения не выполнять.
+- **Следующий разрешённый шаг:** W1-TENANT-DATA-01 остаётся IN_PROGRESS; PR #25 — OPEN / DRAFT / UNMERGED. CI на актуальном head зелёный. Repo-only разбор пяти CSV collision groups завершён и зафиксирован ниже как подготовительное evidence для Wave 2; не расширять W1 PR изменениями product identity/CSV. Следующий шаг по W1 — owner review и отдельное решение о merge; после разрешённого merge обязателен post-merge CI. Для Wave 2 использовать подготовленную SKU mapping, но до отдельного bounded package не менять CSV/parser/store/schema, product IDs или исторические ссылки. Не запрашивать отсутствующую БД; production DB/deployment вне scope.
 
 ## 2. Подтверждённая исходная база
 
@@ -1306,9 +1306,290 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 **Следующий шаг:** сохранить PR #25 Draft и не объявлять новый guard проверенным. Продолжить bounded review §5.21 и выяснить доступный безопасный способ получить CI на точном head; синхронизацию с `main` обсуждать отдельно. Не выполнять merge/rebase без отдельного разрешения.
 
 
+## 5.22. W1-TENANT-DATA-01 — implementation execution log
+
+> Исторический execution log, сохранённый из рабочей ветки при синхронизации с `main` 2026-12-07. Старые SHA, CI checkpoints и формулировки статуса относятся к датам соответствующих записей; при расхождении текущий статус в разделе 1 и более поздние датированные записи ниже имеют приоритет.
+
+**Дата начала:** 2026-12-06.  
+**Статус:** IN_PROGRESS.  
+**Owner approval:** получено явное подтверждение реализации exact scope §5.21.  
+**Рабочая ветка:** `work/w1-tenant-data-01`; `main` не изменяется.
+
+### Разрешённый scope
+
+Реализация ограничена файлами из §5.21:
+- `server/db.ts` — transactional migration 0010 и tenant-consistent composite constraints;
+- `server/store.ts` — tenant-scoped business reads/writes, snapshots, filters, pagination, aggregates and commands;
+- `server/legacyImport.ts` — tenant-aware deterministic legacy import;
+- `server.ts` — tenant scope только из verified `req.auth.tenantId`, без client-supplied authority;
+- `shared/types.ts` — server-side tenant context/contracts;
+- `server/store.test.ts`, `server/auth.integration.test.ts` — migration, composite FK, cross-tenant and no-side-effect tests.
+
+### Baseline before implementation
+
+- Main baseline commit: `e560c8be14902f0976f1fce2e5890932b4b090d0`.
+- Existing migration 0009 establishes one technical tenant and identity/session linkage only; business tables remain global.
+- Existing source SHA values and detailed table/path inventory are recorded in §5.21.
+- Existing CI baseline: run `47692387781` SUCCESS on main commit above.
+- No production database or production records are available to this task; production migration/deployment is out of scope.
+
+### Execution controls
+
+1. Each schema change must be transactional and preserve row counts, stable IDs, quantities, snapshots, timestamps and actor values.
+2. Unknown/orphan references and unresolved uniqueness collisions must fail closed; no silent repair, reassignment or deletion.
+3. Tenant ID is always derived from the verified session. Request body/query/header values never select tenant scope.
+4. Every data path must be checked: direct ID lookup, list/search/filter, pagination/count, aggregate, snapshot, write, import and export selection.
+5. Tests must use isolated synthetic TEN-A/TEN-B fixtures and assert unchanged database state after denied cross-tenant operations.
+6. No production DB access, deployment, tenant provisioning, warehouse grants, Warehousekeeper projection or CSV role/warehouse ACL.
+7. No AC or full AT status is promoted from partial package tests alone.
+
+### Implementation progress (2026-12-06)
+
+- PR #25 opened as draft: https://github.com/EZibbb/NSK-sklad/pull/25. It is intentionally not mergeable/merge-authorized while checks and direct HTTP validation remain incomplete.
+- `server/db.ts`: migration `0010_tenant_business_data` added. It preflights orphan product/warehouse references; copies all 10 tenant-owned tables; preserves row counts and stable key inventories; adds tenant FKs, composite product/warehouse FKs and tenant-scoped keys; removes the legacy `team_members` view/triggers after consumers are converted; runs foreign-key and integrity checks before migration completion.
+- `server/store.ts`: request-local AsyncLocalStorage tenant context added. Authenticated requests bind only the tenant resolved from the verified session. Business reads/writes, catalogue search/pagination, snapshots, ledger, warehouse/product/document operations, settings, FX, sequences, inbound review and CSV paths use the active tenant scope. Team lifecycle now reads/writes canonical users/memberships; membership deactivation is non-destructive.
+- `server/legacyImport.ts`: tenant-aware canonical User/Membership import and business-table writes; deterministic upserts replace destructive REPLACE behavior.
+- `server.ts`: authenticated middleware binds `req.auth.tenantId`; actor context carries server-resolved User/Membership/Tenant identifiers. Client-supplied tenant fields/query parameters are ignored as authority.
+- `replace_all` no longer hard-deletes products or stock rows that may be referenced by immutable ledger/history. It archives old products, zeroes their current buckets, closes active reservations/in-transit transfers, then imports the new active catalogue.
+- Tests added for migration 0010 backfill, stable identity, composite FK rejection, migration idempotency, store-level tenant isolation, no-side-effect foreign-ID rejection, and two-tenant direct HTTP tests covering login, snapshots, search/pagination, stock mutation, CSV export, body/query spoofing and ambiguous membership denial.
+- `shared/types.ts`: existing `ServerIdentityContext` already carried `userId`, `membershipId` and `tenantId`; implementation reuses it without introducing a client-trusted tenant field.
+
+### CI feedback and corrections
+
+- Run #1078 initially caught malformed nesting of the stable-key reconciliation code inside the SQL template; moved reconciliation into TypeScript between transactional SQL batches.
+- Run #1080: TypeScript passed; server tests caught a foreign-key failure caused by the old CSV replace-all hard-delete behavior. Replaced hard deletion with archive/zero-bucket semantics and added a regression assertion preserving ledger references.
+- Run #1086: TypeScript caught a test-only use of the better-sqlite3 namespace as a type; corrected to `ReturnType<typeof openDatabase>`.
+- Run #1091: TypeScript passed; server tests caught a missing CSV replace-all insert parameter (`subcategory`). Added the missing value; also converted legacy import REPLACE statements to tenant-safe deterministic upserts with cross-tenant identity collision preflight.
+- Run #1092: TypeScript passed; server tests caught the same CSV replace-all parameter issue before the correction landed.
+- All tenant-owned tables now require explicit `tenant_id` with no legacy default; migration backfill supplies `tenant-legacy-default` explicitly. Store/legacy-import inserts pass the verified tenant. Added direct HTTP ledger search/count isolation and typed `VerifiedTenantScope` from the existing server identity context.
+- Run #1096: TypeScript passed; server tests confirmed migration/FK/store isolation, then caught the new tenant CSV test's invalid hand-written header. Replaced it with `serializeCatalogCsv` output from the tenant's actual catalogue/warehouse metadata.
+- Run #1098: TypeScript passed; server tests caught CSV replace-all's duplicate product ID when re-importing an existing SKU. The replace-all insert now upserts the existing same-tenant product and stock bucket instead of attempting a duplicate insert.
+- Run #1101 on the preceding source checkpoint passed TypeScript and all 100 store tests, then failed in the pre-existing multi-process initial-setup race: responses were 200/500 instead of 200/409 because the setup transaction was deferred and the losing writer surfaced SQLITE_BUSY.
+- Corrective change: `WarehouseStore.completeInitialSetup` now executes its existing transaction with `tx.immediate()`, acquiring the write reservation before the bootstrap-state read. This serializes competing processes so the second process observes the committed setup and returns the intended 409 conflict instead of an internal 500.
+- This is within the approved identity/session and tenant foundation store scope; it does not change setup API semantics or database data shape.
+
+### Current source checkpoint
+
+- Branch: `work/w1-tenant-data-01`; PR #25 remains OPEN / DRAFT / not merged.
+- Source head verified from PR #25: `f84bacbbb20cabdeaa7b0ad9aae5c2feac5f1a6d`.
+- CI #1129 / run `47701756767` on that exact head: SUCCESS. All workflow steps completed: TypeScript, server/store tests, auth integration, Playwright browser acceptance, production build and browser evidence upload.
+- CI log confirms 108 store tests passed; multi-process setup race returned one HTTP 200 and one HTTP 409; login rate-limit test returned 10 HTTP 401 and 10 HTTP 429; all 7 browser acceptance tests passed.
+- Latest `server/store.ts` blob: `89d8e3a0cbf4df0c3e05cd3d665f5ddb95c2fee4`. Verified that missing AsyncLocalStorage tenant scope throws `Verified tenant scope is required`; constructor bootstrap is explicitly scoped to `LEGACY_TENANT_ID`.
+- Latest `server/db.ts` blob: `04aaebe24d8586216bc632f983e2c59b37b14208`. Migration preflight rejects orphan `ledger.actor_id` membership references; ledger now has a composite `(tenant_id, actor_id)` FK to canonical memberships.
+- Latest `server/store.test.ts` blob: `df629aaa42f732da68c40fba195c46dbf9319f1b`. Includes fail-closed unscoped-store assertion, orphan actor migration rejection, FK enforcement, duplicate-SKU inventory/preservation and WAL-checkpoint backup/restore rehearsal.
+- Startup FX sync and initial setup are explicitly bound to the bootstrap legacy tenant; request operations do not inherit a silent default tenant.
+- Duplicate SKU groups are inventoried and reported. The migration deliberately does not enforce tenant-unique SKU while the collision policy remains unresolved; no SKU AC closure is claimed.
+- Final bounded source reconciliation checked all 10 tenant-owned table definitions for required tenant_id, request middleware scope from verified session identity, no client tenant authority in server.ts, store list/search/count/aggregate/ledger/stock/document/FX/inbound SQL paths, legacy import collision checks, composite references, compatibility view/trigger removal, migration preflight and repeat-open behavior.
+- Relevant test-design references remain scoped subsets of NEXORA-AT-084/085/091/094/095 using TEN-A/TEN-B; their catalogue statuses remain DESIGN_COMPLETE_BLOCKED. No full AC/AT status is promoted by this package.
+- No changes to `main`, no production DB access, no production migration or deployment.
+
+### CI #1131 — verified result
+
+- Exact tested source head: `eb8fdbb4356d1b5d40db5802493432f0c4ccad87`.
+- TypeScript check: SUCCESS.
+- Server/store tests: SUCCESS — 109 tests, including `§5.21 WAL-checkpoint backup restores a populated pre-migration database for a clean rehearsal`.
+- Auth integration: SUCCESS, including multi-process initial setup (one HTTP 200 / one HTTP 409) and login rate-limit (10 HTTP 401 / 10 HTTP 429).
+- Browser acceptance: SUCCESS — 7/7.
+- Production build: SUCCESS.
+- Browser evidence artifact uploaded: `w1-f-client-session-isolation-playwright`, artifact ID `16010141072`.
+- All workflow steps completed successfully. No failed steps.
+
+### Remaining DoD / next action
+
+1. Complete the final PR diff/review against §5.21 and record any residual gap without changing normative requirements.
+2. Keep PR #25 draft pending owner review. Do not merge, provision a second tenant, access production data or claim full AC/AT completion without the separate review/authorization and required post-merge CI.
+3. Keep the unresolved tenant-unique SKU policy visible: preserve duplicate identities; do not silently rewrite SKUs or enforce the unique index until the explicitly approved product-identity decision is made.
+
+
+### Follow-up hardening — mandatory tenant argument for legacy import
+
+- PR diff reconciliation found one remaining implicit fallback in `server/legacyImport.ts`: `tenantId = 'tenant-legacy-default'`. This contradicted the §5.21 no-fallback rule even though the main store getter already failed closed.
+- Removed the default argument. `importLegacyJsonIfPresent` now requires an explicit tenant ID and throws `Verified tenant scope is required for legacy import` for a missing/blank value, before checking whether the JSON file exists.
+- Updated all legacy import test call sites to pass an explicit tenant; added a regression assertion for a missing tenant. The production caller passes `this.tenantId` while constructor bootstrap is explicitly inside `runWithTenantScope(LEGACY_TENANT_ID, ...)`.
+- `server/legacyImport.ts` latest blob: `184d158f84d1905db5a6461d4cc6d8a89e9e1838` (mandatory tenant signature, runtime guard and explanatory contract comment).
+- `server/store.test.ts` latest blob: `48c89e12815e11e8131d2b5f7843f13a1939edf2`.
+- CI #1134 / run `47703243627` failed at TypeScript only: one second idempotency-test call still used the old two-argument signature. Server tests, browser tests and build were skipped; this is recorded as a failed check, not a pass.
+- Corrected that final call in commit `3f11f504ca809b003ae24ed93bf220ce56416c41`; post-write fetch confirmed every import call site now passes an explicit tenant except the deliberate negative test that passes undefined to assert rejection.
+- CI #1135 / run `47703397753` passed TypeScript and 109 server tests but was cancelled during browser acceptance after 5/7 tests when the branch was updated with the execution-log checkpoint. It is not counted as a full pass.
+- CI #1137 / run `47703567188` SUCCESS on source head `4ea01880be7800792d264c1a4263d0e865eeaea4`: TypeScript SUCCESS; 109 store tests SUCCESS; auth integration SUCCESS; browser acceptance 7/7 SUCCESS; production build SUCCESS; browser evidence uploaded (artifact ID `16010725287`).
+- CI #1137 log explicitly confirms the §5.21 WAL-checkpoint backup/restore test, multi-process setup race (HTTP 200/409), and login rate limit (10 HTTP 401 / 10 HTTP 429).
+- Current package status remains `IN_PROGRESS`; PR #25 remains draft and unmerged. Technical CI is green on the current source head; final owner review and post-merge CI remain outstanding. Do not close the package or promote full AC/AT statuses based only on this bounded implementation.
+
+### Pause checkpoint — 2026-12-06
+
+- User requested to pause work and preserve the current state for a later continuation.
+- Active package: `W1-TENANT-DATA-01`, approved §5.21; branch `work/w1-tenant-data-01`; PR #25 remains OPEN / DRAFT / UNMERGED.
+- Latest PR head after execution-log update: `49ef5f5beb976a2034bbed280a0941e20c9511bc`. The code tested by CI #1137 is `4ea01880be7800792d264c1a4263d0e865eeaea4`; the subsequent head change only updates `docs/PROJECT_EXECUTION_STATE.md`.
+- CI #1137 / run `47703567188` on the code commit: SUCCESS — TypeScript, 109 server/store tests, auth integration, browser acceptance 7/7, production build, browser evidence artifact `16010725287`.
+- Mandatory tenant argument for legacy JSON import is implemented; missing/blank tenant scope fails closed. WAL-checkpoint backup/restore rehearsal is included in the 109 passing tests.
+- PR description was refreshed with CI #1137 evidence and remaining review gates.
+- No merge, no changes to `main`, no production database access, no production migration or deployment.
+- Outstanding work on resume: (1) final PR diff review against §5.21 and its DoD; (2) reconcile only the relevant AC/AT traceability without promoting catalogue statuses; (3) preserve unresolved duplicate-SKU/product-identity policy; (4) keep PR draft until owner review/authorization; (5) after authorized merge, verify post-merge CI.
+- Resume from this checkpoint. Do not repeat completed audits or create another status document; continue updating this execution-state file and existing trackers only.
+
+
+### Final PR diff review checkpoint — 2026-12-07
+
+- Revalidated the active branch and PR #25 against current GitHub state. Branch `work/w1-tenant-data-01`; PR #25 is OPEN / DRAFT / unmerged. Head is `cc961ccd68671de9afee394f8d6f36da92ad37b9`; base `main` is `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. Compare: 94 commits ahead, 0 behind. PR diff contains 8 files only: this execution-state journal plus `server.ts`, `server/auth.integration.test.ts`, `server/db.ts`, `server/legacyImport.ts`, `server/store.test.ts`, `server/store.ts`, `shared/types.ts`. No new audit/spec/tracker document was added.
+- CI #1139 / run `47703920175` ran on the exact current PR head `cc961ccd68671de9afee394f8d6f36da92ad37b9`: SUCCESS. All steps completed successfully: dependency install, Chromium setup, TypeScript check, server tests, browser acceptance, production build and browser evidence upload. Artifact `w1-f-client-session-isolation-playwright` exists and is not expired.
+- Read the current `PROJECT_WORK_PROTOCOL.md`, the normative §5.21 package in the main execution journal, Master Specification v1.0, data model, AC catalogue and SPEC-015 test inventory. §5.21 scope maps to the 10 tenant-owned tables and seven implementation/test files listed above. AC/AT catalogue statuses remain unchanged; bounded package tests are not full AC/AT acceptance.
+- Targeted source review reconfirmed tenant predicates on warehouse/product/stock access, snapshots, product search/pagination, ledger filtering/count/pagination/export, tenant-scoped settings and sequences; tenant context is server-derived from verified session identity. The apparent unscoped SQL candidates reviewed in `store.ts` are global identity/session or platform login-rate-limit operations, not tenant-owned business-table access. Legacy JSON import requires explicit tenant scope and rejects missing/blank scope.
+- SKU exception remains explicit: migration inventories duplicate SKU groups, preserves original identities and deliberately does not create the tenant-unique SKU index. The populated migration fixture includes duplicate active/archived SKU values and asserts preservation/non-unique index. This does not close the Master Spec SKU uniqueness criterion; keep it as an unresolved product-identity decision and do not rewrite values or silently claim SKU AC completion.
+- GitHub PR review API currently shows no submitted reviews and no inline review comments. Owner review remains outstanding. Post-merge CI cannot be claimed before an authorized merge.
+- No change to `main`; no merge; no production DB access, migration or deployment. Package remains `IN_PROGRESS` pending owner review and the required post-merge gate.
+- Next action: continue only the remaining bounded §5.21 review/reconciliation; preserve PR #25 as Draft until owner review/authorization. Do not repeat completed migration, isolation or CI checks absent a concrete regression or changed source.
+
+
+### CI #1140 — current head verification (2026-12-07)
+
+- PR #25 current head rechecked: `d0308cfa2c5e963d1cf3297d81742f4d56ee1832`; base `main` remains `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. PR remains OPEN / DRAFT / UNMERGED.
+- CI #1140 / run `47714286772` completed SUCCESS on that exact head (not merely on a previous code commit). The single workflow job completed every step successfully: dependency install, Chromium setup, TypeScript check, server tests, browser acceptance, production build and browser evidence upload.
+- Browser evidence artifact `w1-f-client-session-isolation-playwright`, artifact ID `16015180170`, is present and not expired.
+- PR review submissions, inline review threads and conversation comments were checked again: none are present. Owner review remains an external gate; no approval is inferred from CI.
+- Compare `main...${branch}`: 95 commits ahead, 0 behind; the bounded PR diff remains 8 files (execution-state journal plus the seven §5.21 implementation/test files). No additional audit/spec/tracker document was created.
+- The earlier final diff review remains applicable. Duplicate-SKU identity policy is still unresolved and deliberately not enforced; this package does not claim full AC/AT closure. No change to `main`, no merge, and no production DB access/migration/deployment.
+- Next permitted step: hold PR #25 as Draft for owner review; if owner review identifies concrete findings, address only those within §5.21 and rerun checks. Do not merge without explicit authorization.
+
+
+### CI #1141 and final bounded reconciliation — 2026-12-07
+
+- PR #25 head verified as `ffd4fdcb8dd1c1b86f8f396692677913fd4b080e`; base `main` remains `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. PR remains OPEN / DRAFT / UNMERGED.
+- CI #1141 / run `47714769382` completed SUCCESS on that exact head. Job `Typecheck, tests and build`: dependency install, Chromium setup, TypeScript, server tests, browser acceptance, production build and evidence upload all SUCCESS. Browser artifact `w1-f-client-session-isolation-playwright`, artifact ID `16014803181`, is present and not expired.
+- Final bounded PR comparison: 96 commits ahead, 0 behind; diff remains exactly 8 files (this execution journal plus `server.ts`, `server/auth.integration.test.ts`, `server/db.ts`, `server/legacyImport.ts`, `server/store.test.ts`, `server/store.ts`, `shared/types.ts`). No new audit/spec/tracker document was created.
+- PR review submissions, inline review comments and conversation comments are empty. This confirms no review feedback is currently recorded; it is not owner approval.
+- Re-read mandatory `PROJECT_WORK_PROTOCOL.md`, §5.21–5.22, Master Specification v1.0, SPEC-002, SPEC-015 and SPEC-016. The implementation evidence remains limited to the approved tenant-data package and synthetic TEN-A/TEN-B subsets of `NEXORA-AT-084/085/091/094/095`. Full AC/AT statuses remain unchanged; SPEC-015 rows remain `DESIGN_COMPLETE_BLOCKED` and no full ACL criterion is promoted.
+- Concrete normative residual: Master Specification §4/§14 requires tenant-unique SKU across active and archived products, while migration 0010 intentionally preserves existing duplicate SKU identities and leaves the SKU index non-unique. This is a genuine unresolved product-identity decision, not a CI failure. Do not rewrite SKU values or claim the uniqueness criterion closed without an explicit owner decision and approved follow-up.
+- Package status remains `IN_PROGRESS`, not `DONE_VERIFIED`: CI is green, but owner review/authorization, the explicit SKU policy decision and the post-merge CI gate remain outstanding. No change to `main`, no merge, no production DB access/migration/deployment.
+- Next permitted step: hold PR #25 as Draft pending owner review and SKU identity decision. If concrete review findings arrive, address only those within approved scope; do not repeat already-green checks without source changes.
+
+
 ### PR #25 CI clarification — 2026-12-07
 
 - Повторно прочитаны все последние Actions runs ветки `work/w1-tenant-data-01` и job steps. Последний зелёный запуск — run #1142 (`47715126836`), commit `d473dc3e0258fd39790d34499c72201dc9db37c2`; job `Typecheck, tests and build` завершился SUCCESS, включая TypeScript check, server tests, browser acceptance tests и build.
 - Этот зелёный запуск предшествует двум последним коммитам: `a23465c` (блокировка CSV replace-all) и `c2d798b` (новый HTTP regression test). На актуальном PR head `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` по-прежнему 0 check-runs, 0 commit statuses и 0 workflow runs. Следовательно, базовый CI-пакет зелёный на предшествующем SHA, но именно новый тест/изменения на текущем SHA ещё не подтверждены CI.
 - Текущий PR #25 остаётся OPEN / DRAFT / UNMERGED, `mergeable=false`; 99 commits ahead / 10 behind от `main` при том же merge base. Предыдущая отметка 9 behind также устарела; актуально 10.
 - Не следует говорить, что весь PR не имеет зелёного CI: зелёный CI есть на предыдущем commit. Не следует и утверждать, что последний коммит проверен: это не подтверждается GitHub checks.
+
+
+### Branch synchronization completed — 2026-12-07
+
+- По отдельному подтверждению владельца выполнено слияние актуального `main` в рабочую ветку `work/w1-tenant-data-01`; PR #25 в `main` не сливался.
+- Merge commit: `c7b9542834102d549bf5ba9cc30d7ebd144aae55`; parents: prior PR head `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` and main head `c8c957a63a4abe09c7723aaa4bc2f7369c753416`.
+- Конфликтующий execution journal разрешён сохранением актуального canonical main content и добавлением исторического §5.22 execution log из рабочей ветки. Исторические checkpoints помечены; актуальный статус определяется разделом 1 и более поздними датированными записями.
+- Post-write fetch подтвердил journal blob `75e5730df51e1ea0cf8e562f68decb14dc432a94` в merge commit. Compare `main...work/w1-tenant-data-01`: 100 ahead / 0 behind; GitHub `mergeable=true`.
+- PR #25 остаётся OPEN / DRAFT / UNMERGED. Не было merge PR в main, production DB access, migration или deployment.
+- На момент фиксации merge commit ещё не имел отдельного CI run/status. CI #1142 остаётся зелёным на более раннем SHA `d473dc3e0258fd39790d34499c72201dc9db37c2`; guard/test commits и merge commit не объявляются проверенными.
+- Следующий шаг: получить и проверить CI на актуальном head; затем завершить bounded review оставшихся §5.21 gates без повторного аудита уже проверенных областей.
+
+
+### CI #1156 — current PR head verified — 2026-12-07
+
+- GitHub Actions run [47770884345](https://github.com/EZibbb/NSK-sklad/actions/runs/47770884345) completed SUCCESS for exact PR head `c66466817e5cf69fe6dd2c07529a2475e0bcfba8` (pull_request event).
+- Verified steps: TypeScript `npm run lint`; `npm test` (109 store/migration tests passed, then HTTP auth integration suite passed); Playwright `npm run test:e2e` (7/7 passed); `npm run build` succeeded. Browser test evidence artifact uploaded.
+- The HTTP integration source includes the approved `replace_all` guard regression: POST `/api/csv/import` returns 409 / `CSV_REPLACE_ALL_DISABLED`, then asserts unchanged products/stock, active reservations, in-transit transfers and ledger counts. The CI log reports the HTTP auth integration suite passed; this individual assertion is not separately named in the console output.
+- Important scope boundary: existing store-level `replace_all` tests still pass and the store operation itself remains available. The approved safety block is at the HTTP API boundary only. Do not describe the internal store path as disabled.
+- CI #1156 verifies the synchronized branch and all code changes on the tested SHA. A documentation-only follow-up commit, if made, will have a different SHA and requires its own CI result before that newer head can be called verified.
+- Existing warnings are non-fatal: Vite config `__dirname` / future native config-loader compatibility, Node `punycode` and `url.parse()` deprecations, and GitHub Actions Node 20 action-runtime deprecation notices. No step failed.
+
+
+### CI #1157 and bounded §5.21 review — 2026-12-07
+
+- Актуальный PR head: `06290bcdd558816de35c13ed6e7056a63deb9a5a`; base `main`: `c8c957a63a4abe09c7723aaa4bc2f7369c753416`. Compare: 103 commits ahead / 0 behind; 8 changed files (execution journal plus the seven approved §5.21 implementation/test files); GitHub reports `mergeable=true`.
+- CI #1157 / run `47771109637` completed SUCCESS for this PR head. GitHub Actions executed the pull-request merge ref `acd54e3f881130bc305acec2b05c1c74b6f988b3`; all steps passed: dependency install, Chromium setup, TypeScript, 109 server/store/migration tests, HTTP auth integration, Playwright 7/7, production build and evidence upload.
+- Browser evidence artifact `w1-f-client-session-isolation-playwright`, ID `16038866070`, exists and is not expired. The job log explicitly confirms the migration preservation/backup-rehearsal tests, cross-tenant composite-FK tests, tenant-scoped store tests and all 7 browser acceptance tests.
+- Re-read the changed implementation surfaces and test evidence: migration 0010 rebuilds exactly the 10 approved tenant-owned tables; backfills the bootstrap tenant; checks stable keys, row counts, foreign keys and SQLite integrity; preserves AUTOINCREMENT high-water marks; fails closed on orphan/unclassified actor references; and deliberately inventories but does not enforce duplicate SKU uniqueness. Request tenant scope is derived from the verified session in `requireAuth` and propagated through AsyncLocalStorage; store access fails closed without scope. Legacy JSON import requires an explicit tenant and rejects foreign identity reuse.
+- Direct HTTP regression coverage uses synthetic tenant A/B data: body/query tenant spoofing does not change scope; guessed foreign product IDs cannot be reserved/transferred; denied writes leave foreign stock/documents/ledger unchanged; inbound review and FX history remain tenant-local. This is bounded synthetic evidence, not full AC/AT acceptance.
+- HTTP `replace_all` is blocked with 409 / `CSV_REPLACE_ALL_DISABLED`; the underlying store-level `replace_all` remains available. This distinction is intentional and remains explicit.
+- PR review submissions, inline review comments and conversation comments are empty at this check. Absence of comments is not approval. PR #25 remains OPEN / DRAFT / UNMERGED; no merge into `main`, production DB access, production migration or deployment occurred.
+- SKU identity policy is approved, but row-level mapping/reference reconciliation is not complete. The repository contains no authoritative SQLite database; the catalogue CSV is seed data only. The five CSV collision groups therefore cannot be reconciled against actual active/archived rows or historical references. Do not rewrite, merge, delete, reassign or enforce tenant-unique SKU until an authorized disposable DB copy and complete reference inventory are available.
+- Package remains `W1-TENANT-DATA-01 = IN_PROGRESS`, not `DONE_VERIFIED`: implementation CI is green, but SKU reconciliation is a genuine remaining blocker, owner review/merge authorization and post-merge CI remain outstanding. AC/AT catalogue statuses remain unchanged.
+- Next permitted step: keep PR #25 Draft; proceed with row-level SKU/reference reconciliation only when an authorized disposable DB copy is available. Do not repeat green migration/isolation/CI checks or create another audit/status document absent new evidence or source changes.
+
+
+### Owner correction — repo-only workflow and SKU decision already approved — 2026-12-07
+
+- Владелец ранее прямо сообщил, что production/app не развёрнуты, реальной БД у него нет и единственный доступный артефакт проекта — GitHub repository. Это подтверждённое ограничение проекта, а не новый запрос к владельцу. Не просить повторно предоставить SQLite/DB copy и не останавливать всю работу из-за её отсутствия.
+- SKU identity policy уже одобрена владельцем: каждый различный товар/технический вариант должен иметь собственный уникальный SKU; DAC variants с разным AWG и Marvell vs standard RJ45 — разные товарные identity. Это решение не требует повторного owner approval.
+- Продолжать в пределах repo-only evidence: анализировать существующий CSV-каталог и код/миграции; подготовить детерминированное соответствие для различающихся product variants; отдельно отметить только те строки, где сам каталог не позволяет установить идентичность (например, одинаковые SKU и одинаковое имя при разных ценах). Не подменять такую неопределённость требованием к владельцу прислать несуществующую БД.
+- Граница доказательств: CSV позволяет исправлять/нормализовать catalog seed и тестовые fixtures при соответствующем scope, но не доказывает production stock, архивные записи или исторические ссылки. Не менять product IDs/исторические ссылки и не утверждать реальную DB reconciliation на основании CSV.
+- Ошибка предыдущего checkpoint: формулировка «продолжить только при появлении disposable DB copy» противоречила известному owner context и утверждённой repo-only модели работы. Она заменена настоящим repo-only next step; новых требований/документов не создаётся.
+- Статус W1-TENANT-DATA-01 остаётся IN_PROGRESS. CI #1158 остаётся последним подтверждённым зелёным запуском на `f62487c3c5d775beed6fea6c46fba41e531516f6`. PR #25 остаётся OPEN / DRAFT / UNMERGED; merge в main не выполнялся.
+
+
+### CI #1159 — latest PR head verified — 2026-12-07
+
+- GitHub Actions run [47778789516](https://github.com/EZibbb/NSK-sklad/actions/runs/47778789516) completed **SUCCESS** for exact PR head `2c240527d5e01cbe2e636329760cce7cc1bea719` on `work/w1-tenant-data-01` (pull_request event).
+- All workflow steps completed successfully: dependency installation, Chromium setup, TypeScript check, server tests, browser acceptance tests, production build and browser evidence artifact upload.
+- Browser acceptance suite completed successfully (7/7, as reported by the workflow's test step). Evidence artifact `w1-f-client-session-isolation-playwright`, ID `16040464964`, is present and not expired at this checkpoint.
+- PR #25 compare at this checkpoint: base `main` = `c8c957a63a4abe09c7723aaa4bc2f7369c753416`; head = `2c240527d5e01cbe2e636329760cce7cc1bea719`; 105 commits ahead / 0 behind. GitHub reports the branch compare as ahead; this is not merge approval.
+- PR #25 remains OPEN / DRAFT / UNMERGED. No merge to `main`, production DB operation, production migration or deployment occurred.
+- This CI run verifies the exact current PR head at this checkpoint. It does not by itself close the remaining §5.21 acceptance/reconciliation gates or change task status.
+- Current task remains `W1-TENANT-DATA-01 = IN_PROGRESS`, not `DONE_VERIFIED`.
+- Next permitted step: continue the approved repo-only SKU reconciliation using the tracked catalog CSV and source references. Record exact row-level identity decisions and any genuinely ambiguous rows here; preserve product IDs and historical references; do not infer production stock/history from the CSV; do not request a database that the owner has confirmed does not exist. Do not repeat already-green tenant migration/isolation checks without a specific new reason.
+
+
+### Repo-only SKU collision mapping — evidence checkpoint — 2026-12-07
+
+**Purpose:** выполнить разрешённую repo-only сверку каталога по уже утверждённой владельцем политике: разные технические товары/варианты имеют разные SKU. Это подготовительное evidence для Wave 2 (CR-PRD / CR-CSV), а не расширение текущего W1-TENANT-DATA-01.
+
+**Источник и проверка**
+- Файл: `public/assets/aistudio/__________________-_TDSheet_260fa5ba.csv`.
+- Повторно прочитан CSV целиком и сгруппированы все непустые значения первого столбца (SKU): 539 строк данных; 485 строк с SKU; 479 различных точных SKU; 5 collision groups / 11 строк.
+- 54 строки без SKU — структурные строки категорий/подгрупп каталога; не считать их товарными ошибками без отдельного основания.
+- Все пять групп различаются по контексту категории/техническому описанию; конкретное соответствие ниже — предлагаемая нормализация каталога, не подтверждение состояния production DB.
+
+**Построчное соответствие**
+| CSV строки | Текущий SKU | Различие в каталоге | Предлагаемое уникальное соответствие |
+|---|---|---|---|
+| 118 / 221 | `NSK-SFP-C61-10LC` | Строка 118 находится в `CWDM → SFP 10 KM (1,25G)`; строка 221 — в `SFP+ 10 KM (10G)`. Это разные скорости/типы. | Строку 118 оставить `NSK-SFP-C61-10LC`; строке 221 назначить `NSK-SFP-C61-10LC-10G`. |
+| 302 / 303 | `NSK-SFP+-DAC2m` | DAC 2m, 24AWG толстый / 30AWG тонкий. | `NSK-SFP+-DAC2m-24AWG` / `NSK-SFP+-DAC2m-30AWG`. |
+| 305 / 306 / 307 | `NSK-SFP+-DAC5m` | DAC 5m, 24AWG толстый / 26AWG / 30AWG тонкий. | `NSK-SFP+-DAC5m-24AWG` / `NSK-SFP+-DAC5m-26AWG` / `NSK-SFP+-DAC5m-30AWG`. |
+| 489 / 490 | `NSK-SFP-RJ45` | RJ45 10/100/1000, Marvell / стандартный вариант. | Стандартный оставить `NSK-SFP-RJ45`; Marvell назначить `NSK-SFP-RJ45-MARVELL`. |
+| 493 / 494 | `NSK-SFP+-RJ45 (30m)` | SFP+ RJ45 30m, Marvell / стандартный вариант. | Стандартный оставить `NSK-SFP+-RJ45 (30m)`; Marvell назначить `NSK-SFP+-RJ45 (30m)-MARVELL`. |
+
+**Границы доказательств и риска**
+- Проверен контекст строк 118 и 221: повтор C61 — не дубль одного товара; первая строка относится к SFP 1,25G в CWDM, вторая к SFP+ 10G.
+- DAC-различия прямо указаны в названиях строк; RJ45-различия прямо указаны в названиях (в исходнике опечатка `Marrvell`, смысловой маркер — Marvell).
+- `server/csvParser.ts` формирует seed product ID с использованием номера строки и SKU (`prd-${idx + 1}-...`). Поэтому простое редактирование SKU в CSV способно изменить ID при повторном импорте/сиде. Это несовместимо с нормативом независимой стабильной product identity без отдельного решения в Wave 2.
+- `server/store.ts` не импортирует встроенный сводный прайс как фактические складские остатки: перед seed требуется успешная проверка явных колонок каждого активного склада; текущий CSV её не проходит. CSV — каталог/seed evidence, не production stock/history evidence.
+- Master Spec §4.1 и AC-CR-PRD-001 требуют product ID, независимый от SKU/name; Wave 2 в roadmap содержит AC-CR-PRD-001–012 и AC-CR-CSV-001–010. Тестовая трассировка для AC-CR-PRD-001: NEXORA-AT-040; fixture: F-IDENTITY + F-WAREHOUSE + F-PRODUCT + F-STOCK + F-COMMERCIAL.
+- В текущем W1 bounded package product identity redesign явно out of scope. Поэтому CSV, parser, store, DB schema, SKU constraints и существующие product IDs здесь НЕ изменялись. Никакие AC статусы не повышены; NEXORA-AT-040 не выполнен этим mapping exercise.
+- CSV mapping не позволяет подтвердить активные/архивные DB rows, исторические references или реальное использование SKU. Никаких ссылок/ID/остатков не переназначать.
+
+**Результат:** подготовительное соответствие для всех 5 CSV collision groups составлено; неопределённых технических различий внутри этих пяти групп по самому каталогу не осталось. Реализация нормализации и enforcement отложена до отдельного утверждённого Wave 2 package, где сначала обеспечивается независимый стабильный product ID и проверяется миграция/import continuity.
+
+### PR #25 current-head verification — 2026-12-07
+
+- Branch head: `601996650ef7097eea97accb6333aa0904ca394e`; base `main`: `c8c957a63a4abe09c7723aaa4bc2f7369c753416`; compare: 106 ahead / 0 behind; GitHub reports mergeable.
+- CI #1160 / run `47779151931` completed SUCCESS for the exact current branch head `601996650ef7097eea97accb6333aa0904ca394e`. TypeScript, server tests, browser acceptance tests, production build and evidence upload all completed successfully.
+- Browser evidence artifact `w1-f-client-session-isolation-playwright`, ID `16040309395`, exists and is not expired at this checkpoint.
+- PR #25 remains OPEN / DRAFT / UNMERGED. The PR discussion/review timeline returned no comments or review submissions at this check; absence of comments is not approval.
+- No merge to `main`, production DB access, production migration or deployment occurred. W1-TENANT-DATA-01 remains IN_PROGRESS; CI success does not close owner review, merge authorization, full AC/AT acceptance or post-merge CI gates.
+- Next W1 step: owner review and a separate explicit merge decision. Do not merge automatically. Once separately authorized and merged, run and verify post-merge CI on the exact main commit.
+
+### Final technical review — PR #25 / W1-TENANT-DATA-01 — 2026-12-07
+
+**Review basis:** re-read the mandatory work protocol and active §5.21 package; compared the complete PR diff (8 files) against the §5.21 scope, Master Technical Specification tenant invariants, the relevant AC catalogue, SPEC-015 and SPEC-016. Reviewed migration 0010, tenant scope propagation, business-table query predicates, legacy import, direct HTTP isolation tests and the replace_all API guard. This is a bounded implementation review, not full product acceptance.
+
+**Finding and correction**
+- Found a cross-tenant identity collision gap in server/legacyImport.ts: the importer rejected a reused foreign membership_id, but did not reject a legacy member whose derived global user_id already had a membership in another tenant. The later ON CONFLICT(user_id) DO UPDATE could therefore replace that user's global login/password hash.
+- Added a fail-closed preflight: an existing global User is accepted only when it has exactly the same single Membership in the requested tenant; otherwise the import aborts before any writes.
+- Added a regression test that creates a User/Membership in tenant B, attempts to import the same derived user ID into tenant A with replacement credentials and a new product, then asserts the import rejects and the original login/hash, memberships and product table remain unchanged.
+- Fix commit: ebab293ef14dc585036c95099682072d82827a10; regression-test commit/current tested head: 829f0421f2d33a18fbde02c3a75a3a63ae097098. Post-write fetch verified both source files and the new assertions.
+
+**Review of remaining W1 controls**
+- Migration 0010 backfills the 10 existing tenant-owned business tables to tenant-legacy-default, preserves row/value/key inventories and AUTOINCREMENT high-water marks, and applies composite tenant references. Preflight rejects orphan references and unclassified canonical ledger actor IDs; repeat-open is idempotent.
+- Store tenant scope is AsyncLocalStorage-bound only from the verified session in requireAuth; store access without scope fails closed. Reviewed the main product/warehouse/stock/reservation/transfer/ledger/FX/settings/sequences/inbound-review and CSV paths for tenant predicates.
+- /api/csv/import rejects replace_all with 409 / CSV_REPLACE_ALL_DISABLED before calling the mutating store branch. The HTTP regression checks that product/stock, active reservations, in-transit transfers and ledger state are unchanged. This is the owner-authorized temporary API block; the internal store-level replace_all remains available to internal callers/tests and is not described as disabled.
+- No additional blocking finding was identified within the bounded §5.21 package. Known exclusions remain exclusions: no tenant provisioning/switch UI, no multi-membership selection (ambiguous active memberships fail closed), no warehouse grants/role projection, and no production DB/deployment work.
+- AC/AT catalogue statuses remain unchanged. The executed tests are bounded subsets of NEXORA-AT-084/085/091/094/095, not complete acceptance of those tests or their parent ACs.
+
+**CI evidence for exact tested code head**
+- CI #1163 / run 47784715679 completed SUCCESS for 829f0421f2d33a18fbde02c3a75a3a63ae097098.
+- TypeScript: SUCCESS; server/store tests: SUCCESS — 110 tests, including the new cross-tenant legacy-user collision regression; HTTP auth integration: SUCCESS; multi-process setup race: one HTTP 200 / one HTTP 409; login rate limit: 10 HTTP 401 / 10 HTTP 429; Playwright: 7/7; production build: SUCCESS; browser evidence upload: SUCCESS.
+- Artifact w1-f-client-session-isolation-playwright, ID 16044262878, present and not expired at this checkpoint.
+- Branch compare against main: 109 ahead / 0 behind; GitHub reports mergeable. PR #25 remains OPEN / DRAFT / UNMERGED; no review submission/comments are present.
+
+**Status and next gate**
+- W1-TENANT-DATA-01 = IN_PROGRESS, not DONE_VERIFIED. Technical review and current-head CI are complete; owner review, separate explicit merge authorization, full acceptance gates and post-merge CI remain outstanding.
+- Do not mark the PR ready, merge it into main, provision a second tenant, or touch production data without the applicable separate owner decision.

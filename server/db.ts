@@ -519,7 +519,410 @@ const MIGRATIONS: Migration[] = [
       }
       db.exec('DROP TABLE team_members_legacy;');
     },
-  },];
+  },
+  {
+    id: '0010_tenant_business_data',
+    run: (db: SqliteDb) => {
+      const tenantId = 'tenant-legacy-default';
+      const tenant = db.prepare('SELECT tenant_id FROM tenants WHERE tenant_id = ?').get(tenantId);
+      if (!tenant) throw new Error('0010 requires the migration-0009 bootstrap tenant');
+      const tenantCount = (db.prepare('SELECT COUNT(*) AS c FROM tenants').get() as { c: number }).c;
+      if (tenantCount !== 1) throw new Error('0010 preflight requires exactly one bootstrap tenant');
+
+      const count = (table: string) =>
+        (db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }).c;
+      const assertNoRows = (sql: string, label: string) => {
+        if (db.prepare(sql).get()) throw new Error(`0010 preflight failed: ${label}`);
+      };
+
+      // Fail closed before rebuilding anything: never repair or discard orphan business references.
+      assertNoRows(`
+        SELECT 1 FROM stock_levels s
+        LEFT JOIN products p ON p.id = s.product_id
+        LEFT JOIN warehouses w ON w.id = s.warehouse_id
+        WHERE p.id IS NULL OR w.id IS NULL LIMIT 1
+      `, 'orphan stock_levels product/warehouse reference');
+      assertNoRows(`
+        SELECT 1 FROM transfers t
+        LEFT JOIN products p ON p.id = t.product_id
+        LEFT JOIN warehouses wf ON wf.id = t.from_warehouse_id
+        LEFT JOIN warehouses wt ON wt.id = t.to_warehouse_id
+        WHERE p.id IS NULL OR wf.id IS NULL OR wt.id IS NULL LIMIT 1
+      `, 'orphan transfers product/from/to warehouse reference');
+      assertNoRows(`
+        SELECT 1 FROM reservations r
+        LEFT JOIN products p ON p.id = r.product_id
+        LEFT JOIN warehouses w ON w.id = r.warehouse_id
+        WHERE p.id IS NULL OR w.id IS NULL LIMIT 1
+      `, 'orphan reservations product/warehouse reference');
+      assertNoRows(`
+        SELECT 1 FROM transfers WHERE from_warehouse_id = to_warehouse_id LIMIT 1
+      `, 'transfer source and destination must be different warehouses');
+      assertNoRows(`
+        SELECT 1 FROM ledger l
+        LEFT JOIN products p ON p.id = l.product_id
+        LEFT JOIN warehouses w ON w.id = l.warehouse_id
+        LEFT JOIN warehouses wt ON wt.id = l.target_warehouse_id
+        WHERE (l.product_id IS NOT NULL AND p.id IS NULL)
+           OR (l.warehouse_id IS NOT NULL AND w.id IS NULL)
+           OR (l.target_warehouse_id IS NOT NULL AND wt.id IS NULL)
+        LIMIT 1
+      `, 'orphan ledger product/warehouse reference');
+
+      // actor_id is a canonical Membership ID; the remaining actor columns are immutable display/system snapshots.
+      assertNoRows(`
+        SELECT 1 FROM ledger l
+        LEFT JOIN memberships m
+          ON m.membership_id = l.actor_id AND m.tenant_id = '${tenantId}'
+        WHERE l.actor_id IS NOT NULL AND m.membership_id IS NULL
+        LIMIT 1
+      `, 'unclassified ledger actor_id membership reference');
+      assertNoRows(`
+        SELECT 1 FROM inbound_transit_review_items i
+        LEFT JOIN warehouses w ON w.id = i.destination_warehouse_id
+        WHERE i.destination_warehouse_id IS NOT NULL AND w.id IS NULL LIMIT 1
+      `, 'orphan inbound destination warehouse reference');
+
+      const tables = [
+        'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
+        'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
+      ] as const;
+      // Inventory duplicate SKUs without rewriting identities or enforcing the unresolved tenant-unique SKU rule.
+      const duplicateSkuGroups = db.prepare(`
+        SELECT sku, COUNT(*) AS duplicate_count
+        FROM products
+        GROUP BY sku
+        HAVING COUNT(*) > 1
+      `).all() as Array<{ sku: string; duplicate_count: number }>;
+      if (duplicateSkuGroups.length > 0) {
+        console.warn(
+          `0010 SKU collision preflight: ${duplicateSkuGroups.length} duplicate SKU group(s); no unique SKU constraint is applied.`,
+        );
+      }
+
+      const beforeCounts = Object.fromEntries(tables.map((table) => [table, count(table)]));
+      // Preserve AUTOINCREMENT high-water marks, including IDs deleted before this migration.
+      const beforeAutoIncrement = db.prepare(
+        "SELECT name, seq FROM sqlite_sequence WHERE name IN ('ledger', 'fx_rates')",
+      ).all() as Array<{ name: string; seq: number }>;
+
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_memberships_tenant_membership
+          ON memberships(tenant_id, membership_id);
+        CREATE TABLE warehouses_tenant (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          code TEXT NOT NULL,
+          city TEXT NOT NULL,
+          short_name TEXT NOT NULL,
+          address TEXT NOT NULL DEFAULT '',
+          is_active INTEGER NOT NULL DEFAULT 1,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          UNIQUE (tenant_id, id),
+          UNIQUE (tenant_id, code),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
+        );
+        CREATE TABLE products_tenant (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          sku TEXT NOT NULL,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT '',
+          subgroup TEXT NOT NULL DEFAULT '',
+          subcategory TEXT NOT NULL DEFAULT '',
+          price_stop_usd REAL,
+          price_partner_usd REAL,
+          price_wholesale_usd REAL,
+          price_retail_usd REAL,
+          price_site_usd REAL,
+          is_archived INTEGER NOT NULL DEFAULT 0,
+          version INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL,
+          min_stock INTEGER NOT NULL DEFAULT 0,
+          UNIQUE (tenant_id, id),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
+        );
+        CREATE TABLE stock_levels_tenant (
+          tenant_id TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          warehouse_id TEXT NOT NULL,
+          stock INTEGER NOT NULL DEFAULT 0,
+          transit INTEGER NOT NULL DEFAULT 0,
+          reserve INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (tenant_id, product_id, warehouse_id),
+          FOREIGN KEY (tenant_id, product_id) REFERENCES products_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
+        );
+        CREATE TABLE transfers_tenant (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          number TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          sku TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          from_warehouse_id TEXT NOT NULL,
+          to_warehouse_id TEXT NOT NULL,
+          quantity INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          comment TEXT NOT NULL DEFAULT '',
+          created_by TEXT NOT NULL,
+          created_by_role TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          completed_at TEXT,
+          completed_by TEXT,
+          UNIQUE (tenant_id, id),
+          UNIQUE (tenant_id, number),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, product_id) REFERENCES products_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, from_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, to_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
+        );
+        CREATE TABLE reservations_tenant (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          number TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          sku TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          warehouse_id TEXT NOT NULL,
+          quantity INTEGER NOT NULL,
+          client_name TEXT NOT NULL,
+          price_tier TEXT NOT NULL,
+          comment TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL,
+          created_by TEXT NOT NULL,
+          created_by_role TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (tenant_id, id),
+          UNIQUE (tenant_id, number),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, product_id) REFERENCES products_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
+        );
+        CREATE TABLE ledger_tenant (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tenant_id TEXT NOT NULL,
+          entry_uid TEXT NOT NULL UNIQUE,
+          ts TEXT NOT NULL,
+          action TEXT NOT NULL,
+          actor_name TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          warehouse_id TEXT,
+          target_warehouse_id TEXT,
+          product_id TEXT,
+          sku TEXT,
+          quantity_delta REAL,
+          details TEXT NOT NULL DEFAULT '',
+          actor_id TEXT,
+          impersonated_by TEXT,
+          details_json TEXT,
+          UNIQUE (tenant_id, id),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, product_id) REFERENCES products_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, warehouse_id) REFERENCES warehouses_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, target_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id),
+          FOREIGN KEY (tenant_id, actor_id) REFERENCES memberships(tenant_id, membership_id)
+        );
+        CREATE TABLE settings_tenant (
+          tenant_id TEXT NOT NULL,
+          key TEXT NOT NULL,
+          value TEXT NOT NULL,
+          PRIMARY KEY (tenant_id, key),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
+        );
+        CREATE TABLE fx_rates_tenant (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tenant_id TEXT NOT NULL,
+          cbr_rate REAL NOT NULL,
+          source TEXT NOT NULL,
+          rate_date TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          effective_rate REAL,
+          manual_override REAL,
+          markup_percent REAL NOT NULL DEFAULT 0,
+          actor_name TEXT,
+          UNIQUE (tenant_id, id),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
+        );
+        CREATE TABLE sequences_tenant (
+          tenant_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          value INTEGER NOT NULL,
+          PRIMARY KEY (tenant_id, name),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
+        );
+        CREATE TABLE inbound_transit_review_items_tenant (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          source_hash TEXT NOT NULL,
+          source_file_name TEXT NOT NULL,
+          source_row INTEGER NOT NULL,
+          sku TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          quantity INTEGER NOT NULL CHECK (quantity > 0),
+          status TEXT NOT NULL DEFAULT 'requires_details'
+            CHECK (status IN ('requires_details', 'converted_to_inbound_shipment', 'closed_without_shipment')),
+          sender TEXT,
+          destination_warehouse_id TEXT,
+          shipment_date TEXT,
+          expected_arrival_date TEXT,
+          converted_shipment_id TEXT,
+          closure_reason TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (tenant_id, source_hash, source_row),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, destination_warehouse_id) REFERENCES warehouses_tenant(tenant_id, id)
+        );
+
+        INSERT INTO warehouses_tenant (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+          SELECT id, 'tenant-legacy-default', code, city, short_name, address, is_active, sort_order, created_at FROM warehouses;
+        INSERT INTO products_tenant (id, tenant_id, sku, name, category, subgroup, subcategory,
+          price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd,
+          price_site_usd, is_archived, version, updated_at, min_stock)
+          SELECT id, 'tenant-legacy-default', sku, name, category, subgroup, subcategory, price_stop_usd,
+          price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
+          is_archived, version, updated_at, min_stock FROM products;
+        INSERT INTO stock_levels_tenant (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+          SELECT 'tenant-legacy-default', product_id, warehouse_id, stock, transit, reserve FROM stock_levels;
+        INSERT INTO transfers_tenant (id, tenant_id, number, product_id, sku, product_name,
+          from_warehouse_id, to_warehouse_id, quantity, status, comment, created_by,
+          created_by_role, created_at, completed_at, completed_by)
+          SELECT id, 'tenant-legacy-default', number, product_id, sku, product_name, from_warehouse_id,
+          to_warehouse_id, quantity, status, comment, created_by, created_by_role,
+          created_at, completed_at, completed_by FROM transfers;
+        INSERT INTO reservations_tenant (id, tenant_id, number, product_id, sku, product_name,
+          warehouse_id, quantity, client_name, price_tier, comment, status, created_by,
+          created_by_role, created_at, updated_at)
+          SELECT id, 'tenant-legacy-default', number, product_id, sku, product_name, warehouse_id, quantity,
+          client_name, price_tier, comment, status, created_by, created_by_role,
+          created_at, updated_at FROM reservations;
+        INSERT INTO ledger_tenant (id, tenant_id, entry_uid, ts, action, actor_name, actor_role,
+          warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details,
+          actor_id, impersonated_by, details_json)
+          SELECT id, 'tenant-legacy-default', entry_uid, ts, action, actor_name, actor_role, warehouse_id,
+          target_warehouse_id, product_id, sku, quantity_delta, details, actor_id,
+          impersonated_by, details_json FROM ledger;
+        INSERT INTO settings_tenant (tenant_id, key, value) SELECT 'tenant-legacy-default', key, value FROM settings;
+        INSERT INTO fx_rates_tenant (id, tenant_id, cbr_rate, source, rate_date, fetched_at,
+          effective_rate, manual_override, markup_percent, actor_name)
+          SELECT id, 'tenant-legacy-default', cbr_rate, source, rate_date, fetched_at, effective_rate,
+          manual_override, markup_percent, actor_name FROM fx_rates;
+        INSERT INTO sequences_tenant (tenant_id, name, value) SELECT 'tenant-legacy-default', name, value FROM sequences;
+        INSERT INTO inbound_transit_review_items_tenant (id, tenant_id, source_hash, source_file_name,
+          source_row, sku, product_name, quantity, status, sender, destination_warehouse_id,
+          shipment_date, expected_arrival_date, converted_shipment_id, closure_reason,
+          created_at, updated_at)
+          SELECT id, 'tenant-legacy-default', source_hash, source_file_name, source_row, sku, product_name, quantity,
+          status, sender, destination_warehouse_id, shipment_date, expected_arrival_date,
+          converted_shipment_id, closure_reason, created_at, updated_at
+          FROM inbound_transit_review_items;
+      `);
+
+      const assertSameKeys = (oldSql: string, newSql: string, label: string) => {
+          const oldOnly = db.prepare(`SELECT 1 FROM (${oldSql} EXCEPT ${newSql}) LIMIT 1`).get();
+          const newOnly = db.prepare(`SELECT 1 FROM (${newSql} EXCEPT ${oldSql}) LIMIT 1`).get();
+          if (oldOnly || newOnly) throw new Error(`0010 stable-key reconciliation failed for ${label}`);
+        };
+      const keyChecks: Array<[string, string, string]> = [
+          ['SELECT id FROM warehouses', 'SELECT id FROM warehouses_tenant', 'warehouses.id'],
+          ['SELECT id FROM products', 'SELECT id FROM products_tenant', 'products.id'],
+          ['SELECT product_id, warehouse_id FROM stock_levels', 'SELECT product_id, warehouse_id FROM stock_levels_tenant', 'stock_levels product/warehouse'],
+          ['SELECT id FROM transfers', 'SELECT id FROM transfers_tenant', 'transfers.id'],
+          ['SELECT id FROM reservations', 'SELECT id FROM reservations_tenant', 'reservations.id'],
+          ['SELECT id, entry_uid FROM ledger', 'SELECT id, entry_uid FROM ledger_tenant', 'ledger.id/entry_uid'],
+          ['SELECT key FROM settings', 'SELECT key FROM settings_tenant', 'settings.key'],
+          ['SELECT id FROM fx_rates', 'SELECT id FROM fx_rates_tenant', 'fx_rates.id'],
+          ['SELECT name FROM sequences', 'SELECT name FROM sequences_tenant', 'sequences.name'],
+          ['SELECT id, source_hash, source_row FROM inbound_transit_review_items', 'SELECT id, source_hash, source_row FROM inbound_transit_review_items_tenant', 'inbound review identity'],
+        ];
+      for (const [oldSql, newSql, label] of keyChecks) assertSameKeys(oldSql, newSql, label);
+
+
+      db.exec(`
+        DROP TABLE stock_levels;
+        DROP TABLE transfers;
+        DROP TABLE reservations;
+        DROP TABLE ledger;
+        DROP TABLE inbound_transit_review_items;
+        DROP TABLE warehouses;
+        DROP TABLE products;
+        DROP TABLE settings;
+        DROP TABLE fx_rates;
+        DROP TABLE sequences;
+
+        ALTER TABLE warehouses_tenant RENAME TO warehouses;
+        ALTER TABLE products_tenant RENAME TO products;
+        ALTER TABLE stock_levels_tenant RENAME TO stock_levels;
+        ALTER TABLE transfers_tenant RENAME TO transfers;
+        ALTER TABLE reservations_tenant RENAME TO reservations;
+        ALTER TABLE ledger_tenant RENAME TO ledger;
+        ALTER TABLE settings_tenant RENAME TO settings;
+        ALTER TABLE fx_rates_tenant RENAME TO fx_rates;
+        ALTER TABLE sequences_tenant RENAME TO sequences;
+        ALTER TABLE inbound_transit_review_items_tenant RENAME TO inbound_transit_review_items;
+
+        CREATE INDEX idx_products_sku ON products(sku);
+        CREATE INDEX idx_products_tenant_sku ON products(tenant_id, sku);
+        CREATE INDEX idx_products_active_cat ON products(is_archived, category);
+        CREATE INDEX idx_stock_levels_warehouse ON stock_levels(tenant_id, warehouse_id);
+        CREATE INDEX idx_transfers_status ON transfers(tenant_id, status);
+        CREATE INDEX idx_transfers_product ON transfers(tenant_id, product_id);
+        CREATE INDEX idx_transfers_from_warehouse ON transfers(tenant_id, from_warehouse_id);
+        CREATE INDEX idx_transfers_to_warehouse ON transfers(tenant_id, to_warehouse_id);
+        CREATE INDEX idx_reservations_status ON reservations(tenant_id, status);
+        CREATE INDEX idx_reservations_warehouse ON reservations(tenant_id, warehouse_id, status);
+        CREATE INDEX idx_reservations_product ON reservations(tenant_id, product_id);
+        CREATE INDEX idx_ledger_ts ON ledger(tenant_id, ts);
+        CREATE INDEX idx_ledger_product ON ledger(tenant_id, product_id);
+        CREATE INDEX idx_ledger_action ON ledger(action, id DESC);
+        CREATE INDEX idx_ledger_actor_name ON ledger(actor_name);
+        CREATE INDEX idx_ledger_actor_id ON ledger(actor_id);
+        CREATE INDEX idx_fx_rates_id ON fx_rates(tenant_id, id DESC);
+        CREATE INDEX idx_inbound_transit_review_status
+          ON inbound_transit_review_items(tenant_id, status, created_at);
+        CREATE INDEX idx_inbound_transit_review_sku
+          ON inbound_transit_review_items(tenant_id, sku);
+        CREATE INDEX idx_inbound_transit_review_destination
+          ON inbound_transit_review_items(tenant_id, destination_warehouse_id);
+
+        DROP TRIGGER IF EXISTS team_members_insert;
+        DROP TRIGGER IF EXISTS team_members_update;
+        DROP TRIGGER IF EXISTS team_members_delete;
+        DROP VIEW IF EXISTS team_members;
+      `);
+
+      // Rebuilding AUTOINCREMENT tables otherwise resets the sequence to the largest surviving row ID.
+      // Restore the pre-migration high-water mark so previously issued IDs are never reused.
+      const sequenceRows = db.prepare(
+        "SELECT name, seq FROM sqlite_sequence WHERE name IN ('ledger', 'fx_rates')",
+      ).all() as Array<{ name: string; seq: number }>;
+      for (const { name, seq } of beforeAutoIncrement) {
+        const current = sequenceRows.find((row) => row.name === name);
+        if (!current) {
+          db.prepare('INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)').run(name, seq);
+        } else if (current.seq < seq) {
+          db.prepare('UPDATE sqlite_sequence SET seq = ? WHERE name = ?').run(seq, name);
+        }
+      }
+
+      for (const table of tables) {
+        const after = count(table);
+        if (beforeCounts[table] !== after) {
+          throw new Error(`0010 row-count reconciliation failed for ${table}: ${beforeCounts[table]} -> ${after}`);
+        }
+      }
+      const fkErrors = db.pragma('foreign_key_check') as unknown[];
+      if (fkErrors.length > 0) throw new Error('0010 foreign_key_check failed');
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0010 integrity_check failed');
+      }
+    },
+  },
+]; 
 
 export function openDatabase(dbPath?: string): SqliteDb {
   const resolved = resolveDbPath(dbPath);
@@ -530,8 +933,14 @@ export function openDatabase(dbPath?: string): SqliteDb {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
-  runMigrations(db);
-  return db;
+  try {
+    runMigrations(db);
+    return db;
+  } catch (error) {
+    // Do not leak a connection when a fail-closed migration aborts startup.
+    try { db.close(); } catch { /* preserve the original migration error */ }
+    throw error;
+  }
 }
 
 function runMigrations(db: SqliteDb): void {

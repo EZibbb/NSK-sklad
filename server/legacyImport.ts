@@ -12,6 +12,7 @@ import type {
 /**
  * Одноразовый перенос данных из legacy-файла data/warehouse-db.json в SQLite.
  * Вызывается только когда таблица products пуста (первый запуск после обновления).
+ * Tenant ID обязателен: вызывающий код передаёт только явно проверенный tenant scope.
  * Сам JSON-файл не удаляется — остаётся резервной копией.
  */
 
@@ -40,7 +41,8 @@ interface LegacyDb {
   nextReserveSeq?: number;
 }
 
-export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boolean {
+export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenantId: string): boolean {
+  if (!tenantId || !tenantId.trim()) throw new Error('Verified tenant scope is required for legacy import');
   if (!fs.existsSync(jsonPath)) return false;
 
   const raw = fs.readFileSync(jsonPath, 'utf8');
@@ -50,50 +52,113 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
   }
 
   const tx = db.transaction(() => {
+    for (const product of legacy.products ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM products WHERE id = ?').get(product.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import product ID belongs to another tenant: ${product.id}`);
+    }
+    for (const transfer of legacy.transfers ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM transfers WHERE id = ?').get(transfer.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import transfer ID belongs to another tenant: ${transfer.id}`);
+    }
+    for (const reservation of legacy.reservations ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM reservations WHERE id = ?').get(reservation.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import reservation ID belongs to another tenant: ${reservation.id}`);
+    }
+    for (const entry of legacy.ledger ?? []) {
+      const existing = db.prepare('SELECT tenant_id FROM ledger WHERE entry_uid = ?').get(entry.id) as { tenant_id: string } | undefined;
+      if (existing && existing.tenant_id !== tenantId) throw new Error(`Legacy import ledger identity belongs to another tenant: ${entry.id}`);
+    }
+    for (const member of legacy.teamMembers ?? []) {
+      const userId = `user:${member.id}`;
+      const existing = db.prepare('SELECT tenant_id, user_id FROM memberships WHERE membership_id = ?')
+        .get(member.id) as { tenant_id: string; user_id: string } | undefined;
+      if (existing && (existing.tenant_id !== tenantId || existing.user_id !== userId)) {
+        throw new Error(`Legacy import membership identity conflicts with an existing tenant: ${member.id}`);
+      }
+      const existingUser = db.prepare('SELECT user_id FROM users WHERE user_id = ?')
+        .get(userId) as { user_id: string } | undefined;
+      if (existingUser) {
+        const userMemberships = db.prepare(
+          'SELECT membership_id, tenant_id FROM memberships WHERE user_id = ?',
+        ).all(userId) as Array<{ membership_id: string; tenant_id: string }>;
+        if (
+          userMemberships.length !== 1 ||
+          userMemberships[0].tenant_id !== tenantId ||
+          userMemberships[0].membership_id !== member.id
+        ) {
+          throw new Error(`Legacy import user identity belongs to another tenant or membership: ${userId}`);
+        }
+      }
+    }
+
     const insertProduct = db.prepare(`
-      INSERT OR REPLACE INTO products (id, sku, name, category, subgroup, subcategory,
+      INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
         price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
         min_stock, is_archived, version, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        sku = excluded.sku, name = excluded.name, category = excluded.category,
+        subgroup = excluded.subgroup, subcategory = excluded.subcategory,
+        price_stop_usd = excluded.price_stop_usd, price_partner_usd = excluded.price_partner_usd,
+        price_wholesale_usd = excluded.price_wholesale_usd, price_retail_usd = excluded.price_retail_usd,
+        price_site_usd = excluded.price_site_usd, min_stock = excluded.min_stock,
+        version = excluded.version, updated_at = excluded.updated_at
+      WHERE products.tenant_id = excluded.tenant_id
     `);
     const insertStock = db.prepare(
-      'INSERT OR REPLACE INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, product_id, warehouse_id) DO UPDATE SET stock = excluded.stock, transit = excluded.transit, reserve = excluded.reserve',
     );
 
     for (const p of legacy.products ?? []) {
       insertProduct.run(
-        p.id, p.sku, p.name, p.category ?? '', p.subgroup ?? '', p.subcategory ?? '',
+        p.id, tenantId, p.sku, p.name, p.category ?? '', p.subgroup ?? '', p.subcategory ?? '',
         p.pricesUsd?.stop ?? null, p.pricesUsd?.partner ?? null, p.pricesUsd?.wholesale ?? null,
         p.pricesUsd?.retail ?? null, p.pricesUsd?.site ?? null, Math.max(0, Math.round(p.minStock ?? 0)),
         p.updatedAt ?? new Date().toISOString(),
       );
       const buckets = (p.warehouses ?? {}) as Record<string, { stock: number; transit: number; reserve: number }>;
       for (const [whId, bucket] of Object.entries(buckets)) {
-        insertStock.run(p.id, whId, bucket.stock ?? 0, bucket.transit ?? 0, bucket.reserve ?? 0);
+        insertStock.run(tenantId, p.id, whId, bucket.stock ?? 0, bucket.transit ?? 0, bucket.reserve ?? 0);
       }
     }
 
     const insertTransfer = db.prepare(`
-      INSERT OR REPLACE INTO transfers (id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
+      INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
         quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        number = excluded.number, product_id = excluded.product_id, sku = excluded.sku,
+        product_name = excluded.product_name, from_warehouse_id = excluded.from_warehouse_id,
+        to_warehouse_id = excluded.to_warehouse_id, quantity = excluded.quantity,
+        status = excluded.status, comment = excluded.comment, created_by = excluded.created_by,
+        created_by_role = excluded.created_by_role, created_at = excluded.created_at,
+        completed_at = excluded.completed_at, completed_by = excluded.completed_by
+      WHERE transfers.tenant_id = excluded.tenant_id
     `);
     for (const t of legacy.transfers ?? []) {
       insertTransfer.run(
-        t.id, t.number, t.productId, t.sku, t.productName, t.fromWarehouse, t.toWarehouse,
+        t.id, tenantId, t.number, t.productId, t.sku, t.productName, t.fromWarehouse, t.toWarehouse,
         t.quantity, t.status, t.comment ?? '', t.createdBy, t.createdByRole,
         t.createdAt, t.completedAt, t.completedBy,
       );
     }
 
     const insertReservation = db.prepare(`
-      INSERT OR REPLACE INTO reservations (id, number, product_id, sku, product_name, warehouse_id, quantity,
+      INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
         client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        number = excluded.number, product_id = excluded.product_id, sku = excluded.sku,
+        product_name = excluded.product_name, warehouse_id = excluded.warehouse_id,
+        quantity = excluded.quantity, client_name = excluded.client_name,
+        price_tier = excluded.price_tier, comment = excluded.comment, status = excluded.status,
+        created_by = excluded.created_by, created_by_role = excluded.created_by_role,
+        created_at = excluded.created_at, updated_at = excluded.updated_at
+      WHERE reservations.tenant_id = excluded.tenant_id
     `);
     for (const r of legacy.reservations ?? []) {
       insertReservation.run(
-        r.id, r.number, r.productId, r.sku, r.productName, r.warehouseId, r.quantity,
+        r.id, tenantId, r.number, r.productId, r.sku, r.productName, r.warehouseId, r.quantity,
         r.clientName, r.priceTier, r.comment ?? '', r.status, r.createdBy, r.createdByRole,
         r.createdAt, r.updatedAt,
       );
@@ -101,59 +166,71 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string): boole
 
     // Журнал переносим целиком, сохраняя оригинальные id и метки времени
     const insertLedger = db.prepare(`
-      INSERT OR IGNORE INTO ledger (entry_uid, ts, action, actor_name, actor_role,
+      INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role,
         warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(entry_uid) DO NOTHING
     `);
     for (const e of [...(legacy.ledger ?? [])].reverse()) {
       insertLedger.run(
-        e.id, e.timestamp, e.action, e.actorName, e.actorRole,
+        tenantId, e.id, e.timestamp, e.action, e.actorName, e.actorRole,
         e.warehouseId, e.targetWarehouseId, e.productId, e.sku, e.quantityDelta, e.details ?? '',
       );
     }
 
     if (Array.isArray(legacy.teamMembers) && legacy.teamMembers.length > 0) {
-      // team_members is the migration-0009 compatibility view; its INSTEAD OF trigger
-      // writes the legacy payload into the canonical users + memberships tables.
-      const insertMember = db.prepare(`
-        INSERT OR REPLACE INTO team_members (id, name, login, role, title, pin_hash, has_pin, password_hash, has_password, is_active, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const insertUser = db.prepare(`
+        INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          login = excluded.login,
+          password_hash = excluded.password_hash,
+          has_password = excluded.has_password,
+          pin_hash = excluded.pin_hash,
+          has_pin = excluded.has_pin,
+          status = 'active'
+      `);
+      const insertMembership = db.prepare(`
+        INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at, deactivated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(membership_id) DO UPDATE SET
+          display_name = excluded.display_name,
+          role = excluded.role,
+          title = excluded.title,
+          status = excluded.status,
+          deactivated_at = excluded.deactivated_at
+        WHERE memberships.tenant_id = excluded.tenant_id AND memberships.user_id = excluded.user_id
       `);
       legacy.teamMembers.forEach((m, idx) => {
-        const hash = m.passwordHash ?? m.pinHash ?? null;
-        const hasPwd = Boolean(hash && (m.hasPassword || m.hasPin));
         const login = (m.login ?? m.id.replace(/^usr-/, '').replace(/-/g, '') ?? `user_${idx + 1}`).toLowerCase();
-        insertMember.run(
-          m.id,
-          m.name,
-          login,
-          m.role,
-          m.title ?? '',
-          hash,
-          hasPwd ? 1 : 0,
-          hash,
-          hasPwd ? 1 : 0,
-          m.isActive === false ? 0 : 1,
-          m.createdAt,
+        const isActive = m.isActive !== false;
+        const userId = `user:${m.id}`;
+        insertUser.run(
+          userId, login, m.passwordHash ?? null, m.hasPassword ? 1 : 0,
+          m.pinHash ?? null, m.hasPin ? 1 : 0, m.createdAt,
+        );
+        insertMembership.run(
+          m.id, tenantId, userId, m.name, m.role, m.title ?? '',
+          isActive ? 'active' : 'disabled', m.createdAt, isActive ? null : m.createdAt,
         );
       });
     }
 
     if (legacy.fx) {
       db.prepare(
-        "INSERT INTO settings (key, value) VALUES ('fx', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      ).run(JSON.stringify(legacy.fx));
+        "INSERT INTO settings (tenant_id, key, value) VALUES (?, 'fx', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value",
+      ).run(tenantId, JSON.stringify(legacy.fx));
     }
 
     if (typeof legacy.nextTransferSeq === 'number' && legacy.nextTransferSeq > 0) {
       db.prepare(
-        "INSERT INTO sequences (name, value) VALUES ('transfer', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
-      ).run(legacy.nextTransferSeq - 1);
+        "INSERT INTO sequences (tenant_id, name, value) VALUES (?, 'transfer', ?) ON CONFLICT(tenant_id, name) DO UPDATE SET value = excluded.value",
+      ).run(tenantId, legacy.nextTransferSeq - 1);
     }
     if (typeof legacy.nextReserveSeq === 'number' && legacy.nextReserveSeq > 0) {
       db.prepare(
-        "INSERT INTO sequences (name, value) VALUES ('reserve', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
-      ).run(legacy.nextReserveSeq - 1);
+        "INSERT INTO sequences (tenant_id, name, value) VALUES (?, 'reserve', ?) ON CONFLICT(tenant_id, name) DO UPDATE SET value = excluded.value",
+      ).run(tenantId, legacy.nextReserveSeq - 1);
     }
   });
 

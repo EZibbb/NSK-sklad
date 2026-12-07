@@ -8,12 +8,13 @@
  * формат и инкрементность номеров, а не конкретные значения.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { inspectAndParseCatalogCsv, serializeCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
-import { WarehouseStore, HttpError } from './store.ts';
+import { WarehouseStore, HttpError, runWithTenantScope } from './store.ts';
 import { openDatabase } from './db.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
@@ -49,6 +50,17 @@ function test(name: string, fn: () => void): void {
   }
 }
 
+test('store operations fail closed when no verified tenant scope is present', () => {
+  const { store, cleanup } = makeStore();
+  try {
+    assert.throws(() => store.getProducts(), /Verified tenant scope is required/);
+  } finally {
+    store.close();
+    cleanup();
+  }
+});
+
+runWithTenantScope('tenant-legacy-default', () => {
 console.log('Тесты склада (SQLite):');
 
 // 1. Инициализация: склады и команда засеяны
@@ -231,6 +243,18 @@ console.log('Тесты склада (SQLite):');
     const snap = store.getSnapshot();
     assert.ok(snap.reservations.every((r) => r.status !== 'active'));
     assert.ok(snap.transfers.every((t) => t.status !== 'in_transit'));
+  });
+  test('replace_all сохраняет архивный продукт, нулевые buckets и ledger references', () => {
+    const db = (store as unknown as { db: ReturnType<typeof openDatabase> }).db;
+    const archived = db.prepare('SELECT is_archived FROM products WHERE tenant_id = ? AND id = ?')
+      .get('tenant-legacy-default', p.id) as { is_archived: number } | undefined;
+    assert.deepEqual(archived, { is_archived: 1 });
+    assert.deepEqual(db.prepare(`
+      SELECT stock, transit, reserve FROM stock_levels
+      WHERE tenant_id = ? AND product_id = ? AND warehouse_id = 'msk'
+    `).get('tenant-legacy-default', p.id), { stock: 0, transit: 0, reserve: 0 });
+    assert.ok((db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ? AND product_id = ?')
+      .get('tenant-legacy-default', p.id) as { c: number }).c > 0);
   });
   cleanup();
 }
@@ -1691,8 +1715,8 @@ console.log('Тесты склада (SQLite):');
   const jsonPath = path.join(dir, 'warehouse-db.json');
   try {
     db.prepare(`
-      INSERT INTO warehouses (id, code, city, short_name, address, is_active, sort_order, created_at)
-      VALUES ('msk', 'MSK', 'Москва', 'Москва', '', 1, 0, '2026-01-01T00:00:00.000Z')
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('msk', 'tenant-legacy-default', 'MSK', 'Москва', 'Москва', '', 1, 0, '2026-01-01T00:00:00.000Z')
     `).run();
     const legacy = {
       products: [{
@@ -1728,7 +1752,11 @@ console.log('Тесты склада (SQLite):');
       ],
     };
     fs.writeFileSync(jsonPath, JSON.stringify(legacy), 'utf8');
-    assert.equal(importLegacyJsonIfPresent(db, jsonPath), true);
+    assert.throws(
+      () => importLegacyJsonIfPresent(db, jsonPath, undefined as unknown as string),
+      /Verified tenant scope is required for legacy import/,
+    );
+    assert.equal(importLegacyJsonIfPresent(db, jsonPath, 'tenant-legacy-default'), true);
     const activeIdentity = db.prepare(`
       SELECT u.user_id, u.login, u.password_hash, m.membership_id, m.tenant_id, m.status
       FROM users u JOIN memberships m ON m.user_id = u.user_id
@@ -1758,12 +1786,92 @@ console.log('Тесты склада (SQLite):');
       memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
       products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
     };
-    assert.equal(importLegacyJsonIfPresent(db, jsonPath), true);
+    assert.equal(importLegacyJsonIfPresent(db, jsonPath, 'tenant-legacy-default'), true);
     assert.deepEqual({
       users: (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c,
       memberships: (db.prepare('SELECT COUNT(*) AS c FROM memberships').get() as { c: number }).c,
       products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
     }, before);
+    db.prepare("INSERT INTO tenants (tenant_id, name, status, created_at) VALUES ('tenant-b', 'Tenant B', 'active', '2026-01-01T00:00:00.000Z')").run();
+    db.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('tenant-b-warehouse', 'tenant-b', 'TEN-B', 'Tenant B City', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')
+    `).run();
+    const tenantBLegacyPath = path.join(dir, 'warehouse-db-tenant-b.json');
+    const tenantBLegacy = {
+      products: [{
+        id: 'tenant-b-legacy-product', sku: 'TENANT-B-LEGACY', name: 'Tenant B legacy product',
+        category: 'Legacy', subgroup: '', subcategory: '',
+        pricesUsd: { stop: 11, partner: 12, wholesale: 13, retail: 14, site: 15 },
+        warehouses: { 'tenant-b-warehouse': { stock: 3, transit: 1, reserve: 0 } },
+        updatedAt: '2026-01-03T00:00:00.000Z',
+      }],
+      nextTransferSeq: 42,
+      nextReserveSeq: 24,
+    };
+    fs.writeFileSync(tenantBLegacyPath, JSON.stringify(tenantBLegacy), 'utf8');
+    test('legacy JSON import scopes business rows and sequences to the requested tenant and rejects foreign identity reuse', () => {
+      assert.equal(importLegacyJsonIfPresent(db, tenantBLegacyPath, 'tenant-b'), true);
+      assert.equal(importLegacyJsonIfPresent(db, tenantBLegacyPath, 'tenant-b'), true);
+      assert.deepEqual(db.prepare(
+        "SELECT tenant_id, sku FROM products WHERE id = 'tenant-b-legacy-product'",
+      ).get(), { tenant_id: 'tenant-b', sku: 'TENANT-B-LEGACY' });
+      assert.deepEqual(db.prepare(
+        "SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = 'tenant-b' AND product_id = 'tenant-b-legacy-product' AND warehouse_id = 'tenant-b-warehouse'",
+      ).get(), { stock: 3, transit: 1, reserve: 0 });
+      assert.equal((db.prepare("SELECT value FROM sequences WHERE tenant_id = 'tenant-b' AND name = 'transfer'").get() as { value: number }).value, 41);
+      assert.equal((db.prepare("SELECT value FROM sequences WHERE tenant_id = 'tenant-b' AND name = 'reserve'").get() as { value: number }).value, 23);
+
+      const conflictPath = path.join(dir, 'warehouse-db-tenant-conflict.json');
+      fs.writeFileSync(conflictPath, JSON.stringify({
+        products: [{ ...tenantBLegacy.products[0], sku: 'MUST-NOT-OVERWRITE' }],
+      }), 'utf8');
+      assert.throws(
+        () => importLegacyJsonIfPresent(db, conflictPath, 'tenant-legacy-default'),
+        /Legacy import product ID belongs to another tenant/,
+      );
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM products WHERE id = 'tenant-b-legacy-product'").get() as { c: number }).c, 1);
+      assert.equal((db.prepare("SELECT sku FROM products WHERE id = 'tenant-b-legacy-product'").get() as { sku: string }).sku, 'TENANT-B-LEGACY');
+    });
+
+    db.prepare(`
+      INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
+      VALUES ('user:shared-legacy-id', 'shared_legacy', 'original-hash', 1, NULL, 0, 'active', '2026-01-04T00:00:00.000Z')
+    `).run();
+    db.prepare(`
+      INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at)
+      VALUES ('membership-tenant-b-shared', 'tenant-b', 'user:shared-legacy-id',
+        'Shared legacy user', 'manager', 'Manager', 'active', '2026-01-04T00:00:00.000Z')
+    `).run();
+    const sharedIdentityPath = path.join(dir, 'warehouse-db-shared-identity.json');
+    fs.writeFileSync(sharedIdentityPath, JSON.stringify({
+      products: [{
+        id: 'must-not-import-product', sku: 'MUST-NOT-IMPORT', name: 'Must not import',
+        category: 'Legacy', pricesUsd: { stop: 1, partner: 1, wholesale: 1, retail: 1, site: 1 },
+        warehouses: { msk: { stock: 1, transit: 0, reserve: 0 } },
+      }],
+      teamMembers: [{
+        id: 'shared-legacy-id', name: 'Conflicting legacy identity', login: 'shared_legacy_replaced',
+        role: 'manager', title: 'Manager', hasPassword: true, passwordHash: 'replacement-hash',
+        isActive: true, createdAt: '2026-01-05T00:00:00.000Z',
+      }],
+    }), 'utf8');
+    test('legacy import rejects a user ID already linked to another tenant without changing credentials or business rows', () => {
+      assert.throws(
+        () => importLegacyJsonIfPresent(db, sharedIdentityPath, 'tenant-legacy-default'),
+        /Legacy import user identity belongs to another tenant or membership: user:shared-legacy-id/,
+      );
+      assert.deepEqual(db.prepare(
+        'SELECT login, password_hash FROM users WHERE user_id = ?',
+      ).get('user:shared-legacy-id'), { login: 'shared_legacy', password_hash: 'original-hash' });
+      assert.equal((db.prepare(
+        "SELECT COUNT(*) AS c FROM memberships WHERE membership_id = 'shared-legacy-id'",
+      ).get() as { c: number }).c, 0);
+      assert.equal((db.prepare(
+        "SELECT COUNT(*) AS c FROM products WHERE id = 'must-not-import-product'",
+      ).get() as { c: number }).c, 0);
+    });
+
     assert.deepEqual(db.pragma('foreign_key_check'), []);
     assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
   } finally {
@@ -1771,6 +1879,630 @@ console.log('Тесты склада (SQLite):');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+
+// 18b. W1-TENANT-DATA-01: populated pre-0010 database migration rehearsal
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-legacy-rehearsal-'));
+  const dbPath = path.join(dir, 'legacy-populated.sqlite');
+  const orphanDbPath = path.join(dir, 'legacy-orphan.sqlite');
+  const orphanActorDbPath = path.join(dir, 'legacy-orphan-actor.sqlite');
+  const backupPath = path.join(dir, 'legacy-pre-0010-backup.sqlite');
+  const restoredPath = path.join(dir, 'legacy-restored-from-backup.sqlite');
+  const legacy = new Database(dbPath);
+  legacy.pragma('journal_mode = WAL');
+  legacy.pragma('foreign_keys = ON');
+  const tables = [
+    'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
+    'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
+  ] as const;
+
+  try {
+    legacy.exec(`
+      CREATE TABLE _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+      CREATE TABLE tenants (
+        tenant_id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE TABLE users (
+        user_id TEXT PRIMARY KEY, login TEXT NOT NULL COLLATE NOCASE UNIQUE, password_hash TEXT,
+        has_password INTEGER NOT NULL DEFAULT 0, pin_hash TEXT, has_pin INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL
+      );
+      CREATE TABLE memberships (
+        membership_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL,
+        display_name TEXT NOT NULL, role TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL, created_at TEXT NOT NULL, deactivated_at TEXT,
+        UNIQUE (tenant_id, user_id), UNIQUE (membership_id, user_id),
+        FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+        FOREIGN KEY (user_id) REFERENCES users(user_id)
+      );
+      CREATE TABLE warehouses (
+        id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL, short_name TEXT NOT NULL,
+        address TEXT NOT NULL DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+      );
+      CREATE TABLE products (
+        id TEXT PRIMARY KEY, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '',
+        subgroup TEXT NOT NULL DEFAULT '', subcategory TEXT NOT NULL DEFAULT '',
+        price_stop_usd REAL, price_partner_usd REAL, price_wholesale_usd REAL,
+        price_retail_usd REAL, price_site_usd REAL, is_archived INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL, min_stock INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE stock_levels (
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        warehouse_id TEXT NOT NULL REFERENCES warehouses(id),
+        stock INTEGER NOT NULL DEFAULT 0, transit INTEGER NOT NULL DEFAULT 0,
+        reserve INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, warehouse_id)
+      );
+      CREATE TABLE transfers (
+        id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL,
+        sku TEXT NOT NULL, product_name TEXT NOT NULL, from_warehouse_id TEXT NOT NULL,
+        to_warehouse_id TEXT NOT NULL, quantity INTEGER NOT NULL, status TEXT NOT NULL,
+        comment TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_by_role TEXT NOT NULL,
+        created_at TEXT NOT NULL, completed_at TEXT, completed_by TEXT
+      );
+      CREATE TABLE reservations (
+        id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL,
+        sku TEXT NOT NULL, product_name TEXT NOT NULL, warehouse_id TEXT NOT NULL,
+        quantity INTEGER NOT NULL, client_name TEXT NOT NULL, price_tier TEXT NOT NULL,
+        comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_by TEXT NOT NULL,
+        created_by_role TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, entry_uid TEXT NOT NULL UNIQUE, ts TEXT NOT NULL,
+        action TEXT NOT NULL, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL,
+        warehouse_id TEXT, target_warehouse_id TEXT, product_id TEXT, sku TEXT,
+        quantity_delta REAL, details TEXT NOT NULL DEFAULT '', actor_id TEXT,
+        impersonated_by TEXT, details_json TEXT
+      );
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE fx_rates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, cbr_rate REAL NOT NULL, source TEXT NOT NULL,
+        rate_date TEXT NOT NULL, fetched_at TEXT NOT NULL, effective_rate REAL,
+        manual_override REAL, markup_percent REAL NOT NULL DEFAULT 0, actor_name TEXT
+      );
+      CREATE TABLE sequences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      CREATE TABLE inbound_transit_review_items (
+        id TEXT PRIMARY KEY, source_hash TEXT NOT NULL, source_file_name TEXT NOT NULL,
+        source_row INTEGER NOT NULL, sku TEXT NOT NULL, product_name TEXT NOT NULL,
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        status TEXT NOT NULL DEFAULT 'requires_details'
+          CHECK (status IN ('requires_details', 'converted_to_inbound_shipment', 'closed_without_shipment')),
+        sender TEXT, destination_warehouse_id TEXT REFERENCES warehouses(id),
+        shipment_date TEXT, expected_arrival_date TEXT, converted_shipment_id TEXT,
+        closure_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(source_hash, source_row)
+      );
+      INSERT INTO tenants VALUES ('tenant-legacy-default', 'Legacy tenant', 'active', '2026-01-01T00:00:00.000Z');
+      INSERT INTO users VALUES ('user:legacy-member-1', 'legacy_member_1', NULL, 0, NULL, 0, 'active', '2026-01-01T00:00:00.000Z');
+      INSERT INTO memberships VALUES ('legacy-member-1', 'tenant-legacy-default', 'user:legacy-member-1',
+        'Legacy member', 'manager', 'Manager', 'active', '2026-01-01T00:00:00.000Z', NULL);
+      INSERT INTO warehouses VALUES
+        ('legacy-wh-a', 'LEG-A', 'Legacy City A', 'A', 'Address A', 1, 1, '2026-01-01T00:00:00.000Z'),
+        ('legacy-wh-b', 'LEG-B', 'Legacy City B', 'B', 'Address B', 1, 2, '2026-01-01T00:00:00.000Z');
+      INSERT INTO products VALUES
+        ('legacy-product-1', 'LEGACY-SKU-1', 'Legacy product (archived)', 'Optics', 'SFP', '10G',
+          10.25, 11.5, 12.75, 14.0, 15.25, 1, 7, '2026-01-02T03:04:05.000Z', 3),
+        ('legacy-product-2', 'LEGACY-SKU-1', 'Legacy active duplicate SKU', 'Optics', 'SFP', '10G',
+          20.25, 21.5, 22.75, 24.0, 25.25, 0, 2, '2026-01-02T04:04:05.000Z', 1);
+      INSERT INTO stock_levels VALUES ('legacy-product-1', 'legacy-wh-a', 17, 4, 2);
+      INSERT INTO transfers VALUES
+        ('legacy-transfer-1', 'MOV-0007', 'legacy-product-1', 'LEGACY-SKU-1', 'Legacy product',
+          'legacy-wh-a', 'legacy-wh-b', 4, 'in_transit', 'Preserve transfer comment',
+          'Legacy transfer actor snapshot', 'manager', '2026-01-03T00:00:00.000Z', NULL, NULL);
+      INSERT INTO reservations VALUES
+        ('legacy-reservation-1', 'RES-0009', 'legacy-product-1', 'LEGACY-SKU-1', 'Legacy product',
+          'legacy-wh-a', 2, 'Synthetic client', 'wholesale', 'Preserve reservation comment',
+          'active', 'Legacy reservation actor snapshot', 'manager', '2026-01-04T00:00:00.000Z',
+          '2026-01-04T01:00:00.000Z');
+      INSERT INTO ledger
+        (id, entry_uid, ts, action, actor_name, actor_role, warehouse_id, target_warehouse_id,
+         product_id, sku, quantity_delta, details, actor_id, impersonated_by, details_json)
+      VALUES
+        (71, 'legacy-ledger-71', '2026-01-05T00:00:00.000Z', 'stock_in', 'Legacy actor snapshot',
+         'manager', 'legacy-wh-a', 'legacy-wh-b', 'legacy-product-1', 'LEGACY-SKU-1',
+         17, 'Preserve ledger snapshot', 'legacy-member-1', 'Legacy director snapshot',
+         '{"source":"migration-fixture","immutable":true}');
+      INSERT INTO settings VALUES ('fx', '{"usdToRub":91.25,"source":"legacy-fixture"}');
+      INSERT INTO fx_rates
+        (id, cbr_rate, source, rate_date, fetched_at, effective_rate, manual_override, markup_percent, actor_name)
+      VALUES
+        (81, 91.25, 'legacy-fixture', '2026-01-05', '2026-01-05T00:00:00.000Z',
+         92.5, 90.0, 1.5, 'Legacy FX actor');
+      INSERT INTO sequences VALUES ('transfer', 107), ('reserve', 209);
+      INSERT INTO inbound_transit_review_items
+        (id, source_hash, source_file_name, source_row, sku, product_name, quantity, status,
+         sender, destination_warehouse_id, shipment_date, expected_arrival_date,
+         converted_shipment_id, closure_reason, created_at, updated_at)
+      VALUES
+        ('legacy-inbound-1', 'sha256-legacy-1', 'legacy.csv', 12, 'LEGACY-SKU-1',
+         'Legacy product', 6, 'requires_details', 'Synthetic supplier', 'legacy-wh-b',
+         '2026-01-06', '2026-01-10', NULL, NULL,
+         '2026-01-06T00:00:00.000Z', '2026-01-06T01:00:00.000Z');
+      -- Simulate previously deleted rows: migration must not lower these AUTOINCREMENT counters.
+      UPDATE sqlite_sequence SET seq = 171 WHERE name = 'ledger';
+      UPDATE sqlite_sequence SET seq = 181 WHERE name = 'fx_rates';
+    `);
+    legacy.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(
+      '0001_init', '2026-01-01T00:00:00.000Z',
+    );
+    for (const id of [
+      '0002_auth_and_min_stock', '0003_fx_history_and_indexes', '0004_audit_enhancements',
+      '0005_persistent_login_rate_limits', '0006_login_rate_limit_reservations',
+      '0007_session_cleanup_indexes', '0008_inbound_transit_review_registry',
+      '0009_tenant_identity_foundation',
+    ]) {
+      legacy.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run(id, '2026-01-01T00:00:00.000Z');
+    }
+
+    const beforeColumns = Object.fromEntries(tables.map((table) => [
+      table,
+      (legacy.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name),
+    ])) as Record<(typeof tables)[number], string[]>;
+    const readRows = (db: ReturnType<typeof openDatabase>, table: (typeof tables)[number], columns: string[]) =>
+      db.prepare(`SELECT ${columns.map((column) => `"${column}"`).join(', ')} FROM "${table}" ORDER BY rowid`).all();
+    const beforeRows = Object.fromEntries(tables.map((table) => [table, readRows(legacy, table, beforeColumns[table])]));
+    // Rehearse the §5.21 recovery point: checkpoint WAL, close the disposable DB, and capture a byte-verified backup.
+    const checkpointResult = legacy.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number; log: number; checkpointed: number }>;
+    assert.equal(checkpointResult[0]?.busy ?? 0, 0, 'WAL checkpoint completes before backup');
+    legacy.close();
+    fs.copyFileSync(dbPath, backupPath);
+    const backupSha256 = createHash('sha256').update(fs.readFileSync(backupPath)).digest('hex');
+
+    // Clone the populated pre-0010 fixture and introduce one orphan with FK enforcement disabled.
+    fs.copyFileSync(dbPath, orphanDbPath);
+    const orphanDb = new Database(orphanDbPath);
+    orphanDb.pragma('foreign_keys = OFF');
+    orphanDb.prepare(
+      'INSERT INTO stock_levels (product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?)',
+    ).run('missing-product', 'legacy-wh-a', 1, 0, 0);
+    const orphanRowsBefore = orphanDb.prepare(
+      'SELECT product_id, warehouse_id, stock, transit, reserve FROM stock_levels ORDER BY product_id',
+    ).all();
+    orphanDb.close();
+
+    fs.copyFileSync(dbPath, orphanActorDbPath);
+    const orphanActorDb = new Database(orphanActorDbPath);
+    orphanActorDb.prepare("UPDATE ledger SET actor_id = 'missing-membership' WHERE id = 71").run();
+    const actorRowsBefore = orphanActorDb.prepare(
+      'SELECT id, actor_id, actor_name, impersonated_by FROM ledger ORDER BY id',
+    ).all();
+    orphanActorDb.close();
+
+    test('migration 0010 fails closed and preserves the populated legacy database on orphan references', () => {
+      assert.throws(
+        () => openDatabase(orphanDbPath),
+        /0010 preflight failed: orphan stock_levels product\/warehouse reference/,
+      );
+      const afterFailure = new Database(orphanDbPath);
+      try {
+        const productColumns = afterFailure.pragma('table_info(products)') as Array<{ name: string }>;
+        assert.ok(!productColumns.some((column) => column.name === 'tenant_id'),
+          'legacy schema remains unchanged after preflight rejection');
+        assert.deepEqual(afterFailure.prepare(
+          'SELECT product_id, warehouse_id, stock, transit, reserve FROM stock_levels ORDER BY product_id',
+        ).all(), orphanRowsBefore, 'valid and orphan rows remain untouched');
+        assert.equal((afterFailure.prepare(
+          "SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'",
+        ).get() as { c: number }).c, 0, 'failed migration marker is not committed');
+      } finally {
+        afterFailure.close();
+      }
+    });
+
+    test('migration 0010 rejects unclassified canonical actor IDs without rewriting snapshots', () => {
+      assert.throws(
+        () => openDatabase(orphanActorDbPath),
+        /0010 preflight failed: unclassified ledger actor_id membership reference/,
+      );
+      const afterFailure = new Database(orphanActorDbPath);
+      try {
+        assert.deepEqual(afterFailure.prepare(
+          'SELECT id, actor_id, actor_name, impersonated_by FROM ledger ORDER BY id',
+        ).all(), actorRowsBefore);
+        assert.ok(!(afterFailure.pragma('table_info(products)') as Array<{ name: string }>).some((column) => column.name === 'tenant_id'));
+        assert.equal((afterFailure.prepare(
+          "SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'",
+        ).get() as { c: number }).c, 0);
+      } finally {
+        afterFailure.close();
+      }
+    });
+
+    const skuWarnings: string[] = [];
+    const originalWarn = console.warn;
+    let migrated: ReturnType<typeof openDatabase>;
+    console.warn = (...args: unknown[]) => { skuWarnings.push(args.map(String).join(' ')); };
+    try {
+      migrated = openDatabase(dbPath);
+    } finally {
+      console.warn = originalWarn;
+    }
+    try {
+      test('migration 0010 rehearses a populated legacy schema and preserves every business column', () => {
+        for (const table of tables) {
+          const columns = beforeColumns[table];
+          const afterColumns = (migrated.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name);
+          assert.ok(afterColumns.includes('tenant_id'), `${table} has tenant_id`);
+          const afterRows = readRows(migrated, table, columns);
+          assert.deepEqual(afterRows, beforeRows[table], `${table} values, IDs and snapshots are preserved`);
+          assert.equal(
+            (migrated.prepare(`SELECT COUNT(*) AS c FROM "${table}" WHERE tenant_id = ?`).get('tenant-legacy-default') as { c: number }).c,
+            beforeRows[table].length,
+            `${table} rows are backfilled exactly once`,
+          );
+        }
+        assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
+        assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
+        assert.ok(skuWarnings.some((warning) => warning.includes('1 duplicate SKU group(s)')),
+          'preflight inventories duplicate SKUs without applying a unique constraint');
+        assert.equal((migrated.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = ? AND sku = ?")
+          .get('tenant-legacy-default', 'LEGACY-SKU-1') as { c: number }).c, 2,
+          'active and archived duplicate SKU rows are preserved');
+        const productIndexes = migrated.pragma('index_list(products)') as Array<{ name: string; unique: number }>;
+        assert.equal(productIndexes.find((index) => index.name === 'idx_products_tenant_sku')?.unique, 0,
+          'tenant SKU index remains non-unique pending explicit product-identity decision');
+        assert.throws(() => migrated.prepare(`
+          INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, actor_id)
+          VALUES ('tenant-legacy-default', 'unknown-actor-ledger', '2026-01-06T00:00:00.000Z',
+            'stock_in', 'Unknown actor snapshot', 'manager', 'missing-membership')
+        `).run(), /FOREIGN KEY constraint failed/, 'ledger actor_id must reference a canonical membership');
+        assert.equal((migrated.prepare("SELECT COUNT(*) AS c FROM ledger WHERE entry_uid = 'unknown-actor-ledger'").get() as { c: number }).c, 0);
+        assert.deepEqual(migrated.pragma('foreign_key_check'), []);
+        assert.deepEqual(migrated.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+      });
+
+      test('§5.21 WAL-checkpoint backup restores a populated pre-migration database for a clean rehearsal', () => {
+        assert.equal(
+          createHash('sha256').update(fs.readFileSync(backupPath)).digest('hex'),
+          backupSha256,
+          'captured backup checksum remains stable',
+        );
+        fs.copyFileSync(backupPath, restoredPath);
+        const restored = openDatabase(restoredPath);
+        try {
+          for (const table of tables) {
+            assert.deepEqual(readRows(restored, table, beforeColumns[table]), beforeRows[table],
+              `${table} values, IDs and snapshots survive backup restore and migration`);
+            assert.equal(
+              (restored.prepare(`SELECT COUNT(*) AS c FROM "${table}" WHERE tenant_id = ?`)
+                .get('tenant-legacy-default') as { c: number }).c,
+              beforeRows[table].length,
+              `${table} rows are backfilled exactly once after restore`,
+            );
+          }
+          assert.equal((restored.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
+          assert.equal((restored.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
+          assert.deepEqual(restored.pragma('foreign_key_check'), []);
+          assert.deepEqual(restored.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+        } finally {
+          restored.close();
+        }
+      });
+
+      test('migration 0010 is a no-op on a second open of the migrated populated database', () => {
+        const before = Object.fromEntries(tables.map((table) => [table, readRows(migrated, table, beforeColumns[table])]));
+        assert.equal(
+          (migrated.prepare("SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'").get() as { c: number }).c,
+          1,
+        );
+        migrated.close();
+        const reopened = openDatabase(dbPath);
+        try {
+          for (const table of tables) {
+            assert.deepEqual(readRows(reopened, table, beforeColumns[table]), before[table], `${table} unchanged after repeat open`);
+          }
+          assert.equal((reopened.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
+          assert.equal((reopened.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
+          assert.deepEqual(reopened.pragma('foreign_key_check'), []);
+          assert.deepEqual(reopened.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+        } finally {
+          reopened.close();
+        }
+      });
+    } finally {
+      try { migrated.close(); } catch { /* closed before idempotency reopen */ }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } finally {
+    try { legacy.close(); } catch { /* closed after pre-migration snapshot */ }
+  }
+}
+
+// 19. W1-TENANT-DATA-01: tenant-owned schema, preservation and composite-reference isolation
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-data-0010-'));
+  const dbPath = path.join(dir, 'tenant-data.sqlite');
+  const store = new WarehouseStore(dbPath);
+  const product = seedProduct(store, 'TENANT-A-PRODUCT', { msk: 7, spb: 2, rov: 0 });
+  store.close();
+
+  const db = new Database(dbPath);
+  db.pragma('foreign_keys = ON');
+  try {
+    test('migration 0010 backfills existing business rows to the bootstrap tenant', () => {
+      for (const table of [
+        'warehouses', 'products', 'stock_levels', 'transfers', 'reservations',
+        'ledger', 'settings', 'fx_rates', 'sequences', 'inbound_transit_review_items',
+      ]) {
+        const columns = db.pragma(`table_info(${table})`) as Array<{ name: string }>;
+        assert.ok(columns.some((column) => column.name === 'tenant_id'), `${table} has tenant_id`);
+        const foreignTenant = db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE tenant_id <> 'tenant-legacy-default'`).get() as { c: number };
+        assert.equal(foreignTenant.c, 0, `${table} backfill uses the bootstrap tenant`);
+      }
+      const persisted = db.prepare('SELECT id, sku FROM products WHERE id = ?').get(product.id) as { id: string; sku: string };
+      assert.deepEqual(persisted, { id: product.id, sku: 'TENANT-A-PRODUCT' });
+      assert.deepEqual(db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-legacy-default', product.id, 'msk'), { stock: 7, transit: 0, reserve: 0 });
+    });
+
+    test('composite product and warehouse foreign keys reject cross-tenant stock references', () => {
+      db.prepare(`INSERT INTO tenants (tenant_id, name, status, created_at)
+        VALUES ('tenant-b', 'Synthetic tenant B', 'active', '2026-01-01T00:00:00.000Z')`).run();
+      db.prepare(`INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+        VALUES ('warehouse-b', 'tenant-b', 'TEN-B', 'Test city', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')`).run();
+      db.prepare(`INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+        is_archived, version, updated_at, min_stock)
+        VALUES ('product-b', 'tenant-b', 'TEN-B-SKU', 'Tenant B product', '', '', '', 0, 1,
+          '2026-01-01T00:00:00.000Z', 0)`).run();
+
+      assert.throws(() => db.prepare(`
+        INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+        VALUES ('tenant-b', ?, 'warehouse-b', 1, 0, 0)
+      `).run(product.id), /FOREIGN KEY constraint failed/);
+      assert.throws(() => db.prepare(`
+        INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+        VALUES ('tenant-b', 'product-b', 'msk', 1, 0, 0)
+      `).run(), /FOREIGN KEY constraint failed/);
+    });
+
+    test('composite document foreign keys reject cross-tenant transfer and reservation links', () => {
+      assert.throws(() => db.prepare(`
+        INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name,
+          from_warehouse_id, to_warehouse_id, quantity, status, comment, created_by,
+          created_by_role, created_at)
+        VALUES ('transfer-cross', 'tenant-b', 'MOV-B-1', ?, 'X', 'X',
+          'warehouse-b', 'warehouse-b', 1, 'in_transit', '', 'actor-b', 'manager',
+          '2026-01-01T00:00:00.000Z')
+      `).run(product.id), /FOREIGN KEY constraint failed/);
+      assert.throws(() => db.prepare(`
+        INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name,
+          warehouse_id, quantity, client_name, price_tier, comment, status, created_by,
+          created_by_role, created_at, updated_at)
+        VALUES ('reservation-cross', 'tenant-b', 'RES-B-1', ?, 'X', 'X',
+          'warehouse-b', 1, 'Client', 'wholesale', '', 'active', 'actor-b', 'manager',
+          '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+      `).run(product.id), /FOREIGN KEY constraint failed/);
+    });
+
+    test('migration is idempotent and preserves tenant A rows after reopen', () => {
+      const before = {
+        products: (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
+        stock: (db.prepare('SELECT COUNT(*) AS c FROM stock_levels').get() as { c: number }).c,
+        ledger: (db.prepare('SELECT COUNT(*) AS c FROM ledger').get() as { c: number }).c,
+      };
+      assert.deepEqual(db.pragma('foreign_key_check'), []);
+      assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM _migrations WHERE id = '0010_tenant_business_data'").get() as { c: number }).c, 1);
+      db.close();
+
+      const reopened = openDatabase(dbPath);
+      try {
+        assert.deepEqual({
+          products: (reopened.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c,
+          stock: (reopened.prepare('SELECT COUNT(*) AS c FROM stock_levels').get() as { c: number }).c,
+          ledger: (reopened.prepare('SELECT COUNT(*) AS c FROM ledger').get() as { c: number }).c,
+        }, before);
+        assert.equal((reopened.prepare('SELECT COUNT(*) AS c FROM products WHERE id = ? AND tenant_id = ?').get(product.id, 'tenant-legacy-default') as { c: number }).c, 1);
+      } finally {
+        reopened.close();
+      }
+    });
+  } finally {
+    try { db.close(); } catch { /* closed in the idempotency assertion */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+
+// 20. W1-TENANT-DATA-01: store read/write scope follows verified async request tenant
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-tenant-store-scope-'));
+  const dbPath = path.join(dir, 'tenant-scope.sqlite');
+  const store = new WarehouseStore(dbPath);
+  const productA = seedProduct(store, 'TENANT-A-STORE-SCOPE', { msk: 5, spb: 0, rov: 0 });
+  const db = new Database(dbPath);
+  db.pragma('foreign_keys = ON');
+  try {
+    db.prepare("INSERT INTO tenants (tenant_id, name, status, created_at) VALUES ('tenant-b', 'Tenant B', 'active', '2026-01-01T00:00:00.000Z')").run();
+    db.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('warehouse-b', 'tenant-b', 'TEN-B', 'Tenant B city', 'B', '', 1, 0, '2026-01-01T00:00:00.000Z')
+    `).run();
+    db.prepare(`
+      INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+        is_archived, version, updated_at, min_stock)
+      VALUES ('product-b', 'tenant-b', 'TENANT-B-STORE-SCOPE', 'Tenant B product', '', '', '', 0, 1,
+        '2026-01-01T00:00:00.000Z', 0)
+    `).run();
+    db.prepare(`
+      INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+      VALUES ('tenant-b', 'product-b', 'warehouse-b', 9, 0, 0)
+    `).run();
+    db.prepare(`
+      INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at)
+      VALUES ('warehouse-b2', 'tenant-b', 'TEN-B2', 'Tenant B city 2', 'B2', '', 1, 1, '2026-01-01T00:00:00.000Z')
+    `).run();
+    db.prepare(`
+      INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+      VALUES ('tenant-b', 'product-b', 'warehouse-b2', 0, 0, 0)
+    `).run();
+    db.prepare("INSERT INTO settings (tenant_id, key, value) VALUES ('tenant-b', 'fx', ?)")
+      .run(JSON.stringify({
+        usdToRub: 98.5, cbrRate: 98.5, markupPercent: 0, manualOverride: null,
+        source: 'Synthetic tenant B', updatedAt: '2026-01-01T00:00:00.000Z', cbrDate: '2026-01-01',
+      }));
+    db.prepare("INSERT INTO sequences (tenant_id, name, value) VALUES ('tenant-b', 'transfer', 100), ('tenant-b', 'reserve', 500)").run();
+    db.prepare(`
+      INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
+        product_id, sku, quantity_delta, details)
+      VALUES ('tenant-b', 'ledger-tenant-b', '2026-01-01T00:00:00.000Z', 'stock_in',
+        'Tenant B actor', 'manager', 'warehouse-b', 'product-b', 'TENANT-B-STORE-SCOPE', 9, 'B only')
+    `).run();
+    db.prepare(`
+      INSERT INTO inbound_transit_review_items
+        (id, tenant_id, source_hash, source_file_name, source_row, sku, product_name, quantity,
+         status, sender, destination_warehouse_id, created_at, updated_at)
+      VALUES
+        ('inbound-a', 'tenant-legacy-default', 'hash-a', 'a.csv', 1, 'A-SKU', 'A item', 2,
+         'requires_details', 'Supplier A', 'msk', '2026-01-02T00:00:00.000Z', '2026-01-02T00:00:00.000Z'),
+        ('inbound-b', 'tenant-b', 'hash-b', 'b.csv', 1, 'B-SKU', 'B item', 3,
+         'requires_details', 'Supplier B', 'warehouse-b', '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z')
+    `).run();
+
+    test('snapshot, catalogue, warehouses and ledger are isolated by the bound tenant', () => {
+      const aSnapshot = runWithTenantScope('tenant-legacy-default', () => store.getSnapshot());
+      const bSnapshot = runWithTenantScope('tenant-b', () => store.getSnapshot());
+      assert.ok(aSnapshot.products.some((p) => p.id === productA.id));
+      assert.ok(!aSnapshot.products.some((p) => p.id === 'product-b'));
+      assert.deepEqual(bSnapshot.products.map((p) => p.id), ['product-b']);
+      assert.deepEqual(bSnapshot.warehouses.map((w) => w.id), ['warehouse-b', 'warehouse-b2']);
+      assert.equal(runWithTenantScope('tenant-b', () => store.queryProductsPaginated({ search: 'TENANT-A-STORE-SCOPE' })).total, 0);
+      assert.equal(runWithTenantScope('tenant-b', () => store.queryLedgerPaginated({ search: 'B only' })).total, 1);
+      assert.equal(runWithTenantScope('tenant-b', () => store.queryLedgerPaginated({ search: 'Руководитель' })).total, 0);
+    });
+
+    test('foreign product IDs fail closed and cannot change another tenant stock', () => {
+      const before = db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-legacy-default', productA.id, 'msk');
+      assert.throws(() => runWithTenantScope('tenant-b', () => store.adjustStock({
+        productId: productA.id,
+        warehouseId: 'msk',
+        mode: 'in',
+        quantity: 4,
+        comment: 'cross tenant attempt',
+        ...ACTOR,
+      })), HttpError);
+      const after = db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-legacy-default', productA.id, 'msk');
+      assert.deepEqual(after, before);
+    });
+
+    test('tenant-local company profile and FX history do not cross tenant boundaries', () => {
+      runWithTenantScope('tenant-legacy-default', () => store.updateCompanyProfile({ name: 'Tenant A Ltd', inn: '7701234567' }));
+      assert.equal(runWithTenantScope('tenant-b', () => store.getCompanyProfile()).name, '');
+      assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getCompanyProfile()).name, 'Tenant A Ltd');
+      assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 0);
+    });
+
+    test('reservations, transfers, document sequences and FX settings stay tenant-local', () => {
+      const sequenceValue = (tenantId: string, name: string) =>
+        (db.prepare('SELECT value FROM sequences WHERE tenant_id = ? AND name = ?').get(tenantId, name) as { value: number }).value;
+      const aReserveBefore = sequenceValue('tenant-legacy-default', 'reserve');
+      const bReserveBefore = sequenceValue('tenant-b', 'reserve');
+      const aTransferBefore = sequenceValue('tenant-legacy-default', 'transfer');
+      const bTransferSeqBefore = sequenceValue('tenant-b', 'transfer');
+
+      const reserveA = runWithTenantScope('tenant-legacy-default', () => store.createReserve({
+        productId: productA.id, warehouseId: 'msk', quantity: 1, clientName: 'A client',
+        priceTier: 'wholesale', comment: 'A reservation', ...ACTOR,
+      }));
+      const reserveB = runWithTenantScope('tenant-b', () => store.createReserve({
+        productId: 'product-b', warehouseId: 'warehouse-b', quantity: 1, clientName: 'B client',
+        priceTier: 'wholesale', comment: 'B reservation', ...ACTOR,
+      }));
+      const transferA = runWithTenantScope('tenant-legacy-default', () => store.createTransfer({
+        productId: productA.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 1,
+        comment: 'A transfer', ...ACTOR,
+      }));
+      const transferB = runWithTenantScope('tenant-b', () => store.createTransfer({
+        productId: 'product-b', fromWarehouse: 'warehouse-b', toWarehouse: 'warehouse-b2',
+        quantity: 1, comment: 'B transfer', ...ACTOR,
+      }));
+
+      assert.equal(sequenceValue('tenant-legacy-default', 'reserve'), aReserveBefore + 1);
+      assert.equal(sequenceValue('tenant-b', 'reserve'), bReserveBefore + 1);
+      assert.equal(sequenceValue('tenant-legacy-default', 'transfer'), aTransferBefore + 1);
+      assert.equal(sequenceValue('tenant-b', 'transfer'), bTransferSeqBefore + 1);
+      assert.match(reserveB.number, /^RES-501$/);
+      assert.match(transferB.number, /^MOV-101$/);
+
+      const aSnapshot = runWithTenantScope('tenant-legacy-default', () => store.getSnapshot());
+      const bSnapshot = runWithTenantScope('tenant-b', () => store.getSnapshot());
+      assert.deepEqual(aSnapshot.reservations.map((item) => item.id), [reserveA.id]);
+      assert.deepEqual(bSnapshot.reservations.map((item) => item.id), [reserveB.id]);
+      assert.deepEqual(aSnapshot.transfers.map((item) => item.id), [transferA.id]);
+      assert.deepEqual(bSnapshot.transfers.map((item) => item.id), [transferB.id]);
+
+      const bStockBefore = db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-b', 'product-b', 'warehouse-b');
+      const bReservationBefore = db.prepare('SELECT status FROM reservations WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', reserveB.id);
+      const bTransferBefore = db.prepare('SELECT status FROM transfers WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', transferB.id);
+      const bLedgerBefore = (db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b'").get() as { c: number }).c;
+
+      assert.throws(() => runWithTenantScope('tenant-legacy-default', () => store.releaseReserve({
+        reservationId: reserveB.id, ...ACTOR,
+      })), (error) => error instanceof HttpError && error.status === 404);
+      assert.throws(() => runWithTenantScope('tenant-legacy-default', () => store.receiveTransfer({
+        transferId: transferB.id, ...ACTOR,
+      })), (error) => error instanceof HttpError && error.status === 404);
+      assert.deepEqual(db.prepare(
+        'SELECT stock, transit, reserve FROM stock_levels WHERE tenant_id = ? AND product_id = ? AND warehouse_id = ?',
+      ).get('tenant-b', 'product-b', 'warehouse-b'), bStockBefore);
+      assert.deepEqual(db.prepare('SELECT status FROM reservations WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', reserveB.id), bReservationBefore);
+      assert.deepEqual(db.prepare('SELECT status FROM transfers WHERE tenant_id = ? AND id = ?')
+        .get('tenant-b', transferB.id), bTransferBefore);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b'").get() as { c: number }).c, bLedgerBefore);
+    });
+
+    test('FX history and inbound review rows remain isolated by tenant', () => {
+      runWithTenantScope('tenant-legacy-default', () => store.updateFxSettings({
+        manualOverride: 91, markupPercent: 0, ...ACTOR,
+      }));
+      runWithTenantScope('tenant-b', () => store.updateFxSettings({
+        manualOverride: 99, markupPercent: 0, ...ACTOR,
+      }));
+      assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getSnapshot().fx.manualOverride), 91);
+      assert.equal(runWithTenantScope('tenant-b', () => store.getSnapshot().fx.manualOverride), 99);
+      assert.equal(runWithTenantScope('tenant-legacy-default', () => store.getFxHistory()).length, 1);
+      assert.equal(runWithTenantScope('tenant-b', () => store.getFxHistory()).length, 1);
+      assert.deepEqual(runWithTenantScope('tenant-legacy-default', () => store.listInboundTransitReviewItems()).map((item) => item.id), ['inbound-a']);
+      assert.deepEqual(runWithTenantScope('tenant-b', () => store.listInboundTransitReviewItems()).map((item) => item.id), ['inbound-b']);
+    });
+
+    const tenantBLedgerCountBeforeCsv = (db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c;
+    const tenantBCatalogue = runWithTenantScope('tenant-b', () => store.getProducts());
+    const tenantBWarehouses = runWithTenantScope('tenant-b', () => store.listWarehouses().filter((w) => w.isActive));
+    const tenantBCsv = serializeCatalogCsv(tenantBCatalogue, tenantBWarehouses);
+    runWithTenantScope('tenant-b', () => store.importCsv({
+      csvText: tenantBCsv,
+      mode: 'replace_all',
+      requireWarehouseColumns: true,
+      ...ACTOR,
+    }));
+    test('CSV import replace-all changes only the active tenant and preserves other tenant catalogue', () => {
+      assert.ok(runWithTenantScope('tenant-legacy-default', () => store.getProducts()).some((p) => p.id === productA.id));
+      assert.deepEqual(runWithTenantScope('tenant-b', () => store.getProducts()).map((p) => p.sku), ['TENANT-B-STORE-SCOPE']);
+      assert.equal((db.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-b' AND product_id = 'product-b'").get() as { c: number }).c, tenantBLedgerCountBeforeCsv);
+    });
+
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
+  } finally {
+    db.close();
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+});
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
