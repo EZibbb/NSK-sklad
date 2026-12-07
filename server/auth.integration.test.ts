@@ -718,6 +718,17 @@ async function run(): Promise<void> {
   assert.equal(conflictingRetry.status, 409, 'same operationId cannot be reused with a different payload');
 
   const tenantAJobDone = await waitForExportJob(directorSession.token, tenantAJob.jobId);
+  const exportArtifactDb = new Database(dbPath);
+  const exportArtifactRecord = exportArtifactDb.prepare(
+    'SELECT storage_key, byte_size, sha256, state FROM export_jobs WHERE job_id = ?',
+  ).get(tenantAJob.jobId) as { storage_key: string | null; byte_size: number | null; sha256: string | null; state: string };
+  exportArtifactDb.close();
+  assert.ok(exportArtifactRecord.storage_key, 'successful export job stores an opaque artifact key');
+  const expectedArtifactPath = path.join(exportDir, String(exportArtifactRecord.storage_key) + '.csv');
+  assert.ok(fs.existsSync(expectedArtifactPath),
+    'successful export artifact must exist at private storage path: ' + expectedArtifactPath +
+    '; files=' + JSON.stringify(fs.readdirSync(exportDir)));
+
   assert.equal(tenantAJobDone.state, 'succeeded');
   assert.ok(Number(tenantAJobDone.rowCount) > 10_000, 'async export completes the full dataset above 10,000 rows');
   const tenantACrossTenantJob = await request('/api/csv/exports/' + tenantAJob.jobId, { token: tenantBSession.token });
