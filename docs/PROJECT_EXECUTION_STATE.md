@@ -2238,6 +2238,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Не менять src/api.ts без доказанной необходимости: его текущая session-generation защита сохраняется.
 - Out of scope: общая реализация всех AC-CR-SYNC-001–013, resource-specific list/search pagination, mutation semantics, server/API/schema/DB/migration, authorization, production data, deployment, SKU/catalogue/Wave 2.
 
+#### Журнал исполнения — 2026-12-07
+
+- Ветка `work/w1-snapshot-request-order-01` создана от main `59dff44af7cb13237477187767cfd9ba7d6c1387` после явного разрешения владельца.
+- `src/App.tsx`: добавлен отдельный monotonic request-order ref для `loadSnapshot`; только ответ с актуальным request order и session generation может менять snapshot/loading/error. Устаревший success игнорируется; устаревшая ошибка возвращает `false` без изменения UI state. Commit `f2a210074d16233a84635e114e7618e9bd710c42`, blob `a25375684c14d8fa6bca3e80d3aed4b636c302c3`.
+- `e2e/session-isolation.spec.ts`: добавлены два browser сценария AT-122 slice — обратный порядок двух GET в одной сессии и stale HTTP 500 после более нового успешного ответа; сетевые ответы управляются deferred gates, операции запускаются через две независимые synthetic reservations. Основной тестовый commit `86facfaf82184728033160417022ca24a02f2e8c`, первоначальный blob `7ec9387ffa6e93a5a0d1c49d31547f25137c1077`; уточнение fixture/navigation в commit `0e12149788cc9207e0ffa7874386e293bd7fb08d`, итоговый blob `f6acd75028d4428674de56fb8f1d647a4b4b289f`.
+- Повторное чтение GitHub подтвердило app blob `a25375684c14d8fa6bca3e80d3aed4b636c302c3`, test blob `f6acd75028d4428674de56fb8f1d647a4b4b289f` и две записи AT-122 в тестовом файле. Навигационная метка «Резервы» сверена с `src/components/Sidebar.tsx`.
+- Проверки TypeScript, Playwright, server tests и build на этой точке ещё НЕ запускались; до получения CI результата поведение не считается verified. Никаких AC/AT статусов не повышали.
+
 #### Definition of Done
 
 1. Порядок конкурирующих snapshot reads определяется request generation отдельно от session generation.
