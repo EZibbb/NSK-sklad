@@ -50,7 +50,9 @@ export function Sidebar({
     { id: 'catalog', label: 'Каталог и остатки', icon: Layers, count: counts.products },
     { id: 'transfers', label: 'Перемещения', icon: ArrowLeftRight, count: counts.inTransit },
     { id: 'reserves', label: 'Резервы', icon: BookmarkCheck, count: counts.activeReserves },
-    { id: 'audit', label: 'Движение и аудит', icon: History, count: counts.ledger },
+    ...(currentRole !== 'storekeeper'
+      ? [{ id: 'audit' as const, label: 'Движение и аудит', icon: History, count: counts.ledger }]
+      : []),
     ...(currentRole === 'admin'
       ? [{ id: 'admin' as const, label: 'Настройки управления', icon: ShieldCheck }]
       : []),
