@@ -1143,7 +1143,15 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const mode = body.mode === 'replace_all' ? 'replace_all' : 'update_prices';
+      if (body.mode === 'replace_all') {
+        res.status(409).json({
+          error: 'Полная замена каталога временно отключена до реализации безопасного подтверждения импорта',
+          code: 'CSV_REPLACE_ALL_DISABLED',
+        });
+        return;
+      }
+
+      const mode = 'update_prices';
       const distribution =
         body.distribution && VALID_DISTRIBUTIONS.has(body.distribution as CsvDistributionStrategy)
           ? (body.distribution as CsvDistributionStrategy)
