@@ -32,6 +32,7 @@ interface ReservesViewProps {
   onOpenNewReserve: () => void;
   onReleaseReserve: (id: string) => Promise<void>;
   onFulfillReserve: (id: string) => Promise<void>;
+  showCommercialFields: boolean;
 }
 
 export function ReservesView({
@@ -44,6 +45,7 @@ export function ReservesView({
   onOpenNewReserve,
   onReleaseReserve,
   onFulfillReserve,
+  showCommercialFields,
 }: ReservesViewProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | ReservationStatus>('active');
   const [whFilter, setWhFilter] = useState<'all' | string>('all');
@@ -150,8 +152,12 @@ export function ReservesView({
                 <th className="py-2.5 px-4 min-w-[210px]">Артикул / Позиция</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Склад</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Кол-во</th>
+                {showCommercialFields && (
+                  <>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Категория / Сумма</th>
                 <th className="py-2.5 px-4 min-w-[180px]">Клиент / Заказ</th>
+                  </>
+                )}
                 <th className="py-2.5 px-3 whitespace-nowrap">Статус</th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">Действия</th>
               </tr>
@@ -159,7 +165,7 @@ export function ReservesView({
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 px-4 text-center text-slate-500">
+                  <td colSpan={showCommercialFields ? 8 : 6} className="py-12 px-4 text-center text-slate-500">
                     Резервов по выбранным фильтрам нет.
                   </td>
                 </tr>
@@ -194,6 +200,8 @@ export function ReservesView({
                         {r.quantity} шт.
                       </td>
 
+                      {showCommercialFields && (
+                        <>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
                           {sumFormatted.primary}
@@ -211,6 +219,8 @@ export function ReservesView({
                           {r.comment ? ` · ${r.comment}` : ''}
                         </div>
                       </td>
+                        </>
+                      )}
 
                       <td className="py-3 px-3 whitespace-nowrap">
                         {r.status === 'active' && (
