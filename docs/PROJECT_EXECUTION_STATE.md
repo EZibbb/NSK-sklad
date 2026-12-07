@@ -13,13 +13,13 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-WH-GRANTS-01 — IN_PROGRESS; exact bounded package §5.24 approved by owner on 2026-12-07; implementation in `work/w1-wh-grants-01`.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded tenant-data package; SKU uniqueness enforcement явно отложен в product-identity/CSV scope Wave 2 и не считается закрытым AC); W1-WH-GRANTS-01 = IN_PROGRESS (owner-approved bounded implementation package §5.24); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-WH-PROJECTION-01 — next planned bounded package; W1-WH-GRANTS-01 is merged and post-merge CI verified within exact §5.24 scope.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = NEXT, not started; W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
-- **Код W1-WH-GRANTS-01:** implementation commits `8cde71270abe2efbadcba5da49973bc7319b029d`, `3dbe386e55da972164608c22be2527afecc15641`, `c405ef6012965b3119980cbe85c459b44876ffc5`, `e56d4502a03a4ab2270a475ce93138dddfbdf070` in `work/w1-wh-grants-01`; PR #26 open; CI #1174 SUCCESS.
-- **PR:** #26 open; implementation code commit `e56d4502a03a4ab2270a475ce93138dddfbdf070` passed CI #1174. Await owner review/merge decision; do not merge without explicit approval.
+- **Код W1-WH-GRANTS-01:** PR #26 merged squash; merge commit `e6b6354f9719a1b3c78e97640f560ea19f3ea579` on `main`; implementation CI #1174 and post-merge CI #1178 SUCCESS.
+- **PR:** #26 CLOSED / MERGED at `2026-12-07T10:01:57Z`; post-merge CI #1178 / run `47795994253` SUCCESS on exact `main` merge commit.
 
 ## 2. Подтверждённая исходная база
 
@@ -1800,4 +1800,14 @@ Owner approval was recorded on 2026-12-07; implementation is authorized only wit
 
 **CI evidence:** artifact `w1-f-client-session-isolation-playwright`, ID `16049296299`, SHA-256 `fd2192665bd1ad7078786ee40e2bd9ad8d8d8f34f20903ba0eb4083a70727873`, expires 2026-12-21.
 
-**Next:** owner review/explicit merge decision for PR #26. No merge or deployment has been performed.
+**Next:** W1-WH-GRANTS-01 is merged; post-merge CI #1178 passed. Proceed with read-only preparation of W1-WH-PROJECTION-01 under the existing protocol. No production DB or deployment has been performed.
+
+
+### 5.26 W1-WH-GRANTS-01 — merged and post-merge verified
+
+- PR #26: CLOSED / MERGED (squash) at 2026-12-07T10:01:57Z. Merge commit: `e6b6354f9719a1b3c78e97640f560ea19f3ea579`; current `main` points to this exact SHA at verification time.
+- Post-merge CI #1178 / run `47795994253`: SUCCESS on exact merge commit. All job steps passed: TypeScript check, server tests, browser acceptance tests, production build and evidence upload.
+- Retained artifact: `w1-f-client-session-isolation-playwright`, ID `16048758924`, SHA-256 `fffd17dd7a60319694991f430f34d294f0233c9980d5d764aba7dbd3e29ac783`, expires 2026-12-21.
+- Package closure is limited to approved §5.24. No AC/AT catalogue status is promoted. Full Warehousekeeper DTO/snapshot projection remains an explicit release blocker; no production DB, deployment, live warehouse data, grant UI, CSV ACL, or SKU/catalogue changes were made.
+- `main` was verified at merge SHA before this journal update. This entry is committed as a documentation-only update; its own CI must be checked separately.
+- **Next:** read-only preparation of W1-WH-PROJECTION-01; no code/schema/tests/build changes until a separate bounded package is approved.
