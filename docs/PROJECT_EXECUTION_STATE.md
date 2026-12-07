@@ -2559,3 +2559,29 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Execution order: deterministic current-baseline test setup and fixture applicability manifest; typed client transport error normalization; resource-local loading/success/empty/error/retry states for the six resources in §5.48; HTTP and Playwright positive/negative assertions; then CI and evidence review. If exact AT-127 requirements require schema/migration or target-only domain capabilities, stop and report the uncovered scope rather than expanding this package.
 - No merge or deployment is authorized. No production data or production paths may be accessed.
 - Correction to initial assessment in this section: the Master Spec gate is not blocking because the current Master Spec header explicitly records OWNER APPROVED. No application/test code was changed before this verification.
+
+
+## 5.50. Implementation checkpoint — W1-SYNC-AUX-RESOURCE-STATES-01 — 2026-12-07
+
+- Status: IN_PROGRESS. Owner approval is recorded in §5.49; branch `work/w1-sync-aux-resource-states-01`.
+- Normative gate: Master Technical Specification v1.0 is OWNER APPROVED (content baseline SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`). Separate test-data constraint: SPEC-016 v0.2 still has header status `TEST DESIGN DRAFT — NOT APPROVED FOR IMPLEMENTATION`. Therefore this checkpoint does NOT implement or claim the canonical SPEC-016 DB fixture loader, tenant fixtures, or target-only commercial entities. The new `e2e/fixtures/nexora-at-127-ui.ts` is explicitly a browser-only synthetic overlay with current-source aliases; it states that it is not the SPEC-016 DB fixture loader.
+- Source changes committed on work branch:
+  - `src/api.ts`: added typed `ApiTransportError` categories offline/network/timeout/aborted/invalid_response and safe localized messages; wraps fetch, successful JSON parsing and CSV blob transport failures while preserving stale-session errors and existing HTTP `ApiError`.
+  - `src/components/AdminControlView.tsx`: company profile, product page, FX history and inbound transit review now expose local loading/error/empty states and explicit read retry; removed silent FX history failure swallowing; retry preserves current page/filter state.
+  - `src/components/AuditView.tsx`: actor options and filtered ledger now expose loading/error/retry; actor filter is disabled while unavailable; ledger retry preserves current filters/page.
+  - `server/api.transport.test.ts`: direct classification tests for offline/network/timeout/abort/parser.
+  - `package.json`: added transport test to `npm test`.
+  - `e2e/fixtures/nexora-at-127-ui.ts` and `e2e/session-isolation.spec.ts`: browser-only deterministic UI overlay and six-resource loading/error/empty/retry checks plus transport classification check. These are UI/browser evidence only, not full DB-backed AT-127 evidence.
+- Latest known source blobs at checkpoint: api `e4eb4f96184a84f96ea44aa45d3f1ab81f0c2963`; AdminControlView `6d87f10d0cae38bd746cc4277e7b80a9b332e2a1`; AuditView `f860dd5370cb5bc94836595a3c073e56329cda79`; E2E `973b7fb4dfc759deb33d427f233dd69f6df28f85`; UI fixture `b1330ab724946e70c5c9883eae2134353322bd52`; package `62b3216cb203b63aa2457745c119c8c48a1a34a4`.
+- CI status before PR: main journal-only CI #1274 / run 47894950834 on `01b216cf69d4a04dd2506f2747be3dda7394ca46` completed SUCCESS. This does not test the feature branch. Earlier #1272 and #1273 were CANCELLED and are not passing evidence.
+- No local test/build command was run. Feature branch has not yet been verified by CI. Next step is to create a draft PR solely to run the repository CI and inspect typecheck, server tests, Playwright, build and artifact evidence. Merge remains unauthorized.
+- Acceptance status unchanged: `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED at the canonical register level; full `NEXORA-AT-127` remains `DESIGN_COMPLETE_BLOCKED` until SPEC-016 approval, full isolated DB fixture/reset, exact DB snapshots, and all SPEC-015 evidence/reviewer gates are satisfied. This checkpoint is not Wave 1 readiness.
+- Out of scope remains as §5.48: no schema/migration, durable idempotency, mutation replay/reconciliation, production data, Vercel or deployment.
+
+
+## 5.51. PR opened for CI verification — 2026-12-07
+
+- Pull request #32 opened from `work/w1-sync-aux-resource-states-01` to `main`: https://github.com/EZibbb/NSK-sklad/pull/32.
+- PR #32 is open and marked ready for review; it is not merged. No merge approval has been requested or inferred.
+- The initial PR-open/ready transition has not yet produced a GitHub Actions workflow run for the head commit `064c57da80a5f17c0c23a0dbde87ad4ef56cf3d9`; no CI result is claimed. This journal-only synchronization commit is intended to trigger the configured pull_request synchronize event. Verify the resulting run against its exact head SHA.
+- No additional source changes in this journal step. Full SPEC-016 fixture implementation remains blocked by its own NOT APPROVED FOR IMPLEMENTATION status; browser-only UI overlay is not DB-backed AT-127 evidence.

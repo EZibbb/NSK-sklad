@@ -112,6 +112,48 @@ export async function parseApiErrorResponse(response: Response, fallbackMessage?
   return new ApiError({ message, status, code, requestId: rawRequestId, fieldErrors, retryAfterSeconds });
 }
 
+export type ApiTransportErrorKind = 'offline' | 'network' | 'timeout' | 'aborted' | 'invalid_response';
+
+const SAFE_TRANSPORT_MESSAGES: Record<ApiTransportErrorKind, string> = {
+  offline: 'Нет подключения к интернету',
+  network: 'Не удалось связаться с сервером',
+  timeout: 'Время ожидания ответа истекло',
+  aborted: 'Запрос был отменён',
+  invalid_response: 'Сервер вернул некорректный ответ',
+};
+
+export class ApiTransportError extends Error {
+  readonly kind: ApiTransportErrorKind;
+
+  constructor(kind: ApiTransportErrorKind) {
+    super(SAFE_TRANSPORT_MESSAGES[kind]);
+    this.name = 'ApiTransportError';
+    this.kind = kind;
+  }
+}
+
+export function classifyApiTransportError(
+  error: unknown,
+  signal?: AbortSignal | null,
+  online: boolean = typeof navigator === 'undefined' ? true : navigator.onLine,
+): ApiTransportError {
+  const errorName = error instanceof Error ? error.name : '';
+  const reasonName = signal?.reason instanceof Error ? signal.reason.name : '';
+  if (reasonName === 'TimeoutError' || errorName === 'TimeoutError') {
+    return new ApiTransportError('timeout');
+  }
+  if (signal?.aborted || errorName === 'AbortError') {
+    return new ApiTransportError('aborted');
+  }
+  if (error instanceof SyntaxError) {
+    return new ApiTransportError('invalid_response');
+  }
+  if (!online) {
+    return new ApiTransportError('offline');
+  }
+  return new ApiTransportError('network');
+}
+
 export class StaleSessionRequestError extends Error {
   constructor() {
     super('Запрос относится к завершённой сессии');
@@ -181,11 +223,17 @@ async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${requestToken}`);
   }
 
-  const response = await awaitSessionResult(fetch(url, {
-    ...options,
-    credentials: 'include',
-    headers,
-  }), requestGeneration);
+  let response: Response;
+  try {
+    response = await awaitSessionResult(fetch(url, {
+      ...options,
+      credentials: 'include',
+      headers,
+    }), requestGeneration);
+  } catch (error) {
+    if (error instanceof StaleSessionRequestError) throw error;
+    throw classifyApiTransportError(error, options.signal);
+  }
   assertSessionGeneration(requestGeneration);
 
   if (!response.ok) {
@@ -201,7 +249,13 @@ async function apiRequest<T>(
     }
     throw apiError;
   }
-  const data = await awaitSessionResult(response.json() as Promise<T>, requestGeneration);
+  let data: T;
+  try {
+    data = await awaitSessionResult(response.json() as Promise<T>, requestGeneration);
+  } catch (error) {
+    if (error instanceof StaleSessionRequestError) throw error;
+    throw classifyApiTransportError(error, options.signal);
+  }
   assertSessionGeneration(requestGeneration);
   return data;
 }
@@ -216,7 +270,13 @@ async function downloadCsvFile(url: string, fileName: string, errorMessage: stri
     headers.set('Authorization', `Bearer ${requestToken}`);
   }
 
-  const response = await awaitSessionResult(fetch(url, { credentials: 'include', headers }), requestGeneration);
+  let response: Response;
+  try {
+    response = await awaitSessionResult(fetch(url, { credentials: 'include', headers }), requestGeneration);
+  } catch (error) {
+    if (error instanceof StaleSessionRequestError) throw error;
+    throw classifyApiTransportError(error);
+  }
   assertSessionGeneration(requestGeneration);
   if (!response.ok) {
     const apiError = await parseApiErrorResponse(response, errorMessage);
@@ -228,7 +288,13 @@ async function downloadCsvFile(url: string, fileName: string, errorMessage: stri
     throw apiError;
   }
 
-  const blob = await awaitSessionResult(response.blob(), requestGeneration);
+  let blob: Blob;
+  try {
+    blob = await awaitSessionResult(response.blob(), requestGeneration);
+  } catch (error) {
+    if (error instanceof StaleSessionRequestError) throw error;
+    throw classifyApiTransportError(error);
+  }
   assertSessionGeneration(requestGeneration);
   const objectUrl = URL.createObjectURL(blob);
   try {
