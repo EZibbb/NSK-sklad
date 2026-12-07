@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `work/w1-wh-grants-01`  
+**Рабочая ветка:** `main` (read-only preparation; no implementation branch)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,8 +13,8 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-WH-PROJECTION-01 — next planned bounded package; W1-WH-GRANTS-01 is merged and post-merge CI verified within exact §5.24 scope.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = NEXT, not started; W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-WH-PROJECTION-01 — PLANNED; bounded read-projection package prepared in §5.27 and awaiting explicit owner approval before code/test/build changes. W1-WH-GRANTS-01 is merged and post-merge CI verified within exact §5.24 scope.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = PLANNED (package §5.27 prepared; owner approval pending); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
@@ -1811,3 +1811,68 @@ Owner approval was recorded on 2026-12-07; implementation is authorized only wit
 - Package closure is limited to approved §5.24. No AC/AT catalogue status is promoted. Full Warehousekeeper DTO/snapshot projection remains an explicit release blocker; no production DB, deployment, live warehouse data, grant UI, CSV ACL, or SKU/catalogue changes were made.
 - `main` was verified at merge SHA before this journal update. This entry is committed as a documentation-only update; its own CI must be checked separately.
 - **Next:** read-only preparation of W1-WH-PROJECTION-01; no code/schema/tests/build changes until a separate bounded package is approved.
+
+
+### 5.27 W1-WH-PROJECTION-01 — bounded Warehousekeeper read-projection package prepared
+
+**Task status:** PLANNED — read-only preparation complete; explicit owner approval of this exact package is required before any implementation, test, build or configuration change. No branch was created and no application files were changed.
+
+#### 1. Goal and confirmed gap
+
+Implement a server-enforced, least-privilege Warehousekeeper read model. The approved target policy allows only minimum operational product/warehouse/quantity/action data for explicitly assigned warehouses; it forbids prices, discounts, margins, FX, quote/commercial content, seller/counterparty data and unnecessary personal/contact data. Field projection must happen in the repository/service layer before JSON serialization, not in UI masking.
+
+Confirmed current-source exposure on `main`:
+- `server.ts` SHA `5642a199d9921d008ab5db6c859fc0378d7f2e39`: `GET /api/state` serializes `getSnapshot()`; `GET /api/warehouses` returns the full tenant warehouse list; `GET /api/products` returns the full paginated Product DTO; `GET /api/fx-rate` is available to any authenticated role; `GET /api/ledger` is authenticated-only; `GET /api/csv/export` is authenticated-only. `GET /api/fx-rate/history` already has `canManageFx` and is not to be regressed.
+- `server/store.ts` SHA `8e0b71bc19ed327a773ab9e6fb22ef928f8805b8`: `getSnapshot()` includes full products, transfers, reservations, tenant-wide ledger count, FX, warehouses and account hints; `queryProductsPaginated()` returns full Product objects; `listWarehouseGrants(membershipId)` exists and can support assignment-derived projection, but current broad read methods do not apply it.
+- `shared/types.ts` SHA `0b666263242b54c6a45e601e19f0c9b04d212cd3`: Product includes all five `pricesUsd` tiers and per-warehouse buckets; WarehouseStateSnapshot includes `fx`, `ledgerCount`, `accountOptions`, transfers, reservations and warehouses.
+- UI consumes those broad fields: `src/App.tsx` SHA `60f63770018bb9447e6aa066516c0b9f730b0405`; `CatalogView.tsx` SHA `c871f7e3eba4d2bc22b9502fcde91f9102d2bd36` renders all price tiers, FX controls and CSV export; `ReservesView.tsx` SHA `1f521ca0b78ffcd0d27d2b0869dd1bba2348cc7a` derives commercial totals from reservation price tiers; `Sidebar.tsx` SHA `008b160c887947c4a3311fc386d03acb6425d034` exposes audit navigation; `TransfersView.tsx` SHA `1d38f8cbd635f8f0593d7b8f017c957e035b43a9` consumes warehouse/transfer collections.
+- `server/auth.integration.test.ts` SHA `615247e3648b38ae6d10aa27e41da76827cce74f` currently verifies Warehousekeeper denial for FX history, but does not establish full snapshot/product/warehouse field minimization.
+
+#### 2. Normative traceability
+
+- Wave 1 — identity, ACL and field authorization.
+- Master Specification: §3 (Warehousekeeper minimum operational data), §12 rules 1–4 (authorization order, warehouse grants before field projection, deny-by-default, no client-supplied scope), §17.1 (broad snapshot/product/FX exposure is a release blocker).
+- SPEC-004: §2 role/object scope, §3 field classification/projections, §4 command-specific baseline, §6 required authorization test dimensions.
+- SPEC-010: AUTHZ-02 (Warehousekeeper price/commercial exposure), plus route inventory findings for `/api/state`, `/api/products`, `/api/warehouses`, FX, ledger and CSV.
+- Primary criterion: `AC-CR-ACL-007` — remains NOT_VERIFIED until its full contract, including export, is covered. Supporting bounded route authorization: `AC-CR-ACL-002`; broader regression context: `AC-CR-ACL-012`.
+- Primary test: `NEXORA-AT-090`; supporting direct-HTTP test dimensions: `NEXORA-AT-085`; regression references: `NEXORA-AT-095`. Only bounded subcases are in scope; no AT or AC status promotion.
+- SPEC-016 fixtures: `F-IDENTITY` (TEN-A, TEN-B, U-DIR-A, U-WH-A, U-DIR-B, U-DISABLED-A), `F-WAREHOUSE` (WH-MSK, WH-SPB, WH-ROV, WH-ARCH), `F-PRODUCT`, `F-STOCK`, `F-RESERVATION`, `F-TRANSFER`; isolated synthetic DB, stable IDs and fixed clock. No production CSV or live data.
+
+#### 3. Exact proposed implementation scope — subject to approval
+
+**Server read model and DTO boundary**
+- `server/store.ts`: add a read-only Warehousekeeper projection that derives active warehouse IDs exclusively from the authenticated membership's active grants; project product stock buckets only for those IDs; project transfers only where the operation is within the caller's granted source/destination scope; expose only operational fields required for assigned work; never return commercial price tiers or quote-linked commercial metadata. Do not trust request query/body warehouse IDs as authority.
+- `shared/types.ts` and `src/api.ts`: define a role-discriminated/least-privilege response type so Warehousekeeper payloads do not require or expose Director/Manager-only fields. Unknown/new fields remain denied until explicitly classified.
+- `server.ts`: apply the projection before serialization to `GET /api/state` and `GET /api/products`; scope `GET /api/warehouses` to active grants. Deny Warehousekeeper access to `GET /api/fx-rate`, `GET /api/ledger` and `GET /api/csv/export` until separate safe operational FX/audit/export contracts are approved. Preserve existing Director/Manager behavior and the existing Director-only `GET /api/fx-rate/history` gate.
+
+**Client presentation**
+- `src/App.tsx`, `src/components/CatalogView.tsx`, `src/components/ReservesView.tsx`, `src/components/Sidebar.tsx`, `src/components/TransfersView.tsx`: render only fields present in the Warehousekeeper DTO; hide price tiers, FX/currency controls, CSV export and audit navigation; avoid rendering reservation commercial totals/price tier; preserve assigned physical transfer workflow. This is presentation of the server allowlist, never the security boundary.
+
+**Tests**
+- `server/auth.integration.test.ts` and `server/store.test.ts`: direct HTTP/store positive and negative assertions against raw response JSON and persisted fixture state.
+- Positive: Director retains full tenant response; Warehousekeeper sees only active granted warehouses and the operational fields needed for that slice; assigned source+destination transfer data is visible only when both grants exist.
+- Negative: no `pricesUsd`/price-tier fields, FX, commercial reservation fields, account/team directory data, unassigned warehouse buckets, foreign-tenant records or hidden counts; query parameters/search/pagination cannot broaden scope; revoked/disabled membership denies; anonymous requests remain 401; Warehousekeeper receives 403 from the temporarily excluded FX-current, ledger and CSV endpoints.
+- Manager behavior is regression-tested unchanged. Assert no database writes from all read requests.
+
+#### 4. Explicit exclusions / remaining release blockers
+
+- No CSV export projection/operational export implementation in this slice; the Warehousekeeper CSV endpoint is denied until a separate export contract is approved. Therefore AC-CR-ACL-007 remains NOT_VERIFIED.
+- No assigned-warehouse ledger projection; Warehousekeeper ledger endpoint is denied until a separate audit-read contract is approved.
+- No reservation create/release/fulfil implementation; the temporary deny from §5.24 remains. The snapshot may expose only minimal assigned operational reservation data if the approved tests establish its necessity; no price tier, quote or commercial totals.
+- No stock-adjustment policy change, supplier inbound grant workflow, inventory-count approval, full route × role × field matrix, grant UI or new permission model.
+- No schema/migration, grant lifecycle change, tenant model change, SKU/catalogue/stock/history data change, production DB, deployment or live business data.
+- No AC/AT status promotion and no claim of Wave 1 exit or production clearance.
+
+#### 5. Definition of Done for the proposed bounded package
+
+1. Server-side response allowlists are enforced before serialization on the exact routes listed above; all other Warehousekeeper read surfaces in this package fail closed.
+2. Only active grants for the authenticated membership determine warehouse visibility; both source and destination grants are required for transfer visibility/actions within this read slice.
+3. Raw JSON tests prove forbidden commercial fields are absent at every nesting level; no query parameter can widen scope.
+4. UI has no price/FX/export/audit leakage for Warehousekeeper and continues to support only the permitted operational read/transfer views.
+5. Director/Manager response compatibility is preserved; anonymous/disabled/revoked/cross-tenant negative cases pass with no side effects.
+6. TypeScript, full server/store tests, auth HTTP integration, browser acceptance and production build pass on the exact implementation commit; evidence is retained and post-merge CI is checked separately.
+7. Journal is updated and re-fetched with matching blob SHA. AC/AT catalogue statuses remain unchanged.
+
+**Allowed files if approved:** `server.ts`, `server/store.ts`, `shared/types.ts`, `src/api.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `src/components/ReservesView.tsx`, `src/components/Sidebar.tsx`, `src/components/TransfersView.tsx`, `server/auth.integration.test.ts`, `server/store.test.ts`, and this execution journal only.
+
+**Next permitted step:** owner reviews and explicitly approves or amends this exact W1-WH-PROJECTION-01 package. Until then, do not create a branch or modify code/schema/tests/build/configuration.
