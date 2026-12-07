@@ -1460,7 +1460,7 @@ async function startServer(): Promise<void> {
       }
       const grantHash = crypto.createHash('sha256').update(grant).digest('hex');
       const consumed = warehouseStore.consumeCatalogExportGrant({
-        jobId: String(req.params.jobId), membershipId: req.auth!.membershipId, grantHash,
+        jobId: String(req.params.jobId), membershipId: req.auth!.membershipId, actorRole: req.auth!.role, grantHash,
       });
       if (!consumed || typeof consumed.storage_key !== 'string') {
         res.status(403).json({ error: 'Grant истёк, уже использован или отозван' }); return;
