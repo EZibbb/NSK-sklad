@@ -46,7 +46,7 @@ function snapshot(label: string) {
       updatedAt: '2026-01-15T10:00:00.000Z',
     }],
     transfers: [],
-    reservations: label === 'A' ? ['old', 'new'].map((suffix) => ({
+    reservations: label.startsWith('A') ? ['old', 'new'].map((suffix) => ({
       id: `reserve-${suffix}`,
       number: `RSV-${suffix.toUpperCase()}`,
       productId: `product-${label}`,
@@ -478,7 +478,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
 
     mocks.holdOutOfOrderSnapshotReads(200);
-    await page.getByRole('button', { name: /Резервы под заказы/ }).click();
+    await page.getByRole('button', { name: /Резервы/ }).click();
     await expect(page.getByText('RSV-OLD', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Снять' }).nth(0).click();
     await mocks.outOfOrderFirstSnapshotStarted;
