@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — IN_PROGRESS; PR #30 открыт, CI #1250 и #1252 выявили ошибки selectors в новых AT-122 browser tests. Исправление навигационного matcher внесено; ожидается повторный CI.
+- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — READY_FOR_REVIEW; PR #30 открыт, актуальный head `699095559c869384e485763d43cefae0a457ffda`; CI #1257, #1258 и #1259 завершились SUCCESS. Реализация и bounded browser tests прошли полный CI; ожидается отдельное решение владельца по review/merge.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -2364,3 +2364,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 ### Следующий шаг
 
 - Сохранить PR #30 открытым до отдельного review/решения владельца. После merge и успешного post-merge CI удалить соответствующую рабочую ветку; затем удалить 29 уже слитых веток через поддерживаемый GitHub delete-ref механизм и повторно проверить, что остались только `main` и актуальная рабочая ветка (если она есть).
+
+
+## 5.38. Final CI verification and review handoff — 2026-12-07
+
+- CI #1259 / run `47878283190` завершился `completed / success` на точном PR head `699095559c869384e485763d43cefae0a457ffda`; base `main` — `59dff44af7cb13237477187767cfd9ba7d6c1387`.
+- Единственный job `Typecheck, tests and build` завершился SUCCESS. Все обязательные шаги SUCCESS: TypeScript check, server tests, browser acceptance tests, production build, upload browser test evidence.
+- Artifact `w1-f-client-session-isolation-playwright`, ID `16087255327`, size 214325 bytes, SHA-256 `f114cf5ff4e8f3557ef8a46606289d9d5169bfd8e24b87ab3019f78220ee6ad1`, expires `2026-12-21T17:25:20Z`.
+- PR #30 повторно проверен: OPEN / `merged=false`; head совпадает с CI SHA `699095559c869384e485763d43cefae0a457ffda`; base `main` не изменился. Никакого merge не выполнялось.
+- Актуализирована стартовая сводка этого журнала: предыдущая формулировка о продолжающихся ошибках CI #1250/#1252 устарела. Текущий статус задачи установлен `READY_FOR_REVIEW`: bounded implementation и DoD проверки выполнены, но PR ожидает отдельного review/решения владельца. Это не означает автоматическое разрешение на merge.
+- Границы нормативного статуса сохранены: AC-CR-SYNC-003 остаётся `NOT_VERIFIED`; NEXORA-AT-122 остаётся `DESIGN_COMPLETE_BLOCKED` на уровне полного нормативного контракта. Wave 1 и production readiness не объявляются.
+- Следующий разрешённый шаг: review PR #30 и отдельное подтверждение владельца перед merge. После merge — post-merge CI; только затем переход к следующей задаче по roadmap.
