@@ -2300,6 +2300,22 @@ export class WarehouseStore {
 
 
 
+  assertCatalogExportRequester(membershipId: string, role: RoleId): void {
+    const member = this.db.prepare(`
+      SELECT role, status FROM memberships WHERE tenant_id = ? AND membership_id = ?
+    `).get(this.tenantId, membershipId) as { role: string; status: string } | undefined;
+    if (!member || member.status !== 'active' || member.role !== role) {
+      throw new HttpError(403, 'Права инициатора экспорта изменились');
+    }
+  }
+
+  updateCatalogExportProgress(tenantId: string, jobId: string, processed: number, total: number): void {
+    this.db.prepare(`
+      UPDATE export_jobs SET progress_processed = ?, progress_total = ?, updated_at = ?
+      WHERE tenant_id = ? AND job_id = ? AND state = 'running'
+    `).run(processed, total, new Date().toISOString(), tenantId, jobId);
+  }
+
   countCatalogExportProducts(filters: { search?: string; category?: string }): number {
     const where = ['p.tenant_id = ?', 'p.is_archived = 0'];
     const values: Array<string> = [this.tenantId];
