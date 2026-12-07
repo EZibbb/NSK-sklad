@@ -331,6 +331,7 @@ async function processNextCatalogExport(): Promise<void> {
     tempPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.tmp');
     finalPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.csv');
 
+    let expectedRowCount = 0;
     const output = runWithTenantScope(tenantId, () => {
       warehouseStore.assertCatalogExportRequester(membershipId, role);
       const checkCells = (products: Array<{ sku: string; name: string; category: string; subcategory: string }>,
@@ -348,6 +349,7 @@ async function processNextCatalogExport(): Promise<void> {
           page: 1, limit: 200, search: filters.search, category: filters.category,
         });
         if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        expectedRowCount = firstPage.total;
         const columnCount = 12 + warehouses.length;
         if (columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
         warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, firstPage.total);
@@ -357,6 +359,7 @@ async function processNextCatalogExport(): Promise<void> {
             const result = page === 1 ? firstPage : warehouseStore.queryProductsPaginated({
               page, limit: 200, search: filters.search, category: filters.category,
             });
+            if (result.total !== firstPage.total) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
             checkCells(result.items, warehouses);
             let firstLine = true;
             for (const line of iterateCatalogCsvLines(result.items, warehouses)) {
@@ -376,6 +379,7 @@ async function processNextCatalogExport(): Promise<void> {
           membershipId, warehouseIds, filters, page: 1, limit: 200,
         });
         if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        expectedRowCount = firstPage.total;
         const columnCount = 8 + warehouses.length * 3;
         if (columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
         warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, firstPage.total);
@@ -385,6 +389,7 @@ async function processNextCatalogExport(): Promise<void> {
             const result = page === 1 ? firstPage : warehouseStore.queryWarehousekeeperExportPage({
               membershipId, warehouseIds, filters, page, limit: 200,
             });
+            if (result.total !== firstPage.total) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
             checkCells(result.items, warehouses);
             let firstLine = true;
             for (const line of iterateWarehousekeeperCsvLines(result.items, warehouses)) {
