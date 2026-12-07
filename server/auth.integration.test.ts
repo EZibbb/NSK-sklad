@@ -809,7 +809,7 @@ async function run(): Promise<void> {
   const beforeProjectionReads = new Database(dbPath);
   const projectionCountsBefore = {
     ledger: (beforeProjectionReads.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
-    fx: (beforeProjectionReads.prepare("SELECT COUNT(*) AS c FROM fx_rate_history WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    fx: (beforeProjectionReads.prepare("SELECT COUNT(*) AS c FROM fx_rates WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
   };
   beforeProjectionReads.close();
 
@@ -878,7 +878,7 @@ async function run(): Promise<void> {
   const afterProjectionReads = new Database(dbPath);
   const projectionCountsAfter = {
     ledger: (afterProjectionReads.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
-    fx: (afterProjectionReads.prepare("SELECT COUNT(*) AS c FROM fx_rate_history WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    fx: (afterProjectionReads.prepare("SELECT COUNT(*) AS c FROM fx_rates WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
   };
   afterProjectionReads.close();
   assert.deepEqual(projectionCountsAfter, projectionCountsBefore,
