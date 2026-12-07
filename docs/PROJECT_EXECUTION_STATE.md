@@ -2609,3 +2609,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - CI evidence artifact from failed run #1283: artifact ID `16096045754`, size 4,247,664 bytes, ZIP SHA-256 `9cb999485cef025c25ee68aab694f9b03594aa553055e64892d90f9a9872738c`.
 - New CI for the corrected commit is pending; do not count #1283 as passing and do not mark this task complete. PR #32 remains OPEN and unmerged. `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED; full `NEXORA-AT-127` remains DESIGN_COMPLETE_BLOCKED because SPEC-016 is still NOT APPROVED FOR IMPLEMENTATION.
 - Next step: inspect the new CI run on commit `08be8d07a17565e6a7356e5704854d7a23bbd7e7`, diagnose any further failures, and record exact final evidence. No merge or deployment is authorized.
+
+
+## 5.54. CI #1284 cancellation, CI #1285 locator diagnosis and correction — W1-SYNC-AUX-RESOURCE-STATES-01 — 2026-12-07
+
+- CI #1284 / run `47899405635` on `08be8d07a17565e6a7356e5704854d7a23bbd7e7` completed CANCELLED after a newer branch synchronize run started; it is not passing evidence.
+- CI #1285 / run `47899468236` on journal commit `4d4d7bd47756df5f23ee8b9eafb4841321148bcb` completed FAILURE. TypeScript SUCCESS; server tests SUCCESS (133 store tests, HTTP auth integration, API transport tests); browser acceptance FAILED (11 passed, 1 failed); build skipped.
+- Exact failure: `AT-127 bounded UI resource states expose loading, safe errors, empty and retry` timed out at the audit navigation click. The prior correction had emitted regex `/^Движение и аудит\\s/` in the TypeScript source (double-escaped whitespace), which searched for a literal backslash sequence rather than the actual button label. This is a test-locator defect; the actual sidebar label is `Движение и аудит` with a dynamic count.
+- Corrected the locator to the stable prefix `/^Движение и аудит/`, scoped to navigation `Разделы склада`. Commit: `0a0f029f98b5d42564441c1da316ac5f21fb2a9a`; file `e2e/session-isolation.spec.ts`; post-write blob SHA `99cc6fa83c5b3cb4b05c4771f17dfeedcc473dc3`.
+- CI #1285 artifact: ID `16096176863`, size 4,092,651 bytes, ZIP SHA-256 `9bd9775e5af6eacdaf224db45bbb63dfb4dfe9c07911235c5d9d54e920bc9a24`, expiry `2026-12-21T19:13:24Z`.
+- PR #32 remains OPEN and unmerged. No app behavior, schema, migration, production data or deployment changed. Task remains IN_PROGRESS; do not count #1284 or #1285 as passing. `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED and full `NEXORA-AT-127` remains DESIGN_COMPLETE_BLOCKED because SPEC-016 is still NOT APPROVED FOR IMPLEMENTATION.
+- Next step: verify the newest CI run against corrected commit `0a0f029f98b5d42564441c1da316ac5f21fb2a9a`; inspect any further browser failures and update this single journal. Merge/deployment remain unauthorized.
