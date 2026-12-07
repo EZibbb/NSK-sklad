@@ -2141,7 +2141,7 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 
 #### Remaining gates
 
-1. Confirm a fresh CI run succeeds on the latest PR head 8f1d3264cbc646a40ce2a6b10e05e5bcf948a183 (which includes the AT-038/039 fixture alias docs correction).
+1. No further implementation task remains inside the approved W1-CSV-EXPORT-ACL-01 package; latest-head CI #1237 is green.
 2. Keep PR #28 unmerged until separate explicit owner approval for that exact PR.
 3. Do not deploy or use Warehousekeeper access operationally until the separate POST /api/stock/adjust active warehouse-grant enforcement blocker is closed and all applicable release gates are verified.
 4. No AC/AT statuses are promoted; no Wave 1 exit, full CSV requirements closure, production clearance, production DB or deployment is claimed.
