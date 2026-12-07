@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   ApiTransportError,
   classifyApiTransportError,
+  parseApiErrorResponse,
 } from '../src/api.ts';
 
 const cases = [
@@ -53,4 +54,19 @@ for (const scenario of cases) {
 
 assert.equal(classifyApiTransportError(new Error('opaque'), undefined, true).kind, 'network');
 
-console.log('API transport classification tests passed (offline/network/timeout/abort/parser).');
+const unknownCodeError = await parseApiErrorResponse(new Response(JSON.stringify({
+  code: 'UNRECOGNIZED_SECRET_CODE',
+  error: 'internal stack trace token=secret',
+}), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+assert.equal(unknownCodeError.code, 'VALIDATION_ERROR');
+assert.equal(unknownCodeError.message, 'Не удалось выполнить запрос');
+assert.doesNotMatch(unknownCodeError.message, /stack|token=|secret/i);
+
+const knownBusinessError = await parseApiErrorResponse(new Response(JSON.stringify({
+  code: 'TRANSFER_RETURN_WORKFLOW_REQUIRED',
+  error: 'Возврат требует отдельного подтверждения',
+}), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+assert.equal(knownBusinessError.code, 'TRANSFER_RETURN_WORKFLOW_REQUIRED');
+assert.equal(knownBusinessError.message, 'Возврат требует отдельного подтверждения');
+
+console.log('API transport classification and unknown-code fallback tests passed.');
