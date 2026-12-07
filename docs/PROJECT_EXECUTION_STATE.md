@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `work/w1-snapshot-request-order-01` (PR #30 открыт; merge запрещён без отдельного подтверждения)  
+**Рабочая ветка:** `work/w1-snapshot-request-order-01` (PR #30 закрыт после squash merge; ветка сохранена до отдельной проверки очистки)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — READY_FOR_REVIEW; PR #30 открыт, актуальный head `b8ad23379172f5ba7eb64fff3979c4f2f12c4500`; CI #1257, #1258, #1259 и #1260 завершились SUCCESS. Реализация и bounded browser tests прошли полный CI; ожидается отдельное решение владельца по review/merge.
+- **Текущая задача:** W1-SNAPSHOT-REQUEST-ORDER-01 — DONE_VERIFIED в границах утверждённого bounded package; PR #30 squash-merged в `main` commit `ccc3f449f7f92f83e596e05991a5640cdacfe9ad`; post-merge CI #1262 SUCCESS на точном merge commit. Полные нормативные требования AC-CR-SYNC-003 / NEXORA-AT-122 остаются открытыми и не считаются закрытыми.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -2386,3 +2386,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Статус задачи остаётся `READY_FOR_REVIEW`. Успешный CI подтверждает bounded package на указанном head, но не повышает AC-CR-SYNC-003 / NEXORA-AT-122 до полного нормативного verified и не означает Wave 1 / production readiness.
 - Решение о тестовом deployment на Vercel не принято и deployment не выполнялся; владелец решил продолжить работу без развёртывания. Deployment остаётся вне текущего scope.
 - **Следующий разрешённый шаг:** review PR #30 и отдельное явное подтверждение владельца перед merge. После merge — post-merge CI; только затем переход к следующей задаче roadmap.
+
+## 5.40. PR #30 merge and post-merge verification — 2026-12-07
+
+- Владелец явно подтвердил merge PR #30; squash merge выполнен после успешного CI на точном PR head `a8ca68019bb4ce024a94a460a528859187a36194`.
+- PR #30: CLOSED / MERGED; merge commit `ccc3f449f7f92f83e596e05991a5640cdacfe9ad`. GitHub branch API подтвердил, что `main` указывает на этот же commit.
+- Post-merge CI #1262 / run `47886063772`: `completed / success` на точном merge commit `ccc3f449f7f92f83e596e05991a5640cdacfe9ad`. Job `Typecheck, tests and build` и все его шаги SUCCESS: Chromium install, TypeScript check, server tests, browser acceptance tests, production build, browser evidence upload.
+- Browser evidence artifact: `w1-f-client-session-isolation-playwright`, ID `16089881125`, size 203201 bytes, SHA-256 `df720096028121b4975511c2eb9c38af4502d554af9da8c38ba78226837cd4e7`, expires `2026-12-21T18:04:34Z`.
+- PR #30 закрыт и слит; merge не изменял нормативное ТЗ. Реализация request-order guard и два целевых same-session stale-response E2E входят в bounded package и прошли CI. Deployment на Vercel/production не выполнялся.
+- Статус задачи: `DONE_VERIFIED` только для bounded implementation package и его Definition of Done. Ограничения нормативной трассировки сохраняются: `AC-CR-SYNC-003` остаётся `NOT_VERIFIED`; `NEXORA-AT-122` остаётся `DESIGN_COMPLETE_BLOCKED` на полном нормативном уровне. Wave 1 / production readiness не заявляются.
+- Рабочая ветка `work/w1-snapshot-request-order-01` пока не удалена. Физическое удаление веток ранее было заблокировано отсутствием GitHub DELETE-ref action; не выполнять перемещение refs вместо удаления.
+- Следующий шаг: заново сверить unified roadmap и зависимости Wave 1, определить единственную следующую задачу; до этой сверки код и scope следующего пакета не менять.
