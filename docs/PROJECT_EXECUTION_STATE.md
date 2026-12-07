@@ -2691,3 +2691,15 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Статусы требований и задачи не повышаются только из-за CI: `W1-SYNC-AUX-RESOURCE-STATES-01` остаётся IN_PROGRESS до завершения review/DoD; PR #32 OPEN / unmerged; `AC-CR-SYNC-008` остаётся PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` остаётся DESIGN_COMPLETE_BLOCKED, поскольку SPEC-016 всё ещё NOT APPROVED FOR IMPLEMENTATION и canonical DB-backed evidence gates не закрыты.
 - Merge, production data changes и deployment не выполнялись и не разрешены этим CI result.
 - Следующий шаг: сверить CI #1292 с точными AC/test/fixture scope и выполнить review package evidence; затем обновить этот журнал. Merge возможен только после отдельного явного подтверждения владельца.
+
+
+## 5.61. Успешный CI #1293 после фиксации результата #1292 — 2026-12-08
+
+- CI #1293 / run `47928388229` завершился COMPLETED / SUCCESS на точном commit `3e92b11b08d84ff2e3b7a12e8ea0c56a312f4adb` (journal-only commit, содержащий §5.60).
+- Единственный job `Typecheck, tests and build` — SUCCESS. Подтверждены SUCCESS для checkout, Node setup, npm dependencies, Chromium, TypeScript check, server tests, browser acceptance tests, application build и upload browser test evidence. Failed/skipped test/build steps отсутствуют.
+- Artifact: `w1-f-client-session-isolation-playwright`, ID `16107509206`, size 228,371 bytes, SHA-256 `254ade66a332a03b591739c4afec472e9686f83ce7a688f8a7c8d375c4f1c05d`, expires `2026-12-21T21:57:05Z`. Run URL: https://github.com/EZibbb/NSK-sklad/actions/runs/47928388229.
+- PR #32 проверен повторно: OPEN / not merged; head SHA на момент проверки совпадает с `3e92b11b08d84ff2e3b7a12e8ea0c56a312f4adb`; base `main` SHA `01b216cf69d4a04dd2506f2747be3dda7394ca46`.
+- Run #1293 является последним завершённым CI на момент проверки. Run #1292 также SUCCESS на предыдущем кодовом commit. Старые run #1290/#1287 — failures на старых SHA; #1291 и более ранние прерванные runs — CANCELLED. Устаревший run #1286 / `47900246226` всё ещё QUEUED на старом SHA `6ba01b523812db5f52007bdfffa378e9a76916db`; доступный GitHub connector не предоставляет cancel action, поэтому не утверждать, что он отменён.
+- CI green не закрывает требования целиком: `W1-SYNC-AUX-RESOURCE-STATES-01` остаётся IN_PROGRESS до проверки полного DoD/review; `AC-CR-SYNC-008` остаётся PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` остаётся DESIGN_COMPLETE_BLOCKED, так как SPEC-016 NOT APPROVED FOR IMPLEMENTATION и canonical DB-backed evidence gates не закрыты.
+- Merge, deployment и изменения production data не выполнялись. PR merge требует отдельного явного подтверждения владельца.
+- Следующий шаг: выполнить содержательную сверку реализации пакета с согласованным scope §5.48, точными AC-ID, SPEC-015 test inventory и SPEC-016 fixture blueprint; зафиксировать остаточные gaps до решения о review/merge.
