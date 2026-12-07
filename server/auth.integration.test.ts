@@ -936,7 +936,7 @@ async function run(): Promise<void> {
 
   assert.equal((await request('/api/fx-rate', { token: projectionStorekeeperSession.token })).status, 403);
   assert.equal((await request('/api/ledger', { token: projectionStorekeeperSession.token })).status, 403);
-  assert.equal((await request('/api/csv/export', { token: projectionStorekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/csv/export', { token: projectionStorekeeperSession.token })).status, 410, 'legacy synchronous route is disabled for every role');
   assert.equal((await request('/api/state')).status, 401);
 
   const afterProjectionReads = new Database(dbPath);
