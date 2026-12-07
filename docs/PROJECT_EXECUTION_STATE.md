@@ -1627,3 +1627,13 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 1. Дождаться завершения CI #1165 / run `47787220450` на merge commit `fe372a37981981bf37682947d44681ca54407a63`.
 2. Проверить все job steps и evidence artifact; записать итог здесь и выполнить post-write fetch.
 3. Только после успешного post-merge CI reassess W1-TENANT-DATA-01 against its full Definition of Done and update task status/next task. Do not claim DONE_VERIFIED from merge or CI alone.
+
+
+### Post-merge CI retry checkpoint — 2026-12-07
+
+- Повторно проверен GitHub Actions run #1165 / run ID `47787220450` для merge commit `fe372a37981981bf37682947d44681ca54407a63` (push event).
+- Retry не выполнил проверки: latest attempt job `146530096423` завершилась `cancelled` на шаге `Set up job`; все последующие шаги отсутствуют/не запускались. Run status = `completed`, conclusion = `cancelled`.
+- Это второй cancellation до выполнения TypeScript, server tests, browser acceptance и build. Это не test failure, но post-merge verification по-прежнему отсутствует. Нельзя объявлять CI зелёным.
+- PR #25 остаётся merged. Pre-merge CI #1164 SUCCESS не заменяет post-merge CI на merge commit.
+- W1-TENANT-DATA-01 остаётся IN_PROGRESS. Production DB/deployment не затрагивались.
+- Следующий шаг: выяснить причину отмены/поведения runner по доступным данным GitHub Actions и только затем решать вопрос о повторном запуске. Не менять application code и не создавать новый PR ради этой отмены.
