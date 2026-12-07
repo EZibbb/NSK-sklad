@@ -2145,3 +2145,37 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 2. Keep PR #28 unmerged until separate explicit owner approval for that exact PR.
 3. Do not deploy or use Warehousekeeper access operationally until the separate POST /api/stock/adjust active warehouse-grant enforcement blocker is closed and all applicable release gates are verified.
 4. No AC/AT statuses are promoted; no Wave 1 exit, full CSV requirements closure, production clearance, production DB or deployment is claimed.
+
+
+### 5.34 W1-CSV merge and W1-STOCK-ADJUST-DIRECTOR-ACL-01
+
+**Status:** W1-CSV-EXPORT-ACL-01 PR #28 was explicitly approved by the owner and merged. A separate implementation branch has been created for the remaining manual stock-adjustment authorization blocker. Implementation changes are committed; CI verification and PR review are pending.
+
+#### W1-CSV-EXPORT-ACL-01 — merge evidence
+
+- PR #28: https://github.com/EZibbb/NSK-sklad/pull/28.
+- Squash merge confirmed by GitHub: merge commit `ca5761a9527cce605b5448ef730e677445d7261f`.
+- Expected PR head was pinned to `f4f1b71cb27065ccaa70ce927e88c6b19f37e3c7` during merge.
+- PR was merged successfully. This records repository merge only; it does not imply deployment or production clearance.
+- The previously recorded CI #1240 success remains the final pre-merge code-head evidence. Post-merge CI must be checked independently.
+
+#### W1-STOCK-ADJUST-DIRECTOR-ACL-01 — implementation
+
+- Branch: `work/w1-stock-adjust-director-acl-01`, created from merged main commit `ca5761a9527cce605b5448ef730e677445d7261f`.
+- Normative basis: Master Technical Specification §§4.2 and 16.1(7); AC-CR-ACL-002; AC-CR-STK-012. This package addresses authorization only; it does not claim full AC-CR-STK-012 or NEXORA-AT-002 completion.
+- `shared/types.ts`: Warehousekeeper `canAdjustStock=false`; role summary no longer claims manual adjustment capability. Director retains the capability; Manager remains denied.
+- `server.ts`: route comment records the Director-only rule; server-side `requirePermission('canAdjustStock')` remains the HTTP gate.
+- `server/store.ts`: `adjustStock` independently rejects any actor role other than `admin` with HTTP 403 before entering the mutation transaction, preventing direct service/store bypass.
+- `server/store.test.ts`: added a direct store-layer Warehousekeeper denial assertion and verifies stock/reserve remain unchanged.
+- `server/auth.integration.test.ts`: added direct HTTP coverage: Director succeeds; Warehousekeeper with active warehouse grants and Manager are denied; stock and ledger count remain unchanged after denied attempts.
+- No migration, data rewrite, production database, deployment, SKU/catalogue/warehouse content change, or new document.
+- Implementation commits are on the isolated branch. Latest implementation commit before journal update: `9d48d85802dcd6929da80e201f6a07070d299070`.
+- CI has not yet been verified for this branch. Create/review PR and require TypeScript, full server/store/auth integration, browser acceptance and production build on the exact final head before merge.
+- No AC/AT status is promoted. No Wave 1 exit or production clearance is claimed.
+
+#### Remaining gates
+
+1. Run full CI on the final PR head and inspect all job results.
+2. Review the final diff against Master Specification and ensure denied attempts have no state side effects.
+3. Keep the new PR unmerged until separate explicit owner approval.
+4. Keep production/deployment and Warehousekeeper operational-use clearance blocked until all relevant release gates are satisfied.
