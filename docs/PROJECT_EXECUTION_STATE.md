@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `main` (read-only preparation; no implementation branch)  
+**Рабочая ветка:** `work/w1-wh-projection-01` (bounded implementation; PR review required before merge)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,8 +13,8 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-WH-PROJECTION-01 — PLANNED; bounded read-projection package prepared in §5.27 and awaiting explicit owner approval before code/test/build changes. W1-WH-GRANTS-01 is merged and post-merge CI verified within exact §5.24 scope.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = PLANNED (package §5.27 prepared; owner approval pending); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-WH-PROJECTION-01 — IN_PROGRESS under explicit owner approval of exact §5.27 package. W1-WH-GRANTS-01 is merged and post-merge CI verified within exact §5.24 scope.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = IN_PROGRESS (owner approval recorded; bounded implementation on `work/w1-wh-projection-01`; CI/review pending); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
@@ -1815,7 +1815,7 @@ Owner approval was recorded on 2026-12-07; implementation is authorized only wit
 
 ### 5.27 W1-WH-PROJECTION-01 — bounded Warehousekeeper read-projection package prepared
 
-**Task status:** PLANNED — read-only preparation complete; explicit owner approval of this exact package is required before any implementation, test, build or configuration change. No branch was created and no application files were changed.
+**Preparation status:** read-only preparation completed before owner approval; at that time no branch or application changes existed.\n\n**Current task status:** IN_PROGRESS — owner explicitly approved the exact §5.27 package on 2026-12-07; implementation is restricted to the approved files and scope.
 
 #### 1. Goal and confirmed gap
 
@@ -1875,4 +1875,4 @@ Confirmed current-source exposure on `main`:
 
 **Allowed files if approved:** `server.ts`, `server/store.ts`, `shared/types.ts`, `src/api.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `src/components/ReservesView.tsx`, `src/components/Sidebar.tsx`, `src/components/TransfersView.tsx`, `server/auth.integration.test.ts`, `server/store.test.ts`, and this execution journal only.
 
-**Next permitted step:** owner reviews and explicitly approves or amends this exact W1-WH-PROJECTION-01 package. Until then, do not create a branch or modify code/schema/tests/build/configuration.
+**Approval gate:** satisfied by the owner's explicit approval on 2026-12-07.\n\n### 5.28 W1-WH-PROJECTION-01 — owner approval and implementation progress\n\n- Owner approval: explicit approval received on 2026-12-07 for the exact bounded package in §5.27. No scope expansion is authorized.\n- Working branch: `work/w1-wh-projection-01`, created from `main` commit `522eb82c9051e29bce5d908ba651c2aa88b98e50`; `main` is not modified by implementation commits.\n- Current implementation head before this journal update: `569cb07e1065a83edd205c0a7250ae1cb81fb663`.\n- Implemented so far: server-side role-discriminated Warehousekeeper DTOs; active-grant-derived warehouse/product/transfer/reservation read projection; scoped product pagination/search/counts; deny responses for Warehousekeeper current FX, ledger and catalogue CSV reads; client adaptation to hide prices, FX, CSV, reservation commercial/customer fields, transfer actor/comment fields and audit navigation.\n- Tests added: store-level grant/projection/forbidden-field/no-side-effect checks and direct HTTP tests for raw JSON, query-scope resistance, denied endpoints and Director/Manager compatibility. These tests have **not yet been executed**; no verification claim is made.\n- Files touched to date: `server.ts`, `server/store.ts`, `shared/types.ts`, `src/api.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `src/components/ReservesView.tsx`, `src/components/Sidebar.tsx`, `src/components/TransfersView.tsx`, `server/auth.integration.test.ts`, `server/store.test.ts`, and this journal.\n- No migration/schema change, production DB, deployment, live business data, SKU/catalogue/stock/history data change, AC/AT status promotion or merge.\n- Remaining: execute CI on the exact branch/PR head, fix any failures only within §5.27, retain evidence, re-fetch and verify this journal blob SHA, then request explicit merge approval.\n\n**Next step:** finish validation on the approved branch; do not merge without a separate explicit owner approval of the exact PR.
