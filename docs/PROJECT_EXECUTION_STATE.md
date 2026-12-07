@@ -17,7 +17,7 @@
 - **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** продолжить незавершённые gates §5.21: подтвердить текущий PR head и CI, завершить product-identity/SKU decision path и подготовить owner review. Не выполнять merge и не обращаться к production DB без отдельного разрешения.
+- **Следующий разрешённый шаг:** получить от владельца authorized disposable DB copy (или подтверждённый backup) и выполнить read-only row-level reconciliation SKU/product identity и всех ссылок; без этого не менять SKU и не включать unique constraint. Параллельно завершить final PR diff review. Merge и production DB access не разрешены.
 
 ## 2. Подтверждённая исходная база
 
