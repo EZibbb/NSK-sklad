@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `main`  
+**Рабочая ветка:** `work/w1-tenant-data-01`  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; следующий bounded package W1-TENANT-DATA-01 ожидает owner approval.
+- **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; W1-TENANT-DATA-01 = IN_PROGRESS по подтверждённому owner approval от 2026-12-06.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Следующая задача:** W1-TENANT-DATA-01 — owner review/approval bounded tenant-data migration package (§5.21); реализация не начата.
-- **Статус:** W1-PREP-05 = DONE_VERIFIED (§5.21, read-only design); W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-TENANT-DATA-01 — реализация bounded tenant-data migration package (§5.21) в `work/w1-tenant-data-01`, PR #25; слияние не разрешено.
+- **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** owner review и отдельное явное одобрение exact scope W1-TENANT-DATA-01 из §5.21; до него не менять код, схему, тесты, build или CI.
+- **Следующий разрешённый шаг:** продолжить незавершённые gates §5.21: подтвердить текущий PR head и CI, завершить product-identity/SKU decision path и подготовить owner review. Не выполнять merge и не обращаться к production DB без отдельного разрешения.
 
 ## 2. Подтверждённая исходная база
 
@@ -1246,3 +1246,13 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 **Разрешение конфликта:** пока не выполнено. Main остаётся канонической базовой веткой по регламенту; branch journal/PR evidence сохраняются как отдельные факты, но не переписывают задним числом main status. Не менять код, не ребейзить/не сливать PR, не запускать миграцию и не трогать production. Перед следующим implementation/merge шагом необходимо согласовать расхождение между main §5.21 и branch journal/PR, затем зафиксировать единственный актуальный статус в этом журнале.
 
 **Следующий разрешённый шаг:** owner review of the recorded discrepancy and confirmation of the canonical W1-TENANT-DATA-01 approval/status; после этого продолжить только оставшиеся review gates по §5.21, не повторяя уже подтверждённые CI и source checks без причины.
+
+
+### Owner approval reconciliation — 2026-12-07
+
+- Владелец подтвердил, что одобрение W1-TENANT-DATA-01 от 2026-12-06, зафиксированное в рабочей ветке `work/w1-tenant-data-01`, действительно является его решением. Прежняя запись в `main` об ожидании owner approval устарела.
+- Канонический журнал в `main` синхронизирован с подтверждённым решением: W1-TENANT-DATA-01 имеет статус `IN_PROGRESS`; реализация ведётся в отдельной рабочей ветке и PR #25.
+- Подтверждение одобряет bounded scope §5.21, но не является разрешением на merge, production DB access, production migration или deployment.
+- Остающиеся gates не закрыты: unresolved tenant-unique SKU/product-identity policy, final owner review of PR diff and required post-merge CI. Не повышать пакет до `DONE_VERIFIED` и не заявлять полное закрытие AC/AT.
+- SKU catalogue collision inventory остаётся только каталоговым read-only evidence; он не доказывает наличие дублей в production DB. Не менять SKU, остатки, историю, резервы, перемещения или документы автоматически.
+- Изменён только этот существующий execution journal. Код, schema, tests, PR state and production data не изменялись.
