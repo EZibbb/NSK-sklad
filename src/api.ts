@@ -34,6 +34,28 @@ let unauthorizedHandler: (() => void) | null = null;
 let sessionGeneration = 0;
 
 const SAFE_SERVER_ERROR_MESSAGE = 'Внутренняя ошибка сервера';
+const SAFE_UNKNOWN_ERROR_MESSAGE = 'Не удалось выполнить запрос';
+
+const KNOWN_API_ERROR_CODES = new Set([
+  'VALIDATION_ERROR',
+  'AUTH_REQUIRED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'STATE_CONFLICT',
+  'PAYLOAD_TOO_LARGE',
+  'UNSUPPORTED_MEDIA_TYPE',
+  'BUSINESS_RULE_VIOLATION',
+  'RATE_LIMITED',
+  'SERVICE_UNAVAILABLE',
+  'INTERNAL_ERROR',
+  'REQUEST_FAILED',
+  'TRANSFER_INSTANT_RECEIVE_DISABLED',
+  'TRANSFER_RETURN_WORKFLOW_REQUIRED',
+  'ASYNC_EXPORT_REQUIRED',
+  'EXPORT_FORBIDDEN',
+  'INVALID_OPERATION_ID',
+  'CSV_REPLACE_ALL_DISABLED',
+]);
 
 function defaultApiErrorCode(status: number): string {
   const codes: Record<number, string> = {
@@ -90,12 +112,13 @@ export async function parseApiErrorResponse(response: Response, fallbackMessage?
     : typeof nested?.message === 'string' ? nested.message
       : typeof payload.message === 'string' ? payload.message : undefined;
   const status = response.status;
-  const message = status >= 500 ? (fallbackMessage ?? SAFE_SERVER_ERROR_MESSAGE)
-    : rawMessage ?? fallbackMessage ?? `Ошибка запроса (${status})`;
   const rawCode = typeof payload.code === 'string' ? payload.code
     : typeof nested?.code === 'string' ? nested.code : undefined;
-  const code = rawCode && /^[A-Z][A-Z0-9_]{1,63}$/.test(rawCode)
-    ? rawCode : defaultApiErrorCode(status);
+  const knownCode = Boolean(rawCode && /^[A-Z][A-Z0-9_]{1,63}$/.test(rawCode) && KNOWN_API_ERROR_CODES.has(rawCode));
+  const code = knownCode ? rawCode! : defaultApiErrorCode(status);
+  const message = status >= 500 ? (fallbackMessage ?? SAFE_SERVER_ERROR_MESSAGE)
+    : rawCode && !knownCode ? (fallbackMessage ?? SAFE_UNKNOWN_ERROR_MESSAGE)
+      : rawMessage ?? fallbackMessage ?? `Ошибка запроса (${status})`;
   const rawRequestId = typeof nested?.requestId === 'string' ? nested.requestId
     : typeof payload.requestId === 'string' ? payload.requestId : response.headers.get('X-Request-Id');
   const rawFieldErrors = Array.isArray(nested?.fieldErrors) ? nested.fieldErrors
