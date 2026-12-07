@@ -1256,3 +1256,14 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Остающиеся gates не закрыты: unresolved tenant-unique SKU/product-identity policy, final owner review of PR diff and required post-merge CI. Не повышать пакет до `DONE_VERIFIED` и не заявлять полное закрытие AC/AT.
 - SKU catalogue collision inventory остаётся только каталоговым read-only evidence; он не доказывает наличие дублей в production DB. Не менять SKU, остатки, историю, резервы, перемещения или документы автоматически.
 - Изменён только этот существующий execution journal. Код, schema, tests, PR state and production data не изменялись.
+
+
+### Owner product-identity / SKU policy decision — 2026-12-07
+
+- Владелец явно утвердил принцип разрешения SKU-коллизий: разные технические исполнения/варианты товара должны иметь разные уникальные SKU; записи с одинаковым SKU и названием сначала проверяются на фактическую идентичность, без предположения, что это разные товары или что их можно автоматически объединить.
+- Разные варианты DAC по AWG и разные исполнения RJ45 (Marvell / standard) нельзя объединять как один товар. Для каждого подтверждённого отдельного product identity требуется отдельный SKU.
+- Если две строки окажутся одной и той же product identity, решение о сохранении/консолидации записей и переносе ссылок должно приниматься только после row-level проверки всех зависимостей. Никаких автоматических удалений, слияний или переназначений SKU.
+- Утверждение задаёт policy, но не содержит окончательной таблицы новых SKU и не подтверждает состояние production DB. CSV остаётся только каталоговым источником. Нужна authorized disposable DB copy для сверки products, archived state, stock, reservations, transfers, ledger and document references.
+- До завершения такой сверки не включать tenant-unique SKU constraint и не изменять SKU/товары/остатки/историю/ссылки. Production DB не запрашивалась и не затрагивалась.
+- Это закрывает owner decision о принципе product identity; технический blocker остаётся на уровне row-level identity/reference reconciliation и утверждения конкретной SKU mapping.
+- Изменён только этот существующий execution journal; PR #25, код, миграции, тесты, build и CI не менялись.
