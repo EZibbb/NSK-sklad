@@ -2584,8 +2584,6 @@ export class WarehouseStore {
       this.db.prepare(`
         DELETE FROM export_jobs WHERE state IN ('expired', 'failed', 'cancelled') AND updated_at <= ?
       `).run(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
-      this.db.prepare('DELETE FROM export_audit WHERE tenant_id = ? AND created_at <= ?')
-        .run(this.tenantId, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
     });
     tx.immediate();
     return expired.map((job) => String(job.storage_key));
