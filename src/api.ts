@@ -346,14 +346,30 @@ export const api = {
     search?: string;
     category?: string;
     deficitOnly?: boolean;
-  }): Promise<PaginatedResult<Product> | PaginatedResult<WarehousekeeperProduct>> {
+  }): Promise<PaginatedResult<Product>> {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.search?.trim()) qs.set('search', params.search.trim());
     if (params.category && params.category !== 'all') qs.set('category', params.category);
     if (params.deficitOnly) qs.set('deficitOnly', '1');
-    return apiRequest<PaginatedResult<Product> | PaginatedResult<WarehousekeeperProduct>>(`/api/products?${qs.toString()}`);
+    return apiRequest<PaginatedResult<Product>>(`/api/products?${qs.toString()}`);
+  },
+
+  getWarehousekeeperProductsPage(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: string;
+    deficitOnly?: boolean;
+  }): Promise<PaginatedResult<WarehousekeeperProduct>> {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.search?.trim()) qs.set('search', params.search.trim());
+    if (params.category && params.category !== 'all') qs.set('category', params.category);
+    if (params.deficitOnly) qs.set('deficitOnly', '1');
+    return apiRequest<PaginatedResult<WarehousekeeperProduct>>(`/api/products?${qs.toString()}`);
   },
 
   getLedgerPage(params: {
