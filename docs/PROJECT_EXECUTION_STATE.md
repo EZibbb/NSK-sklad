@@ -2598,3 +2598,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
   - `541cbe4e4eba3fecc55afcd4d362374a376ca3c8`: renders the dedicated transit list error and uses it for the empty/error state.
 - CI #1282 / run 47898159425 was IN_PROGRESS on exact code commit `541cbe4e4eba3fecc55afcd4d362374a376ca3c8` when this journal update began. It is not counted as a pass. This journal-only update will cause a new PR synchronize run; verify the newest run on the resulting head SHA before claiming success.
 - Scope unchanged. No schema/migration or production changes. SPEC-016 remains NOT APPROVED FOR IMPLEMENTATION, so the browser overlay must not be represented as full DB-backed AT-127 fixture evidence. `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED and full `NEXORA-AT-127` remains DESIGN_COMPLETE_BLOCKED.
+
+
+## 5.53. CI #1283 diagnosis and browser locator correction — W1-SYNC-AUX-RESOURCE-STATES-01 — 2026-12-07
+
+- CI #1283 / run `47898643776` on exact head `cad03ffbb7a556d1eba78cfd6d4bc366905e7836` completed FAILURE. TypeScript check SUCCESS; server tests SUCCESS (133 store tests, HTTP auth integration, API transport classification/unknown-code fallback); browser acceptance FAILED: 11 passed, 1 failed. Build was skipped after the browser-test failure.
+- Exact failure: `AT-127 bounded UI resource states expose loading, safe errors, empty and retry` timed out at `e2e/session-isolation.spec.ts:686` while looking for button name `Журнал движения и аудита`.
+- Source inspection confirmed this was a stale test locator, not a missing feature: `src/App.tsx` uses the section title `Журнал движения и аудита`, while `src/components/Sidebar.tsx` exposes the actual navigation button label `Движение и аудит` (with a dynamic count). Corrected the test to scope the locator to navigation `Разделы склада` and match the actual label prefix.
+- Change committed on the existing feature branch only: commit `08be8d07a17565e6a7356e5704854d7a23bbd7e7`; file `e2e/session-isolation.spec.ts`; verified post-write blob SHA `0ad97fa5c4ebd8add64952d8b73aec5d3e676be8`. No application source, schema, migration, production data, or deployment changed in this correction.
+- CI evidence artifact from failed run #1283: artifact ID `16096045754`, size 4,247,664 bytes, ZIP SHA-256 `9cb999485cef025c25ee68aab694f9b03594aa553055e64892d90f9a9872738c`.
+- New CI for the corrected commit is pending; do not count #1283 as passing and do not mark this task complete. PR #32 remains OPEN and unmerged. `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED; full `NEXORA-AT-127` remains DESIGN_COMPLETE_BLOCKED because SPEC-016 is still NOT APPROVED FOR IMPLEMENTATION.
+- Next step: inspect the new CI run on commit `08be8d07a17565e6a7356e5704854d7a23bbd7e7`, diagnose any further failures, and record exact final evidence. No merge or deployment is authorized.
