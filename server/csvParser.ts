@@ -3,6 +3,8 @@ import type {
   Product,
   ProductPricesUsd,
   WarehouseInfo,
+  WarehousekeeperProduct,
+  WarehousekeeperWarehouse,
 } from '../shared/types.ts';
 
 const ROOT_CATEGORIES = new Set([
@@ -556,10 +558,11 @@ function formatRuNumber(val: number | null): string {
 }
 
 function escapeCsvCell(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-    return `"${value.replace(/"/g, '""')}"`;
+  const safe = /^[\\s]*[=+@\\-\\t\\r]/.test(value) ? "'" + value : value;
+  if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+    return '"' + safe.replace(/"/g, '""') + '"';
   }
-  return value;
+  return safe;
 }
 
 export function serializeCatalogCsv(products: Product[], warehouses: WarehouseInfo[]): string {
@@ -585,7 +588,9 @@ export function serializeCatalogCsv(products: Product[], warehouses: WarehouseIn
     let totalStock = 0;
     let totalTransit = 0;
     let totalReserve = 0;
-    for (const bucket of Object.values(p.warehouses)) {
+    for (const warehouse of warehouses) {
+      const bucket = p.warehouses[warehouse.id];
+      if (!bucket) continue;
       totalStock += bucket.stock;
       totalTransit += bucket.transit;
       totalReserve += bucket.reserve;
@@ -610,4 +615,29 @@ export function serializeCatalogCsv(products: Product[], warehouses: WarehouseIn
   }
 
   return '\uFEFF' + lines.join('\r\n');
+}
+
+
+export function serializeWarehousekeeperCsv(
+  products: WarehousekeeperProduct[],
+  warehouses: WarehousekeeperWarehouse[],
+): string {
+  const columns = [
+    'Артикул', 'Номенклатура', 'Категория', 'Подкатегория', 'Минимальный остаток',
+    ...warehouses.flatMap((w) => [w.shortName + ' (Склад)', w.shortName + ' (Транзит)', w.shortName + ' (Резерв)']),
+    'Всего Склад', 'Всего Транзит', 'Всего Резерв',
+  ];
+  const lines = [columns.map(escapeCsvCell).join(',')];
+  for (const product of products) {
+    let stock = 0, transit = 0, reserve = 0;
+    const buckets = warehouses.flatMap((warehouse) => {
+      const bucket = product.warehouses[warehouse.id] ?? { stock: 0, transit: 0, reserve: 0 };
+      stock += bucket.stock; transit += bucket.transit; reserve += bucket.reserve;
+      return [String(bucket.stock), String(bucket.transit), String(bucket.reserve)];
+    });
+    const row = [product.sku, product.name, product.category, product.subcategory,
+      String(product.minStock), ...buckets, String(stock), String(transit), String(reserve)];
+    lines.push(row.map(escapeCsvCell).join(','));
+  }
+  return '\\uFEFF' + lines.join('\\r\\n');
 }
