@@ -13,8 +13,8 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-STOCK-ADJUST-DIRECTOR-ACL-01 — implementation merged via PR #29; post-merge CI #1246 is running on exact main merge commit. Next: verify post-merge CI, then select the next bounded task from the protocol/roadmap.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = merged PR #29, awaiting post-merge CI #1246; W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-STOCK-ADJUST-DIRECTOR-ACL-01 — DONE_VERIFIED в пределах bounded authorization package. Следующий пакет ещё не назначен; перед его выбором открыть соответствующую Wave roadmap и нормативные ссылки по обязательному протоколу.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
@@ -2185,24 +2185,28 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Первичный CI run #1242 на merge commit PR `ddd7016cbb2a51ff7a97a2edf16eea99864cd3ba` завершился `failure`: TypeScript прошёл, server tests остановились на существующем тесте CSV formula-injection, который создавал ledger event через `adjustStock` от роли Warehousekeeper. После введения Director-only guard этот тест больше не соответствовал нормативной модели; он не проверял ACL, а проверял экранирование CSV-значений.
 - Исправление: fixture теста переведён на actor Director/admin при сохранении вредоносно выглядящего actorName `=AdminName`; проверяемое поведение CSV-инъекции не ослаблено. Отдельный тест прямого store-вызова от Warehousekeeper остаётся и проверяет 403 без изменения остатков.
 - Fix commit: `3eabd135c8b6b094a11b59632fec90b853e15b24`. Новый CI на точном HEAD ожидается; до его завершения пакет остаётся NOT_VERIFIED / PR не готов к merge.
-- Final verification on PR head `353cff0de6b32eb30856384d09afaef64d416aee`: CI run #1244 (`47822436847`) completed `success`; TypeScript, server tests, browser acceptance, build, and browser-evidence upload all passed. Artifact `16061450796`, SHA-256 `bd4e93980094b6bbe24b848b6c618cb2b4ca93b3e60da10369f70a307dfaf347`. Run #1243 was cancelled when the documentation evidence commit advanced the PR head; it is not counted as a failure. PR #29 was explicitly approved and merged by squash; see §5.35. Post-merge CI #1246 is running.
+- Final verification on PR head `353cff0de6b32eb30856384d09afaef64d416aee`: CI run #1244 (`47822436847`) completed `success`; TypeScript, server tests, browser acceptance, build, and browser-evidence upload all passed. Artifact `16061450796`, SHA-256 `bd4e93980094b6bbe24b848b6c618cb2b4ca93b3e60da10369f70a307dfaf347`. Run #1243 was cancelled when the documentation evidence commit advanced the PR head; it is not counted as a failure. PR #29 was explicitly approved and merged by squash; see §5.35. Post-merge CI #1246 was cancelled when the journal-only commit triggered a newer main CI #1247; see §5.35.
 
 
 ### 5.35 W1-STOCK-ADJUST-DIRECTOR-ACL-01 — PR #29 merge
 
-**Статус:** implementation merged to `main`; pre-merge CI passed on exact PR head; post-merge CI is pending. Do not mark DONE_VERIFIED until post-merge CI succeeds.
+**Статус:** DONE_VERIFIED для bounded authorization package. PR-head CI #1245 passed on exact code head; main CI #1247 passed on a descendant commit containing the merge and journal update. CI #1246 was cancelled by the subsequent journal-only commit and is superseded by #1247.
 
 - Owner explicitly approved merge of PR #29 on 2026-12-07.
 - PR: https://github.com/EZibbb/NSK-sklad/pull/29; state CLOSED / MERGED at `2026-12-07T12:57:16Z`.
 - Squash merge commit on `main`: `9e10d1b941b4bee4a9a050a7dfa96eb0769ee9b4`; merged PR head: `7ac1119a4e0f5c68f05cb6350b5515ee70a4c6ad`.
 - Exact PR-head CI #1245 / run `47824016824`: SUCCESS on `7ac1119a4e0f5c68f05cb6350b5515ee70a4c6ad`. TypeScript, server tests, browser acceptance, build and evidence upload all succeeded. Artifact `16061915968`, SHA-256 `b0b815f453d964883327ca2bcda9e96e1abe97995a4801af3bc0253cb071564b`.
-- Post-merge CI #1246 / run `47825357277` was triggered on exact merge commit `9e10d1b941b4bee4a9a050a7dfa96eb0769ee9b4`; at journal update time it remained IN_PROGRESS. It must be independently verified before closing the package.
+- Post-merge CI #1246 / run `47825357277` on merge commit `9e10d1b941b4bee4a9a050a7dfa96eb0769ee9b4` ended `cancelled`: TypeScript completed SUCCESS; server tests were cancelled; browser tests/build skipped. It is not counted as a failed test run and is superseded by CI #1247 on the subsequent main commit.
+- Main CI #1247 / run `47825460563` completed `success` on `6edc71d03c129fdb182ed285d56dd42c06caf778`, a descendant of the PR #29 merge commit and the journal-update commit. All steps SUCCESS: TypeScript, server tests, browser acceptance, production build and evidence upload. Artifact `16063090132`, SHA-256 `7647fe1d2536309e69e679c0cd304ce797f55aec76c0f887a664b87fa20f9fcd`, expires `2026-12-21T12:59:22Z`.
 - The package enforces Director-only manual stock adjustment at role capability, HTTP route and store layer. Tests cover Director allow, Manager/Warehousekeeper denial (including Warehousekeeper with active warehouse grants), and unchanged stock/ledger state after denial.
 - Scope is authorization only under Master Technical Specification §§4.2 and 16.1(7), AC-CR-ACL-002 and the authorization slice of AC-CR-STK-012. Full AC-CR-STK-012 and NEXORA-AT-002 remain NOT_VERIFIED; no AC/AT status promotion, Wave 1 exit, production clearance or deployment is claimed.
 - No migration, production data, deployment, warehouse/catalogue content or new document was changed. Only this existing execution journal is updated for merge evidence.
 
 #### Next gate
 
-1. Verify post-merge CI #1246 on exact merge SHA; inspect all steps and artifact.
-2. Re-fetch this journal after the write and verify its blob SHA.
-3. Only then mark this bounded package DONE_VERIFIED and select the next single task according to the project protocol. Do not start a parallel audit or create another status document.
+1. Bounded package exit criteria are satisfied: exact PR-head CI #1245 and subsequent main CI #1247 are green; #1246 was cancelled and superseded.
+2. No AC/AT status promotion: only the authorization slice is verified; full AC-CR-STK-012 and NEXORA-AT-002 remain NOT_VERIFIED.
+3. Next: select one next bounded task by reading the applicable Wave roadmap and exact Master Spec/AC/SPEC-015/SPEC-016 references. Do not create a parallel audit or status document.
+
+
+- **Journal update verification:** updated existing `docs/PROJECT_EXECUTION_STATE.md` only; commit `6edc71d03c129fdb182ed285d56dd42c06caf778`; blob SHA `9faff4c4083348bc12f4323cc979fbe8900e8db9`. Post-write fetch confirmed §5.35 and the CI #1247 evidence are present.
