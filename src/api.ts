@@ -132,11 +132,12 @@ async function apiRequest<T>(
   return data;
 }
 
-async function downloadCsvFile(url: string, fileName: string, errorMessage: string): Promise<void> {
+async function downloadCsvFile(url: string, fileName: string, errorMessage: string, exportGrant?: string): Promise<void> {
   const requestGeneration = sessionGeneration;
   const requestToken = authTokenInMemory;
   const headers = new Headers();
   headers.set('X-Requested-With', 'OpticStock');
+  if (exportGrant) headers.set('X-Export-Grant', exportGrant);
   if (requestToken) {
     headers.set('Authorization', `Bearer ${requestToken}`);
   }
@@ -590,10 +591,35 @@ export const api = {
   },
 
   async downloadExportCsv(): Promise<void> {
+    const operationId = crypto.randomUUID();
+    const job = await apiRequest<{ jobId: string }>('/api/csv/exports', {
+      method: 'POST',
+      body: JSON.stringify({ operationId }),
+    });
+    let current: { state: string; errorCode?: string | null } | null = null;
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      current = await apiRequest<{ state: string; errorCode?: string | null }>(
+        `/api/csv/exports/${encodeURIComponent(job.jobId)}`,
+      );
+      if (current.state === 'succeeded') break;
+      if (['failed', 'cancelled', 'expired'].includes(current.state)) {
+        throw new Error(current.errorCode || 'Не удалось сформировать CSV выгрузку');
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+    }
+    if (!current || current.state !== 'succeeded') {
+      await apiRequest(`/api/csv/exports/${encodeURIComponent(job.jobId)}/cancel`, { method: 'POST' }).catch(() => undefined);
+      throw new Error('Экспорт выполняется слишком долго; задание остановлено');
+    }
+    const grant = await apiRequest<{ grant: string }>(
+      `/api/csv/exports/${encodeURIComponent(job.jobId)}/download-grant`,
+      { method: 'POST' },
+    );
     await downloadCsvFile(
-      '/api/csv/export',
+      `/api/csv/exports/${encodeURIComponent(job.jobId)}/file`,
       `opticstock-export-${new Date().toISOString().slice(0, 10)}.csv`,
-      'Не удалось выгрузить CSV',
+      'Не удалось скачать CSV выгрузку',
+      grant.grant,
     );
   },
 };
