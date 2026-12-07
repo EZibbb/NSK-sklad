@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { inspectAndParseCatalogCsv, serializeCatalogCsv, validateWarehouseStockColumns } from './csvParser.ts';
+import { inspectAndParseCatalogCsv, serializeCatalogCsv, serializeWarehousekeeperCsv, parseCsvRows, validateWarehouseStockColumns } from './csvParser.ts';
 import { WarehouseStore, HttpError, runWithTenantScope } from './store.ts';
 import { openDatabase } from './db.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
@@ -979,6 +979,35 @@ console.log('Тесты склада (SQLite):');
 
   const activeWh = store.listWarehouses().filter((w) => w.isActive);
   const exportedCsv = serializeCatalogCsv(store.getProducts(), activeWh);
+  const narrowWarehouseCsv = serializeCatalogCsv(store.getProducts(), [activeWh[0]]);
+  const narrowRows = parseCsvRows(narrowWarehouseCsv);
+  const rt1Narrow = narrowRows.find((row) => row[0] === 'RT-1')!;
+  test('CSV totals include only warehouses actually present in the export', () => {
+    assert.equal(rt1Narrow[10], '17');
+    assert.equal(rt1Narrow[11], '0');
+    assert.equal(rt1Narrow[12], '0');
+  });
+  const maliciousOperationalCsv = serializeWarehousekeeperCsv([{
+    id: 'formula-test', sku: '=1+1', name: '@SUM(A1:A2)', category: '+cmd', subgroup: '',
+    subcategory: '-formula', minStock: 0, updatedAt: new Date().toISOString(),
+    warehouses: { msk: { stock: 1, transit: 0, reserve: 0 } },
+  } as any], [{ id: 'msk', code: 'MSK', city: 'Москва', shortName: 'Москва', isActive: true, sortOrder: 0 }]);
+  test('Warehousekeeper operational CSV neutralizes formula prefixes and omits commercial columns', () => {
+    assert.ok(maliciousOperationalCsv.includes("'=1+1"));
+    assert.ok(maliciousOperationalCsv.includes("'@SUM(A1:A2)"));
+    assert.ok(!maliciousOperationalCsv.includes('Стоп'));
+    assert.ok(!maliciousOperationalCsv.includes('Партнер'));
+  });
+  const largeProducts = Array.from({ length: 10_001 }, (_, index) => ({
+    id: 'large-' + index, sku: 'LARGE-' + index, name: 'Large product ' + index,
+    category: 'Test', subgroup: '', subcategory: '', minStock: 0,
+    pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
+    warehouses: { msk: { stock: 1, transit: 0, reserve: 0 } }, updatedAt: '2026-01-01T00:00:00.000Z',
+  }));
+  const largeCsv = serializeCatalogCsv(largeProducts as any, [activeWh[0]]);
+  test('CSV serializer emits every row in a dataset larger than 10,000 rows', () => {
+    assert.equal(parseCsvRows(largeCsv).length, 10_002);
+  });
   const summaryCsv = [
     'Артикул,Номенклатура,Стоп $,Партнер $,Опт $,Розница $,Сайт,Склад,Транзит,Резерв',
     'SUM-1,"Сводная позиция",10,12,15,20,22,10,0,0',
@@ -2723,5 +2752,4 @@ console.log('Тесты склада (SQLite):');
 });
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
-
 

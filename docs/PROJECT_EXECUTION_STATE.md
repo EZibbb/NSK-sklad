@@ -2039,14 +2039,14 @@ To avoid ambiguous sync-vs-async behavior, **all catalogue exports in this packa
 - Download: separate authenticated endpoint. At download, re-check active session/membership, tenant, current role capability, current warehouse grants and current field projection. Grant is random 256-bit, stored only as a cryptographic hash, tied to tenant + actor + job + artifact digest, expires after 5 minutes and is single-use. Authorization/grant is invalidated on membership disable/revoke, relevant grant revoke, job expiry or artifact replacement. No public/static file URL.
 - Worker: durable SQLite job row; single-process bounded worker for the current application topology; atomic job state transitions and idempotent file generation; lease/heartbeat; after process restart, stale running jobs are safely re-queued or terminally failed without duplicate audit success. Maximum 3 total attempts (initial + 2 retries); terminal failure is observable. No unbounded retry loop.
 - Private artifact storage: configurable absolute directory outside repository, web root and Vite dist; directory mode 0700 and files 0600 where supported; unpredictable server-generated names; write to exclusive temporary file then atomic rename; never accept client path/name. DB stores opaque relative storage key, byte size, SHA-256, row count and schema version. No file bytes in SQLite. No static serving. Expiry cleanup unlinks artifacts; filesystem deletion is best-effort and outcome audited.
-- Retention: completed artifact available for 24 hours; download grant 5 minutes/one use; job and audit metadata retained 30 days, then purged by cleanup task. These are operational defaults for temporary catalogue exports, not legal retention rules for business documents or ledger history. No quote/document artifact lifecycle is changed.
+- Retention: completed artifact available for 24 hours; download grant 5 minutes/one use; job metadata retained 30 days; export audit is append-only and retained until a separately approved audit-retention policy exists. These are operational defaults for temporary catalogue exports, not legal retention rules for business documents or ledger history. No quote/document artifact lifecycle is changed.
 - Hard resource limits: maximum 50,000 data rows per job; maximum 20 MiB output; maximum 64 columns; maximum 16 KiB per cell after UTF-8 encoding; maximum 120 seconds worker execution; at most 2 active export jobs per tenant and 4 active jobs per process. Dataset >10,000 rows must complete fully when within all limits. Any exceeded limit fails explicitly with stable LIMIT_EXCEEDED/RESOURCE_LIMIT code; no partial file is marked succeeded and no silent truncation occurs.
 - Worker uses bounded/streamed CSV generation and counts/validates before publishing. Temporary files are deleted on failure/cancel/expiry. Cancellation is allowed only while queued/running and is audited.
 - Deployment constraint: current repository has SQLite and a single-process Node application; no configured object store/shared filesystem or production deployment exists. This package implements private local persistent storage for the current single-instance runtime and isolated tests. It does NOT claim multi-replica durability. Any future multi-instance deployment must supply a shared private object store/volume and worker coordination before deployment; no deployment or infrastructure is created here.
 
 #### 3. Durable data and audit design
 
-- Add migration 0012 with tenant-scoped export_jobs, one-time download_grants and append-only export_audit records. Composite tenant foreign keys; no cascade that erases audit history; explicit retention cleanup.
+- Add migration 0012 with tenant-scoped export_jobs, one-time download_grants and append-only export_audit records. Composite tenant foreign keys; no cascade that erases audit history; explicit job/grant cleanup; export audit is append-only.
 - Job records: job_id, tenant_id, requester_membership_id, role-at-creation, export_kind, normalized filter JSON, effective warehouse IDs, schema version, operation_id, canonical payload hash, state, safe progress counters, attempt count, lease/heartbeat, created/started/finished/expiry timestamps, row count, byte size, SHA-256, opaque storage key, stable error code. Enforce unique idempotency key per tenant/requester/command and indexes for queue/tenant/status/expiry.
 - Download grants: only token hash, job/tenant/actor binding, artifact digest, created/expiry/consumed/revoked timestamps; one-use enforced transactionally.
 - Audit events: requested, denied, started, succeeded, failed, cancelled, downloaded, expired and cleanup failure; actor membership/role, tenant, job, export kind, effective warehouse scope, normalized filters, schema version, row/byte count, timestamp and outcome. No CSV payload or raw grant token. Audit read remains Director-only and tenant-scoped; no new general ledger visibility.
@@ -2065,6 +2065,7 @@ To avoid ambiguous sync-vs-async behavior, **all catalogue exports in this packa
 
 - Implementation: server.ts, server/store.ts, server/db.ts, server/csvParser.ts, shared/types.ts, src/api.ts, src/components/CatalogView.tsx (src/App.tsx only if strictly required), server/auth.integration.test.ts, server/store.test.ts.
 - Test-contract correction only: docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md AT-038 and AT-039 fixture alias F-CSV → F-IMPORT.
+- Browser regression fixture only: e2e/session-isolation.spec.ts adapts the stale-download race test to the new async job/grant/file sequence and declares canExportCsv for its synthetic Director; Manager fixture remains denied.
 - Status/evidence only: docs/PROJECT_EXECUTION_STATE.md.
 - No new docs; no other source/config files; no production DB, deployment, live data or SKU/catalogue/stock/history mutation.
 - No change to AC/AT verification statuses. No Wave 1 exit or production clearance.
@@ -2087,3 +2088,60 @@ The selected local storage and single-process worker are suitable only for the c
 **Status:** design reconciled with Master Specification and SPEC-006; implementation has not started. The owner's latest instruction authorizes this asynchronous scope expansion and delegates technical parameter selection. Next permitted step: create the isolated implementation branch from current main, implement only the files above, and submit a PR; do not merge without separate explicit approval.
 
 **Verification before this entry:** current main protocol and execution journal re-read; Master Specification §13, SPEC-006 §§7/16, AC-CR-CSV-009/010, AC-CR-ACL-002/007/012, SPEC-015 AT-038/039 and SPEC-016 canonical fixture mapping re-fetched. Journal-only CI #1196 / run 47807056225 for parent commit 2d0ea076997417ae0e13f92ae4ccfd172857c948 completed SUCCESS. No branch or application code/schema/test/build change has yet been made for W1-CSV.
+
+
+### 5.33 W1-CSV-EXPORT-ACL-01 — реализация на PR #28, CI подтверждён на code head
+
+**Статус:** implementation complete for bounded package; PR #28 open, ready for review, not merged. Это supersedes только плановый статус «implementation has not started» в §5.32. No merge or deployment approval is implied.
+
+- Branch: work/w1-csv-export-acl-01.
+- PR: https://github.com/EZibbb/NSK-sklad/pull/28.
+- Code head verified by CI #1234: bb49354c671c6de66bd0be69f00319ae06b959df.
+- After that green code run, the already-authorized SPEC-015 AT-038/039 fixture alias correction and this execution-journal update were committed as docs-only changes. Latest PR head 4fe5c44b365f8ec02c4f9f2252f625acbec2a9b5 was independently verified by CI #1236 below.
+
+#### Implemented
+
+- Migration 0012: tenant-scoped export_jobs, one-use download grants and append-only export_audit; tenant/member FKs, queue/idempotency/expiry indexes and SQLite triggers preventing audit UPDATE/DELETE.
+- All catalogue export requests are asynchronous: POST command returns 202; job status, cancel, download-grant and file endpoints are separate. Legacy synchronous GET /api/csv/export returns 410.
+- Durable job lifecycle: queued/running/succeeded/failed/cancelled/expired; operationId idempotency with payload fingerprint conflict detection; bounded 3 attempts; interrupted-running recovery; safe progress counters.
+- Server-side role policy: Director tenant-wide authorized catalogue export; Manager company-wide export denied pending an own/current-assignment model; Warehousekeeper operational export limited to active grants and minimum fields. Client warehouse IDs can only narrow scope. Current membership/role/grants are rechecked in worker and at download.
+- Warehousekeeper CSV omits all price/FX/commercial/actor/customer fields. Aggregates use only included warehouses. Warehousekeeper stock adjustment remains a separate unresolved write-authorization blocker.
+- CSV output is generated page-by-page and streamed to a private file outside repository/web root. SHA-256 and byte count are computed while writing; output is atomically renamed before job success. Download verifies artifact digest/size and requires authenticated current scope plus a 256-bit, hash-only, five-minute, single-use grant. No public/static artifact URL.
+- Limits: 50,000 rows, 20 MiB, 64 columns, 16 KiB per text cell, 120 seconds; 2 active jobs per tenant, one bounded worker in current single-process topology. Exceeded limits fail explicitly without partial-success output.
+- Artifact retention 24 hours; job metadata/grants cleaned after 30 days. Audit records are append-only and retained until a separate audit-retention policy is approved. Orphan temp/artifact cleanup is implemented.
+- Download/job metadata exposes purpose, schema version, warehouse scope, active-products-only archive policy and field manifest; download response carries corresponding X-Export metadata headers.
+- Formula/control prefix neutralization and correct CSV quoting; totals only cover exported warehouse scope.
+- Director-only tenant-scoped export audit read. Denied/requested/started/succeeded/failed/cancelled/grant-issued/downloaded/expired lifecycle events are recorded.
+- Browser session-isolation test was adapted to exercise async job → grant → delayed file download; synthetic Manager remains unable to export.
+- SPEC-015 AT-038/039 now reference canonical F-IMPORT (not invalid F-CSV), as specified by SPEC-016.
+
+#### Files changed (12, all existing)
+
+server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; src/api.ts; src/components/CatalogView.tsx; server/auth.integration.test.ts; server/store.test.ts; e2e/session-isolation.spec.ts; docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md; docs/PROJECT_EXECUTION_STATE.md. No new documents.
+
+#### Verified CI #1234 / run 47814634731
+
+- Exact code head: bb49354c671c6de66bd0be69f00319ae06b959df.
+- TypeScript check: SUCCESS.
+- Server/store tests: SUCCESS (132 store assertions; HTTP auth integration SUCCESS, including multi-process initial-setup race and multi-process login rate-limit).
+- Browser acceptance: 7/7 SUCCESS.
+- Production build: SUCCESS.
+- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16055899190, SHA-256 2b584b45d736f2dd8241bac7c3e28e44a5a6bd75767ce20d48b0bb30331f85e9.
+- This is repository CI evidence only, not a production deployment or external security certification.
+
+#### Latest-head verification CI #1239 / run 47815717410
+
+- Exact PR head: b5d3bb012bd26c20e88e5db6f9102e704557d9ab.
+- TypeScript check: SUCCESS.
+- Server/store tests: SUCCESS, including the full asynchronous export HTTP flow, >10,000-row paginated/streamed export, idempotency, append-only audit, formula neutralization, no business-state side effects, tenant isolation and Warehousekeeper scope.
+- Browser acceptance: 7/7 SUCCESS, including the adapted stale-download/session-isolation test.
+- Production build: SUCCESS.
+- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16058535165, SHA-256 6525efe502f6f722e2d6be8405636952a31ac639f847d5b32c0637205160f71b, expires 2026-12-21T12:02:52Z.
+- PR #28 remains open and unmerged. Separate owner approval is still required before merge.
+
+#### Remaining gates
+
+1. No further implementation task remains inside the approved W1-CSV-EXPORT-ACL-01 package; latest-head CI #1239 is green.
+2. Keep PR #28 unmerged until separate explicit owner approval for that exact PR.
+3. Do not deploy or use Warehousekeeper access operationally until the separate POST /api/stock/adjust active warehouse-grant enforcement blocker is closed and all applicable release gates are verified.
+4. No AC/AT statuses are promoted; no Wave 1 exit, full CSV requirements closure, production clearance, production DB or deployment is claimed.

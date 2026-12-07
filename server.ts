@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
 import {
   ROLE_DEFINITIONS,
   type AuthSessionResponse,
@@ -13,7 +15,7 @@ import {
   type ServerIdentityContext,
   type WarehouseId,
 } from './shared/types.ts';
-import { serializeCatalogCsv } from './server/csvParser.ts';
+import { iterateCatalogCsvLines, iterateWarehousekeeperCsvLines } from './server/csvParser.ts';
 import { HttpError, LEGACY_TENANT_ID, runWithTenantScope, warehouseStore } from './server/store.ts';
 
 interface AuthenticatedRequest extends Request {
@@ -215,10 +217,262 @@ function buildSessionPayload(params: {
   };
 }
 
+
+const EXPORT_MAX_ROWS = 50_000;
+const EXPORT_MAX_BYTES = 20 * 1024 * 1024;
+const EXPORT_MAX_COLUMNS = 64;
+const EXPORT_MAX_CELL_BYTES = 16 * 1024;
+const EXPORT_MAX_RUNTIME_MS = 120_000;
+const EXPORT_STORAGE_DIR = path.resolve(
+  process.env.EXPORT_STORAGE_DIR || path.join(os.homedir(), '.opticstock', 'private-exports'),
+);
+let exportWorkerBusy = false;
+let exportWorkerTimer: ReturnType<typeof setInterval> | null = null;
+let exportCleanupTimer: ReturnType<typeof setInterval> | null = null;
+
+function ensurePrivateExportDirectory(): void {
+  const relative = path.relative(path.resolve(process.cwd()), EXPORT_STORAGE_DIR);
+  if (!relative.startsWith('..') && !path.isAbsolute(relative)) {
+    throw new Error('EXPORT_STORAGE_DIR must be outside the application repository');
+  }
+  fs.mkdirSync(EXPORT_STORAGE_DIR, { recursive: true, mode: 0o700 });
+  const storageStat = fs.lstatSync(EXPORT_STORAGE_DIR);
+  if (storageStat.isSymbolicLink() || !storageStat.isDirectory()) throw new Error('Export storage must be a real private directory');
+  try { fs.chmodSync(EXPORT_STORAGE_DIR, 0o700); } catch { /* platform may not support POSIX modes */ }
+}
+
+function safeExportJobDto(row: Record<string, unknown>) {
+  const warehouseIds = JSON.parse(String(row.warehouse_ids_json ?? '[]')) as string[];
+  const operational = row.export_kind === 'warehouse_operational';
+  return {
+    jobId: row.job_id,
+    state: row.state,
+    progress: { processed: row.progress_processed ?? 0, total: row.progress_total ?? 0 },
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    expiresAt: row.expires_at,
+    rowCount: row.row_count,
+    byteSize: row.byte_size,
+    errorCode: row.error_code,
+    schemaVersion: row.schema_version,
+    purpose: operational ? 'read-only warehouse operations' : 'authorized tenant catalogue',
+    exportKind: row.export_kind,
+    warehouseIds,
+    archivePolicy: 'active-products-only',
+    fields: operational
+      ? ['sku', 'name', 'category', 'subcategory', 'minStock', 'grantedWarehouse.stock', 'grantedWarehouse.transit', 'grantedWarehouse.reserve']
+      : ['sku', 'name', 'category', 'subcategory', 'pricesUsd.*', 'selectedWarehouse.stock', 'selectedWarehouse.transit', 'selectedWarehouse.reserve'],
+  };
+}
+
+function writeCsvLinesToFile(
+  filePath: string,
+  lines: Iterable<string>,
+  deadline: number,
+  onProgress?: (processed: number) => void,
+): { rowCount: number; byteSize: number; sha256: string } {
+  const fd = fs.openSync(filePath, 'wx', 0o600);
+  const hash = crypto.createHash('sha256');
+  let byteSize = 0;
+  let lineIndex = 0;
+  let rowCount = 0;
+  const writeChunk = (value: string) => {
+    const buffer = Buffer.from(value, 'utf8');
+    if (byteSize + buffer.length > EXPORT_MAX_BYTES) throw new Error('RESOURCE_LIMIT');
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += fs.writeSync(fd, buffer, offset, buffer.length - offset);
+    }
+    hash.update(buffer);
+    byteSize += buffer.length;
+  };
+  try {
+    writeChunk('\uFEFF');
+    for (const line of lines) {
+      if (Date.now() > deadline) throw new Error('RESOURCE_LIMIT');
+      if (lineIndex > 0) {
+        writeChunk('\r\n');
+        rowCount += 1;
+        if (rowCount > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        if (rowCount % 500 === 0) onProgress?.(rowCount);
+      }
+      writeChunk(line);
+      lineIndex += 1;
+    }
+    if (lineIndex === 0) throw new Error('EMPTY_EXPORT');
+    onProgress?.(rowCount);
+    fs.fsyncSync(fd);
+    return { rowCount, byteSize, sha256: hash.digest('hex') };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+async function processNextCatalogExport(): Promise<void> {
+  if (exportWorkerBusy) return;
+  exportWorkerBusy = true;
+  let tempPath = '';
+  let finalPath = '';
+  let claimed: Record<string, unknown> | null = null;
+  try {
+    claimed = warehouseStore.claimNextCatalogExportJob();
+    if (!claimed) return;
+    const jobId = String(claimed.job_id);
+    const tenantId = String(claimed.tenant_id);
+    const membershipId = String(claimed.requester_membership_id);
+    const role = String(claimed.requester_role);
+    const warehouseIds = JSON.parse(String(claimed.warehouse_ids_json)) as string[];
+    const filters = JSON.parse(String(claimed.filters_json)) as { search?: string; category?: string };
+    const started = Date.now();
+
+    ensurePrivateExportDirectory();
+    const storageKey = crypto.randomUUID();
+    tempPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.tmp');
+    finalPath = path.join(EXPORT_STORAGE_DIR, storageKey + '.csv');
+
+    let expectedRowCount = 0;
+    const output = runWithTenantScope(tenantId, () => {
+      warehouseStore.assertCatalogExportRequester(membershipId, role);
+      const checkCells = (products: Array<{ sku: string; name: string; category: string; subcategory: string }>,
+        warehouses: Array<{ shortName: string }>) => {
+        const cells = products.flatMap((p) => [p.sku, p.name, p.category, p.subcategory]);
+        cells.push(...warehouses.map((w) => w.shortName));
+        if (cells.some((cell) => Buffer.byteLength(String(cell ?? ''), 'utf8') > EXPORT_MAX_CELL_BYTES)) {
+          throw new Error('RESOURCE_LIMIT');
+        }
+      };
+      if (role === 'admin') {
+        const warehouses = warehouseStore.listWarehouses()
+          .filter((w) => w.isActive && warehouseIds.includes(w.id));
+        if (warehouses.length !== warehouseIds.length) throw new Error('EXPORT_SCOPE_REVOKED');
+        const firstPage = warehouseStore.queryProductsPaginated({
+          page: 1, limit: 200, search: filters.search, category: filters.category,
+        });
+        if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        expectedRowCount = firstPage.total;
+        const columnCount = 12 + warehouses.length;
+        if (columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
+        warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, firstPage.total);
+        const lines = function* (): Iterable<string> {
+          const totalPages = Math.max(1, firstPage.totalPages);
+          for (let page = 1; page <= totalPages; page += 1) {
+            const result = page === 1 ? firstPage : warehouseStore.queryProductsPaginated({
+              page, limit: 200, search: filters.search, category: filters.category,
+            });
+            if (result.total !== firstPage.total) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
+            checkCells(result.items, warehouses);
+            let firstLine = true;
+            for (const line of iterateCatalogCsvLines(result.items, warehouses)) {
+              if (page > 1 && firstLine) { firstLine = false; continue; }
+              firstLine = false;
+              yield line;
+            }
+          }
+        };
+        return writeCsvLinesToFile(tempPath, lines(), started + EXPORT_MAX_RUNTIME_MS,
+          (processed) => warehouseStore.updateCatalogExportProgress(tenantId, jobId, processed, firstPage.total));
+      }
+      if (role === 'storekeeper') {
+        const warehouses = warehouseStore.listWarehousekeeperWarehouses(membershipId)
+          .filter((w) => warehouseIds.includes(w.id));
+        const firstPage = warehouseStore.queryWarehousekeeperExportPage({
+          membershipId, warehouseIds, filters, page: 1, limit: 200,
+        });
+        if (firstPage.total > EXPORT_MAX_ROWS) throw new Error('RESOURCE_LIMIT');
+        expectedRowCount = firstPage.total;
+        const columnCount = 8 + warehouses.length * 3;
+        if (columnCount > EXPORT_MAX_COLUMNS) throw new Error('RESOURCE_LIMIT');
+        warehouseStore.updateCatalogExportProgress(tenantId, jobId, 0, firstPage.total);
+        const lines = function* (): Iterable<string> {
+          const totalPages = Math.max(1, firstPage.totalPages);
+          for (let page = 1; page <= totalPages; page += 1) {
+            const result = page === 1 ? firstPage : warehouseStore.queryWarehousekeeperExportPage({
+              membershipId, warehouseIds, filters, page, limit: 200,
+            });
+            if (result.total !== firstPage.total) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
+            checkCells(result.items, warehouses);
+            let firstLine = true;
+            for (const line of iterateWarehousekeeperCsvLines(result.items, warehouses)) {
+              if (page > 1 && firstLine) { firstLine = false; continue; }
+              firstLine = false;
+              yield line;
+            }
+          }
+        };
+        return writeCsvLinesToFile(tempPath, lines(), started + EXPORT_MAX_RUNTIME_MS,
+          (processed) => warehouseStore.updateCatalogExportProgress(tenantId, jobId, processed, firstPage.total));
+      }
+      throw new Error('EXPORT_ROLE_DENIED');
+    });
+
+    const rowCount = output.rowCount;
+    if (rowCount !== expectedRowCount) throw new Error('EXPORT_ROW_COUNT_MISMATCH');
+    fs.renameSync(tempPath, finalPath);
+    try { fs.chmodSync(finalPath, 0o600); } catch { /* platform may not support POSIX modes */ }
+
+    const completed = warehouseStore.completeCatalogExportJob({
+      tenantId, jobId, storageKey, rowCount, byteSize: output.byteSize, sha256: output.sha256,
+    });
+    if (!completed) { fs.rmSync(finalPath, { force: true }); }
+    tempPath = '';
+    finalPath = '';
+  } catch (error) {
+    if (tempPath) { try { fs.rmSync(tempPath, { force: true }); } catch { /* best effort */ } }
+    if (finalPath) { try { fs.rmSync(finalPath, { force: true }); } catch { /* best effort */ } }
+    if (claimed) {
+      const code = error instanceof HttpError && error.status === 403
+        ? 'EXPORT_SCOPE_REVOKED'
+        : error instanceof Error && ['RESOURCE_LIMIT', 'EXPORT_ROLE_DENIED', 'EXPORT_SCOPE_REVOKED'].includes(error.message)
+          ? error.message : 'EXPORT_PROCESSING_FAILED';
+      warehouseStore.failCatalogExportJob(String(claimed.tenant_id), String(claimed.job_id), code);
+    }
+  } finally {
+    exportWorkerBusy = false;
+  }
+}
+
+function startCatalogExportWorkers(): void {
+  ensurePrivateExportDirectory();
+  warehouseStore.recoverInterruptedCatalogExportJobs();
+  if (!exportWorkerTimer) {
+    exportWorkerTimer = setInterval(() => { void processNextCatalogExport(); }, 500);
+    exportWorkerTimer.unref?.();
+  }
+  if (!exportCleanupTimer) {
+    exportCleanupTimer = setInterval(() => {
+      const tenantIds = warehouseStore.listCatalogExportTenantIds();
+      for (const tenantId of tenantIds) {
+        const keys = runWithTenantScope(tenantId, () => warehouseStore.expireCatalogExportJobs());
+        for (const key of keys) {
+          try { fs.rmSync(path.join(EXPORT_STORAGE_DIR, path.basename(key) + '.csv'), { force: true }); }
+          catch { /* cleanup is retried on the next sweep */ }
+        }
+      }
+      const retainedKeys = new Set(warehouseStore.listCatalogExportStorageKeys());
+      for (const name of fs.readdirSync(EXPORT_STORAGE_DIR)) {
+        const fullPath = path.join(EXPORT_STORAGE_DIR, name);
+        try {
+          const stat = fs.lstatSync(fullPath);
+          if (stat.isSymbolicLink() || !stat.isFile()) continue;
+          if (name.endsWith('.csv') && !retainedKeys.has(name.slice(0, -4))) {
+            fs.rmSync(fullPath, { force: true });
+          } else if (name.endsWith('.tmp') && Date.now() - stat.mtimeMs > 5 * 60 * 1000) {
+            fs.rmSync(fullPath, { force: true });
+          }
+        } catch { /* orphan cleanup is retried on the next sweep */ }
+      }
+    }, 60_000);
+    exportCleanupTimer.unref?.();
+  }
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '5mb' }));
+
+  startCatalogExportWorkers();
 
   // Initial FX sync on startup (non-blocking if offline)
   runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.syncFxRate(false)).catch(() => undefined);
@@ -1126,18 +1380,156 @@ async function startServer(): Promise<void> {
     },
   );
 
-  // CSV Export & Import
-  app.get('/api/csv/export', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    if (req.auth!.role === 'storekeeper') {
-      res.status(403).json({ error: 'Экспорт коммерческого каталога кладовщику запрещён' });
-      return;
-    }
-    const activeWarehouses = warehouseStore.listWarehouses().filter((w) => w.isActive);
-    const csv = serializeCatalogCsv(warehouseStore.getProducts(), activeWarehouses);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="opticstock-export.csv"');
-    res.send(csv);
+
+  // Async CSV export jobs. Legacy synchronous route is intentionally disabled.
+  app.get('/api/csv/export', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
+    res.status(410).json({ error: 'Синхронный экспорт отключён; создайте асинхронное задание', code: 'ASYNC_EXPORT_REQUIRED' });
   });
+
+  app.get('/api/csv/exports/audit', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    if (req.auth!.role !== 'admin') { res.status(403).json({ error: 'Доступ к аудиту экспорта только у Руководителя' }); return; }
+    res.json(warehouseStore.listCatalogExportAudit(Number(req.query.limit) || 100));
+  });
+
+  app.post('/api/csv/exports', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const role = req.auth!.role;
+    if (!req.auth!.permissions.canExportCsv || (role !== 'admin' && role !== 'storekeeper')) {
+      warehouseStore.recordDeniedCatalogExport({
+        actorMembershipId: req.auth!.membershipId, actorRole: role, reason: 'ROLE_FORBIDDEN',
+      });
+      res.status(403).json({ error: 'Экспорт для этой роли запрещён', code: 'EXPORT_FORBIDDEN' }); return;
+    }
+    const body = req.body as { operationId?: unknown; warehouseIds?: unknown; search?: unknown; category?: unknown };
+    if (typeof body.operationId !== 'string' || body.operationId.length < 16 || body.operationId.length > 128) {
+      res.status(400).json({ error: 'Требуется корректный operationId', code: 'INVALID_OPERATION_ID' }); return;
+    }
+    if (body.warehouseIds !== undefined && (!Array.isArray(body.warehouseIds) ||
+      body.warehouseIds.length > 64 || body.warehouseIds.some((id) => typeof id !== 'string' || id.length > 128))) {
+      res.status(400).json({ error: 'Некорректный список складов' }); return;
+    }
+    const filters = {
+      search: typeof body.search === 'string' ? body.search.slice(0, 200) : '',
+      category: typeof body.category === 'string' ? body.category.slice(0, 120) : '',
+    };
+    const requestedWarehouseIds = body.warehouseIds as string[] | undefined;
+    const canonical = JSON.stringify({ role, filters, warehouseIds: requestedWarehouseIds ? [...new Set(requestedWarehouseIds)].sort() : null });
+    const payloadHash = crypto.createHash('sha256').update(canonical).digest('hex');
+    try {
+      const job = warehouseStore.createCatalogExportJob({
+        jobId: crypto.randomUUID(), requesterMembershipId: req.auth!.membershipId,
+        requesterRole: role, operationId: body.operationId, payloadHash, filters, requestedWarehouseIds,
+      });
+      res.setHeader('Location', '/api/csv/exports/' + String(job.job_id));
+      res.status(202).json(safeExportJobDto(job));
+    } catch (error) {
+      if (error instanceof HttpError) {
+        if (error.status === 403) warehouseStore.recordDeniedCatalogExport({
+          actorMembershipId: req.auth!.membershipId, actorRole: role,
+          requestedWarehouseIds, filters, reason: 'SCOPE_FORBIDDEN',
+        });
+        res.status(error.status).json({ error: error.message }); return;
+      }
+      throw error;
+    }
+  });
+
+  app.get('/api/csv/exports/:jobId', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const job = warehouseStore.getCatalogExportJob(String(req.params.jobId), req.auth!.membershipId, req.auth!.role);
+      if (!job) { res.status(404).json({ error: 'Задание экспорта не найдено' }); return; }
+      res.json(safeExportJobDto(job));
+    } catch (error) {
+      if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+      throw error;
+    }
+  });
+
+  app.post('/api/csv/exports/:jobId/cancel', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const cancelled = warehouseStore.cancelCatalogExportJob(String(req.params.jobId), req.auth!.membershipId, req.auth!.role);
+      if (!cancelled) { res.status(409).json({ error: 'Задание уже завершено или недоступно' }); return; }
+      res.json({ ok: true, state: 'cancelled' });
+    } catch (error) {
+      if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+      throw error;
+    }
+  });
+
+  app.post('/api/csv/exports/:jobId/download-grant', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const job = warehouseStore.getCatalogExportJob(String(req.params.jobId), req.auth!.membershipId, req.auth!.role);
+      if (!job || job.state !== 'succeeded') { res.status(409).json({ error: 'Файл экспорта недоступен' }); return; }
+      if (!req.auth!.permissions.canExportCsv || (req.auth!.role !== 'admin' && req.auth!.role !== job.requester_role)) {
+        res.status(403).json({ error: 'Текущая роль больше не имеет права на этот экспорт' }); return;
+      }
+      const jobWarehouses = JSON.parse(String(job.warehouse_ids_json)) as string[];
+      const currentWarehouses = req.auth!.role === 'storekeeper'
+        ? warehouseStore.listWarehousekeeperWarehouses(req.auth!.membershipId).map((w) => w.id)
+        : warehouseStore.listWarehouses().filter((w) => w.isActive).map((w) => w.id);
+      if (jobWarehouses.some((id) => !currentWarehouses.includes(id))) {
+        res.status(403).json({ error: 'Права на склад изменились; задание больше недоступно' }); return;
+      }
+      const grant = crypto.randomBytes(32).toString('base64url');
+      const grantHash = crypto.createHash('sha256').update(grant).digest('hex');
+      const issued = warehouseStore.issueCatalogExportGrant({
+        jobId: String(req.params.jobId), membershipId: req.auth!.membershipId,
+        role: req.auth!.role, grantHash,
+      });
+      res.json({ grant, expiresAt: issued.expiresAt });
+    } catch (error) {
+      if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+      throw error;
+    }
+  });
+
+  app.get('/api/csv/exports/:jobId/file', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const grant = req.get('X-Export-Grant') ?? '';
+    if (!grant || grant.length > 128) { res.status(403).json({ error: 'Недействительный grant' }); return; }
+    try {
+      const job = warehouseStore.getCatalogExportJob(String(req.params.jobId), req.auth!.membershipId, req.auth!.role);
+      if (!job || job.state !== 'succeeded') { res.status(404).json({ error: 'Файл экспорта не найден' }); return; }
+      if (!req.auth!.permissions.canExportCsv || (req.auth!.role !== 'admin' && req.auth!.role !== job.requester_role)) {
+        res.status(403).json({ error: 'Текущая роль больше не имеет права на этот экспорт' }); return;
+      }
+      const jobWarehouses = JSON.parse(String(job.warehouse_ids_json)) as string[];
+      const currentWarehouses = req.auth!.role === 'storekeeper'
+        ? warehouseStore.listWarehousekeeperWarehouses(req.auth!.membershipId).map((w) => w.id)
+        : warehouseStore.listWarehouses().filter((w) => w.isActive).map((w) => w.id);
+      if (jobWarehouses.some((id) => !currentWarehouses.includes(id))) {
+        res.status(403).json({ error: 'Права на склад изменились; скачивание запрещено' }); return;
+      }
+      const grantHash = crypto.createHash('sha256').update(grant).digest('hex');
+      const consumed = warehouseStore.consumeCatalogExportGrant({
+        jobId: String(req.params.jobId), membershipId: req.auth!.membershipId, actorRole: req.auth!.role, grantHash,
+      });
+      if (!consumed || typeof consumed.storage_key !== 'string') {
+        res.status(403).json({ error: 'Grant истёк, уже использован или отозван' }); return;
+      }
+      const filePath = path.join(EXPORT_STORAGE_DIR, path.basename(consumed.storage_key) + '.csv');
+      if (!fs.existsSync(filePath)) { res.status(410).json({ error: 'Файл экспорта отсутствует' }); return; }
+      const fileStat = fs.lstatSync(filePath);
+      if (!fileStat.isFile() || fileStat.isSymbolicLink()) { res.status(410).json({ error: 'Файл экспорта имеет недопустимый тип' }); return; }
+      const data = fs.readFileSync(filePath);
+      if (data.length !== Number(consumed.byte_size) ||
+        crypto.createHash('sha256').update(data).digest('hex') !== String(consumed.sha256)) {
+        res.status(410).json({ error: 'Контрольная сумма файла экспорта не совпадает' }); return;
+      }
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Length', String(data.length));
+      res.setHeader('X-Export-Schema-Version', String(job.schema_version));
+      res.setHeader('X-Export-Purpose', String(job.export_kind));
+      res.setHeader('X-Export-Warehouse-Scope', String(job.warehouse_ids_json));
+      res.setHeader('X-Export-Archive-Policy', 'active-products-only');
+      res.setHeader('X-Export-Fields', job.export_kind === 'warehouse_operational' ? 'sku,name,category,subcategory,minStock,warehouse-stock,warehouse-transit,warehouse-reserve' : 'sku,name,category,subcategory,prices,warehouse-stock,warehouse-transit,warehouse-reserve');
+      res.setHeader('Content-Disposition', 'attachment; filename="opticstock-export-' + (job.export_kind === 'warehouse_operational' ? 'operational-' : 'catalog-') + new Date().toISOString().slice(0, 10) + '.csv"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(data);
+    } catch (error) {
+      if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+      throw error;
+    }
+  });
+
 
   app.post(
     '/api/csv/preview',

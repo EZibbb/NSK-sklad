@@ -952,6 +952,52 @@ const MIGRATIONS: Migration[] = [
       if ((db.pragma('foreign_key_check') as unknown[]).length > 0) throw new Error('0011 warehouse_grants foreign_key_check failed');
     },
   },
+  {
+    id: '0012_async_catalog_exports',
+    sql: `
+      CREATE TABLE export_jobs (
+        job_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, requester_membership_id TEXT NOT NULL,
+        requester_role TEXT NOT NULL CHECK (requester_role IN ('admin', 'storekeeper')),
+        export_kind TEXT NOT NULL CHECK (export_kind IN ('catalog_full', 'warehouse_operational')),
+        filters_json TEXT NOT NULL, warehouse_ids_json TEXT NOT NULL, schema_version TEXT NOT NULL,
+        operation_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'succeeded', 'failed', 'cancelled', 'expired')),
+        attempt_count INTEGER NOT NULL DEFAULT 0, progress_processed INTEGER NOT NULL DEFAULT 0,
+        progress_total INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        started_at TEXT, finished_at TEXT, expires_at TEXT, lease_until TEXT,
+        row_count INTEGER, byte_size INTEGER, sha256 TEXT, storage_key TEXT, error_code TEXT,
+        UNIQUE (tenant_id, requester_membership_id, operation_id), UNIQUE (tenant_id, job_id),
+        FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+        FOREIGN KEY (tenant_id, requester_membership_id) REFERENCES memberships(tenant_id, membership_id)
+      );
+      CREATE INDEX idx_export_jobs_queue ON export_jobs(state, created_at);
+      CREATE INDEX idx_export_jobs_tenant_requester ON export_jobs(tenant_id, requester_membership_id, created_at DESC);
+      CREATE INDEX idx_export_jobs_expiry ON export_jobs(expires_at);
+      CREATE TABLE export_download_grants (
+        grant_hash TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, job_id TEXT NOT NULL, membership_id TEXT NOT NULL,
+        artifact_sha256 TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+        consumed_at TEXT, revoked_at TEXT,
+        FOREIGN KEY (tenant_id, job_id) REFERENCES export_jobs(tenant_id, job_id),
+        FOREIGN KEY (tenant_id, membership_id) REFERENCES memberships(tenant_id, membership_id)
+      );
+      CREATE INDEX idx_export_download_grants_job ON export_download_grants(tenant_id, job_id, expires_at);
+      CREATE TABLE export_audit (
+        audit_id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, job_id TEXT,
+        actor_membership_id TEXT, actor_role TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (event_type IN ('requested', 'denied', 'started', 'succeeded', 'failed', 'cancelled', 'grant_issued', 'downloaded', 'expired', 'cleanup_failed')),
+        export_kind TEXT NOT NULL, warehouse_scope_json TEXT NOT NULL, filters_json TEXT NOT NULL,
+        schema_version TEXT NOT NULL, row_count INTEGER, byte_size INTEGER, outcome TEXT NOT NULL, created_at TEXT NOT NULL,
+        FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+        FOREIGN KEY (tenant_id, actor_membership_id) REFERENCES memberships(tenant_id, membership_id)
+      );
+      CREATE TRIGGER export_audit_no_update BEFORE UPDATE ON export_audit
+        BEGIN SELECT RAISE(ABORT, 'export_audit is append-only'); END;
+      CREATE TRIGGER export_audit_no_delete BEFORE DELETE ON export_audit
+        BEGIN SELECT RAISE(ABORT, 'export_audit is append-only'); END;
+      CREATE INDEX idx_export_audit_tenant_created ON export_audit(tenant_id, created_at DESC);
+      CREATE INDEX idx_export_audit_job ON export_audit(tenant_id, job_id, created_at);
+    `,
+  },
 ]; 
 
 export function openDatabase(dbPath?: string): SqliteDb {

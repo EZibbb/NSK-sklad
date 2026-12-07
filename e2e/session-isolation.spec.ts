@@ -9,12 +9,12 @@ const rolePermissions = {
   admin: {
     canViewCatalog: true, canReserve: true, canFulfillReserve: true, canTransfer: true,
     canAdjustStock: true, canEditPrices: true, canEditProducts: true, canManageFx: true,
-    canImportCsv: true, canManageWarehouses: true, canManageTeam: true,
+    canImportCsv: true, canExportCsv: true, canManageWarehouses: true, canManageTeam: true,
   },
   manager: {
     canViewCatalog: true, canReserve: true, canFulfillReserve: false, canTransfer: false,
     canAdjustStock: false, canEditPrices: false, canEditProducts: false, canManageFx: false,
-    canImportCsv: false, canManageWarehouses: false, canManageTeam: false,
+    canImportCsv: false, canExportCsv: false, canManageWarehouses: false, canManageTeam: false,
   },
 };
 
@@ -145,7 +145,29 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'reserve-b', status: 'active' }) });
   });
 
-  await page.route('**/api/csv/export', async (route: Route) => {
+  await page.route('**/api/csv/exports', async (route: Route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 202, contentType: 'application/json',
+        body: JSON.stringify({ jobId: 'export-job-a', state: 'queued' }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route('**/api/csv/exports/export-job-a', async (route: Route) => {
+    await route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ jobId: 'export-job-a', state: 'succeeded' }),
+    });
+  });
+  await page.route('**/api/csv/exports/export-job-a/download-grant', async (route: Route) => {
+    await route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ grant: 'synthetic-one-time-export-grant' }),
+    });
+  });
+  await page.route('**/api/csv/exports/export-job-a/file', async (route: Route) => {
     if (route.request().headers().authorization === 'Bearer synthetic-token-a') {
       markExportStarted();
       await exportGate;

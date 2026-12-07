@@ -37,6 +37,7 @@ export interface RolePermissions {
   canEditProducts: boolean;
   canManageFx: boolean;
   canImportCsv: boolean;
+  canExportCsv: boolean;
   canManageWarehouses: boolean;
   canManageWarehouseGrants: boolean;
   canManageTeam: boolean;
@@ -66,6 +67,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: false,
       canManageFx: false,
       canImportCsv: false,
+      canExportCsv: false,
       canManageWarehouses: false,
       canManageWarehouseGrants: false,
       canManageTeam: false,
@@ -86,6 +88,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: false,
       canManageFx: false,
       canImportCsv: false,
+      canExportCsv: true,
       canManageWarehouses: false,
       canManageWarehouseGrants: false,
       canManageTeam: false,
@@ -106,6 +109,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: true,
       canManageFx: true,
       canImportCsv: true,
+      canExportCsv: true,
       canManageWarehouses: true,
       canManageWarehouseGrants: true,
       canManageTeam: true,

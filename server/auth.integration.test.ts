@@ -14,6 +14,7 @@ import net from 'node:net';
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opticstock-auth-http-'));
 const dbPath = path.join(tempDir, 'auth-test.sqlite');
+const exportDir = path.join(tempDir, 'private-exports');
 const raceDbPath = path.join(tempDir, 'initial-setup-race.sqlite');
 const raceBarrierDir = path.join(tempDir, 'initial-setup-race-barrier');
 fs.mkdirSync(raceBarrierDir);
@@ -50,6 +51,7 @@ const child = spawn(
     env: {
       ...process.env,
       DB_PATH: dbPath,
+      EXPORT_STORAGE_DIR: exportDir,
       PORT: String(port),
       OPTICSTOCK_API_ONLY: '1',
       NODE_ENV: 'test',
@@ -83,7 +85,7 @@ async function waitForServer(): Promise<void> {
 async function requestAt(
   targetBaseUrl: string,
   route: string,
-  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string; forwardedFor?: string } = {},
+  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string; forwardedFor?: string; exportGrant?: string } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -92,6 +94,7 @@ async function requestAt(
   if (options.requestedWith) headers['X-Requested-With'] = 'OpticStock';
   if (options.origin) headers.Origin = options.origin;
   if (options.forwardedFor) headers['X-Forwarded-For'] = options.forwardedFor;
+  if (options.exportGrant) headers['X-Export-Grant'] = options.exportGrant;
   return fetch(`${targetBaseUrl}${route}`, {
     method: options.method ?? 'GET',
     headers,
@@ -101,9 +104,25 @@ async function requestAt(
 
 async function request(
   route: string,
-  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string; forwardedFor?: string } = {},
+  options: { method?: string; token?: string; cookie?: string; body?: unknown; requestedWith?: boolean; origin?: string; forwardedFor?: string; exportGrant?: string } = {},
 ): Promise<Response> {
   return requestAt(baseUrl, route, options);
+}
+
+
+async function waitForExportJob(token: string, jobId: string): Promise<Record<string, unknown>> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const response = await request('/api/csv/exports/' + encodeURIComponent(jobId), { token });
+    assert.equal(response.status, 200, 'requester can observe their own export job');
+    const job = await response.json() as Record<string, unknown>;
+    if (job.state === 'succeeded') return job;
+    if (['failed', 'cancelled', 'expired'].includes(String(job.state))) {
+      throw new Error('Export job failed: ' + JSON.stringify(job));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('Export job did not finish before integration test timeout');
 }
 
 async function runMultiprocessLoginRateLimitTest(): Promise<void> {
@@ -653,13 +672,125 @@ async function run(): Promise<void> {
   assert.deepEqual(tenantBBootstrapPayload.accounts.map((account) => account.id), ['membership-tenant-b-director'],
     'authenticated bootstrap resolves account hints inside the session tenant');
 
-  const tenantACsv = await request('/api/csv/export?tenantId=tenant-b', { token: directorSession.token });
-  assert.equal(tenantACsv.status, 200);
-  const tenantACsvText = await tenantACsv.text();
-  assert.ok(tenantACsvText.includes('HTTP-TENANT-A-ONLY'));
-  assert.ok(!tenantACsvText.includes('HTTP-TENANT-B-ONLY'));
+  const exportSeedDb = new Database(dbPath);
+  const insertLargeProduct = exportSeedDb.prepare(`
+    INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory, updated_at)
+    VALUES (?, 'tenant-legacy-default', ?, ?, 'Bulk test', '', 'Async export', '2026-12-07T00:00:00.000Z')
+  `);
+  const seedLargeProducts = exportSeedDb.transaction(() => {
+    for (let index = 0; index < 10_001; index += 1) {
+      insertLargeProduct.run('async-export-' + index, 'ASYNC-EXPORT-' + index, 'Async export row ' + index);
+    }
+    insertLargeProduct.run('async-export-formula', 'ASYNC-EXPORT-FORMULA', '=1+1');
+  });
+  seedLargeProducts();
+  const businessCountsBeforeExport = {
+    products: (exportSeedDb.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    stock: (exportSeedDb.prepare("SELECT COUNT(*) AS c FROM stock_levels WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    ledger: (exportSeedDb.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+  };
+  exportSeedDb.close();
 
-  const tenantBCsv = await request('/api/csv/export?tenantId=tenant-legacy-default', { token: tenantBSession.token });
+  const legacySyncExport = await request('/api/csv/export?tenantId=tenant-b', { token: directorSession.token });
+  assert.equal(legacySyncExport.status, 410, 'legacy synchronous export is disabled');
+
+  const managerExport = await request('/api/csv/exports', {
+    method: 'POST', token: managerSession.token, body: { operationId: crypto.randomUUID() },
+  });
+  assert.equal(managerExport.status, 403, 'Manager cannot create a company-wide catalogue export');
+
+  const tenantAOperationId = crypto.randomUUID();
+  const tenantAExportCreate = await request('/api/csv/exports', {
+    method: 'POST', token: directorSession.token, body: { operationId: tenantAOperationId },
+  });
+  assert.equal(tenantAExportCreate.status, 202, 'Director export submission returns an observable job');
+  const tenantAJob = await tenantAExportCreate.json() as { jobId: string };
+  const idempotentRetry = await request('/api/csv/exports', {
+    method: 'POST', token: directorSession.token, body: { operationId: tenantAOperationId },
+  });
+  assert.equal(idempotentRetry.status, 202);
+  assert.equal(((await idempotentRetry.json()) as { jobId: string }).jobId, tenantAJob.jobId,
+    'same operationId and payload returns the same durable job');
+  const conflictingRetry = await request('/api/csv/exports', {
+    method: 'POST', token: directorSession.token,
+    body: { operationId: tenantAOperationId, search: 'different payload' },
+  });
+  assert.equal(conflictingRetry.status, 409, 'same operationId cannot be reused with a different payload');
+
+  const tenantAJobDone = await waitForExportJob(directorSession.token, tenantAJob.jobId);
+  const exportArtifactDb = new Database(dbPath);
+  const exportArtifactRecord = exportArtifactDb.prepare(
+    'SELECT storage_key, byte_size, sha256, state FROM export_jobs WHERE job_id = ?',
+  ).get(tenantAJob.jobId) as { storage_key: string | null; byte_size: number | null; sha256: string | null; state: string };
+  exportArtifactDb.close();
+  assert.ok(exportArtifactRecord.storage_key, 'successful export job stores an opaque artifact key');
+  const expectedArtifactPath = path.join(exportDir, String(exportArtifactRecord.storage_key) + '.csv');
+  assert.ok(fs.existsSync(expectedArtifactPath),
+    'successful export artifact must exist at private storage path: ' + expectedArtifactPath +
+    '; files=' + JSON.stringify(fs.readdirSync(exportDir)));
+
+  assert.equal(tenantAJobDone.state, 'succeeded');
+  assert.ok(Number(tenantAJobDone.rowCount) > 10_000, 'async export completes the full dataset above 10,000 rows');
+  const tenantACrossTenantJob = await request('/api/csv/exports/' + tenantAJob.jobId, { token: tenantBSession.token });
+  assert.equal(tenantACrossTenantJob.status, 404, 'job IDs cannot cross tenant boundaries');
+
+  const grantResponse = await request('/api/csv/exports/' + tenantAJob.jobId + '/download-grant', {
+    method: 'POST', token: directorSession.token,
+  });
+  assert.equal(grantResponse.status, 200, 'authorized Director receives a short-lived download grant');
+  const downloadGrant = await grantResponse.json() as { grant: string };
+  assert.equal(downloadGrant.grant.length, 43, 'grant contains 256 bits of unguessable token material');
+  const tenantACsv = await request('/api/csv/exports/' + tenantAJob.jobId + '/file', {
+    token: directorSession.token, exportGrant: downloadGrant.grant,
+  });
+  const tenantACsvText = await tenantACsv.text();
+  assert.equal(tenantACsv.status, 200, tenantACsvText);
+  assert.ok(tenantACsvText.includes('HTTP-TENANT-A-ONLY'));
+  assert.ok(tenantACsvText.includes('ASYNC-EXPORT-10000'));
+  assert.ok(tenantACsvText.includes("'=1+1"), 'user-controlled formula prefixes are neutralized in the generated file');
+  assert.ok(!tenantACsvText.includes('HTTP-TENANT-B-ONLY'));
+  const replayedDownload = await request('/api/csv/exports/' + tenantAJob.jobId + '/file', {
+    token: directorSession.token, exportGrant: downloadGrant.grant,
+  });
+  assert.equal(replayedDownload.status, 403, 'download grant is single-use');
+  const exportAuditResponse = await request('/api/csv/exports/audit', { token: directorSession.token });
+  assert.equal(exportAuditResponse.status, 200);
+  const exportAudit = await exportAuditResponse.json() as Array<{ event_type: string }>;
+  for (const event of ['requested', 'started', 'succeeded', 'grant_issued', 'downloaded', 'denied']) {
+    assert.ok(exportAudit.some((row) => row.event_type === event), 'export audit records ' + event);
+  }
+  const auditIntegrityDb = new Database(dbPath);
+  assert.throws(
+    () => auditIntegrityDb.prepare("UPDATE export_audit SET outcome = 'tampered' WHERE tenant_id = ?").run('tenant-legacy-default'),
+    /append-only/,
+  );
+  assert.throws(
+    () => auditIntegrityDb.prepare("DELETE FROM export_audit WHERE tenant_id = ?").run('tenant-legacy-default'),
+    /append-only/,
+  );
+  auditIntegrityDb.close();
+
+  const afterExportDb = new Database(dbPath);
+  assert.deepEqual({
+    products: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    stock: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM stock_levels WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    ledger: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+  }, businessCountsBeforeExport, 'export does not mutate product, stock or ledger business state');
+  afterExportDb.close();
+
+  const tenantBExportCreate = await request('/api/csv/exports', {
+    method: 'POST', token: tenantBSession.token, body: { operationId: crypto.randomUUID() },
+  });
+  assert.equal(tenantBExportCreate.status, 202);
+  const tenantBJob = await tenantBExportCreate.json() as { jobId: string };
+  await waitForExportJob(tenantBSession.token, tenantBJob.jobId);
+  const tenantBGrantResponse = await request('/api/csv/exports/' + tenantBJob.jobId + '/download-grant', {
+    method: 'POST', token: tenantBSession.token,
+  });
+  const tenantBGrant = await tenantBGrantResponse.json() as { grant: string };
+  const tenantBCsv = await request('/api/csv/exports/' + tenantBJob.jobId + '/file', {
+    token: tenantBSession.token, exportGrant: tenantBGrant.grant,
+  });
   assert.equal(tenantBCsv.status, 200);
   const tenantBCsvText = await tenantBCsv.text();
   assert.ok(tenantBCsvText.includes('HTTP-TENANT-B-ONLY'));
@@ -874,7 +1005,7 @@ async function run(): Promise<void> {
 
   assert.equal((await request('/api/fx-rate', { token: projectionStorekeeperSession.token })).status, 403);
   assert.equal((await request('/api/ledger', { token: projectionStorekeeperSession.token })).status, 403);
-  assert.equal((await request('/api/csv/export', { token: projectionStorekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/csv/export', { token: projectionStorekeeperSession.token })).status, 410, 'legacy synchronous route is disabled for every role');
   assert.equal((await request('/api/state')).status, 401);
 
   const afterProjectionReads = new Database(dbPath);
@@ -1081,10 +1212,39 @@ async function run(): Promise<void> {
   const storekeeperSession = await storekeeperLogin.json() as {
     token: string;
     role: string;
-    permissions: { canFulfillReserve: boolean };
+    permissions: { canFulfillReserve: boolean; canExportCsv: boolean };
   };
   assert.equal(storekeeperSession.role, 'storekeeper', 'fresh session uses the updated role');
   assert.equal(storekeeperSession.permissions.canFulfillReserve, false, 'Warehousekeeper fulfilment remains denied pending its own grant-backed slice');
+  assert.equal(storekeeperSession.permissions.canExportCsv, true, 'Warehousekeeper receives only the separate operational export capability');
+  const managerRoleWarehouseGrant = await request('/api/warehouse-grants', {
+    method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-manager-1', warehouseId: 'msk', reason: 'HTTP operational export test grant' },
+  });
+  assert.equal(managerRoleWarehouseGrant.status, 201);
+  const unassignedWarehouseExport = await request('/api/csv/exports', {
+    method: 'POST', token: storekeeperSession.token,
+    body: { operationId: crypto.randomUUID(), warehouseIds: ['rov'] },
+  });
+  assert.equal(unassignedWarehouseExport.status, 403, 'Warehousekeeper cannot widen export scope to an unassigned warehouse');
+  const warehousekeeperExportCreate = await request('/api/csv/exports', {
+    method: 'POST', token: storekeeperSession.token, body: { operationId: crypto.randomUUID() },
+  });
+  assert.equal(warehousekeeperExportCreate.status, 202, 'Warehousekeeper can create an operational export from an active grant');
+  const warehousekeeperJob = await warehousekeeperExportCreate.json() as { jobId: string };
+  await waitForExportJob(storekeeperSession.token, warehousekeeperJob.jobId);
+  const warehousekeeperGrantResponse = await request('/api/csv/exports/' + warehousekeeperJob.jobId + '/download-grant', {
+    method: 'POST', token: storekeeperSession.token,
+  });
+  assert.equal(warehousekeeperGrantResponse.status, 200);
+  const warehousekeeperGrant = await warehousekeeperGrantResponse.json() as { grant: string };
+  const warehousekeeperCsvResponse = await request('/api/csv/exports/' + warehousekeeperJob.jobId + '/file', {
+    token: storekeeperSession.token, exportGrant: warehousekeeperGrant.grant,
+  });
+  assert.equal(warehousekeeperCsvResponse.status, 200);
+  const warehousekeeperCsv = await warehousekeeperCsvResponse.text();
+  assert.ok(warehousekeeperCsv.includes('HTTP-TENANT-A-ONLY'));
+  assert.ok(!warehousekeeperCsv.includes('Стоп') && !warehousekeeperCsv.includes('Партнер'), 'Warehousekeeper export omits all commercial price columns');
   const storekeeperFxHistory = await request('/api/fx-rate/history?limit=10', {
     token: storekeeperSession.token,
   });

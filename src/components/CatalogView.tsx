@@ -697,16 +697,18 @@ export function CatalogView({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void onExportCsv()}
-              disabled={exportingCsv}
-              title="Выгрузить актуальный прайс-лист и остатки в CSV"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{exportingCsv ? 'Выгрузка...' : 'Выгрузить CSV'}</span>
-            </button>
+            {permissions.canExportCsv && (
+              <button
+                type="button"
+                onClick={() => void onExportCsv()}
+                disabled={exportingCsv}
+                title="Выгрузить актуальный прайс-лист и остатки в CSV"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{exportingCsv ? 'Выгрузка...' : 'Выгрузить CSV'}</span>
+              </button>
+            )}
               </>
             )}
 
