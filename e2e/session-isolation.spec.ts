@@ -504,11 +504,11 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     mocks.releaseTwoReleaseMutations();
     await mocks.outOfOrderFirstSnapshotStarted;
     await mocks.outOfOrderSecondSnapshotFinished;
-    await expect(page.getByText('A-new private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
 
     mocks.releaseOutOfOrderFirstSnapshot();
     await mocks.outOfOrderFirstSnapshotFinished;
-    await expect(page.getByText('A-new private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('A-old private inventory', { exact: true })).toHaveCount(0);
   });
 
@@ -532,11 +532,11 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     mocks.releaseTwoReleaseMutations();
     await mocks.outOfOrderFirstSnapshotStarted;
     await mocks.outOfOrderSecondSnapshotFinished;
-    await expect(page.getByText('A-new private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
 
     mocks.releaseOutOfOrderFirstSnapshot();
     await mocks.outOfOrderFirstSnapshotFinished;
-    await expect(page.getByText('A-new private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByText('A-new private inventory', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Не удалось загрузить данные склада')).toHaveCount(0);
     await expect(page.getByText('Synthetic stale snapshot failure')).toHaveCount(0);
   });
