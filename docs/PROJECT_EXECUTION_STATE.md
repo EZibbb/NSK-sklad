@@ -2620,3 +2620,16 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - CI #1285 artifact: ID `16096176863`, size 4,092,651 bytes, ZIP SHA-256 `9bd9775e5af6eacdaf224db45bbb63dfb4dfe9c07911235c5d9d54e920bc9a24`, expiry `2026-12-21T19:13:24Z`.
 - PR #32 remains OPEN and unmerged. No app behavior, schema, migration, production data or deployment changed. Task remains IN_PROGRESS; do not count #1284 or #1285 as passing. `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED and full `NEXORA-AT-127` remains DESIGN_COMPLETE_BLOCKED because SPEC-016 is still NOT APPROVED FOR IMPLEMENTATION.
 - Next step: verify the newest CI run against corrected commit `0a0f029f98b5d42564441c1da316ac5f21fb2a9a`; inspect any further browser failures and update this single journal. Merge/deployment remain unauthorized.
+
+
+
+## 5.55. CI #1285 diagnosis and corrected-head verification trigger — 2026-12-07
+
+- Повторно выполнен обязательный цикл по PROJECT_WORK_PROTOCOL.md и PROJECT_EXECUTION_STATE.md; сверены Master Technical Specification v1.0 (OWNER APPROVED), SPEC-002 AC-CR-SYNC-008, SPEC-015 NEXORA-AT-127 и SPEC-016 v0.2 (NOT APPROVED FOR IMPLEMENTATION).
+- Проверен PR #32: OPEN, not merged; head commit c21a5dade1f1a1550c235bfffa352f997b36044e; рабочая ветка work/w1-sync-aux-resource-states-01.
+- Получен полный job summary CI #1285 / run 47899468236 на старом commit 4d4d7bd47756df5f23ee8b9eafb4841321148bcb. TypeScript и server tests SUCCESS; browser acceptance FAILED (11 passed, 1 failed); build SKIPPED. Лог подтверждает тайм-аут на locator с шаблоном /^Движение и аудит\\s/ — это предыдущая ошибочная версия locator.
+- Текущий e2e/session-isolation.spec.ts на head c21a5dade1f1a1550c235bfffa352f997b36044e повторно прочитан; blob SHA 99cc6fa83c5b3cb4b05c4771f17dfeedcc473dc3. Locator в актуальном файле уже исправлен на стабильный prefix /^Движение и аудит/; ошибочный \\s отсутствует.
+- Проверены workflow .github/workflows/ci.yml: CI запускается на pull_request в main и push в main/feature/**; workflow_dispatch не объявлен. Проверки commit c21a5da отсутствуют (0 check runs), а commit-specific PR workflow runs отсутствуют. Следовательно, красный PR status пока относится к старому failed run, а исправленный head ещё не проверен.
+- Для запуска CI на точном исправленном head требуется новый commit в PR branch. Ни merge, ни deployment не выполнялись; main и production data не затронуты.
+- Статус W1-SYNC-AUX-RESOURCE-STATES-01 остаётся IN_PROGRESS; пакет не считается READY_FOR_REVIEW или DONE_VERIFIED. AC-CR-SYNC-008 остаётся NOT_VERIFIED; NEXORA-AT-127 остаётся DESIGN_COMPLETE_BLOCKED.
+- Следующий шаг: создать документальный commit в той же PR branch с этой записью, затем проверить, что GitHub создал новый pull_request CI run на полученный exact commit; проверить TypeScript, server tests, browser acceptance, build и artifact. Если новый run вновь завершится ошибкой — анализировать уже его лог и исправлять только подтверждённую причину.
