@@ -672,6 +672,25 @@ async function run(): Promise<void> {
   assert.deepEqual(tenantBBootstrapPayload.accounts.map((account) => account.id), ['membership-tenant-b-director'],
     'authenticated bootstrap resolves account hints inside the session tenant');
 
+  const exportSeedDb = new Database(dbPath);
+  const insertLargeProduct = exportSeedDb.prepare(`
+    INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory, updated_at)
+    VALUES (?, 'tenant-legacy-default', ?, ?, 'Bulk test', '', 'Async export', '2026-12-07T00:00:00.000Z')
+  `);
+  const seedLargeProducts = exportSeedDb.transaction(() => {
+    for (let index = 0; index < 10_001; index += 1) {
+      insertLargeProduct.run('async-export-' + index, 'ASYNC-EXPORT-' + index, 'Async export row ' + index);
+    }
+    insertLargeProduct.run('async-export-formula', 'ASYNC-EXPORT-FORMULA', '=1+1');
+  });
+  seedLargeProducts();
+  const businessCountsBeforeExport = {
+    products: (exportSeedDb.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    stock: (exportSeedDb.prepare("SELECT COUNT(*) AS c FROM stock_levels WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    ledger: (exportSeedDb.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+  };
+  exportSeedDb.close();
+
   const legacySyncExport = await request('/api/csv/export?tenantId=tenant-b', { token: directorSession.token });
   assert.equal(legacySyncExport.status, 410, 'legacy synchronous export is disabled');
 
@@ -687,7 +706,7 @@ async function run(): Promise<void> {
   const tenantAJob = await tenantAExportCreate.json() as { jobId: string };
   const tenantAJobDone = await waitForExportJob(directorSession.token, tenantAJob.jobId);
   assert.equal(tenantAJobDone.state, 'succeeded');
-  assert.ok(Number(tenantAJobDone.rowCount) >= 1);
+  assert.ok(Number(tenantAJobDone.rowCount) > 10_000, 'async export completes the full dataset above 10,000 rows');
   const tenantACrossTenantJob = await request('/api/csv/exports/' + tenantAJob.jobId, { token: tenantBSession.token });
   assert.equal(tenantACrossTenantJob.status, 404, 'job IDs cannot cross tenant boundaries');
 
@@ -703,11 +722,20 @@ async function run(): Promise<void> {
   assert.equal(tenantACsv.status, 200);
   const tenantACsvText = await tenantACsv.text();
   assert.ok(tenantACsvText.includes('HTTP-TENANT-A-ONLY'));
+  assert.ok(tenantACsvText.includes('ASYNC-EXPORT-10000'));
+  assert.ok(tenantACsvText.includes("'=1+1"), 'user-controlled formula prefixes are neutralized in the generated file');
   assert.ok(!tenantACsvText.includes('HTTP-TENANT-B-ONLY'));
   const replayedDownload = await request('/api/csv/exports/' + tenantAJob.jobId + '/file', {
     token: directorSession.token, exportGrant: downloadGrant.grant,
   });
   assert.equal(replayedDownload.status, 403, 'download grant is single-use');
+  const afterExportDb = new Database(dbPath);
+  assert.deepEqual({
+    products: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    stock: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM stock_levels WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    ledger: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+  }, businessCountsBeforeExport, 'export does not mutate product, stock or ledger business state');
+  afterExportDb.close();
 
   const tenantBExportCreate = await request('/api/csv/exports', {
     method: 'POST', token: tenantBSession.token, body: { operationId: crypto.randomUUID() },
