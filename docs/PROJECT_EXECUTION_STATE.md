@@ -1514,3 +1514,15 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Граница доказательств: CSV позволяет исправлять/нормализовать catalog seed и тестовые fixtures при соответствующем scope, но не доказывает production stock, архивные записи или исторические ссылки. Не менять product IDs/исторические ссылки и не утверждать реальную DB reconciliation на основании CSV.
 - Ошибка предыдущего checkpoint: формулировка «продолжить только при появлении disposable DB copy» противоречила известному owner context и утверждённой repo-only модели работы. Она заменена настоящим repo-only next step; новых требований/документов не создаётся.
 - Статус W1-TENANT-DATA-01 остаётся IN_PROGRESS. CI #1158 остаётся последним подтверждённым зелёным запуском на `f62487c3c5d775beed6fea6c46fba41e531516f6`. PR #25 остаётся OPEN / DRAFT / UNMERGED; merge в main не выполнялся.
+
+
+### CI #1159 — latest PR head verified — 2026-12-07
+
+- GitHub Actions run [47778789516](https://github.com/EZibbb/NSK-sklad/actions/runs/47778789516) completed **SUCCESS** for exact PR head `2c240527d5e01cbe2e636329760cce7cc1bea719` on `work/w1-tenant-data-01` (pull_request event).
+- All workflow steps completed successfully: dependency installation, Chromium setup, TypeScript check, server tests, browser acceptance tests, production build and browser evidence artifact upload.
+- Browser acceptance suite completed successfully (7/7, as reported by the workflow's test step). Evidence artifact `w1-f-client-session-isolation-playwright`, ID `16040464964`, is present and not expired at this checkpoint.
+- PR #25 compare at this checkpoint: base `main` = `c8c957a63a4abe09c7723aaa4bc2f7369c753416`; head = `2c240527d5e01cbe2e636329760cce7cc1bea719`; 105 commits ahead / 0 behind. GitHub reports the branch compare as ahead; this is not merge approval.
+- PR #25 remains OPEN / DRAFT / UNMERGED. No merge to `main`, production DB operation, production migration or deployment occurred.
+- This CI run verifies the exact current PR head at this checkpoint. It does not by itself close the remaining §5.21 acceptance/reconciliation gates or change task status.
+- Current task remains `W1-TENANT-DATA-01 = IN_PROGRESS`, not `DONE_VERIFIED`.
+- Next permitted step: continue the approved repo-only SKU reconciliation using the tracked catalog CSV and source references. Record exact row-level identity decisions and any genuinely ambiguous rows here; preserve product IDs and historical references; do not infer production stock/history from the CSV; do not request a database that the owner has confirmed does not exist. Do not repeat already-green tenant migration/isolation checks without a specific new reason.
