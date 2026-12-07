@@ -565,29 +565,16 @@ function escapeCsvCell(value: string): string {
   return safe;
 }
 
-export function serializeCatalogCsv(products: Product[], warehouses: WarehouseInfo[]): string {
+export function* iterateCatalogCsvLines(products: Product[], warehouses: WarehouseInfo[]): Iterable<string> {
   const header = [
-    'Артикул',
-    'Номенклатура',
-    'Категория',
-    'Подкатегория',
-    'Стоп $',
-    'Партнер $',
-    'Опт $',
-    'Розница $',
-    'Сайт $',
-    ...warehouses.map((w) => `${w.shortName} (Склад)`),
-    'Всего Склад',
-    'Всего Транзит',
-    'Всего Резерв',
+    'Артикул', 'Номенклатура', 'Категория', 'Подкатегория',
+    'Стоп $', 'Партнер $', 'Опт $', 'Розница $', 'Сайт $',
+    ...warehouses.map((w) => w.shortName + ' (Склад)'),
+    'Всего Склад', 'Всего Транзит', 'Всего Резерв',
   ];
-
-  const lines = [header.map(escapeCsvCell).join(',')];
-
+  yield header.map(escapeCsvCell).join(',');
   for (const p of products) {
-    let totalStock = 0;
-    let totalTransit = 0;
-    let totalReserve = 0;
+    let totalStock = 0, totalTransit = 0, totalReserve = 0;
     for (const warehouse of warehouses) {
       const bucket = p.warehouses[warehouse.id];
       if (!bucket) continue;
@@ -595,39 +582,32 @@ export function serializeCatalogCsv(products: Product[], warehouses: WarehouseIn
       totalTransit += bucket.transit;
       totalReserve += bucket.reserve;
     }
-
     const row = [
-      p.sku,
-      p.name,
-      p.category,
-      p.subcategory,
-      formatRuNumber(p.pricesUsd.stop),
-      formatRuNumber(p.pricesUsd.partner),
-      formatRuNumber(p.pricesUsd.wholesale),
-      formatRuNumber(p.pricesUsd.retail),
+      p.sku, p.name, p.category, p.subcategory,
+      formatRuNumber(p.pricesUsd.stop), formatRuNumber(p.pricesUsd.partner),
+      formatRuNumber(p.pricesUsd.wholesale), formatRuNumber(p.pricesUsd.retail),
       formatRuNumber(p.pricesUsd.site),
       ...warehouses.map((w) => String(p.warehouses[w.id]?.stock ?? 0)),
-      String(totalStock),
-      String(totalTransit),
-      String(totalReserve),
+      String(totalStock), String(totalTransit), String(totalReserve),
     ];
-    lines.push(row.map(escapeCsvCell).join(','));
+    yield row.map(escapeCsvCell).join(',');
   }
-
-  return '\uFEFF' + lines.join('\r\n');
 }
 
+export function serializeCatalogCsv(products: Product[], warehouses: WarehouseInfo[]): string {
+  return '\uFEFF' + Array.from(iterateCatalogCsvLines(products, warehouses)).join('\r\n');
+}
 
-export function serializeWarehousekeeperCsv(
+export function* iterateWarehousekeeperCsvLines(
   products: WarehousekeeperProduct[],
   warehouses: WarehousekeeperWarehouse[],
-): string {
+): Iterable<string> {
   const columns = [
     'Артикул', 'Номенклатура', 'Категория', 'Подкатегория', 'Минимальный остаток',
     ...warehouses.flatMap((w) => [w.shortName + ' (Склад)', w.shortName + ' (Транзит)', w.shortName + ' (Резерв)']),
     'Всего Склад', 'Всего Транзит', 'Всего Резерв',
   ];
-  const lines = [columns.map(escapeCsvCell).join(',')];
+  yield columns.map(escapeCsvCell).join(',');
   for (const product of products) {
     let stock = 0, transit = 0, reserve = 0;
     const buckets = warehouses.flatMap((warehouse) => {
@@ -635,9 +615,17 @@ export function serializeWarehousekeeperCsv(
       stock += bucket.stock; transit += bucket.transit; reserve += bucket.reserve;
       return [String(bucket.stock), String(bucket.transit), String(bucket.reserve)];
     });
-    const row = [product.sku, product.name, product.category, product.subcategory,
-      String(product.minStock), ...buckets, String(stock), String(transit), String(reserve)];
-    lines.push(row.map(escapeCsvCell).join(','));
+    const row = [
+      product.sku, product.name, product.category, product.subcategory,
+      String(product.minStock), ...buckets, String(stock), String(transit), String(reserve),
+    ];
+    yield row.map(escapeCsvCell).join(',');
   }
-  return '\\uFEFF' + lines.join('\\r\\n');
+}
+
+export function serializeWarehousekeeperCsv(
+  products: WarehousekeeperProduct[],
+  warehouses: WarehousekeeperWarehouse[],
+): string {
+  return '\uFEFF' + Array.from(iterateWarehousekeeperCsvLines(products, warehouses)).join('\r\n');
 }
