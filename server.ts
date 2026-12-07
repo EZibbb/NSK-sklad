@@ -493,7 +493,7 @@ async function startServer(): Promise<void> {
         409: 'STATE_CONFLICT',
         413: 'PAYLOAD_TOO_LARGE',
         415: 'UNSUPPORTED_MEDIA_TYPE',
-        422: 'VALIDATION_ERROR',
+        422: 'BUSINESS_RULE_VIOLATION',
         429: 'RATE_LIMITED',
         503: 'SERVICE_UNAVAILABLE',
       };
