@@ -1480,3 +1480,13 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - PR #25 остаётся OPEN / DRAFT / UNMERGED. Не было merge PR в main, production DB access, migration или deployment.
 - На момент фиксации merge commit ещё не имел отдельного CI run/status. CI #1142 остаётся зелёным на более раннем SHA `d473dc3e0258fd39790d34499c72201dc9db37c2`; guard/test commits и merge commit не объявляются проверенными.
 - Следующий шаг: получить и проверить CI на актуальном head; затем завершить bounded review оставшихся §5.21 gates без повторного аудита уже проверенных областей.
+
+
+### CI #1156 — current PR head verified — 2026-12-07
+
+- GitHub Actions run [47770884345](https://github.com/EZibbb/NSK-sklad/actions/runs/47770884345) completed SUCCESS for exact PR head `c66466817e5cf69fe6dd2c07529a2475e0bcfba8` (pull_request event).
+- Verified steps: TypeScript `npm run lint`; `npm test` (109 store/migration tests passed, then HTTP auth integration suite passed); Playwright `npm run test:e2e` (7/7 passed); `npm run build` succeeded. Browser test evidence artifact uploaded.
+- The HTTP integration source includes the approved `replace_all` guard regression: POST `/api/csv/import` returns 409 / `CSV_REPLACE_ALL_DISABLED`, then asserts unchanged products/stock, active reservations, in-transit transfers and ledger counts. The CI log reports the HTTP auth integration suite passed; this individual assertion is not separately named in the console output.
+- Important scope boundary: existing store-level `replace_all` tests still pass and the store operation itself remains available. The approved safety block is at the HTTP API boundary only. Do not describe the internal store path as disabled.
+- CI #1156 verifies the synchronized branch and all code changes on the tested SHA. A documentation-only follow-up commit, if made, will have a different SHA and requires its own CI result before that newer head can be called verified.
+- Existing warnings are non-fatal: Vite config `__dirname` / future native config-loader compatibility, Node `punycode` and `url.parse()` deprecations, and GitHub Actions Node 20 action-runtime deprecation notices. No step failed.
