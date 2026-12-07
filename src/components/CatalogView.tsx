@@ -835,8 +835,23 @@ export function CatalogView({
                 </th>
                 {showCommercialFields && (
                   <>
-                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                  Стоп {currencyMode === 'RUB' ? '₽' : '
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Стоп {currencyMode === 'RUB' ? '₽' : '$'}
+                    </th>
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Партнер {currencyMode === 'RUB' ? '₽' : '$'}
+                    </th>
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Опт {currencyMode === 'RUB' ? '₽' : '$'}
+                    </th>
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Розница {currencyMode === 'RUB' ? '₽' : '$'}
+                    </th>
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
+                      Сайт
+                    </th>
+                  </>
+                )}
                 {warehouseFilter === 'all' ? (
                   <>
                     {warehouses.map((w) => (
