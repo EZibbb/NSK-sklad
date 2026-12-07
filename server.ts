@@ -1423,7 +1423,12 @@ async function startServer(): Promise<void> {
       }
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Length', String(data.length));
-      res.setHeader('Content-Disposition', 'attachment; filename="opticstock-export-' + new Date().toISOString().slice(0, 10) + '.csv"');
+      res.setHeader('X-Export-Schema-Version', String(job.schema_version));
+      res.setHeader('X-Export-Purpose', String(job.export_kind));
+      res.setHeader('X-Export-Warehouse-Scope', String(job.warehouse_ids_json));
+      res.setHeader('X-Export-Archive-Policy', 'active-products-only');
+      res.setHeader('X-Export-Fields', job.export_kind === 'warehouse_operational' ? 'sku,name,category,subcategory,minStock,warehouse-stock,warehouse-transit,warehouse-reserve' : 'sku,name,category,subcategory,prices,warehouse-stock,warehouse-transit,warehouse-reserve');
+      res.setHeader('Content-Disposition', 'attachment; filename="opticstock-export-' + (job.export_kind === 'warehouse_operational' ? 'operational-' : 'catalog-') + new Date().toISOString().slice(0, 10) + '.csv"');
       res.setHeader('Cache-Control', 'no-store');
       res.send(data);
     } catch (error) {
