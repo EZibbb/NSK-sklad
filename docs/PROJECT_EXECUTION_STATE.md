@@ -2129,19 +2129,19 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Evidence artifact: w1-f-client-session-isolation-playwright, ID 16055899190, SHA-256 2b584b45d736f2dd8241bac7c3e28e44a5a6bd75767ce20d48b0bb30331f85e9.
 - This is repository CI evidence only, not a production deployment or external security certification.
 
-#### Latest-head verification CI #1237 / run 47815346350
+#### Latest-head verification CI #1239 / run 47815717410
 
-- Exact PR head: 9fd6d527b830222b87c2354d28d49020fcddb550.
+- Exact PR head: b5d3bb012bd26c20e88e5db6f9102e704557d9ab.
 - TypeScript check: SUCCESS.
 - Server/store tests: SUCCESS, including the full asynchronous export HTTP flow, >10,000-row paginated/streamed export, idempotency, append-only audit, formula neutralization, no business-state side effects, tenant isolation and Warehousekeeper scope.
 - Browser acceptance: 7/7 SUCCESS, including the adapted stale-download/session-isolation test.
 - Production build: SUCCESS.
-- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16056534394, SHA-256 e35bf5de1bac0755cb315d2c166f31048b6b7d65dcd421aa17febdb4becf4627, expires 2026-12-21T11:59:50Z.
+- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16058535165, SHA-256 6525efe502f6f722e2d6be8405636952a31ac639f847d5b32c0637205160f71b, expires 2026-12-21T12:02:52Z.
 - PR #28 remains open and unmerged. Separate owner approval is still required before merge.
 
 #### Remaining gates
 
-1. No further implementation task remains inside the approved W1-CSV-EXPORT-ACL-01 package; latest-head CI #1237 is green.
+1. No further implementation task remains inside the approved W1-CSV-EXPORT-ACL-01 package; latest-head CI #1239 is green.
 2. Keep PR #28 unmerged until separate explicit owner approval for that exact PR.
 3. Do not deploy or use Warehousekeeper access operationally until the separate POST /api/stock/adjust active warehouse-grant enforcement blocker is closed and all applicable release gates are verified.
 4. No AC/AT statuses are promoted; no Wave 1 exit, full CSV requirements closure, production clearance, production DB or deployment is claimed.
