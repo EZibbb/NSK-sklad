@@ -1469,3 +1469,14 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Этот зелёный запуск предшествует двум последним коммитам: `a23465c` (блокировка CSV replace-all) и `c2d798b` (новый HTTP regression test). На актуальном PR head `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` по-прежнему 0 check-runs, 0 commit statuses и 0 workflow runs. Следовательно, базовый CI-пакет зелёный на предшествующем SHA, но именно новый тест/изменения на текущем SHA ещё не подтверждены CI.
 - Текущий PR #25 остаётся OPEN / DRAFT / UNMERGED, `mergeable=false`; 99 commits ahead / 10 behind от `main` при том же merge base. Предыдущая отметка 9 behind также устарела; актуально 10.
 - Не следует говорить, что весь PR не имеет зелёного CI: зелёный CI есть на предыдущем commit. Не следует и утверждать, что последний коммит проверен: это не подтверждается GitHub checks.
+
+
+### Branch synchronization completed — 2026-12-07
+
+- По отдельному подтверждению владельца выполнено слияние актуального `main` в рабочую ветку `work/w1-tenant-data-01`; PR #25 в `main` не сливался.
+- Merge commit: `c7b9542834102d549bf5ba9cc30d7ebd144aae55`; parents: prior PR head `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` and main head `c8c957a63a4abe09c7723aaa4bc2f7369c753416`.
+- Конфликтующий execution journal разрешён сохранением актуального canonical main content и добавлением исторического §5.22 execution log из рабочей ветки. Исторические checkpoints помечены; актуальный статус определяется разделом 1 и более поздними датированными записями.
+- Post-write fetch подтвердил journal blob `75e5730df51e1ea0cf8e562f68decb14dc432a94` в merge commit. Compare `main...work/w1-tenant-data-01`: 100 ahead / 0 behind; GitHub `mergeable=true`.
+- PR #25 остаётся OPEN / DRAFT / UNMERGED. Не было merge PR в main, production DB access, migration или deployment.
+- На момент фиксации merge commit ещё не имел отдельного CI run/status. CI #1142 остаётся зелёным на более раннем SHA `d473dc3e0258fd39790d34499c72201dc9db37c2`; guard/test commits и merge commit не объявляются проверенными.
+- Следующий шаг: получить и проверить CI на актуальном head; затем завершить bounded review оставшихся §5.21 gates без повторного аудита уже проверенных областей.
