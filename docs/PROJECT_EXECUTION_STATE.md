@@ -16,8 +16,9 @@
 - **Текущая задача:** W1-WH-GRANTS-01 — PLANNED, только подготовка bounded implementation package; кодирование не начато и не одобрено.
 - **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded tenant-data package; SKU uniqueness enforcement явно отложен в product-identity/CSV scope Wave 2 и не считается закрытым AC); W1-WH-GRANTS-01 = PLANNED (read-only package preparation only); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
-- **Проверки:** post-merge CI #1169 / run `47790611619` SUCCESS on main journal-only commit `46c17056d3ceefae33c53f1f4eb2514144c81e01`; application code is PR #25 merge commit above. TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build and evidence upload all passed.
-- **Следующий разрешённый шаг:** read-only подготовить bounded implementation package W1-WH-GRANTS-01 по существующей подготовке §5.18: точные AC/test/fixture slices, tenant-scoped grant schema/lifecycle, Director-only grant/revoke, actor/time/reason/history, one end-to-end warehouse-scoped operation, direct HTTP positive/negative tests and rollback boundary. Не менять код/схему/тесты и не запускать build до отдельного owner approval конкретного package.
+- **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
+- **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
+- **Следующий разрешённый шаг:** bounded package W1-WH-GRANTS-01 подготовлен в §5.24 и ожидает отдельного owner approval. До такого approval не менять код/схему/тесты и не запускать build.
 
 ## 2. Подтверждённая исходная база
 
@@ -1688,3 +1689,82 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - W1-WH-GRANTS-01 is PLANNED only. No code/schema/test/build change is authorized by this reassessment. Request separate owner approval after the bounded package is documented.
 - Do not revisit completed migration/tenant-isolation checks absent a concrete regression. Do not request a DB file, change SKU/catalogue data, or touch production.
 
+
+
+## 5.24. W1-WH-GRANTS-01 — bounded implementation package proposal
+
+**Статус:** PLANNED — package prepared for owner review; implementation NOT approved and NOT started.  
+**Зависимости:** W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах §5.21; W1-PREP-03 read-only prerequisites are recorded in §5.18.
+
+### 1. Цель и подтверждённый gap
+
+Ввести tenant-scoped назначения складов сотрудникам (Membership → Warehouse) с Director-only grant/revoke и доказать enforcement на одном сквозном физическом workflow. Первый workflow предлагается ограничить перемещением между складами: создание перемещения и подтверждение приёмки требуют действующих grants на оба склада.
+
+Текущая база на `main`:
+- `server/db.ts`: tenants/memberships и tenant-owned warehouses уже существуют; отдельной grant table и membership→warehouse relation нет.
+- `server/store.ts`: warehouse CRUD и business queries tenant-scoped; `createTransfer` / `receiveTransfer` работают в tenant scope, но не проверяют warehouse grants.
+- `server.ts`: `requireAuth` строит identity из проверенной сессии; warehouse routes и transfer routes используют role permission, но не membership→warehouse assignment.
+- `shared/types.ts`: текущие `canTransfer`, `canReserve`, `canFulfillReserve`, `canManageWarehouses` не выражают отдельное право Director управлять grants.
+- Повторный поиск по `server/db.ts`, `server/store.ts`, `server.ts` и тестам не нашёл существующей реализации warehouse grants. Это подтверждённый source gap, не runtime acceptance result.
+
+### 2. Нормативная трассировка
+
+- Master Specification: §4.2 (transfer lifecycle and stock invariants); §12 rules 1–7 (warehouse grants, both source and destination, transaction-time recheck, deny-by-default); §17.1 rules 1–7 (effective authorization and assigned-warehouse physical workflows).
+- SPEC-004: authorization contract sections 1–4; Director-only warehouse assignment; Warehousekeeper restricted to explicitly assigned warehouses and minimum physical workflows.
+- Bounded AC slices only: `AC-CR-ACL-002` (direct server-side action authorization), `AC-CR-ACL-007` (warehousekeeper least-privilege physical operation), `AC-CR-ACL-011` (membership offboarding/history), `AC-CR-ACL-012` (targeted regression dimensions). All remain NOT_VERIFIED until their full positive/negative contracts pass.
+- SPEC-015: bounded subcases of `NEXORA-AT-085`, `NEXORA-AT-090`, `NEXORA-AT-094`, `NEXORA-AT-095`; add `NEXORA-AT-091` actor-attribution assertions where the grant/revoke event is recorded.
+- SPEC-016: `F-IDENTITY` (TEN-A, TEN-B, U-DIR-A, U-WH-A, U-DIR-B, U-DISABLED-A), `F-WAREHOUSE` (WH-MSK, WH-SPB, WH-ROV), `F-TRANSFER`, `F-STOCK`; isolated synthetic DB, fixed clock, stable fixture IDs.
+
+### 3. Proposed bounded scope
+
+**Schema / migration**
+- `server/db.ts`: additive transactional migration 0011 creating tenant-scoped `warehouse_grants`.
+- Grant row fields: stable `grant_id`; `tenant_id`; `membership_id`; `warehouse_id`; grantor membership, timestamp and mandatory reason; nullable revoker membership, timestamp and mandatory revoke reason.
+- Composite same-tenant FKs to Membership, Warehouse, grantor and revoker; no cascading deletion of membership or warehouse history.
+- Partial unique index permits at most one active grant for each (tenant, membership, warehouse), while revoked rows remain as history.
+- No tenant ID is accepted from request payload. All tenant values are bound from verified session scope.
+
+**Grant lifecycle / authorization**
+- `shared/types.ts`: add a distinct `canManageWarehouseGrants` capability, true only for Director/admin; do not overload warehouse-directory CRUD permission.
+- `server/store.ts`: grant, list and revoke methods; actor/time/reason persisted; no hard delete; duplicate active grant is idempotent or returns a stable conflict; disabled membership and inactive/foreign-tenant warehouse are rejected.
+- Grant and revoke write attributable ledger events in the same transaction. On membership deactivation, all active grants are revoked transactionally with the deactivating actor/time/reason; later reactivation does not silently restore them.
+- Authorization for each physical mutation is rechecked inside the same DB transaction as the stock/transfer mutation, not only in middleware.
+- Director remains tenant-wide and does not need a per-warehouse grant. Warehousekeeper requires active grants for both source and destination warehouses for transfer creation and receipt.
+- Grant administration endpoints (proposed): Director-only list by membership, create grant (warehouseId + reason), and revoke by grant ID (reason). Actor and tenant are always server-derived.
+
+**One end-to-end operation**
+- Cover `POST /api/transfers` (dispatch/create) and `POST /api/transfers/:id/receive` (physical receipt). Both source and destination grants are required for a Warehousekeeper; a grant for only one side is insufficient.
+- `instantReceive=true` is rejected for this workflow: dispatch and receipt must remain separately confirmed physical events.
+- Existing `POST /api/transfers/:id/cancel` must not remain a bypass: current store cancellation restores source stock after dispatch, while Master Spec §4.2 says cancellation alone is not proof of physical return. Proposed safe behavior is to block this API route with a stable 409 until a separately modeled, physically confirmed return workflow is approved. Do not silently rewrite stock through cancellation.
+- Until their own grant-backed slices are implemented, Warehousekeeper reservation create/release/fulfil routes must not remain unscoped bypasses. Proposed role boundary: no policy-level reserve create/release for Warehousekeeper; reservation fulfilment remains denied until it receives its own warehouse-grant check. This is a temporary deny-by-default boundary, not a claim that the full reservation workflow is implemented.
+- No UI grant-management panel in this first API/security slice; Director grant APIs are verified through direct HTTP. UI and broad operational projection remain separate.
+
+### 4. Required tests / Definition of Done
+
+1. Migration 0011: same-tenant composite references succeed; cross-tenant membership/warehouse/grantor/revoker references fail; duplicate active grant is rejected; revoked history is retained; rollback leaves pre-migration DB unchanged.
+2. Grant lifecycle: only Director can grant/revoke; reason is mandatory; actor/time/reason and ledger event are correct; foreign tenant IDs do not disclose records; repeated revoke cannot mutate history.
+3. Offboarding: deactivation revokes active grants atomically; disabled membership cannot operate even with a previously valid session; reactivation does not restore revoked grants.
+4. Transfer positive: Warehousekeeper with grants for both source and destination can create and receive a transfer; stock/transit/ledger deltas are exact and atomic.
+5. Transfer negative: no grant, source-only grant, destination-only grant, revoked grant, disabled membership, foreign-tenant warehouse ID and client-supplied tenant/actor/role spoofing all deny before writes; assert stock, transfer, ledger and grant state unchanged.
+6. Role boundaries: Manager cannot administer grants or perform Warehousekeeper physical transfer; Director can manage grants and execute tenant-wide operations; cancellation/instant-receive bypasses are blocked as specified above.
+7. TypeScript, all server/store tests, auth integration, browser acceptance and build pass on the exact implementation head; post-merge CI and retained evidence are recorded.
+8. No AC/AT status is promoted from these bounded subcases. Full ACL matrix and full Warehousekeeper DTO projection remain separate acceptance gates.
+
+### 5. Explicit exclusions / release blockers
+
+- No general Warehousekeeper DTO projection, no rewrite of `GET /api/state`, no complete warehouse-filtered search/count/aggregate/export surface, and no CSV export ACL. Current broad snapshot still contains fields beyond the target Warehousekeeper projection; this proposal does NOT close AC-CR-ACL-007 and must not be treated as production-release clearance. W1-WH-PROJECTION-01 remains required before any real deployment/use of Warehousekeeper access.
+- No grant UI, manager quote ownership, seller/counterparty ACL, reservation fulfilment grant workflow, supplier inbound grants, or all-route warehouse policy matrix.
+- No production DB, deployment or live warehouse data.
+- No changes to SKU/catalogue, stock records or historical references.
+- AC-CR-ACL-002/007/011/012 and AT-085/090/094/095 remain unchanged until full contracts are executed.
+
+### 6. Owner decision required before implementation
+
+Approve or amend this exact first slice, especially:
+- transfer workflow as the first grant-enforced physical operation;
+- both source and destination grants for create and receive;
+- temporary denial of Warehousekeeper reservation create/release/fulfil until separately grant-scoped;
+- blocking `instantReceive` and the current unsafe cancellation route pending a physical return workflow;
+- API-only grant administration in this slice, with UI/projection deferred.
+
+Until explicit approval, this remains a design proposal only. No code, schema, tests, UI or build changes are authorized.
