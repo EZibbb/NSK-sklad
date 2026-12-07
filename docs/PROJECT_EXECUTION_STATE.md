@@ -2577,3 +2577,11 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - No local test/build command was run. Feature branch has not yet been verified by CI. Next step is to create a draft PR solely to run the repository CI and inspect typecheck, server tests, Playwright, build and artifact evidence. Merge remains unauthorized.
 - Acceptance status unchanged: `AC-CR-SYNC-008` remains PARTIAL / NOT_VERIFIED at the canonical register level; full `NEXORA-AT-127` remains `DESIGN_COMPLETE_BLOCKED` until SPEC-016 approval, full isolated DB fixture/reset, exact DB snapshots, and all SPEC-015 evidence/reviewer gates are satisfied. This checkpoint is not Wave 1 readiness.
 - Out of scope remains as §5.48: no schema/migration, durable idempotency, mutation replay/reconciliation, production data, Vercel or deployment.
+
+
+## 5.51. PR opened for CI verification — 2026-12-07
+
+- Pull request #32 opened from `work/w1-sync-aux-resource-states-01` to `main`: https://github.com/EZibbb/NSK-sklad/pull/32.
+- PR #32 is open and marked ready for review; it is not merged. No merge approval has been requested or inferred.
+- The initial PR-open/ready transition has not yet produced a GitHub Actions workflow run for the head commit `064c57da80a5f17c0c23a0dbde87ad4ef56cf3d9`; no CI result is claimed. This journal-only synchronization commit is intended to trigger the configured pull_request synchronize event. Verify the resulting run against its exact head SHA.
+- No additional source changes in this journal step. Full SPEC-016 fixture implementation remains blocked by its own NOT APPROVED FOR IMPLEMENTATION status; browser-only UI overlay is not DB-backed AT-127 evidence.
