@@ -412,6 +412,21 @@ async function run(): Promise<void> {
   assert.equal(tenantAProductResponse.status, 201, 'tenant A can create its own product even if body spoofs tenant B');
   const tenantAProduct = await tenantAProductResponse.json() as { id: string; sku: string };
 
+  const unassignedOnlyProductResponse = await request('/api/products', {
+    method: 'POST',
+    token: directorSession.token,
+    body: {
+      sku: 'HTTP-UNASSIGNED-ONLY',
+      name: 'Unassigned warehouse-only fixture',
+      category: 'Test',
+      subcategory: '',
+      pricesUsd: { stop: 10, partner: 11, wholesale: 12, retail: 13, site: 14 },
+      initialStock: { msk: 0, spb: 0, rov: 5 },
+    },
+  });
+  assert.equal(unassignedOnlyProductResponse.status, 201);
+
+
   const tenantBPassword = 'Tenant-B-Password-2026!';
   const tenantBSalt = crypto.randomBytes(16).toString('hex');
   const tenantBHash = crypto.scryptSync(tenantBPassword, tenantBSalt, 32).toString('hex');
@@ -750,6 +765,134 @@ async function run(): Promise<void> {
     assert.deepEqual(Object.keys(account).sort(), ['id', 'name'],
       'account switch options expose only id and display name');
   }
+
+
+  // W1-WH-PROJECTION-01: direct HTTP least-privilege projection for Warehousekeeper.
+  const grantMsk = await request('/api/warehouse-grants', {
+    method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'HTTP projection source grant' },
+  });
+  assert.equal(grantMsk.status, 201, 'Director grants the source warehouse');
+  const grantSpb = await request('/api/warehouse-grants', {
+    method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'HTTP projection destination grant' },
+  });
+  assert.equal(grantSpb.status, 201, 'Director grants the destination warehouse');
+
+  const reserveForProjection = await request('/api/reserves', {
+    method: 'POST', token: directorSession.token,
+    body: {
+      productId: tenantAProduct.id, warehouseId: 'msk', quantity: 1,
+      clientName: 'PRIVATE-CUSTOMER-MUST-NOT-LEAK', priceTier: 'wholesale',
+      comment: 'PRIVATE-RESERVATION-COMMENT-MUST-NOT-LEAK',
+    },
+  });
+  assert.equal(reserveForProjection.status, 201, 'Director creates synthetic reservation fixture');
+
+  const storekeeperLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
+  });
+  assert.equal(storekeeperLogin.status, 200, 'Warehousekeeper login succeeds');
+  const storekeeperSession = await storekeeperLogin.json() as { token: string };
+  assert.ok(storekeeperSession.token);
+
+  const transferForProjection = await request('/api/transfers', {
+    method: 'POST', token: storekeeperSession.token,
+    body: {
+      productId: tenantAProduct.id, fromWarehouse: 'msk', toWarehouse: 'spb',
+      quantity: 1, comment: 'PRIVATE-TRANSFER-COMMENT-MUST-NOT-LEAK',
+    },
+  });
+  assert.equal(transferForProjection.status, 201, 'Warehousekeeper can dispatch with both active grants');
+
+  const beforeProjectionReads = new Database(dbPath);
+  const projectionCountsBefore = {
+    ledger: (beforeProjectionReads.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    fx: (beforeProjectionReads.prepare("SELECT COUNT(*) AS c FROM fx_rate_history WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+  };
+  beforeProjectionReads.close();
+
+  const storekeeperStateResponse = await request('/api/state?tenantId=tenant-b&warehouseId=rov', {
+    token: storekeeperSession.token,
+  });
+  assert.equal(storekeeperStateResponse.status, 200);
+  const storekeeperState = await storekeeperStateResponse.json() as Record<string, any>;
+  assert.equal(storekeeperState.role, 'storekeeper');
+  assert.deepEqual(storekeeperState.warehouses.map((w: { id: string }) => w.id), ['msk', 'spb']);
+  assert.ok(storekeeperState.products.some((p: { id: string }) => p.id === tenantAProduct.id));
+  assert.ok(!storekeeperState.products.some((p: { sku: string }) => p.sku === 'HTTP-UNASSIGNED-ONLY'));
+  assert.ok(storekeeperState.transfers.length === 1);
+  assert.ok(storekeeperState.reservations.length === 1);
+  const forbiddenProjectionKeys = new Set([
+    'pricesUsd', 'fx', 'ledgerCount', 'accountOptions', 'teamMembers', 'clientName',
+    'priceTier', 'comment', 'createdBy', 'createdByRole', 'completedBy', 'address',
+  ]);
+  const collectKeys = (value: unknown, found = new Set<string>()): Set<string> => {
+    if (Array.isArray(value)) value.forEach((item) => collectKeys(item, found));
+    else if (value && typeof value === 'object') {
+      for (const [key, nested] of Object.entries(value)) {
+        found.add(key);
+        collectKeys(nested, found);
+      }
+    }
+    return found;
+  };
+  for (const key of forbiddenProjectionKeys) {
+    assert.ok(!collectKeys(storekeeperState).has(key), `Warehousekeeper state must not contain ${key}`);
+  }
+  assert.ok(!JSON.stringify(storekeeperState).includes('PRIVATE-CUSTOMER-MUST-NOT-LEAK'));
+  assert.ok(!JSON.stringify(storekeeperState).includes('PRIVATE-RESERVATION-COMMENT-MUST-NOT-LEAK'));
+  assert.ok(!JSON.stringify(storekeeperState).includes('PRIVATE-TRANSFER-COMMENT-MUST-NOT-LEAK'));
+
+  const storekeeperProductsResponse = await request(
+    '/api/products?search=HTTP-TENANT-A-ONLY&warehouseId=rov&tenantId=tenant-b&page=1&limit=200',
+    { token: storekeeperSession.token },
+  );
+  assert.equal(storekeeperProductsResponse.status, 200);
+  const storekeeperProducts = await storekeeperProductsResponse.json() as {
+    items: Array<Record<string, any>>; total: number;
+  };
+  assert.equal(storekeeperProducts.total, 1);
+  assert.ok(!('pricesUsd' in storekeeperProducts.items[0]));
+  assert.deepEqual(Object.keys(storekeeperProducts.items[0].warehouses).sort(), ['msk', 'spb']);
+
+  const hiddenStorekeeperProducts = await request('/api/products?search=HTTP-UNASSIGNED-ONLY&warehouseId=rov', {
+    token: storekeeperSession.token,
+  });
+  assert.equal(hiddenStorekeeperProducts.status, 200);
+  assert.equal(((await hiddenStorekeeperProducts.json()) as { total: number }).total, 0,
+    'search/count cannot reveal products stocked only in an unassigned warehouse');
+
+  const storekeeperWarehouses = await request('/api/warehouses?warehouseId=rov', {
+    token: storekeeperSession.token,
+  });
+  assert.equal(storekeeperWarehouses.status, 200);
+  assert.deepEqual(((await storekeeperWarehouses.json()) as Array<{ id: string }>).map((w) => w.id), ['msk', 'spb']);
+
+  assert.equal((await request('/api/fx-rate', { token: storekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/ledger', { token: storekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/csv/export', { token: storekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/state')).status, 401);
+
+  const afterProjectionReads = new Database(dbPath);
+  const projectionCountsAfter = {
+    ledger: (afterProjectionReads.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+    fx: (afterProjectionReads.prepare("SELECT COUNT(*) AS c FROM fx_rate_history WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
+  };
+  afterProjectionReads.close();
+  assert.deepEqual(projectionCountsAfter, projectionCountsBefore,
+    'Warehousekeeper GET projection and denied read surfaces do not write ledger or FX history');
+
+  const directorProductProjection = await request('/api/products?search=HTTP-TENANT-A-ONLY', {
+    token: directorSession.token,
+  });
+  assert.equal(directorProductProjection.status, 200);
+  const directorProductsBody = await directorProductProjection.json() as { items: Array<Record<string, unknown>> };
+  assert.ok('pricesUsd' in directorProductsBody.items[0], 'Director product response retains commercial tiers');
+
+  const managerFxCurrent = await request('/api/fx-rate', { token: managerSession.token });
+  assert.equal(managerFxCurrent.status, 200, 'Manager current-FX behavior remains unchanged');
 
   const shortNewEmployee = await request('/api/team', {
     method: 'POST',
