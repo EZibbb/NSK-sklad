@@ -822,6 +822,8 @@ async function run(): Promise<void> {
   assert.deepEqual(storekeeperState.warehouses.map((w: { id: string }) => w.id), ['msk', 'spb']);
   assert.ok(storekeeperState.products.some((p: { id: string }) => p.id === tenantAProduct.id));
   assert.ok(!storekeeperState.products.some((p: { sku: string }) => p.sku === 'HTTP-UNASSIGNED-ONLY'));
+  assert.ok(!storekeeperState.products.some((p: { sku: string }) => p.sku === 'HTTP-TENANT-B-ONLY'),
+    'Warehousekeeper projection excludes foreign-tenant product rows');
   assert.ok(storekeeperState.transfers.length === 1);
   assert.ok(storekeeperState.reservations.length === 1);
   const forbiddenProjectionKeys = new Set([
@@ -893,6 +895,13 @@ async function run(): Promise<void> {
 
   const managerFxCurrent = await request('/api/fx-rate', { token: managerSession.token });
   assert.equal(managerFxCurrent.status, 200, 'Manager current-FX behavior remains unchanged');
+
+  const managerProductProjection = await request('/api/products?search=HTTP-TENANT-A-ONLY', {
+    token: managerSession.token,
+  });
+  assert.equal(managerProductProjection.status, 200);
+  const managerProductsBody = await managerProductProjection.json() as { items: Array<Record<string, unknown>> };
+  assert.ok('pricesUsd' in managerProductsBody.items[0], 'Manager product response retains commercial tiers');
 
   const shortNewEmployee = await request('/api/team', {
     method: 'POST',
