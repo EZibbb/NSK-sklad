@@ -789,16 +789,16 @@ async function run(): Promise<void> {
   });
   assert.equal(reserveForProjection.status, 201, 'Director creates synthetic reservation fixture');
 
-  const storekeeperLogin = await request('/api/auth/login', {
+  const projectionStorekeeperLogin = await request('/api/auth/login', {
     method: 'POST',
     body: { memberId: 'usr-storekeeper', password: storekeeperPassword },
   });
-  assert.equal(storekeeperLogin.status, 200, 'Warehousekeeper login succeeds');
-  const storekeeperSession = await storekeeperLogin.json() as { token: string };
-  assert.ok(storekeeperSession.token);
+  assert.equal(projectionStorekeeperLogin.status, 200, 'Warehousekeeper login succeeds');
+  const projectionStorekeeperSession = await projectionStorekeeperLogin.json() as { token: string };
+  assert.ok(projectionStorekeeperSession.token);
 
   const transferForProjection = await request('/api/transfers', {
-    method: 'POST', token: storekeeperSession.token,
+    method: 'POST', token: projectionStorekeeperSession.token,
     body: {
       productId: tenantAProduct.id, fromWarehouse: 'msk', toWarehouse: 'spb',
       quantity: 1, comment: 'PRIVATE-TRANSFER-COMMENT-MUST-NOT-LEAK',
@@ -814,7 +814,7 @@ async function run(): Promise<void> {
   beforeProjectionReads.close();
 
   const storekeeperStateResponse = await request('/api/state?tenantId=tenant-b&warehouseId=rov', {
-    token: storekeeperSession.token,
+    token: projectionStorekeeperSession.token,
   });
   assert.equal(storekeeperStateResponse.status, 200);
   const storekeeperState = await storekeeperStateResponse.json() as Record<string, any>;
@@ -847,7 +847,7 @@ async function run(): Promise<void> {
 
   const storekeeperProductsResponse = await request(
     '/api/products?search=HTTP-TENANT-A-ONLY&warehouseId=rov&tenantId=tenant-b&page=1&limit=200',
-    { token: storekeeperSession.token },
+    { token: projectionStorekeeperSession.token },
   );
   assert.equal(storekeeperProductsResponse.status, 200);
   const storekeeperProducts = await storekeeperProductsResponse.json() as {
@@ -858,21 +858,21 @@ async function run(): Promise<void> {
   assert.deepEqual(Object.keys(storekeeperProducts.items[0].warehouses).sort(), ['msk', 'spb']);
 
   const hiddenStorekeeperProducts = await request('/api/products?search=HTTP-UNASSIGNED-ONLY&warehouseId=rov', {
-    token: storekeeperSession.token,
+    token: projectionStorekeeperSession.token,
   });
   assert.equal(hiddenStorekeeperProducts.status, 200);
   assert.equal(((await hiddenStorekeeperProducts.json()) as { total: number }).total, 0,
     'search/count cannot reveal products stocked only in an unassigned warehouse');
 
   const storekeeperWarehouses = await request('/api/warehouses?warehouseId=rov', {
-    token: storekeeperSession.token,
+    token: projectionStorekeeperSession.token,
   });
   assert.equal(storekeeperWarehouses.status, 200);
   assert.deepEqual(((await storekeeperWarehouses.json()) as Array<{ id: string }>).map((w) => w.id), ['msk', 'spb']);
 
-  assert.equal((await request('/api/fx-rate', { token: storekeeperSession.token })).status, 403);
-  assert.equal((await request('/api/ledger', { token: storekeeperSession.token })).status, 403);
-  assert.equal((await request('/api/csv/export', { token: storekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/fx-rate', { token: projectionStorekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/ledger', { token: projectionStorekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/csv/export', { token: projectionStorekeeperSession.token })).status, 403);
   assert.equal((await request('/api/state')).status, 401);
 
   const afterProjectionReads = new Database(dbPath);
