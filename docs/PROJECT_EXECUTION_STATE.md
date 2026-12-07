@@ -11,13 +11,13 @@
 
 ## 1. Текущее положение
 
-- **Общий этап:** реализация Wave 1 — W1-TENANT-DATA-01 = IN_PROGRESS; W1-ID-FOUNDATION-01 и W1-PREP-05 закрыты.
+- **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; W1-TENANT-DATA-01 = IN_PROGRESS по подтверждённому owner approval от 2026-12-06.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Текущая задача:** W1-TENANT-DATA-01 — реализация tenant-owned business data и tenant-scoped persistence по утверждённому §5.21.
-- **Статус:** W1-PREP-05 = DONE_VERIFIED (§5.21, read-only design); W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-TENANT-DATA-01 — реализация bounded tenant-data migration package (§5.21) в `work/w1-tenant-data-01`, PR #25; слияние не разрешено.
+- **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Разрешение:** владелец явно утвердил W1-TENANT-DATA-01 2026-12-06; реализация и соответствующие проверки разрешены только в scope §5.21.
+- **Следующий разрешённый шаг:** поскольку владелец подтвердил, что доступен только GitHub-репозиторий и размещённой/production DB нет, продолжить bounded review на синтетических SQLite fixtures и source CSV; не запрашивать отсутствующую DB-копию повторно. Реальные складские остатки/документы не выводить из CSV. Завершить final PR diff review, отдельно разрешить риск `replace_all` и согласовать синхронизацию PR #25 с актуальным `main`; merge/rebase без отдельного подтверждения не выполнять.
 
 ## 2. Подтверждённая исходная база
 
@@ -1187,7 +1187,128 @@ UI/src files не требуются: текущий клиент продолж
 
 Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. Until approval, no code, schema, migration, tests, build or CI changes. Full AC/AT statuses remain unchanged.
 
+### Read-only checkpoint — SKU catalogue collision inventory
+
+**Дата:** 2026-12-07.  
+**В рамках:** W1-PREP-05 / подготовка W1-TENANT-DATA-01.  
+**Статус задачи не меняется:** W1-PREP-05 = DONE_VERIFIED; W1-TENANT-DATA-01 по-прежнему ожидает отдельного owner approval. Это дополнительное source evidence, а не разрешение на implementation или data repair.
+
+**Проверенный файл:** `public/assets/aistudio/__________________-_TDSheet_260fa5ba.csv`, main blob SHA `1885ba7fb915d67c82c9716f71d8ef5a93488086`.
+
+**Повторяемый read-only результат CSV parsing:**
+- 539 строк данных после заголовка; 485 строк с непустым SKU; 479 различных точных значений SKU.
+- 5 групп повторяющихся SKU, всего 11 строк.
+- 54 строки без SKU не классифицировались как товары: файл содержит строки категорий/подкатегорий, и отсутствие артикула само по себе не доказывает дефект.
+- Точные значения SKU чувствительны к регистру; ниже приведены значения из CSV без нормализации.
+
+| SKU из CSV | Строки файла | Номенклатура / различие | Поля количества из CSV |
+|---|---:|---|---|
+| `NSK-SFP-C61-10LC` | 118, 221 | Одинаковое название в обеих строках | количества не заполнены |
+| `NSK-SFP+-DAC2m` | 302, 303 | 24AWG толстый кабель / 30AWG тонкий кабель | строка 303: склад 0,00 |
+| `NSK-SFP+-DAC5m` | 305–307 | 24AWG толстый / 26AWG / 30AWG тонкий кабель | строка 307: склад 5,00 |
+| `NSK-SFP-RJ45` | 489, 490 | Marrvell / обычное исполнение | строка 490: склад 10,00 |
+| `NSK-SFP+-RJ45 (30m)` | 493, 494 | Marrvell / обычное исполнение | строка 494: склад 2,00 |
+
+**Source cross-check (main):**
+- Master Spec v1.0 §4.1: product identity is independent of SKU/display name; SKU MUST be unique within tenant across active and archived products and never reused.
+- `server/db.ts`, blob SHA `1c8729430458705ecd6c00ee607a832a597ab6d2`: `idx_products_sku` is explicitly non-unique.
+- `server/store.ts`, blob SHA `5a4a5f1c7fc41438781df405e47afe5c6b794980`: catalogue seed inserts parsed CSV product rows directly; manual creation checks only the active `sku + name` pair, not SKU uniqueness. These are source-level facts, not a runtime test result.
+- The CSV is a repository catalogue/seed source. It is not a SQLite database backup and does not prove current production records, active/archive flags, authoritative stock, reservations, transfers, ledger history or document links.
+
+**Interpretation / required handling:**
+1. Five collision groups are confirmed in this repository CSV only. They are not confirmed production/database duplicate groups.
+2. `NSK-SFP-C61-10LC` is a candidate same-product duplicate; identity still requires owner/product-source confirmation.
+3. The DAC and RJ45 groups contain visibly different variants/names; they must not be auto-merged. Each distinct product requires a separately assigned unique SKU under the approved product policy.
+4. Numeric stock cells in this CSV are source-file values only; they are not reconciled warehouse balances and must not be used to update stock.
+5. No SKU, product row, stock quantity, migration, code, test, build, CI or production data was changed by this checkpoint.
+
+**Blocker remains:** before migration 0010 can add the archived-inclusive tenant SKU uniqueness constraint, the actual authoritative database must be inspected on an authorized disposable copy, all collision identities and references must be reconciled, and a concrete SKU reassignment plan must be separately approved. No automatic merge, deletion, reassignment or production access is authorized by this checkpoint.
+
+**Следующий разрешённый шаг:** owner review/explicit approval of the exact W1-TENANT-DATA-01 implementation scope; obtain an authorized disposable DB copy for row-level duplicate/reference inventory before any SKU repair design is finalized.
+
+### Read-only reconciliation checkpoint — main vs PR #25 execution state
+
+**Дата:** 2026-12-07.  
+**Причина повторной сверки:** main execution journal и рабочая ветка содержат разные утверждения о разрешении и статусе W1-TENANT-DATA-01. По обязательному регламенту конфликт не разрешается молча.
+
+**Подтверждённое состояние main до этой записи:**
+- PROJECT_EXECUTION_STATE.md main blob перед текущими записями: 98beda1a26495bbe764982681a4afbf614860f46.
+- Раздел 1 и §5.21 указывали: W1-TENANT-DATA-01 ожидает owner approval; implementation не начата; следующий шаг — owner review/explicit approval.
+- После добавления read-only SKU inventory main journal обновлён commit fa0e1aa8711e97ec98a5a614aaad8cd6540bda61; blob SHA 4859a0139b4be1648840a19aafcd581ade495090.
+
+**Подтверждённое состояние рабочей ветки / PR:**
+- PR #25: OPEN, DRAFT, UNMERGED; head d473dc3e0258fd39790d34499c72201dc9db37c2; PR base SHA cc61ec4f3e91899e24ef470067bafe0c68d5a992.
+- PR body утверждает, что §5.21 package был approved и implementation выполнена; перечисляет migration 0010, tenant-scoped store/routes/import, regression tests и CI evidence.
+- PROJECT_EXECUTION_STATE.md в ветке work/w1-tenant-data-01, blob SHA 47441d29199a19376bd1f1b0c974e971447f18d0, также утверждает owner approval от 2026-12-06 и W1-TENANT-DATA-01 = IN_PROGRESS. Его последние checkpoints фиксируют CI #1141/#1142 SUCCESS, но пакет остаётся IN_PROGRESS pending owner review, SKU identity decision and post-merge CI.
+- Сравнение текущего main с рабочей веткой после main journal commit: branch содержит 97 commits ahead и 1 commit behind; PR показывает 8 изменённых файлов (execution journal и 7 implementation/test files). Ветка не синхронизирована с последней записью main.
+- PR #25 остаётся Draft и не объединён. Его наличие и зелёный CI не являются разрешением на merge; post-merge CI не выполнен.
+
+**Разрешение конфликта — обновление 2026-12-07:** владелец подтвердил, что approval от 2026-12-06 является его решением. Противоречие в статусе approval разрешено: прежняя запись main об ожидании approval устарела. Main остаётся каноническим журналом; его актуальный статус приведён к подтверждённому решению. Это не разрешает merge или production changes.
+
+**Следующий разрешённый шаг:** продолжить только оставшиеся review gates по §5.21, не повторяя уже подтверждённые CI и source checks без причины.
+
+
+### Owner approval reconciliation — 2026-12-07
+
+- Владелец подтвердил, что одобрение W1-TENANT-DATA-01 от 2026-12-06, зафиксированное в рабочей ветке `work/w1-tenant-data-01`, действительно является его решением. Прежняя запись в `main` об ожидании owner approval устарела.
+- Канонический журнал в `main` синхронизирован с подтверждённым решением: W1-TENANT-DATA-01 имеет статус `IN_PROGRESS`; реализация ведётся в отдельной рабочей ветке и PR #25.
+- Подтверждение одобряет bounded scope §5.21, но не является разрешением на merge, production DB access, production migration или deployment.
+- Остающиеся gates не закрыты: unresolved tenant-unique SKU/product-identity policy, final owner review of PR diff and required post-merge CI. Не повышать пакет до `DONE_VERIFIED` и не заявлять полное закрытие AC/AT.
+- SKU catalogue collision inventory остаётся только каталоговым read-only evidence; он не доказывает наличие дублей в production DB. Не менять SKU, остатки, историю, резервы, перемещения или документы автоматически.
+- Изменён только этот существующий execution journal. Код, schema, tests, PR state and production data не изменялись.
+
+
+### Owner product-identity / SKU policy decision — 2026-12-07
+
+- Владелец явно утвердил принцип разрешения SKU-коллизий: разные технические исполнения/варианты товара должны иметь разные уникальные SKU; записи с одинаковым SKU и названием сначала проверяются на фактическую идентичность, без предположения, что это разные товары или что их можно автоматически объединить.
+- Разные варианты DAC по AWG и разные исполнения RJ45 (Marvell / standard) нельзя объединять как один товар. Для каждого подтверждённого отдельного product identity требуется отдельный SKU.
+- Если две строки окажутся одной и той же product identity, решение о сохранении/консолидации записей и переносе ссылок должно приниматься только после row-level проверки всех зависимостей. Никаких автоматических удалений, слияний или переназначений SKU.
+- Утверждение задаёт policy, но не содержит окончательной таблицы новых SKU и не подтверждает состояние production DB. CSV остаётся только каталоговым источником. Нужна authorized disposable DB copy для сверки products, archived state, stock, reservations, transfers, ledger and document references.
+- До завершения такой сверки не включать tenant-unique SKU constraint и не изменять SKU/товары/остатки/историю/ссылки. Production DB не запрашивалась и не затрагивалась.
+- Это закрывает owner decision о принципе product identity; технический blocker остаётся на уровне row-level identity/reference reconciliation и утверждения конкретной SKU mapping.
+- Изменён только этот существующий execution journal; PR #25, код, миграции, тесты, build и CI не менялись.
+
+### Repository-only data availability and synthetic rehearsal checkpoint — 2026-12-07
+
+- Владелец подтвердил, что приложение нигде не размещено и единственный доступный источник проекта — репозиторий GitHub. Запрос на отдельную копию реальной БД неприменим; повторно запрашивать у владельца отсутствующий файл не требуется.
+- Свежая проверка полного дерева `main` (`a7b572f768b019ddf182b394503235a590251d3f`, 123 entries, not truncated) не обнаружила файлов `.db`, `.sqlite`, `.sqlite3`, SQL dump или `data/warehouse-db.json`. В репозитории есть CSV-каталог и исходники/тесты. `.gitignore` исключает каталог `data/`; `.env.example` указывает стандартный путь `data/warehouse.sqlite` через `DB_PATH`. Это объясняет отсутствие DB-файла в Git, но не доказывает, что локальная БД когда-либо создавалась.
+- `server/db.ts` задаёт миграции SQLite; `server/store.ts` и `server/legacyImport.ts` умеют создать новую БД и импортировать legacy JSON только если такой файл присутствует. В текущей ветке `work/w1-tenant-data-01` тест инициализации явно подтверждает, что bundled summary CSV без явной складской разбивки не импортируется автоматически как складские остатки; fresh DB остаётся без товаров. Поэтому нельзя считать CSV значениями фактических складских остатков.
+- В PR #25 уже существуют изолированные `mkdtemp` SQLite tests. Миграционный тест создаёт синтетическую заполненную legacy DB, сверяет колонки/строки/stable keys, проверяет orphan/actor fail-closed, duplicate SKU preservation, WAL checkpoint backup/restore, `foreign_key_check`, `integrity_check` и повторное открытие. Это synthetic rehearsal, а не проверка реальной базы владельца.
+- Каталоговый CSV ранее разобран: 539 data rows, 485 non-empty SKU, 479 unique exact SKU, 5 collision groups / 11 rows. Эти конфликты остаются фактами CSV; они не доказывают реальные DB-дубли. Утверждённая владельцем SKU identity policy применяется к будущему плану mapping, но конкретные новые SKU и product-reference reconciliation нельзя вывести без авторитетных данных о фактических записях.
+- Повторная проверка PR #25: OPEN / DRAFT / UNMERGED; head `d473dc3e0258fd39790d34499c72201dc9db37c2`; CI #1142 / run `47715126836` SUCCESS на этом точном head. Сравнение `main...work/w1-tenant-data-01`: diverged, branch ahead by 97 and behind by 6; merge base `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. PR не синхронизирован с актуальным main. Не выполнять merge/rebase автоматически.
+- Остаточный функциональный риск `replace_all` подтверждён source review: `server/store.ts` освобождает все активные резервы, отменяет все перемещения `in_transit`, архивирует активные товары и обнуляет все их текущие stock/transit/reserve buckets перед загрузкой CSV; `server/store.test.ts:221–258` прямо закрепляет такое поведение. `server.ts:1102–1158` предоставляет `/api/csv/preview`, но `/api/csv/import` не требует server-issued preview token, отдельного confirmation flag или idempotency key; запрос с `mode: 'replace_all'` сразу вызывает мутацию. Master Spec §4.4 CR-CSV требует preview → validate → confirm и запрещает silent replace-all. Архивирование сохраняет product/history references, но не сохраняет текущую операционную картину склада. Это подтверждённый review gap, а не разрешение менять CSV workflow в рамках W1-TENANT-DATA-01; безопасное решение — не расширять этот PR самовольно, не выполнять/не включать replace_all на реальных данных и вынести защиту импорта в отдельный bounded scope либо получить отдельное решение владельца.
+- Изменён только этот существующий execution journal в `main`. Не менялись код, миграции, тесты, PR, база данных или складские данные. Тесты/build не запускались локально; CI #1142 — ранее выполненный CI на PR head, не локальный прогон и не post-merge CI.
+
+**Следующий шаг:** проверить CI и review изменения временной блокировки `replace_all` на PR #25; после зелёных проверок завершить read-only review оставшегося diff. Затем согласовать синхронизацию ветки PR с актуальным `main`; merge/rebase не выполнять без отдельного разрешения.
+### Owner-approved temporary CSV replace-all API block — 2026-12-07
+
+- Владелец явно разрешил временно заблокировать `replace_all` на серверном API до реализации безопасного потока `preview → validate → confirm`.
+- В рабочей ветке `work/w1-tenant-data-01` в `server.ts` route `/api/csv/import` теперь отвечает HTTP 409 с кодом `CSV_REPLACE_ALL_DISABLED`, если `mode === 'replace_all'`. Проверка расположена до вызова `warehouseStore.importCsv`; следовательно, destructive store branch не вызывается через HTTP. Режим `update_prices` сохраняет прежний путь.
+- В `server/auth.integration.test.ts` добавлена HTTP integration проверка: авторизованный admin отправляет `replace_all`, получает ожидаемый 409/error code, а снимок product/stock, active reservations, in-transit transfers и ledger counts до/после остаётся идентичным.
+- Изменения: commit `a23465c16997b28946178b1aac038b901c285471` (server guard) и commit `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` (HTTP regression test). Текущий PR #25 head — `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530`.
+- На момент фиксации CI runs для нового head не возвращены; локальный test/build не запускался. Поэтому тест пока считается добавленным, но не подтверждённым выполнением.
+- PR #25 остаётся OPEN / DRAFT / UNMERGED. Текущее сравнение с `main`: branch ahead by 99, behind by 8; merge base `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. Ветка не синхронизирована с main. Merge/rebase не выполнялись.
+- Изменены только `server.ts` и `server/auth.integration.test.ts` в рабочей ветке. В `main` добавлена только эта запись в существующий execution journal. Нет изменений БД, production, SKU, остатков, резервов или истории.
+
+**Следующий шаг:** получить CI result на новом PR head; если проверки зелёные — продолжить final review, отдельно согласовать rebase/merge-base sync, не выполнять merge без отдельного разрешения.
+
+### Recheck after CSV replace-all guard — 2026-12-07
+
+- Повторно проверен PR #25 и точный head рабочей ветки: `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530`; PR остаётся OPEN / DRAFT / UNMERGED, `mergeable=false`.
+- GitHub compare `main...work/w1-tenant-data-01`: статус `diverged`, 99 commits ahead и 9 behind; merge base остаётся `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. Изменённых файлов в PR по-прежнему 8. Предыдущая запись о 8 commits behind устарела; актуальное значение — 9.
+- Проверены CI workflow `.github/workflows/ci.yml`: workflow активен, содержит trigger `pull_request` для base branch `main`; ветка PR удовлетворяет этому фильтру. Для точного SHA `c2d798b...` GitHub API возвращает 0 check-runs, 0 commit statuses и 0 workflow runs. Это отсутствие запуска, а не успешная или неуспешная проверка.
+- Последний доступный CI run #1142 / `47715126836` завершился SUCCESS, но относится к предыдущему SHA `d473dc3e0258fd39790d34499c72201dc9db37c2`, поэтому не подтверждает два последних изменения (API guard и его integration test) на текущем head.
+- PR review submissions, inline review comments и conversation comments по-прежнему отсутствуют. Отсутствие замечаний не считается owner approval.
+- Проверены исходники: серверный guard находится до `warehouseStore.importCsv`; integration test отправляет `replace_all`, ожидает HTTP 409 / `CSV_REPLACE_ALL_DISABLED` и сравнивает состояние products/stock/reservations/transfers/ledger до и после. Это статическая проверка исходников; тест не запускался локально и не прошёл CI на текущем SHA.
+- В доступных GitHub tools нет действия для `workflow_dispatch`; повторный запуск старого run не может проверить новый SHA. Workflow не изменялся, искусственный commit только ради запуска CI не создавался.
+- Ветка рабочая и этот execution journal в ней пока содержит прежнюю отметку 8 commits behind; актуальная каноническая запись находится в `main`. Ветка не синхронизировалась. Merge/rebase не выполнялись; код, миграции, SKU и складские данные не менялись в рамках этой перепроверки.
+
+**Следующий шаг:** сохранить PR #25 Draft и не объявлять новый guard проверенным. Продолжить bounded review §5.21 и выяснить доступный безопасный способ получить CI на точном head; синхронизацию с `main` обсуждать отдельно. Не выполнять merge/rebase без отдельного разрешения.
+
+
 ## 5.22. W1-TENANT-DATA-01 — implementation execution log
+
+> Исторический execution log, сохранённый из рабочей ветки при синхронизации с `main` 2026-12-07. Старые SHA, CI checkpoints и формулировки статуса относятся к датам соответствующих записей; при расхождении текущий статус в разделе 1 и более поздние датированные записи ниже имеют приоритет.
 
 **Дата начала:** 2026-12-06.  
 **Статус:** IN_PROGRESS.  
@@ -1340,3 +1461,11 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Concrete normative residual: Master Specification §4/§14 requires tenant-unique SKU across active and archived products, while migration 0010 intentionally preserves existing duplicate SKU identities and leaves the SKU index non-unique. This is a genuine unresolved product-identity decision, not a CI failure. Do not rewrite SKU values or claim the uniqueness criterion closed without an explicit owner decision and approved follow-up.
 - Package status remains `IN_PROGRESS`, not `DONE_VERIFIED`: CI is green, but owner review/authorization, the explicit SKU policy decision and the post-merge CI gate remain outstanding. No change to `main`, no merge, no production DB access/migration/deployment.
 - Next permitted step: hold PR #25 as Draft pending owner review and SKU identity decision. If concrete review findings arrive, address only those within approved scope; do not repeat already-green checks without source changes.
+
+
+### PR #25 CI clarification — 2026-12-07
+
+- Повторно прочитаны все последние Actions runs ветки `work/w1-tenant-data-01` и job steps. Последний зелёный запуск — run #1142 (`47715126836`), commit `d473dc3e0258fd39790d34499c72201dc9db37c2`; job `Typecheck, tests and build` завершился SUCCESS, включая TypeScript check, server tests, browser acceptance tests и build.
+- Этот зелёный запуск предшествует двум последним коммитам: `a23465c` (блокировка CSV replace-all) и `c2d798b` (новый HTTP regression test). На актуальном PR head `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` по-прежнему 0 check-runs, 0 commit statuses и 0 workflow runs. Следовательно, базовый CI-пакет зелёный на предшествующем SHA, но именно новый тест/изменения на текущем SHA ещё не подтверждены CI.
+- Текущий PR #25 остаётся OPEN / DRAFT / UNMERGED, `mergeable=false`; 99 commits ahead / 10 behind от `main` при том же merge base. Предыдущая отметка 9 behind также устарела; актуально 10.
+- Не следует говорить, что весь PR не имеет зелёного CI: зелёный CI есть на предыдущем commit. Не следует и утверждать, что последний коммит проверен: это не подтверждается GitHub checks.
