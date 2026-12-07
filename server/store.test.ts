@@ -2529,7 +2529,7 @@ console.log('Тесты склада (SQLite):');
         actorId: 'usr-manager-1', actorName: 'Менеджер', actorRole: 'manager',
       }), (error) => error instanceof HttpError && error.status === 403));
       const before = store.getProducts().find((item) => item.id === product.id)!;
-      const ledgerBefore = store.getSnapshot().ledger.length;
+      const ledgerBefore = store.getSnapshot().ledgerCount;
       test('source-only grant denies transfer before writes', () => {
         assert.throws(() => store.createTransfer({
           productId: product.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 2,
@@ -2604,7 +2604,7 @@ console.log('Тесты склада (SQLite):');
       test('grant and revoke events remain attributed in ledger', () => {
         const history = store.listWarehouseGrants('usr-storekeeper');
         assert.ok(history.length >= 4);
-        const events = store.getSnapshot().ledger.filter((entry) => entry.details.includes('назначение склада') || entry.details.includes('Назначен склад'));
+        const events = store.queryLedgerPaginated({ limit: 200 }).items.filter((entry) => entry.details.includes('назначение склада') || entry.details.includes('Назначен склад'));
         assert.ok(events.length >= 4); assert.ok(events.every((entry) => entry.actorId === 'usr-director'));
       });
     } finally { store.close(); cleanup(); }
