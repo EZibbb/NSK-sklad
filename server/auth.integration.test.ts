@@ -932,11 +932,90 @@ async function run(): Promise<void> {
     permissions: { canFulfillReserve: boolean };
   };
   assert.equal(storekeeperSession.role, 'storekeeper', 'fresh session uses the updated role');
-  assert.equal(storekeeperSession.permissions.canFulfillReserve, true, 'fresh session receives storekeeper permissions');
+  assert.equal(storekeeperSession.permissions.canFulfillReserve, false, 'Warehousekeeper fulfilment remains denied pending its own grant-backed slice');
   const storekeeperFxHistory = await request('/api/fx-rate/history?limit=10', {
     token: storekeeperSession.token,
   });
+
   assert.equal(storekeeperFxHistory.status, 403, 'warehousekeeper cannot read company-wide FX history');
+
+  // W1-WH-GRANTS-01: Director-only grant APIs and grant-enforced transfer workflow.
+  const managerGrantLogin = await request('/api/auth/login', { method: 'POST',
+    body: { memberId: legacyEmployee.id, password: legacyPassword } });
+  assert.equal(managerGrantLogin.status, 200);
+  const managerGrantSession = await managerGrantLogin.json() as { token: string };
+  const grantDb = new Database(dbPath);
+  try {
+    grantDb.prepare(`INSERT INTO products
+      (id, tenant_id, sku, name, category, subgroup, subcategory, price_stop_usd,
+       price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
+       is_archived, version, updated_at, min_stock)
+      VALUES ('grant-test-product', 'tenant-legacy-default', 'GRANT-TEST-1', 'Grant test product',
+       'Test', '', '', 1, 1, 1, 1, 1, 0, 1, '2026-12-07T00:00:00.000Z', 0)`).run();
+    const ins = grantDb.prepare(`INSERT INTO stock_levels
+      (tenant_id, product_id, warehouse_id, stock, transit, reserve)
+      VALUES ('tenant-legacy-default', 'grant-test-product', ?, ?, 0, 0)`);
+    ins.run('msk', 10); ins.run('spb', 0); ins.run('rov', 0);
+  } finally { grantDb.close(); }
+  assert.equal((await request('/api/warehouse-grants?membershipId=usr-storekeeper', { token: managerGrantSession.token })).status, 403);
+  assert.equal((await request('/api/warehouse-grants', { method: 'POST', token: storekeeperSession.token,
+    body: { membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'not allowed' } })).status, 403);
+
+  const sourceResponse = await request('/api/warehouse-grants', { method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-manager-1', warehouseId: 'msk', reason: 'Source warehouse duty' } });
+  assert.equal(sourceResponse.status, 201);
+  const source = await sourceResponse.json() as { grantId: string };
+  const duplicate = await request('/api/warehouse-grants', { method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-manager-1', warehouseId: 'msk', reason: 'Duplicate request' } });
+  assert.equal(duplicate.status, 201);
+  assert.equal(((await duplicate.json()) as { grantId: string }).grantId, source.grantId);
+  assert.equal((await request('/api/transfers', { method: 'POST', token: storekeeperSession.token,
+    body: { productId: 'grant-test-product', fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 2 } })).status, 403);
+
+  const destinationResponse = await request('/api/warehouse-grants', { method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-manager-1', warehouseId: 'spb', reason: 'Destination warehouse duty' } });
+  assert.equal(destinationResponse.status, 201);
+  const destination = await destinationResponse.json() as { grantId: string };
+  const instant = await request('/api/transfers', { method: 'POST', token: storekeeperSession.token,
+    body: { productId: 'grant-test-product', fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 1, instantReceive: true } });
+  assert.equal(instant.status, 409);
+  assert.equal((await instant.json() as { code: string }).code, 'TRANSFER_INSTANT_RECEIVE_DISABLED');
+
+  const sent = await request('/api/transfers', { method: 'POST', token: storekeeperSession.token,
+    body: { productId: 'grant-test-product', fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 2 } });
+  assert.equal(sent.status, 201);
+  const transfer = await sent.json() as { id: string; status: string };
+  assert.equal(transfer.status, 'in_transit');
+  const cancel = await request(`/api/transfers/${transfer.id}/cancel`, { method: 'POST', token: storekeeperSession.token });
+  assert.equal(cancel.status, 409);
+  assert.equal((await cancel.json() as { code: string }).code, 'TRANSFER_RETURN_WORKFLOW_REQUIRED');
+
+  assert.equal((await request(`/api/warehouse-grants/${destination.grantId}/revoke`, { method: 'POST',
+    token: directorSession.token, body: { reason: 'Temporary revoke' } })).status, 200);
+  assert.equal((await request(`/api/transfers/${transfer.id}/receive`, { method: 'POST',
+    token: storekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/warehouse-grants', { method: 'POST', token: directorSession.token,
+    body: { membershipId: 'usr-manager-1', warehouseId: 'spb', reason: 'Restore destination assignment' } })).status, 201);
+  assert.equal((await request(`/api/transfers/${transfer.id}/receive`, { method: 'POST',
+    token: storekeeperSession.token })).status, 200);
+
+  for (const route of ['/api/reserves', '/api/reserves/missing/release', '/api/reserves/missing/fulfill']) {
+    assert.equal((await request(route, { method: 'POST', token: storekeeperSession.token,
+      body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 1 } })).status, 403);
+  }
+  const historyResponse = await request('/api/warehouse-grants?membershipId=usr-manager-1', { token: directorSession.token });
+  const history = await historyResponse.json() as Array<{ revokedAt: string | null }>;
+  assert.ok(history.some((g) => g.revokedAt !== null));
+  assert.equal((await request('/api/team/usr-manager-1', { method: 'PATCH', token: directorSession.token,
+    body: { isActive: false } })).status, 200);
+  const offboardResponse = await request('/api/warehouse-grants?membershipId=usr-manager-1', { token: directorSession.token });
+  const offboard = await offboardResponse.json() as Array<{ revokedAt: string | null; revokedByMembershipId: string | null; revokeReason: string | null }>;
+  assert.ok(offboard.every((g) => g.revokedAt !== null && g.revokedByMembershipId === 'usr-director' && g.revokeReason === 'Членство деактивировано'));
+  assert.equal((await request('/api/team/usr-manager-1', { method: 'PATCH', token: directorSession.token,
+    body: { isActive: true } })).status, 200);
+  const afterReactivate = await request('/api/warehouse-grants?membershipId=usr-manager-1', { token: directorSession.token });
+  assert.equal(((await afterReactivate.json()) as Array<{ revokedAt: string | null }>).filter((g) => g.revokedAt === null).length, 0);
+
 
   // Deactivation revokes existing sessions and blocks subsequent password login.
   const manager2Login = await request('/api/auth/login', {
