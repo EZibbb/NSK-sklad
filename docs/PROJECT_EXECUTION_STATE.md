@@ -13,11 +13,11 @@
 
 - **Общий этап:** реализация Wave 1 — W1-ID-FOUNDATION-01 = DONE_VERIFIED; подготовка W1-PREP-05 = DONE_VERIFIED; W1-TENANT-DATA-01 = IN_PROGRESS по подтверждённому owner approval от 2026-12-06.
 - **Текущая Wave:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations.
-- **Текущая задача:** W1-TENANT-DATA-01 — реализация bounded tenant-data migration package (§5.21) в `work/w1-tenant-data-01`, PR #25; слияние не разрешено.
+- **Текущая задача:** W1-TENANT-DATA-01 — bounded tenant-data migration package (§5.21); PR #25 слит в `main` 2026-12-07, post-merge CI ожидается/проверяется.
 - **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** W1-TENANT-DATA-01 остаётся IN_PROGRESS; PR #25 — OPEN / DRAFT / UNMERGED. CI на актуальном head зелёный. Repo-only разбор пяти CSV collision groups завершён и зафиксирован ниже как подготовительное evidence для Wave 2; не расширять W1 PR изменениями product identity/CSV. Следующий шаг по W1 — owner review и отдельное решение о merge; после разрешённого merge обязателен post-merge CI. Для Wave 2 использовать подготовленную SKU mapping, но до отдельного bounded package не менять CSV/parser/store/schema, product IDs или исторические ссылки. Не запрашивать отсутствующую БД; production DB/deployment вне scope.
+- **Следующий разрешённый шаг:** проверить post-merge CI на commit `fe372a37981981bf37682947d44681ca54407a63`; W1-TENANT-DATA-01 остаётся IN_PROGRESS до выполнения полного Definition of Done. Repo-only разбор пяти CSV collision groups завершён и зафиксирован ниже как подготовительное evidence для Wave 2; не расширять W1 PR изменениями product identity/CSV. Следующий шаг по W1 — owner review и отдельное решение о merge; после разрешённого merge обязателен post-merge CI. Для Wave 2 использовать подготовленную SKU mapping, но до отдельного bounded package не менять CSV/parser/store/schema, product IDs или исторические ссылки. Не запрашивать отсутствующую БД; production DB/deployment вне scope.
 
 ## 2. Подтверждённая исходная база
 
@@ -1593,3 +1593,36 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 **Status and next gate**
 - W1-TENANT-DATA-01 = IN_PROGRESS, not DONE_VERIFIED. Technical review and current-head CI are complete; owner review, separate explicit merge authorization, full acceptance gates and post-merge CI remain outstanding.
 - Do not mark the PR ready, merge it into main, provision a second tenant, or touch production data without the applicable separate owner decision.
+
+
+### PR #25 merged into main — owner authorization and execution record — 2026-12-07
+
+**Owner decision**
+- Владелец явно разрешил слияние PR #25 в `main` в ответ на прямой запрос подтверждения.
+- PR был переведён из Draft в Ready for review как технически необходимый шаг для слияния; это действие выполнено в рамках явного разрешения владельца на merge.
+- Метод слияния: squash. GitHub подтвердил: `merged=true`, PR #25 CLOSED / MERGED.
+- Merge commit на `main`: `fe372a37981981bf37682947d44681ca54407a63`.
+- PR: https://github.com/EZibbb/NSK-sklad/pull/25
+
+**Pre-merge verification**
+- PR head: `58cc2bfa86f564191ec49af526306d955be584a0`; base main: `c8c957a63a4abe09c7723aaa4bc2f7369c753416`.
+- Compare непосредственно перед merge: 110 ahead / 0 behind; GitHub reported mergeable.
+- CI #1164 / run `47785052748` completed SUCCESS on exact PR head `58cc2bfa86f564191ec49af526306d955be584a0`. All job steps passed: dependency install, Chromium setup, TypeScript, server tests, browser acceptance tests, production build and evidence upload.
+- Review submissions and PR discussion comments were empty at the pre-merge check; no external review approval is claimed. Owner's explicit merge authorization was obtained.
+
+**Post-merge verification**
+- GitHub PR metadata re-fetch confirmed `state=CLOSED`, `merged=true`, `merged_at=2026-12-07T09:10:06Z`, merge commit `fe372a37981981bf37682947d44681ca54407a63`.
+- The merge commit is the current `main` base SHA returned by GitHub compare.
+- No push-triggered workflow run was returned for the merge commit at the immediate post-merge check. Therefore post-merge CI is NOT YET VERIFIED. Pre-merge CI #1164 must not be mislabeled as post-merge CI.
+- The old work branch compares as diverged after squash (main contains the squash commit; work branch retains its original commit chain). Do not merge the work branch back or create a duplicate PR.
+
+**Scope and status**
+- Only repository source/docs were merged. No production DB, production migration, hosting, deployment or live business data was accessed or changed.
+- W1-TENANT-DATA-01 remains IN_PROGRESS, not DONE_VERIFIED. The merge closes the code integration step, not the full Wave 1 acceptance package.
+- Full AC/AT statuses remain unchanged. The §5.21 tests are bounded evidence only; remaining exclusions and known limitations recorded above remain in force.
+- Existing PR #25 historical checkpoint notes stating OPEN / DRAFT / UNMERGED or “merge not authorized” describe earlier checkpoints and are superseded by this dated merge record. Do not treat them as current state.
+
+**Next permitted action**
+1. Locate and verify the CI run triggered by merge commit `fe372a37981981bf37682947d44681ca54407a63`; if none exists, trigger/re-run the repository's existing CI workflow using the established project process, without changing application code.
+2. Record the exact run ID, tested SHA, job results and evidence artifact here, then post-write fetch this journal.
+3. Only after post-merge CI passes, reassess W1-TENANT-DATA-01 against its full Definition of Done and update task status/next task. Do not claim DONE_VERIFIED from merge or CI alone.
