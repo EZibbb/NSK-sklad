@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Рабочая ветка:** `work/w1-wh-projection-01` (bounded implementation; PR review required before merge)  
+**Рабочая ветка:** `main` (W1-WH-PROJECTION-01 merged; next package is read-only preparation pending owner approval)  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,12 +13,12 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1.
-- **Текущая задача:** W1-WH-PROJECTION-01 — CI_VERIFIED_PENDING_OWNER_MERGE; bounded implementation on PR #27 has green exact-head CI. Merge requires separate explicit owner approval. W1-WH-GRANTS-01 is merged and post-merge CI verified within exact §5.24 scope.
-- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = CI_VERIFIED_PENDING_OWNER_MERGE (PR #27 draft; CI #1188 SUCCESS on implementation commit `1fe5241c588f1b283d0ac783f5485938e8b615c2`; separate owner merge approval pending; production clearance not granted); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
+- **Текущая задача:** W1-CSV-EXPORT-ACL-01 — PLANNED; read-only bounded package prepared in §5.30, implementation awaits separate explicit owner approval. W1-WH-PROJECTION-01 is merged and post-merge CI verified within exact §5.27 scope.
+- **Статус:** W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = PLANNED (§5.30 package prepared; owner approval pending); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
-- **Код W1-WH-GRANTS-01:** PR #26 merged squash; merge commit `e6b6354f9719a1b3c78e97640f560ea19f3ea579` on `main`; implementation CI #1174 and post-merge CI #1178 SUCCESS.
+- **Код W1-WH-GRANTS-01:** PR #26 merged squash; merge commit `e6b6354f9719a1b3c78e97640f560ea19f3ea579` on `main`; implementation CI #1174 and post-merge CI #1178 SUCCESS. PR #27 merged squash commit `c7a774a22bc79d3070996972bdfc1876c441e0ad`; post-merge CI #1192 SUCCESS.
 - **PR:** #26 CLOSED / MERGED at `2026-12-07T10:01:57Z`; post-merge CI #1178 / run `47795994253` SUCCESS on exact `main` merge commit.
 
 ## 2. Подтверждённая исходная база
@@ -1908,3 +1908,90 @@ Confirmed current-source exposure on `main`:
 - No production database, deployment, live business data, SKU/catalogue/stock/history changes, migrations or schema changes occurred.
 
 **Next step:** continue with the next dependency in the existing Wave 1 plan. First prepare a bounded proposal and record it in this same execution journal; do not create a new audit/status document or change code/schema/tests/build until the exact next package is explicitly approved.
+
+
+### 5.30 W1-CSV-EXPORT-ACL-01 — bounded CSV export ACL package prepared (read-only)
+
+**Статус:** PLANNED — source/spec reconciliation completed; implementation NOT approved and NOT started.  
+**Зависимости:** W1-TENANT-DATA-01 = DONE_VERIFIED (§5.21); W1-WH-GRANTS-01 = DONE_VERIFIED (§5.26); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (§5.29). No production DB/deployment is available or required for this repository-only package.
+
+#### 1. Why this is the next planned package
+
+- §5.21 explicitly excluded CSV role/warehouse/field ACL and export audit/jobs from W1-TENANT-DATA-01 and named this exact follow-on: `W1-CSV-EXPORT-ACL-01`.
+- §5.27/§5.29 completed the Warehousekeeper server-side read projection and explicitly left Warehousekeeper CSV denied pending a separate export contract. This package is that planned dependency; it must not be merged into the completed projection package.
+- Wave 1 roadmap requires server-side export ACL before sensitive export access. Wave 2 retains the broader CSV import/template/identity/round-trip contract; this package is only the bounded Wave 1 authorization/export-audit slice, not full CR-CSV completion.
+
+#### 2. Current source facts verified on `main`
+
+- `server.ts` blob `4b040ef739fab9d80c28fc2a3725dfe3384c873f`, `GET /api/csv/export` lines 1130–1140: requires authentication; denies role `storekeeper`; does not deny Manager; all other authenticated roles serialize all tenant products and all active warehouses. Manager therefore currently receives the full catalogue CSV.
+- `server/store.ts` blob `8f19184c729b7dabfac64be7f625c8157d0d31ed`: `getProducts()` lines 2292–2294 returns `assembleProducts()`; `assembleProducts()` lines 1010–1030 includes active products and builds buckets for all tenant warehouses. Existing Warehousekeeper grants/projection helpers are available and tenant-scoped.
+- `server/csvParser.ts` serializer: `serializeCatalogCsv` includes all five USD price tiers, stock columns for the supplied warehouse list, and total stock/transit/reserve. Its current totals iterate all product warehouse buckets, not only the active warehouses passed for CSV columns. `escapeCsvCell` quotes delimiters/newlines but does not neutralize spreadsheet formula prefixes.
+- `shared/types.ts` blob `d14834a4481d5f36324722ee5445298f4d7859fe`: current `RolePermissions` has no distinct export capability; `LedgerActionType` has `csv_import` but no export action.
+- `server/db.ts` blob `d439a0a23dcd316e6c4395d30494902f935c93cf`: tenant-scoped ledger infrastructure exists; no dedicated export-audit/job table was found in the inspected schema.
+- `server/auth.integration.test.ts` blob `45756df4823d23badea459176b76b106cfd5a982`: tenant A/B tests verify CSV tenant isolation; after §5.27, Warehousekeeper CSV is explicitly 403. There is no assertion that Manager cannot export the full catalogue or that Warehousekeeper can export a grant-scoped operational file.
+- `server/store.test.ts` blob `2cb32fb6c710bb5e8f2e8a72786f270dffcc9e4e`: CSV parser/import and ledger export tests exist; no bounded role-specific catalogue export or export-audit tests.
+- `src/api.ts` blob `a676ca9f50500ac412e22f84e0a5849c0bee02fc` and `src/components/CatalogView.tsx` blob `8242cd49a2d593377a4712a0fa9748f9744a9baf`: current catalogue export client path is present; Warehousekeeper export control is hidden/denied following §5.27.
+- Existing `GET /api/ledger/export` remains Director-only. This package does not change ledger export or claim AC-CR-AUDIT-003.
+
+#### 3. Normative traceability
+
+- Roadmap: Wave 1 ACL/export boundary; exact follow-on named in §5.21. Broader CSV template/import/round-trip implementation remains Wave 2.
+- Master Specification: §12 rules 1, 2 and 8 (scope intersection, ACL before filters/counts/serialization, export is distinct and audited); §17.1 current-source gaps.
+- SPEC-004: §3 field classification; §4 export is distinct from read; §7 route crosswalk for `GET /api/csv/export`, ledger export and future jobs; §6 required negative dimensions.
+- SPEC-010: AUTHZ-03 (authenticated-only full catalogue export); source route inventory. Note the Warehousekeeper-deny part is now superseded by PR #27; the Manager full-export gap remains.
+- Bounded AC slices: `AC-CR-ACL-002`, `AC-CR-ACL-007`, `AC-CR-ACL-012`; `AC-CR-CSV-009` and `AC-CR-CSV-010` only for the export-scope, formula-safety and bounded large-result assertions in this package. All parent AC statuses remain NOT_VERIFIED.
+- Tests: `NEXORA-AT-085`, `NEXORA-AT-090`, `NEXORA-AT-095` bounded direct-HTTP ACL subsets; `NEXORA-AT-038` and `NEXORA-AT-039` bounded export subsets. No full AT is claimed.
+- Fixtures: `F-IDENTITY`, `F-WAREHOUSE`, `F-PRODUCT`, `F-STOCK`, `F-IMPORT`, `F-SECURITY`; use `CSV-VALID-01`, `CSV-FORMULA-01`, `CSV-LARGE-01`, fixed clock and isolated synthetic DB.
+- Existing SPEC-015 rows for AT-038/039 still refer to `F-CSV`; SPEC-016 explicitly declares `F-CSV` invalid and `F-IMPORT` canonical. This fixture-reference mismatch must be corrected in the existing SPEC-015 as part of the approved documentation/test-contract scope before those tests are treated as executable. No new fixture group is to be created.
+
+#### 4. Proposed bounded implementation scope (approval required)
+
+1. Server role boundary for catalogue CSV:
+   - Director retains tenant-wide catalogue export with the currently authorized Director fields.
+   - Manager must not receive the existing company-wide catalogue CSV. Until a server-verifiable own/currently-assigned business export scope exists, the legacy catalogue export is denied to Manager; no broad export fallback.
+   - Warehousekeeper receives only an operational export derived from the authenticated membership's active warehouse grants. The same endpoint may return a role-discriminated format, or a separate explicitly named operational route may be used; either way the role and scope are server-derived, never client-authoritative.
+2. Warehousekeeper CSV allowlist: operational product identity and quantity/action fields only (SKU/name/category/subcategory/minimum operational threshold as justified); per-granted-warehouse stock/transit/reserve buckets only. No prices, FX, margin, quote/reservation commercial fields, actor/team/account/customer/contact data, unassigned warehouse columns, or totals that combine hidden warehouses. Only active products represented in the granted warehouse projection are eligible.
+3. Query parameters may narrow the server-derived grant scope only. A requested unassigned, revoked, inactive or foreign-tenant warehouse must not widen the result; reject or return a non-disclosing denial. Missing/empty grants fail closed. No tenant, actor, role or membership scope is accepted from query/body/header.
+4. Export format must identify its purpose, schema version, role scope, active/archive policy, warehouse set and included fields. The Warehousekeeper operational file is read-only and must not masquerade as an editable import template or backup. Do not change import/replace-all semantics in this package.
+5. Neutralize spreadsheet formula prefixes in all user-controlled exported text fields and preserve correct CSV quoting for commas, quotes, CR/LF. Correct aggregate totals to sum only warehouses included in the export; no inactive/unassigned stock may leak through totals.
+6. Add durable export audit evidence: requester membership/role, tenant, export kind, effective warehouse scope, normalized filters, format/schema version, result count, timestamp and outcome. Prefer a tenant-scoped append-only export-audit record with Director-only read access; do not put sensitive scope metadata into a broadly readable ledger event. Exact storage implementation (dedicated table vs a suitably isolated existing audit primitive) must be finalized against current schema before implementation; no data/file payload is persisted.
+7. Add direct HTTP/store tests for Director, Manager, Warehousekeeper, anonymous, disabled/revoked membership, cross-tenant, assigned/unassigned/revoked/inactive warehouse, query narrowing, forbidden fields at every CSV column/row, formula neutralization, audit attribution/outcome and no business-state side effects.
+8. Client: expose the operational export control only to the authorized role and display the correct read-only scope/purpose; client visibility is not the security boundary.
+9. Correct SPEC-015 AT-038/039 fixture aliases from `F-CSV` to canonical `F-IMPORT` in the existing test inventory; do not add documents or fixture groups.
+
+#### 5. Explicit exclusions and unresolved decisions
+
+- No CSV import, preview/confirm, idempotency, destructive replace-all, product identity/SKU repair, template redesign or stock write behavior; these belong to Wave 2 / separate approved packages.
+- No ledger/audit-history export route changes and no claim of AC-CR-AUDIT-003; `GET /api/ledger/export` remains Director-only.
+- No asynchronous export-job worker, persistent file/object storage, signed download URLs or retention lifecycle in this slice. API contract requires asynchronous handling for large exports, while exact size/time thresholds, storage topology and retention are unresolved; do not invent them. This package may only implement a bounded synchronous/streamed export if it can prove complete output without hidden truncation. Otherwise mark the relevant part BLOCKED and return to owner rather than silently impose a cap.
+- Manager's future limited export (own/currently assigned business records) remains unavailable because the current application has no quote/assignment data model. This package denies the unsafe company-wide export and does not claim to implement the Manager limited-export capability.
+- Full CSV role/price policy remains subject to the explicit CR-CSV owner decisions in SPEC-002 §10. Proposed safe default for this bounded slice: Director only receives price tiers; Manager/Warehousekeeper do not receive prices in any operational export. This proposal does not settle any wider future quote/export policy.
+- AC/AT catalogue statuses remain unchanged. No Wave 1 exit, full CR-CSV completion or production clearance is claimed.
+- Separate Warehousekeeper write blocker remains open: `POST /api/stock/adjust` still lacks active warehouse-grant enforcement and conflicts with the Director-only stock-adjustment baseline. It must be addressed in a separate bounded write-authorization package before Warehousekeeper operational use; do not fold it into CSV export.
+
+#### 6. Allowed files if approved
+
+- `server.ts`, `server/store.ts`, `server/db.ts`, `server/csvParser.ts`, `shared/types.ts`
+- `src/api.ts`, `src/components/CatalogView.tsx` (and `src/App.tsx` only if role wiring requires it)
+- `server/auth.integration.test.ts`, `server/store.test.ts`
+- `docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md` (only AT-038/039 fixture alias correction)
+- `docs/PROJECT_EXECUTION_STATE.md` (this journal only)
+
+No other files, new documents, production DB, deployment, live data or SKU/catalogue/stock/history data changes.
+
+#### 7. Definition of Done
+
+1. Export permission and role-specific allowlists are enforced server-side before serialization.
+2. Director retains approved tenant-wide export; Manager cannot obtain company-wide catalogue CSV; Warehousekeeper can export only active-grant operational data.
+3. Raw CSV proves no price/commercial/FX/account/contact/actor data and no unassigned/inactive warehouse bucket or hidden aggregate leaks.
+4. Query parameters can narrow but never broaden the server-derived scope.
+5. Formula-injection fixtures and CSV quoting tests pass; output identifies schema/scope/purpose and cannot be confused with a backup or editable import template.
+6. Export audit evidence is persisted and retrievable only by the authorized Director scope; denied/failed exports are represented according to the approved event policy.
+7. Full output is verified above 10,000 rows without hidden truncation. Any unapproved performance/resource threshold or asynchronous-job requirement remains explicitly BLOCKED, not silently capped.
+8. Director/Manager/Warehousekeeper/anonymous/disabled/revoked/cross-tenant positive and negative HTTP/store tests pass; denied exports cause no business stock/catalogue/transfer/reservation mutation.
+9. TypeScript, full server/store/auth HTTP integration, Playwright and production build pass on exact implementation commit; post-merge CI and evidence are retained.
+10. Existing SPEC-015 fixture references are canonicalized to SPEC-016 F-IMPORT; journal is re-fetched and blob SHA verified. AC/AT statuses remain unchanged.
+
+**Approval gate:** Not yet satisfied. This is a read-only proposal only. No code/schema/tests/build/configuration changes have been made for W1-CSV-EXPORT-ACL-01.
+
+**Next permitted step:** owner review and explicit approval of this exact §5.30 package (including the safe default that Manager receives no company-wide catalogue export and that async export jobs remain deferred pending operational limits/storage decisions). Until approval, do not create a branch or change code/schema/tests/build.
