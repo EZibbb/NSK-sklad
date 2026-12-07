@@ -1834,6 +1834,44 @@ console.log('Тесты склада (SQLite):');
       assert.equal((db.prepare("SELECT sku FROM products WHERE id = 'tenant-b-legacy-product'").get() as { sku: string }).sku, 'TENANT-B-LEGACY');
     });
 
+    db.prepare(`
+      INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at)
+      VALUES ('user:shared-legacy-id', 'shared_legacy', 'original-hash', 1, NULL, 0, 'active', '2026-01-04T00:00:00.000Z')
+    `).run();
+    db.prepare(`
+      INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at)
+      VALUES ('membership-tenant-b-shared', 'tenant-b', 'user:shared-legacy-id',
+        'Shared legacy user', 'manager', 'Manager', 'active', '2026-01-04T00:00:00.000Z')
+    `).run();
+    const sharedIdentityPath = path.join(dir, 'warehouse-db-shared-identity.json');
+    fs.writeFileSync(sharedIdentityPath, JSON.stringify({
+      products: [{
+        id: 'must-not-import-product', sku: 'MUST-NOT-IMPORT', name: 'Must not import',
+        category: 'Legacy', pricesUsd: { stop: 1, partner: 1, wholesale: 1, retail: 1, site: 1 },
+        warehouses: { msk: { stock: 1, transit: 0, reserve: 0 } },
+      }],
+      teamMembers: [{
+        id: 'shared-legacy-id', name: 'Conflicting legacy identity', login: 'shared_legacy_replaced',
+        role: 'manager', title: 'Manager', hasPassword: true, passwordHash: 'replacement-hash',
+        isActive: true, createdAt: '2026-01-05T00:00:00.000Z',
+      }],
+    }), 'utf8');
+    test('legacy import rejects a user ID already linked to another tenant without changing credentials or business rows', () => {
+      assert.throws(
+        () => importLegacyJsonIfPresent(db, sharedIdentityPath, 'tenant-legacy-default'),
+        /Legacy import user identity belongs to another tenant or membership: user:shared-legacy-id/,
+      );
+      assert.deepEqual(db.prepare(
+        'SELECT login, password_hash FROM users WHERE user_id = ?',
+      ).get('user:shared-legacy-id'), { login: 'shared_legacy', password_hash: 'original-hash' });
+      assert.equal((db.prepare(
+        "SELECT COUNT(*) AS c FROM memberships WHERE membership_id = 'shared-legacy-id'",
+      ).get() as { c: number }).c, 0);
+      assert.equal((db.prepare(
+        "SELECT COUNT(*) AS c FROM products WHERE id = 'must-not-import-product'",
+      ).get() as { c: number }).c, 0);
+    });
+
     assert.deepEqual(db.pragma('foreign_key_check'), []);
     assert.deepEqual(db.pragma('integrity_check'), [{ integrity_check: 'ok' }]);
   } finally {
