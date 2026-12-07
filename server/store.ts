@@ -2293,6 +2293,48 @@ export class WarehouseStore {
   }
 
 
+
+  countCatalogExportProducts(filters: { search?: string; category?: string }): number {
+    const where = ['p.tenant_id = ?', 'p.is_archived = 0'];
+    const values: Array<string> = [this.tenantId];
+    if (filters.category && filters.category !== 'all') {
+      where.push('p.category = ?'); values.push(filters.category);
+    }
+    const search = (filters.search ?? '').trim().toLowerCase();
+    if (search) {
+      where.push("(LOWER(p.sku) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.category) LIKE ? OR LOWER(p.subgroup) LIKE ? OR LOWER(p.subcategory) LIKE ?)");
+      const pattern = '%' + search + '%'; values.push(pattern, pattern, pattern, pattern, pattern);
+    }
+    return (this.db.prepare('SELECT COUNT(*) AS c FROM products p WHERE ' + where.join(' AND '))
+      .get(...values) as { c: number }).c;
+  }
+
+  countWarehousekeeperExportProducts(params: {
+    membershipId: string; warehouseIds: string[]; filters: { search?: string; category?: string };
+  }): number {
+    const activeIds = this.listWarehousekeeperWarehouses(params.membershipId).map((w) => w.id);
+    if (!params.warehouseIds.length || params.warehouseIds.some((id) => !activeIds.includes(id))) {
+      throw new HttpError(403, 'Запрошен склад вне разрешённой области экспорта');
+    }
+    const where = ['p.tenant_id = ?', 'p.is_archived = 0',
+      '(sl.stock <> 0 OR sl.transit <> 0 OR sl.reserve <> 0)'];
+    const values: Array<string> = [this.tenantId, ...params.warehouseIds];
+    if (params.filters.category && params.filters.category !== 'all') {
+      where.push('p.category = ?'); values.push(params.filters.category);
+    }
+    const search = (params.filters.search ?? '').trim().toLowerCase();
+    if (search) {
+      where.push("(LOWER(p.sku) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(p.category) LIKE ? OR LOWER(p.subcategory) LIKE ?)");
+      const pattern = '%' + search + '%'; values.push(pattern, pattern, pattern, pattern);
+    }
+    const placeholders = params.warehouseIds.map(() => '?').join(', ');
+    return (this.db.prepare(`
+      SELECT COUNT(DISTINCT p.id) AS c FROM products p
+      JOIN stock_levels sl ON sl.tenant_id = p.tenant_id AND sl.product_id = p.id
+      WHERE ${where.join(' AND ')} AND sl.warehouse_id IN (${placeholders})
+    `).get(...values) as { c: number }).c;
+  }
+
   createCatalogExportJob(params: {
     jobId: string; requesterMembershipId: string; requesterRole: RoleId;
     operationId: string; payloadHash: string; filters: { search?: string; category?: string };
