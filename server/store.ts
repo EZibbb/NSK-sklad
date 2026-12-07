@@ -2276,7 +2276,7 @@ export class WarehouseStore {
         .some((value) => value.toLowerCase().includes(search))) return false;
       if (params.deficitOnly) {
         const available = Object.values(product.warehouses)
-          .reduce((sum, bucket) => sum + Math.max(0, bucket.stock - bucket.reserve), 0);
+          .reduce((sum, bucket) => sum + Math.max(0, (bucket?.stock ?? 0) - (bucket?.reserve ?? 0)), 0);
         if (product.minStock <= 0 || available > product.minStock) return false;
       }
       return true;
