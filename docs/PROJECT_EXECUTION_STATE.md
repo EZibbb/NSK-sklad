@@ -1304,3 +1304,11 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Ветка рабочая и этот execution journal в ней пока содержит прежнюю отметку 8 commits behind; актуальная каноническая запись находится в `main`. Ветка не синхронизировалась. Merge/rebase не выполнялись; код, миграции, SKU и складские данные не менялись в рамках этой перепроверки.
 
 **Следующий шаг:** сохранить PR #25 Draft и не объявлять новый guard проверенным. Продолжить bounded review §5.21 и выяснить доступный безопасный способ получить CI на точном head; синхронизацию с `main` обсуждать отдельно. Не выполнять merge/rebase без отдельного разрешения.
+
+
+### PR #25 CI clarification — 2026-12-07
+
+- Повторно прочитаны все последние Actions runs ветки `work/w1-tenant-data-01` и job steps. Последний зелёный запуск — run #1142 (`47715126836`), commit `d473dc3e0258fd39790d34499c72201dc9db37c2`; job `Typecheck, tests and build` завершился SUCCESS, включая TypeScript check, server tests, browser acceptance tests и build.
+- Этот зелёный запуск предшествует двум последним коммитам: `a23465c` (блокировка CSV replace-all) и `c2d798b` (новый HTTP regression test). На актуальном PR head `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530` по-прежнему 0 check-runs, 0 commit statuses и 0 workflow runs. Следовательно, базовый CI-пакет зелёный на предшествующем SHA, но именно новый тест/изменения на текущем SHA ещё не подтверждены CI.
+- Текущий PR #25 остаётся OPEN / DRAFT / UNMERGED, `mergeable=false`; 99 commits ahead / 10 behind от `main` при том же merge base. Предыдущая отметка 9 behind также устарела; актуально 10.
+- Не следует говорить, что весь PR не имеет зелёного CI: зелёный CI есть на предыдущем commit. Не следует и утверждать, что последний коммит проверен: это не подтверждается GitHub checks.
