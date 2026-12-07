@@ -2318,7 +2318,7 @@ export class WarehouseStore {
     }
     const where = ['p.tenant_id = ?', 'p.is_archived = 0',
       '(sl.stock <> 0 OR sl.transit <> 0 OR sl.reserve <> 0)'];
-    const values: Array<string> = [this.tenantId, ...params.warehouseIds];
+    const values: Array<string> = [this.tenantId];
     if (params.filters.category && params.filters.category !== 'all') {
       where.push('p.category = ?'); values.push(params.filters.category);
     }
@@ -2328,6 +2328,7 @@ export class WarehouseStore {
       const pattern = '%' + search + '%'; values.push(pattern, pattern, pattern, pattern);
     }
     const placeholders = params.warehouseIds.map(() => '?').join(', ');
+    values.push(...params.warehouseIds);
     return (this.db.prepare(`
       SELECT COUNT(DISTINCT p.id) AS c FROM products p
       JOIN stock_levels sl ON sl.tenant_id = p.tenant_id AND sl.product_id = p.id
