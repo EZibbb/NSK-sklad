@@ -719,12 +719,22 @@ test('AT-127 API transport errors are classified without exposing low-level deta
       true,
     );
     const malformed = client.classifyApiTransportError(new SyntaxError('token=secret stack trace'), undefined, true);
-    return [offline, network, timeout, aborted, malformed].map((error) => ({
-      kind: error.kind,
-      message: error.message,
-    }));
+    const unknownCode = await client.parseApiErrorResponse(new Response(JSON.stringify({
+      code: 'UNRECOGNIZED_SECRET_CODE',
+      error: 'internal stack trace token=secret',
+    }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+    return {
+      errors: [offline, network, timeout, aborted, malformed].map((error) => ({
+        kind: error.kind,
+        message: error.message,
+      })),
+      unknownCode: unknownCode.code,
+      unknownMessage: unknownCode.message,
+    };
   });
-  expect(result.map((error) => error.kind)).toEqual(['offline', 'network', 'timeout', 'aborted', 'invalid_response']);
-  expect(result.every((error) => !/token=|stack trace|secret/i.test(error.message))).toBe(true);
-  expect(result.every((error) => error.message.length > 0)).toBe(true);
+  expect(result.errors.map((error) => error.kind)).toEqual(['offline', 'network', 'timeout', 'aborted', 'invalid_response']);
+  expect(result.errors.every((error) => !/token=|stack trace|secret/i.test(error.message))).toBe(true);
+  expect(result.errors.every((error) => error.message.length > 0)).toBe(true);
+  expect(result.unknownCode).toBe('VALIDATION_ERROR');
+  expect(result.unknownMessage).toBe('Не удалось выполнить запрос');
 });
