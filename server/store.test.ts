@@ -1405,9 +1405,9 @@ console.log('Тесты склада (SQLite):');
       mode: 'in',
       quantity: 1,
       comment: '=cmd|calc',
-      actorId: 'usr-storekeeper',
+      actorId: 'usr-director',
       actorName: '=AdminName',
-      actorRole: 'storekeeper',
+      actorRole: 'admin',
     });
     const csvStock = store.exportLedgerCsv({ group: 'stock', actor: '=AdminName' });
     assert.ok(csvStock.includes("'=AdminName"));
