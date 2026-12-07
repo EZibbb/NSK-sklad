@@ -2133,9 +2133,12 @@ export class WarehouseStore {
   }
 
   revokeAllSessionsForMember(memberId: string): number {
+    const now = new Date().toISOString();
     const result = this.db
       .prepare('UPDATE sessions SET revoked_at = ? WHERE member_id = ? AND revoked_at IS NULL')
-      .run(new Date().toISOString(), memberId);
+      .run(now, memberId);
+    this.db.prepare('UPDATE export_download_grants SET revoked_at = ? WHERE membership_id = ? AND revoked_at IS NULL')
+      .run(now, memberId);
     return result.changes;
   }
 
@@ -2377,6 +2380,11 @@ export class WarehouseStore {
     return row;
   }
 
+  listCatalogExportTenantIds(): string[] {
+    return (this.db.prepare("SELECT DISTINCT tenant_id FROM export_jobs WHERE state IN ('succeeded', 'expired', 'failed', 'cancelled')")
+      .all() as Array<{ tenant_id: string }>).map((row) => row.tenant_id);
+  }
+
   claimNextCatalogExportJob(): Record<string, unknown> | null {
     const now = new Date();
     const nowIso = now.toISOString();
@@ -2499,7 +2507,7 @@ export class WarehouseStore {
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
       const grant = this.db.prepare(`
-        SELECT g.*, j.storage_key, j.sha256, j.state, j.expires_at, j.export_kind,
+        SELECT g.*, j.storage_key, j.sha256, j.byte_size, j.row_count, j.state, j.expires_at, j.export_kind,
           j.warehouse_ids_json, j.filters_json, j.requester_role
         FROM export_download_grants g JOIN export_jobs j
           ON j.tenant_id = g.tenant_id AND j.job_id = g.job_id
