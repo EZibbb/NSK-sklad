@@ -732,8 +732,8 @@ async function run(): Promise<void> {
   const tenantACsv = await request('/api/csv/exports/' + tenantAJob.jobId + '/file', {
     token: directorSession.token, exportGrant: downloadGrant.grant,
   });
-  assert.equal(tenantACsv.status, 200);
   const tenantACsvText = await tenantACsv.text();
+  assert.equal(tenantACsv.status, 200, tenantACsvText);
   assert.ok(tenantACsvText.includes('HTTP-TENANT-A-ONLY'));
   assert.ok(tenantACsvText.includes('ASYNC-EXPORT-10000'));
   assert.ok(tenantACsvText.includes("'=1+1"), 'user-controlled formula prefixes are neutralized in the generated file');
