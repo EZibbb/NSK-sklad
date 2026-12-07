@@ -1150,7 +1150,7 @@ async function startServer(): Promise<void> {
     },
   );
 
-  // Stock adjustments (Storekeeper+)
+  // Manual stock adjustments are Director-only under the Master Specification.
   app.post(
     '/api/stock/adjust',
     requireAuth,

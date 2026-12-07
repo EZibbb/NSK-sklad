@@ -1273,6 +1273,52 @@ async function run(): Promise<void> {
   assert.equal((await request('/api/warehouse-grants', { method: 'POST', token: storekeeperSession.token,
     body: { membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'not allowed' } })).status, 403);
 
+  // W1-STOCK-ADJUST-DIRECTOR-ACL-01: direct HTTP writes are Director-only even with active warehouse grants.
+  const stockAdjustBody = {
+    productId: 'grant-test-product', warehouseId: 'msk', mode: 'in', quantity: 1,
+    comment: 'director-only ACL integration check',
+  };
+  const directorStockAdjust = await request('/api/stock/adjust', {
+    method: 'POST', token: directorSession.token, body: stockAdjustBody,
+  });
+  assert.equal(directorStockAdjust.status, 200, 'Director can adjust stock inside the active tenant');
+  const stockBeforeDeniedAttemptsDb = new Database(dbPath);
+  let stockBeforeDeniedAttempts: { stock: number; ledgerCount: number };
+  try {
+    const stock = stockBeforeDeniedAttemptsDb.prepare(
+      "SELECT stock FROM stock_levels WHERE tenant_id = 'tenant-legacy-default' AND product_id = 'grant-test-product' AND warehouse_id = 'msk'",
+    ).get() as { stock: number };
+    const ledgerCount = stockBeforeDeniedAttemptsDb.prepare(
+      "SELECT COUNT(*) AS count FROM ledger WHERE tenant_id = 'tenant-legacy-default' AND product_id = 'grant-test-product'",
+    ).get() as { count: number };
+    stockBeforeDeniedAttempts = { stock: stock.stock, ledgerCount: ledgerCount.count };
+  } finally { stockBeforeDeniedAttemptsDb.close(); }
+
+  const storekeeperStockAdjust = await request('/api/stock/adjust', {
+    method: 'POST', token: storekeeperSession.token, body: stockAdjustBody,
+  });
+  assert.equal(storekeeperStockAdjust.status, 403,
+    'Warehousekeeper cannot manually adjust stock even with an active grant for the target warehouse');
+  const managerStockAdjust = await request('/api/stock/adjust', {
+    method: 'POST', token: managerGrantSession.token, body: stockAdjustBody,
+  });
+  assert.equal(managerStockAdjust.status, 403, 'Manager cannot manually adjust stock');
+
+  const stockAfterDeniedAttemptsDb = new Database(dbPath);
+  try {
+    const stock = stockAfterDeniedAttemptsDb.prepare(
+      "SELECT stock FROM stock_levels WHERE tenant_id = 'tenant-legacy-default' AND product_id = 'grant-test-product' AND warehouse_id = 'msk'",
+    ).get() as { stock: number };
+    const ledgerCount = stockAfterDeniedAttemptsDb.prepare(
+      "SELECT COUNT(*) AS count FROM ledger WHERE tenant_id = 'tenant-legacy-default' AND product_id = 'grant-test-product'",
+    ).get() as { count: number };
+    assert.deepEqual(
+      { stock: stock.stock, ledgerCount: ledgerCount.count },
+      stockBeforeDeniedAttempts,
+      'denied Manager/Warehousekeeper HTTP attempts leave stock and ledger unchanged',
+    );
+  } finally { stockAfterDeniedAttemptsDb.close(); }
+
   const sourceResponse = await request('/api/warehouse-grants', { method: 'POST', token: directorSession.token,
     body: { membershipId: 'usr-manager-1', warehouseId: 'msk', reason: 'Source warehouse duty' } });
   assert.equal(sourceResponse.status, 201);

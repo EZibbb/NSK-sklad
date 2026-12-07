@@ -3482,6 +3482,10 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Product {
+    if (params.actorRole !== 'admin') {
+      throw new HttpError(403, 'Ручная корректировка складских остатков доступна только Руководителю');
+    }
+
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new HttpError(400, 'Количество должно быть больше нуля');

@@ -204,6 +204,19 @@ console.log('Тесты склада (SQLite):');
   const p = seedProduct(store, 'AOC-5M', { msk: 5, spb: 0, rov: 0 });
   store.createReserve({ productId: p.id, warehouseId: 'msk', quantity: 4, clientName: 'C', priceTier: 'retail', comment: '', ...ACTOR });
 
+  test('кладовщик не может вызвать ручную корректировку напрямую через store layer', () => {
+    const before = store.getProducts().find((x) => x.id === p.id)!.warehouses.msk;
+    assert.throws(
+      () => store.adjustStock({
+        productId: p.id, warehouseId: 'msk', mode: 'in', quantity: 1, comment: 'direct store bypass',
+        actorName: 'Кладовщик', actorRole: 'storekeeper',
+      }),
+      (e) => e instanceof HttpError && e.status === 403,
+    );
+    const after = store.getProducts().find((x) => x.id === p.id)!.warehouses.msk;
+    assert.deepEqual(after, before, 'denied direct store call leaves stock and reserve unchanged');
+  });
+
   test('нельзя списать зарезервированное', () => {
     assert.throws(
       () => store.adjustStock({ productId: p.id, warehouseId: 'msk', mode: 'out', quantity: 2, comment: '', ...ACTOR }),
@@ -1392,9 +1405,9 @@ console.log('Тесты склада (SQLite):');
       mode: 'in',
       quantity: 1,
       comment: '=cmd|calc',
-      actorId: 'usr-storekeeper',
+      actorId: 'usr-director',
       actorName: '=AdminName',
-      actorRole: 'storekeeper',
+      actorRole: 'admin',
     });
     const csvStock = store.exportLedgerCsv({ group: 'stock', actor: '=AdminName' });
     assert.ok(csvStock.includes("'=AdminName"));
