@@ -421,7 +421,7 @@ async function processNextCatalogExport(): Promise<void> {
     if (claimed) {
       const code = error instanceof HttpError && error.status === 403
         ? 'EXPORT_SCOPE_REVOKED'
-        : error instanceof Error && ['RESOURCE_LIMIT', 'EXPORT_ROLE_DENIED'].includes(error.message)
+        : error instanceof Error && ['RESOURCE_LIMIT', 'EXPORT_ROLE_DENIED', 'EXPORT_SCOPE_REVOKED'].includes(error.message)
           ? error.message : 'EXPORT_PROCESSING_FAILED';
       warehouseStore.failCatalogExportJob(String(claimed.tenant_id), String(claimed.job_id), code);
     }
