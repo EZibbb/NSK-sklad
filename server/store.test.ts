@@ -2753,5 +2753,3 @@ console.log('Тесты склада (SQLite):');
 
 console.log(`\nВсе тесты пройдены: ${passed}`);
 
-
-));
