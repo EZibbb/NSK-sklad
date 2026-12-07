@@ -2667,3 +2667,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - CI на исходном code commit запускается автоматически по PR synchronize; следующий документальный commit этого журнала также обновит PR head. Не считать исправление проверенным до анализа CI на итоговом точном head SHA. Run #1286 / `47900246226` ранее оставался QUEUED; его отмена не подтверждена.
 - Статусы без изменений: `W1-SYNC-AUX-RESOURCE-STATES-01` IN_PROGRESS; PR #32 OPEN / unmerged; `AC-CR-SYNC-008` PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` DESIGN_COMPLETE_BLOCKED (SPEC-016 NOT APPROVED FOR IMPLEMENTATION). Merge и deployment не выполнялись.
 - Следующий шаг: проверить новый CI на актуальном head после journal commit; проверить отдельно судьбу run #1286. При CI failure исправлять только подтверждённую причину.
+
+## 5.59. Точечное исправление оставшегося ledger alert locator после CI #1290 — 2026-12-08
+
+- CI #1290 / run `47926972877`, attempt 2, завершился FAILURE на том же Playwright assertion line 693. TypeScript и server tests SUCCESS; browser acceptance: 11 passed / 1 failed; build SKIPPED; artifact upload SUCCESS.
+- Повторная сверка полного `e2e/session-isolation.spec.ts` выявила ошибку предыдущей коррекции: исходный текст locator встречался дважды. Commit `c5777eb0e8f2ae86eb3f802c636ed7c4fde839e5` исправил первое вхождение (company profile, line 658), но не второе (ledger, line 693). Поэтому лог CI корректно показывал старый selector; это не проблема checkout или устаревшего merge ref.
+- Исправлено именно оставшееся вхождение на line 693: alert теперь выбирается через `filter({ has: page.getByText('Внутренняя ошибка сервера', { exact: true }) })`. Изменён только тестовый файл; application code не менялся.
+- Новый commit: `09accf4edf093eaf929003c3daf75175fdee4d76`; blob SHA: `ac87b0aaab1a2c331a39d09172f259628ac46168`. Файл повторно прочитан из GitHub после записи. Проверено: два alert locator-вхождения в файле теперь оба используют exact child-text filter; старого `hasText` locator больше нет.
+- CI #1290 artifact: `w1-f-client-session-isolation-playwright`, ID `16107966594`, size 4,742,820 bytes, ZIP SHA-256 `19e969e45fe347d1c8834fe6a6bec23628711d0029d0da560b3252c0d81ef5a7`.
+- PR #32 остаётся OPEN / unmerged; merge и deployment не выполнялись. Старый run #1286 / `47900246226` на момент проверки всё ещё QUEUED; доступный cancel action отсутствует.
+- Статусы требований без изменений: `W1-SYNC-AUX-RESOURCE-STATES-01` IN_PROGRESS; `AC-CR-SYNC-008` PARTIAL / NOT_VERIFIED; полный `NEXORA-AT-127` DESIGN_COMPLETE_BLOCKED (SPEC-016 NOT APPROVED FOR IMPLEMENTATION).
+- Следующий шаг: дождаться CI на новом commit и проверить exact head SHA, browser acceptance, build и artifact. Не считать пакет закрытым до полного успешного CI и последующих review gates.
