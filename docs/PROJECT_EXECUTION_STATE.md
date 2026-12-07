@@ -1291,3 +1291,16 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Изменены только `server.ts` и `server/auth.integration.test.ts` в рабочей ветке. В `main` добавлена только эта запись в существующий execution journal. Нет изменений БД, production, SKU, остатков, резервов или истории.
 
 **Следующий шаг:** получить CI result на новом PR head; если проверки зелёные — продолжить final review, отдельно согласовать rebase/merge-base sync, не выполнять merge без отдельного разрешения.
+
+### Recheck after CSV replace-all guard — 2026-12-07
+
+- Повторно проверен PR #25 и точный head рабочей ветки: `c2d798bd8b86fd4f588dbcc9298cc0c6a64b8530`; PR остаётся OPEN / DRAFT / UNMERGED, `mergeable=false`.
+- GitHub compare `main...work/w1-tenant-data-01`: статус `diverged`, 99 commits ahead и 9 behind; merge base остаётся `cc61ec4f3e91899e24ef470067bafe0c68d5a992`. Изменённых файлов в PR по-прежнему 8. Предыдущая запись о 8 commits behind устарела; актуальное значение — 9.
+- Проверены CI workflow `.github/workflows/ci.yml`: workflow активен, содержит trigger `pull_request` для base branch `main`; ветка PR удовлетворяет этому фильтру. Для точного SHA `c2d798b...` GitHub API возвращает 0 check-runs, 0 commit statuses и 0 workflow runs. Это отсутствие запуска, а не успешная или неуспешная проверка.
+- Последний доступный CI run #1142 / `47715126836` завершился SUCCESS, но относится к предыдущему SHA `d473dc3e0258fd39790d34499c72201dc9db37c2`, поэтому не подтверждает два последних изменения (API guard и его integration test) на текущем head.
+- PR review submissions, inline review comments и conversation comments по-прежнему отсутствуют. Отсутствие замечаний не считается owner approval.
+- Проверены исходники: серверный guard находится до `warehouseStore.importCsv`; integration test отправляет `replace_all`, ожидает HTTP 409 / `CSV_REPLACE_ALL_DISABLED` и сравнивает состояние products/stock/reservations/transfers/ledger до и после. Это статическая проверка исходников; тест не запускался локально и не прошёл CI на текущем SHA.
+- В доступных GitHub tools нет действия для `workflow_dispatch`; повторный запуск старого run не может проверить новый SHA. Workflow не изменялся, искусственный commit только ради запуска CI не создавался.
+- Ветка рабочая и этот execution journal в ней пока содержит прежнюю отметку 8 commits behind; актуальная каноническая запись находится в `main`. Ветка не синхронизировалась. Merge/rebase не выполнялись; код, миграции, SKU и складские данные не менялись в рамках этой перепроверки.
+
+**Следующий шаг:** сохранить PR #25 Draft и не объявлять новый guard проверенным. Продолжить bounded review §5.21 и выяснить доступный безопасный способ получить CI на точном head; синхронизацию с `main` обсуждать отдельно. Не выполнять merge/rebase без отдельного разрешения.
