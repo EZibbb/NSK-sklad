@@ -699,11 +699,24 @@ async function run(): Promise<void> {
   });
   assert.equal(managerExport.status, 403, 'Manager cannot create a company-wide catalogue export');
 
+  const tenantAOperationId = crypto.randomUUID();
   const tenantAExportCreate = await request('/api/csv/exports', {
-    method: 'POST', token: directorSession.token, body: { operationId: crypto.randomUUID() },
+    method: 'POST', token: directorSession.token, body: { operationId: tenantAOperationId },
   });
   assert.equal(tenantAExportCreate.status, 202, 'Director export submission returns an observable job');
   const tenantAJob = await tenantAExportCreate.json() as { jobId: string };
+  const idempotentRetry = await request('/api/csv/exports', {
+    method: 'POST', token: directorSession.token, body: { operationId: tenantAOperationId },
+  });
+  assert.equal(idempotentRetry.status, 202);
+  assert.equal(((await idempotentRetry.json()) as { jobId: string }).jobId, tenantAJob.jobId,
+    'same operationId and payload returns the same durable job');
+  const conflictingRetry = await request('/api/csv/exports', {
+    method: 'POST', token: directorSession.token,
+    body: { operationId: tenantAOperationId, search: 'different payload' },
+  });
+  assert.equal(conflictingRetry.status, 409, 'same operationId cannot be reused with a different payload');
+
   const tenantAJobDone = await waitForExportJob(directorSession.token, tenantAJob.jobId);
   assert.equal(tenantAJobDone.state, 'succeeded');
   assert.ok(Number(tenantAJobDone.rowCount) > 10_000, 'async export completes the full dataset above 10,000 rows');
@@ -729,6 +742,13 @@ async function run(): Promise<void> {
     token: directorSession.token, exportGrant: downloadGrant.grant,
   });
   assert.equal(replayedDownload.status, 403, 'download grant is single-use');
+  const exportAuditResponse = await request('/api/csv/exports/audit', { token: directorSession.token });
+  assert.equal(exportAuditResponse.status, 200);
+  const exportAudit = await exportAuditResponse.json() as Array<{ event_type: string }>;
+  for (const event of ['requested', 'started', 'succeeded', 'grant_issued', 'downloaded', 'denied']) {
+    assert.ok(exportAudit.some((row) => row.event_type === event), 'export audit records ' + event);
+  }
+
   const afterExportDb = new Database(dbPath);
   assert.deepEqual({
     products: (afterExportDb.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,
@@ -1181,6 +1201,11 @@ async function run(): Promise<void> {
     body: { membershipId: 'usr-manager-1', warehouseId: 'msk', reason: 'HTTP operational export test grant' },
   });
   assert.equal(managerRoleWarehouseGrant.status, 201);
+  const unassignedWarehouseExport = await request('/api/csv/exports', {
+    method: 'POST', token: storekeeperSession.token,
+    body: { operationId: crypto.randomUUID(), warehouseIds: ['rov'] },
+  });
+  assert.equal(unassignedWarehouseExport.status, 403, 'Warehousekeeper cannot widen export scope to an unassigned warehouse');
   const warehousekeeperExportCreate = await request('/api/csv/exports', {
     method: 'POST', token: storekeeperSession.token, body: { operationId: crypto.randomUUID() },
   });
