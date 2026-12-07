@@ -671,8 +671,8 @@ test('AT-127 bounded UI resource states expose loading, safe errors, empty and r
 
   await page.getByRole('button', { name: 'Курс, CSV и права' }).click();
   await Promise.all([gates.fxHistory.started, gates.transit.started]);
-  await expect(page.getByText('Загрузка истории курса...')).toBeVisible();
-  await expect(page.getByText('Загрузка реестра транзита...')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка истории курса...' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка реестра транзита...' })).toBeVisible();
   gates.fxHistory.release();
   gates.transit.release();
   await expect(page.getByText('История курса недоступна.')).toBeVisible();
