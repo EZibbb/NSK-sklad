@@ -690,7 +690,7 @@ test('AT-127 bounded UI resource states expose loading, safe errors, empty and r
   gates.actors.release();
   gates.ledger.release();
   await expect(page.getByText(/Список сотрудников недоступен/)).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ has: page.getByText('Внутренняя ошибка сервера', { exact: true }) })).toBeVisible();
   const auditRetries = page.getByRole('button', { name: 'Повторить загрузку' });
   await auditRetries.nth(0).click();
   await auditRetries.nth(0).click();
