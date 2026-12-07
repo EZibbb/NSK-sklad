@@ -17,7 +17,7 @@
 - **Статус:** W1-TENANT-DATA-01 = IN_PROGRESS (§5.21, owner approval подтверждено владельцем 2026-12-07 для ранее данного одобрения от 2026-12-06); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17).
 - **Код:** PR #22 merged squash commit `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`; PR #23 test-harness fix merged `a570dadb395c3f7d7312161f6c76ef10d83d95cd`; PR #24 migration coverage merged `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** final post-merge CI #1073 / run `47692387781` SUCCESS on main commit `e560c8be14902f0976f1fce2e5890932b4b090d0`: TypeScript, 91 store tests, HTTP auth integration, multi-process setup race, multi-process login rate limit, 7/7 Playwright, production build and browser evidence upload.
-- **Следующий разрешённый шаг:** продолжать repo-only SKU reconciliation по существующему каталогу и утверждённой политике уникальной идентичности товаров; не запрашивать у владельца отсутствующую БД и не ставить её появление условием продолжения. CSV использовать только как каталог/seed: различать технические варианты, фиксировать неоднозначные строки, не выдавать CSV за историю остатков/документов. Не менять существующие product IDs/исторические ссылки и не включать DB unique constraint без полного доказательного основания. PR #25 оставить Draft до owner review/отдельного решения о merge. Production DB/deployment вне scope.
+- **Следующий разрешённый шаг:** W1-TENANT-DATA-01 остаётся IN_PROGRESS; PR #25 — OPEN / DRAFT / UNMERGED. CI на актуальном head зелёный. Repo-only разбор пяти CSV collision groups завершён и зафиксирован ниже как подготовительное evidence для Wave 2; не расширять W1 PR изменениями product identity/CSV. Следующий шаг по W1 — owner review и отдельное решение о merge; после разрешённого merge обязателен post-merge CI. Для Wave 2 использовать подготовленную SKU mapping, но до отдельного bounded package не менять CSV/parser/store/schema, product IDs или исторические ссылки. Не запрашивать отсутствующую БД; production DB/deployment вне scope.
 
 ## 2. Подтверждённая исходная база
 
@@ -1526,3 +1526,43 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - This CI run verifies the exact current PR head at this checkpoint. It does not by itself close the remaining §5.21 acceptance/reconciliation gates or change task status.
 - Current task remains `W1-TENANT-DATA-01 = IN_PROGRESS`, not `DONE_VERIFIED`.
 - Next permitted step: continue the approved repo-only SKU reconciliation using the tracked catalog CSV and source references. Record exact row-level identity decisions and any genuinely ambiguous rows here; preserve product IDs and historical references; do not infer production stock/history from the CSV; do not request a database that the owner has confirmed does not exist. Do not repeat already-green tenant migration/isolation checks without a specific new reason.
+
+
+### Repo-only SKU collision mapping — evidence checkpoint — 2026-12-07
+
+**Purpose:** выполнить разрешённую repo-only сверку каталога по уже утверждённой владельцем политике: разные технические товары/варианты имеют разные SKU. Это подготовительное evidence для Wave 2 (CR-PRD / CR-CSV), а не расширение текущего W1-TENANT-DATA-01.
+
+**Источник и проверка**
+- Файл: `public/assets/aistudio/__________________-_TDSheet_260fa5ba.csv`.
+- Повторно прочитан CSV целиком и сгруппированы все непустые значения первого столбца (SKU): 539 строк данных; 485 строк с SKU; 479 различных точных SKU; 5 collision groups / 11 строк.
+- 54 строки без SKU — структурные строки категорий/подгрупп каталога; не считать их товарными ошибками без отдельного основания.
+- Все пять групп различаются по контексту категории/техническому описанию; конкретное соответствие ниже — предлагаемая нормализация каталога, не подтверждение состояния production DB.
+
+**Построчное соответствие**
+| CSV строки | Текущий SKU | Различие в каталоге | Предлагаемое уникальное соответствие |
+|---|---|---|---|
+| 118 / 221 | `NSK-SFP-C61-10LC` | Строка 118 находится в `CWDM → SFP 10 KM (1,25G)`; строка 221 — в `SFP+ 10 KM (10G)`. Это разные скорости/типы. | Строку 118 оставить `NSK-SFP-C61-10LC`; строке 221 назначить `NSK-SFP-C61-10LC-10G`. |
+| 302 / 303 | `NSK-SFP+-DAC2m` | DAC 2m, 24AWG толстый / 30AWG тонкий. | `NSK-SFP+-DAC2m-24AWG` / `NSK-SFP+-DAC2m-30AWG`. |
+| 305 / 306 / 307 | `NSK-SFP+-DAC5m` | DAC 5m, 24AWG толстый / 26AWG / 30AWG тонкий. | `NSK-SFP+-DAC5m-24AWG` / `NSK-SFP+-DAC5m-26AWG` / `NSK-SFP+-DAC5m-30AWG`. |
+| 489 / 490 | `NSK-SFP-RJ45` | RJ45 10/100/1000, Marvell / стандартный вариант. | Стандартный оставить `NSK-SFP-RJ45`; Marvell назначить `NSK-SFP-RJ45-MARVELL`. |
+| 493 / 494 | `NSK-SFP+-RJ45 (30m)` | SFP+ RJ45 30m, Marvell / стандартный вариант. | Стандартный оставить `NSK-SFP+-RJ45 (30m)`; Marvell назначить `NSK-SFP+-RJ45 (30m)-MARVELL`. |
+
+**Границы доказательств и риска**
+- Проверен контекст строк 118 и 221: повтор C61 — не дубль одного товара; первая строка относится к SFP 1,25G в CWDM, вторая к SFP+ 10G.
+- DAC-различия прямо указаны в названиях строк; RJ45-различия прямо указаны в названиях (в исходнике опечатка `Marrvell`, смысловой маркер — Marvell).
+- `server/csvParser.ts` формирует seed product ID с использованием номера строки и SKU (`prd-${idx + 1}-...`). Поэтому простое редактирование SKU в CSV способно изменить ID при повторном импорте/сиде. Это несовместимо с нормативом независимой стабильной product identity без отдельного решения в Wave 2.
+- `server/store.ts` не импортирует встроенный сводный прайс как фактические складские остатки: перед seed требуется успешная проверка явных колонок каждого активного склада; текущий CSV её не проходит. CSV — каталог/seed evidence, не production stock/history evidence.
+- Master Spec §4.1 и AC-CR-PRD-001 требуют product ID, независимый от SKU/name; Wave 2 в roadmap содержит AC-CR-PRD-001–012 и AC-CR-CSV-001–010. Тестовая трассировка для AC-CR-PRD-001: NEXORA-AT-040; fixture: F-IDENTITY + F-WAREHOUSE + F-PRODUCT + F-STOCK + F-COMMERCIAL.
+- В текущем W1 bounded package product identity redesign явно out of scope. Поэтому CSV, parser, store, DB schema, SKU constraints и существующие product IDs здесь НЕ изменялись. Никакие AC статусы не повышены; NEXORA-AT-040 не выполнен этим mapping exercise.
+- CSV mapping не позволяет подтвердить активные/архивные DB rows, исторические references или реальное использование SKU. Никаких ссылок/ID/остатков не переназначать.
+
+**Результат:** подготовительное соответствие для всех 5 CSV collision groups составлено; неопределённых технических различий внутри этих пяти групп по самому каталогу не осталось. Реализация нормализации и enforcement отложена до отдельного утверждённого Wave 2 package, где сначала обеспечивается независимый стабильный product ID и проверяется миграция/import continuity.
+
+### PR #25 current-head verification — 2026-12-07
+
+- Branch head: `601996650ef7097eea97accb6333aa0904ca394e`; base `main`: `c8c957a63a4abe09c7723aaa4bc2f7369c753416`; compare: 106 ahead / 0 behind; GitHub reports mergeable.
+- CI #1160 / run `47779151931` completed SUCCESS for the exact current branch head `601996650ef7097eea97accb6333aa0904ca394e`. TypeScript, server tests, browser acceptance tests, production build and evidence upload all completed successfully.
+- Browser evidence artifact `w1-f-client-session-isolation-playwright`, ID `16040309395`, exists and is not expired at this checkpoint.
+- PR #25 remains OPEN / DRAFT / UNMERGED. The PR discussion/review timeline returned no comments or review submissions at this check; absence of comments is not approval.
+- No merge to `main`, production DB access, production migration or deployment occurred. W1-TENANT-DATA-01 remains IN_PROGRESS; CI success does not close owner review, merge authorization, full AC/AT acceptance or post-merge CI gates.
+- Next W1 step: owner review and a separate explicit merge decision. Do not merge automatically. Once separately authorized and merged, run and verify post-merge CI on the exact main commit.
