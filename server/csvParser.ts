@@ -558,7 +558,7 @@ function formatRuNumber(val: number | null): string {
 }
 
 function escapeCsvCell(value: string): string {
-  const safe = /^[\\s]*[=+@\\-\\t\\r]/.test(value) ? "'" + value : value;
+  const safe = /^[\s]*[=+@\- \t\r]/.test(value) ? "'" + value : value;
   if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
     return '"' + safe.replace(/"/g, '""') + '"';
   }
