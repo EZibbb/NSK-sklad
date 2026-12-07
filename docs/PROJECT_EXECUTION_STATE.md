@@ -1243,9 +1243,9 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Сравнение текущего main с рабочей веткой после main journal commit: branch содержит 97 commits ahead и 1 commit behind; PR показывает 8 изменённых файлов (execution journal и 7 implementation/test files). Ветка не синхронизирована с последней записью main.
 - PR #25 остаётся Draft и не объединён. Его наличие и зелёный CI не являются разрешением на merge; post-merge CI не выполнен.
 
-**Разрешение конфликта:** пока не выполнено. Main остаётся канонической базовой веткой по регламенту; branch journal/PR evidence сохраняются как отдельные факты, но не переписывают задним числом main status. Не менять код, не ребейзить/не сливать PR, не запускать миграцию и не трогать production. Перед следующим implementation/merge шагом необходимо согласовать расхождение между main §5.21 и branch journal/PR, затем зафиксировать единственный актуальный статус в этом журнале.
+**Разрешение конфликта — обновление 2026-12-07:** владелец подтвердил, что approval от 2026-12-06 является его решением. Противоречие в статусе approval разрешено: прежняя запись main об ожидании approval устарела. Main остаётся каноническим журналом; его актуальный статус приведён к подтверждённому решению. Это не разрешает merge или production changes.
 
-**Следующий разрешённый шаг:** owner review of the recorded discrepancy and confirmation of the canonical W1-TENANT-DATA-01 approval/status; после этого продолжить только оставшиеся review gates по §5.21, не повторяя уже подтверждённые CI и source checks без причины.
+**Следующий разрешённый шаг:** продолжить только оставшиеся review gates по §5.21, не повторяя уже подтверждённые CI и source checks без причины.
 
 
 ### Owner approval reconciliation — 2026-12-07
