@@ -1225,3 +1225,24 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 **Blocker remains:** before migration 0010 can add the archived-inclusive tenant SKU uniqueness constraint, the actual authoritative database must be inspected on an authorized disposable copy, all collision identities and references must be reconciled, and a concrete SKU reassignment plan must be separately approved. No automatic merge, deletion, reassignment or production access is authorized by this checkpoint.
 
 **Следующий разрешённый шаг:** owner review/explicit approval of the exact W1-TENANT-DATA-01 implementation scope; obtain an authorized disposable DB copy for row-level duplicate/reference inventory before any SKU repair design is finalized.
+
+### Read-only reconciliation checkpoint — main vs PR #25 execution state
+
+**Дата:** 2026-12-07.  
+**Причина повторной сверки:** main execution journal и рабочая ветка содержат разные утверждения о разрешении и статусе W1-TENANT-DATA-01. По обязательному регламенту конфликт не разрешается молча.
+
+**Подтверждённое состояние main до этой записи:**
+- PROJECT_EXECUTION_STATE.md main blob перед текущими записями: 98beda1a26495bbe764982681a4afbf614860f46.
+- Раздел 1 и §5.21 указывали: W1-TENANT-DATA-01 ожидает owner approval; implementation не начата; следующий шаг — owner review/explicit approval.
+- После добавления read-only SKU inventory main journal обновлён commit fa0e1aa8711e97ec98a5a614aaad8cd6540bda61; blob SHA 4859a0139b4be1648840a19aafcd581ade495090.
+
+**Подтверждённое состояние рабочей ветки / PR:**
+- PR #25: OPEN, DRAFT, UNMERGED; head d473dc3e0258fd39790d34499c72201dc9db37c2; PR base SHA cc61ec4f3e91899e24ef470067bafe0c68d5a992.
+- PR body утверждает, что §5.21 package был approved и implementation выполнена; перечисляет migration 0010, tenant-scoped store/routes/import, regression tests и CI evidence.
+- PROJECT_EXECUTION_STATE.md в ветке work/w1-tenant-data-01, blob SHA 47441d29199a19376bd1f1b0c974e971447f18d0, также утверждает owner approval от 2026-12-06 и W1-TENANT-DATA-01 = IN_PROGRESS. Его последние checkpoints фиксируют CI #1141/#1142 SUCCESS, но пакет остаётся IN_PROGRESS pending owner review, SKU identity decision and post-merge CI.
+- Сравнение текущего main с рабочей веткой после main journal commit: branch содержит 97 commits ahead и 1 commit behind; PR показывает 8 изменённых файлов (execution journal и 7 implementation/test files). Ветка не синхронизирована с последней записью main.
+- PR #25 остаётся Draft и не объединён. Его наличие и зелёный CI не являются разрешением на merge; post-merge CI не выполнен.
+
+**Разрешение конфликта:** пока не выполнено. Main остаётся канонической базовой веткой по регламенту; branch journal/PR evidence сохраняются как отдельные факты, но не переписывают задним числом main status. Не менять код, не ребейзить/не сливать PR, не запускать миграцию и не трогать production. Перед следующим implementation/merge шагом необходимо согласовать расхождение между main §5.21 и branch journal/PR, затем зафиксировать единственный актуальный статус в этом журнале.
+
+**Следующий разрешённый шаг:** owner review of the recorded discrepancy and confirmation of the canonical W1-TENANT-DATA-01 approval/status; после этого продолжить только оставшиеся review gates по §5.21, не повторяя уже подтверждённые CI и source checks без причины.
