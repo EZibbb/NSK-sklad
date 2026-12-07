@@ -88,6 +88,7 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
       canEditProducts: false,
       canManageFx: false,
       canImportCsv: false,
+      canExportCsv: true,
       canManageWarehouses: false,
       canManageWarehouseGrants: false,
       canManageTeam: false,
