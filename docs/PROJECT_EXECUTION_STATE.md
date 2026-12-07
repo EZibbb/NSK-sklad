@@ -18,7 +18,8 @@
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
 - **Артефакт CI:** `w1-f-client-session-isolation-playwright`, ID `16046058522`, SHA-256 `28661e64c1a20a5764b11afc6cb2e77da68b5f4599680440f3617cb13b1cb4e7`, срок хранения до 2026-12-21.
-- **Следующий разрешённый шаг:** реализовать и проверить только утверждённый bounded package §5.24 в `work/w1-wh-grants-01`; не расширять scope, не менять production и не выполнять deployment.
+- **Код W1-WH-GRANTS-01:** implementation commits `8cde71270abe2efbadcba5da49973bc7319b029d`, `3dbe386e55da972164608c22be2527afecc15641`, `c405ef6012965b3119980cbe85c459b44876ffc5` in `work/w1-wh-grants-01`; PR and CI verification pending.
+- **Следующий разрешённый шаг:** открыть PR из `work/w1-wh-grants-01`, дождаться CI на точном head и устранить только подтверждённые дефекты в границах §5.24.
 
 ## 2. Подтверждённая исходная база
 
@@ -1767,7 +1768,7 @@ Approve or amend this exact first slice, especially:
 - blocking `instantReceive` and the current unsafe cancellation route pending a physical return workflow;
 - API-only grant administration in this slice, with UI/projection deferred.
 
-Until explicit approval, this remains a design proposal only. No code, schema, tests, UI or build changes are authorized.
+Owner approval was recorded on 2026-12-07; implementation is authorized only within this exact bounded package. See §5.25 for implementation commits and verification state.
 
 
 ### Owner approval and implementation start — W1-WH-GRANTS-01 — 2026-12-07
@@ -1779,3 +1780,21 @@ Until explicit approval, this remains a design proposal only. No code, schema, t
 - Acceptance AC/AT statuses остаются без изменений до полного выполнения их контрактов.
 
 **Следующий шаг:** реализация migration 0011, grant lifecycle, transaction-time transfer enforcement, approved deny boundaries and bounded regression tests; затем CI на точном branch head.
+
+
+### 5.25 W1-WH-GRANTS-01 — bounded implementation submitted for verification
+
+**Owner approval:** recorded above; exact §5.24 package only.
+
+**Implementation commits on `work/w1-wh-grants-01`:**
+- `8cde71270abe2efbadcba5da49973bc7319b029d` — migration 0011, grant lifecycle methods, permission boundary, HTTP routes, transfer checks and bounded store/HTTP tests.
+- `3dbe386e55da972164608c22be2527afecc15641` — align grant regression tests with snapshot API and role description.
+- `c405ef6012965b3119980cbe85c459b44876ffc5` — migration schema/index assertions and test fixture DB-path access.
+
+**Implemented within scope:** tenant-composite foreign keys and partial unique active-grant index; grant/revoke reason and actor/time history; Director-only list/create/revoke API; idempotent active grant creation; transactional offboarding revocation without restoration on reactivation; transaction-time source+destination grant checks for Warehousekeeper dispatch and receipt; store-level deny for Warehousekeeper reservation create/release/fulfil; stable 409 codes for instant receive and cancellation route.
+
+**Verification status:** code and test changes are committed on the isolated work branch. CI for this implementation head has not yet been run; no implementation pass or acceptance closure is claimed. Migration assertions include composite FK metadata, active partial unique index and foreign-key check. Full production Warehousekeeper projection remains explicitly out of scope and remains a release blocker per §5.24.
+
+**Boundaries retained:** no production DB/deployment, no main-branch change, no grant UI, no broad snapshot/DTO filtering, no SKU/catalogue changes, and no AC/AT status promotion.
+
+**Next:** PR review and CI on the exact branch head; fix only evidence-backed failures, then re-fetch and verify the journal after each journal update.
