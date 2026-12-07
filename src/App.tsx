@@ -192,6 +192,7 @@ export default function App() {
         ? {
             products: data.products.map((product) => ({
               ...product,
+              warehouses: product.warehouses as Product['warehouses'],
               pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
             })),
             transfers: data.transfers.map((transfer) => ({
