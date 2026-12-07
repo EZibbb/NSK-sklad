@@ -376,7 +376,7 @@ async function processNextCatalogExport(): Promise<void> {
     if (textCells.some((cell) => Buffer.byteLength(String(cell ?? ''), 'utf8') > EXPORT_MAX_CELL_BYTES)) {
       throw new Error('RESOURCE_LIMIT');
     }
-    const started = Date.now();
+
 
     ensurePrivateExportDirectory();
     const storageKey = crypto.randomUUID();
