@@ -2300,7 +2300,7 @@ export class WarehouseStore {
 
 
 
-  assertCatalogExportRequester(membershipId: string, role: RoleId): void {
+  assertCatalogExportRequester(membershipId: string, role: string): void {
     const member = this.db.prepare(`
       SELECT role, status FROM memberships WHERE tenant_id = ? AND membership_id = ?
     `).get(this.tenantId, membershipId) as { role: string; status: string } | undefined;
@@ -2533,7 +2533,7 @@ export class WarehouseStore {
     const tx = this.db.transaction(() => {
       const job = this.getCatalogExportJobForWorker(tenantId, jobId);
       if (!job || job.state !== 'running') return;
-      const terminal = Number(job.attempt_count) >= 3 || errorCode === 'RESOURCE_LIMIT' || errorCode === 'EXPORT_ROLE_DENIED';
+      const terminal = Number(job.attempt_count) >= 3 || errorCode === 'RESOURCE_LIMIT' || errorCode === 'EXPORT_ROLE_DENIED' || errorCode === 'EXPORT_SCOPE_REVOKED';
       const nextState = terminal ? 'failed' : 'queued';
       const now = new Date().toISOString();
       this.db.prepare(`
