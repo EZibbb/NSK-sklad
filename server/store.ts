@@ -2468,6 +2468,12 @@ export class WarehouseStore {
         WHERE tenant_id = ? AND job_id = ? AND state = 'queued'
       `).run(nowIso, nowIso, lease, row.tenant_id, row.job_id);
       if (updated.changes !== 1) return null;
+      this.db.prepare(`
+        INSERT INTO export_audit (tenant_id, job_id, actor_membership_id, actor_role, event_type,
+          export_kind, warehouse_scope_json, filters_json, schema_version, outcome, created_at)
+        VALUES (?, ?, ?, ?, 'started', ?, ?, ?, 'catalog-export-v1', 'running', ?)
+      `).run(row.tenant_id, row.job_id, row.requester_membership_id, row.requester_role,
+        row.export_kind, row.warehouse_ids_json, row.filters_json, nowIso);
       return this.db.prepare('SELECT * FROM export_jobs WHERE tenant_id = ? AND job_id = ?')
         .get(row.tenant_id, row.job_id) as Record<string, unknown>;
     });
@@ -2571,7 +2577,7 @@ export class WarehouseStore {
     return { expiresAt: expires };
   }
 
-  consumeCatalogExportGrant(params: { jobId: string; membershipId: string; grantHash: string }): Record<string, unknown> | null {
+  consumeCatalogExportGrant(params: { jobId: string; membershipId: string; actorRole: RoleId; grantHash: string }): Record<string, unknown> | null {
     const now = new Date().toISOString();
     const tx = this.db.transaction(() => {
       const grant = this.db.prepare(`
@@ -2595,7 +2601,7 @@ export class WarehouseStore {
         SELECT tenant_id, job_id, ?, ?, 'downloaded', export_kind, warehouse_ids_json, filters_json,
           schema_version, row_count, byte_size, 'downloaded', ?
         FROM export_jobs WHERE tenant_id = ? AND job_id = ?
-      `).run(params.membershipId, String(grant.requester_role), now, this.tenantId, params.jobId);
+      `).run(params.membershipId, params.actorRole, now, this.tenantId, params.jobId);
       return grant;
     });
     return tx.immediate();
