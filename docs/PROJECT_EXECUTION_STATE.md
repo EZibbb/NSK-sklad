@@ -2212,7 +2212,7 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - **Journal update verification:** updated existing `docs/PROJECT_EXECUTION_STATE.md` only; commit `6edc71d03c129fdb182ed285d56dd42c06caf778`; blob SHA `9faff4c4083348bc12f4323cc979fbe8900e8db9`. Post-write fetch confirmed §5.35 and the CI #1247 evidence are present.
 ### 5.36 W1-SNAPSHOT-REQUEST-ORDER-01 — bounded client read-order package selected
 
-**Статус:** PLANNED. Это следующий bounded package Wave 1; реализация кода ещё не начата и не считается разрешённой этой записью.
+**Статус:** IN_PROGRESS. Владелец явно разрешил реализацию данного bounded scope в ответе от 2026-12-07. Ветка: `work/w1-snapshot-request-order-01`, создана от main `59dff44af7cb13237477187767cfd9ba7d6c1387`.
 
 #### Основание и установленный gap
 
@@ -2249,4 +2249,4 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 
 #### Разрешение и следующий шаг
 
-Read-only подготовка завершена. До изменения кода требуется отдельное явное разрешение владельца на этот конкретный scope согласно разделам 7–8 регламента. После разрешения: создать изолированную ветку от актуального main, реализовать только перечисленные файлы, прогнать требуемый CI, открыть PR и не выполнять merge без отдельного подтверждения.
+Разрешение получено. Текущий разрешённый шаг: реализовать request-order guard и детерминированные browser E2E в указанном scope. После каждого изменения обновлять этот журнал с commit/blob SHA и проверкой. Затем выполнить CI, открыть PR; merge не выполнять без отдельного подтверждения.
