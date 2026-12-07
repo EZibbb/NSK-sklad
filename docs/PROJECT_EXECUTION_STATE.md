@@ -2463,3 +2463,14 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Residual verification items: confirm TypeScript compatibility of Express res.json wrapper; confirm all existing integration expectations and Playwright browser import work in CI; verify 5xx suppression and route ordering under actual runtime.
 - Status remains IN_PROGRESS. AC-CR-SYNC-008 remains PARTIAL; full NEXORA-AT-127 remains DESIGN_COMPLETE_BLOCKED. No PR merge or deployment is authorized.
 - Next permitted step: open a review PR from this branch to main to trigger the repository CI, inspect all CI steps and artifacts, fix only failures within the approved scope, and update this journal with exact evidence. PR merge still requires separate explicit owner confirmation.
+
+
+## 5.44. CI #1265 TypeScript failure and bounded correction — 2026-12-07
+
+- PR #31 CI #1265 / run 47890687358 на head 3849e1164d0ca907e297154cedd9fc71a2ba1ec2 завершился FAILURE на шаге TypeScript check. До проверки TypeScript успешно завершились setup, checkout, Node.js, dependency install и Chromium install; server tests, browser tests и build были skipped из-за fail-fast.
+- Точная ошибка из job log: e2e/session-isolation.spec.ts(489,35): TS2307 — TypeScript не смог разрешить статический module specifier /src/api.ts внутри page.evaluate.
+- Исправление ограничено только e2e/session-isolation.spec.ts: browser test теперь формирует URL через new URL('/src/api.ts', window.location.origin) и выполняет динамический import(moduleUrl) с vite-ignore. Сам client parser и scope проверок сохранены; тест не удалён и не ослаблен.
+- Post-write fetch подтвердил обновлённый e2e blob SHA c3b8cb9122c332f6847d727a9f3c7619c93f75c0. Исправление commit 84587184c56413cea13455d2792ad82f174b7286.
+- Текущий branch head после исправления: 84587184c56413cea13455d2792ad82f174b7286. Journal update выполняется отдельным commit и после него требуется повторный exact-head CI.
+- Статус остаётся IN_PROGRESS. CI #1265 не прошёл; серверные тесты, Playwright и build на этом run не запускались. Нельзя объявлять package verified.
+- Следующий шаг: обновить PR head journal evidence и дождаться повторного CI; при новых ошибках исправлять только в согласованном scope.
