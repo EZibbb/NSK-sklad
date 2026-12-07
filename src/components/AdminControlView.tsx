@@ -297,6 +297,7 @@ export function AdminControlView({
   const [importError, setImportError] = useState<string | null>(null);
   const [transitReviewItems, setTransitReviewItems] = useState<InboundTransitReviewItem[]>([]);
   const [transitReviewLoading, setTransitReviewLoading] = useState(false);
+  const [transitReviewError, setTransitReviewError] = useState<string | null>(null);
   const [transitReviewReloadKey, setTransitReviewReloadKey] = useState(0);
   const [transitSourceDraft, setTransitSourceDraft] = useState<{ fileName: string; csvText: string; preview: InboundTransitSourcePreview } | null>(null);
   const [transitPreviewing, setTransitPreviewing] = useState(false);
@@ -377,11 +378,11 @@ export function AdminControlView({
     if (subTab !== 'fx_csv') return;
     let cancelled = false;
     setTransitReviewLoading(true);
-    setTransitError(null);
+    setTransitReviewError(null);
     api.getInboundTransitReview().then((items) => {
       if (!cancelled) setTransitReviewItems(items);
     }).catch((err) => {
-      if (!cancelled) setTransitError(err instanceof Error ? err.message : 'Не удалось загрузить реестр транзита');
+      if (!cancelled) setTransitReviewError(err instanceof Error ? err.message : 'Не удалось загрузить реестр транзита');
     }).finally(() => {
       if (!cancelled) setTransitReviewLoading(false);
     });
@@ -2389,7 +2390,7 @@ export function AdminControlView({
                 <h3 className="text-sm font-semibold text-slate-900">Сохранённые записи</h3>
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-slate-500">Всего: {transitReviewItems.length}</span>
-                  {transitError && (
+                  {transitReviewError && (
                     <button type="button" onClick={() => setTransitReviewReloadKey((key) => key + 1)} disabled={transitReviewLoading} className="text-xs font-semibold underline">
                       Повторить загрузку
                     </button>
