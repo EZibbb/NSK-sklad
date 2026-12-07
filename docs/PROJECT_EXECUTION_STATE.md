@@ -2129,15 +2129,15 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Evidence artifact: w1-f-client-session-isolation-playwright, ID 16055899190, SHA-256 2b584b45d736f2dd8241bac7c3e28e44a5a6bd75767ce20d48b0bb30331f85e9.
 - This is repository CI evidence only, not a production deployment or external security certification.
 
-#### Latest-head verification CI #1236 / run 47815033713
+#### Latest-head verification CI #1237 / run 47815346350
 
-- Exact PR head: 4fe5c44b365f8ec02c4f9f2252f625acbec2a9b5.
+- Exact PR head: 9fd6d527b830222b87c2354d28d49020fcddb550.
 - TypeScript check: SUCCESS.
-- Server/store tests: SUCCESS, including the full asynchronous export HTTP flow, >10,000-row export, idempotency, append-only audit, formula neutralization, no business-state side effects, tenant isolation and Warehousekeeper scope.
+- Server/store tests: SUCCESS, including the full asynchronous export HTTP flow, >10,000-row paginated/streamed export, idempotency, append-only audit, formula neutralization, no business-state side effects, tenant isolation and Warehousekeeper scope.
 - Browser acceptance: 7/7 SUCCESS, including the adapted stale-download/session-isolation test.
 - Production build: SUCCESS.
-- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16057582917, SHA-256 6d980075c33b89fa0733e5565f22450d6077dac7281178ac8e96aaa0db2fc1b2, expires 2026-12-21T11:57:59Z.
-- PR #28 remains open and unmerged. Latest-head CI is green; separate owner approval is still required before merge.
+- Evidence artifact: w1-f-client-session-isolation-playwright, ID 16056534394, SHA-256 e35bf5de1bac0755cb315d2c166f31048b6b7d65dcd421aa17febdb4becf4627, expires 2026-12-21T11:59:50Z.
+- PR #28 remains open and unmerged. Separate owner approval is still required before merge.
 
 #### Remaining gates
 
