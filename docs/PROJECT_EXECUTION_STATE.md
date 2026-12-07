@@ -1613,7 +1613,7 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 **Post-merge verification**
 - GitHub PR metadata re-fetch confirmed `state=CLOSED`, `merged=true`, `merged_at=2026-12-07T09:10:06Z`, merge commit `fe372a37981981bf37682947d44681ca54407a63`.
 - The merge commit is the current `main` base SHA returned by GitHub compare.
-- No push-triggered workflow run was returned for the merge commit at the immediate post-merge check. Therefore post-merge CI is NOT YET VERIFIED. Pre-merge CI #1164 must not be mislabeled as post-merge CI.
+- Post-merge CI #1165 / run `47787220450` was created for the exact merge commit `fe372a37981981bf37682947d44681ca54407a63` (push event). At the latest check it was IN_PROGRESS: dependency installation and setup completed; Chromium installation was running; TypeScript, server tests, browser tests, build and evidence upload were pending. Therefore post-merge CI is NOT YET VERIFIED. Pre-merge CI #1164 must not be mislabeled as post-merge CI.
 - The old work branch compares as diverged after squash (main contains the squash commit; work branch retains its original commit chain). Do not merge the work branch back or create a duplicate PR.
 
 **Scope and status**
@@ -1623,6 +1623,6 @@ Owner review and explicit approval of the exact W1-TENANT-DATA-01 scope above. U
 - Existing PR #25 historical checkpoint notes stating OPEN / DRAFT / UNMERGED or “merge not authorized” describe earlier checkpoints and are superseded by this dated merge record. Do not treat them as current state.
 
 **Next permitted action**
-1. Locate and verify the CI run triggered by merge commit `fe372a37981981bf37682947d44681ca54407a63`; if none exists, trigger/re-run the repository's existing CI workflow using the established project process, without changing application code.
-2. Record the exact run ID, tested SHA, job results and evidence artifact here, then post-write fetch this journal.
-3. Only after post-merge CI passes, reassess W1-TENANT-DATA-01 against its full Definition of Done and update task status/next task. Do not claim DONE_VERIFIED from merge or CI alone.
+1. Дождаться завершения CI #1165 / run `47787220450` на merge commit `fe372a37981981bf37682947d44681ca54407a63`.
+2. Проверить все job steps и evidence artifact; записать итог здесь и выполнить post-write fetch.
+3. Только после успешного post-merge CI reassess W1-TENANT-DATA-01 against its full Definition of Done and update task status/next task. Do not claim DONE_VERIFIED from merge or CI alone.
