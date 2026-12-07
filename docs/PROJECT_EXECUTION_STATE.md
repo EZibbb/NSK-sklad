@@ -2065,6 +2065,7 @@ To avoid ambiguous sync-vs-async behavior, **all catalogue exports in this packa
 
 - Implementation: server.ts, server/store.ts, server/db.ts, server/csvParser.ts, shared/types.ts, src/api.ts, src/components/CatalogView.tsx (src/App.tsx only if strictly required), server/auth.integration.test.ts, server/store.test.ts.
 - Test-contract correction only: docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md AT-038 and AT-039 fixture alias F-CSV → F-IMPORT.
+- Browser regression fixture only: e2e/session-isolation.spec.ts adapts the stale-download race test to the new async job/grant/file sequence and declares canExportCsv for its synthetic Director; Manager fixture remains denied.
 - Status/evidence only: docs/PROJECT_EXECUTION_STATE.md.
 - No new docs; no other source/config files; no production DB, deployment, live data or SKU/catalogue/stock/history mutation.
 - No change to AC/AT verification statuses. No Wave 1 exit or production clearance.
