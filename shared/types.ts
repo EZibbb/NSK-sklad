@@ -380,7 +380,7 @@ export interface WarehousekeeperProduct {
   subgroup: string;
   subcategory: string;
   minStock: number;
-  warehouses: Record<WarehouseId, WarehouseStockBucket>;
+  warehouses: Partial<Record<WarehouseId, WarehouseStockBucket>>;
   updatedAt: string;
 }
 
