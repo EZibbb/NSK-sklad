@@ -1885,10 +1885,26 @@ Confirmed current-source exposure on `main`:
 - Implemented so far: server-side role-discriminated Warehousekeeper DTOs; active-grant-derived warehouse/product/transfer/reservation read projection; scoped product pagination/search/counts; deny responses for Warehousekeeper current FX, ledger and catalogue CSV reads; client adaptation to hide prices, FX, CSV, reservation commercial/customer fields, transfer actor/comment fields and audit navigation.
 - Tests added and executed successfully on the exact implementation code head: store-level grant/projection/forbidden-field/no-side-effect/inactive-membership checks; direct HTTP tests for raw JSON, query-scope resistance, unassigned-only and cross-tenant product exclusion, denied endpoints, and Director/Manager compatibility. TypeScript, full server/store suite, auth HTTP integration, Playwright and production build all passed in CI #1188 (run `47803955696`).
 - Files touched to date: `server.ts`, `server/store.ts`, `shared/types.ts`, `src/api.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `src/components/ReservesView.tsx`, `src/components/Sidebar.tsx`, `src/components/TransfersView.tsx`, `server/auth.integration.test.ts`, `server/store.test.ts`, and this journal.
-- No migration/schema change, production DB, deployment, live business data, SKU/catalogue/stock/history data change, AC/AT status promotion or merge. AC-CR-ACL-007 remains NOT_VERIFIED; no Wave 1 exit or production clearance is claimed.
+- No migration/schema change, production DB, deployment, live business data, SKU/catalogue/stock/history data change or AC/AT status promotion. PR #27 has since been merged; AC-CR-ACL-007 remains NOT_VERIFIED; no Wave 1 exit or production clearance is claimed.
 - Additional out-of-scope authorization blocker discovered during final review: `POST /api/stock/adjust` is guarded by `canAdjustStock`, but `WarehouseStore.adjustStock` does not enforce the caller's active warehouse grant. The existing Storekeeper permission allows this route; the §5.27 package explicitly excludes stock-adjustment policy changes. This must be handled in a separately approved write-authorization package before Warehousekeeper access is used operationally.
 - CI evidence: artifact `w1-f-client-session-isolation-playwright`, ID `16051248845`, SHA-256 `2d5e22ebed94f9dbb4d58beaea72fb8539707a483f1820009f39211fa2de3483`, expires 2026-12-21.
 - Final PR-head verification after the journal/PR description update: CI #1190 / run `47804310149` SUCCESS on exact PR head `3ac3ff04f76e409e8cc45ed46db1c12be5efbc48`; TypeScript, full server/store suite, auth HTTP integration, Playwright, production build and evidence upload all succeeded. Latest artifact ID `16051683949`, SHA-256 `f0b39fb346bb731b0f4852ced8a9faab3d00f5b5d0d727ad8f139c3a506b305f`, expires 2026-12-21.
-- PR #27 is draft and unmerged; no review approval is inferred. `main` remains unchanged. Do not merge without separate explicit owner approval of PR #27.
+- PR #27 was merged by explicit owner approval on 2026-12-07. See §5.29 for merge commit and post-merge CI.
 
-**Next step:** owner review of PR #27 and explicit merge approval only after considering the documented stock-adjustment authorization blocker. Until then, keep PR unmerged and do not deploy.
+**Next step:** follow the Wave 1 plan from §5.29. The stock-adjustment authorization blocker remains a separate required package before Warehousekeeper operational use; do not deploy.
+
+
+### 5.29 W1-WH-PROJECTION-01 — merged and post-merge CI verified
+
+- Owner merge approval: explicit approval received on 2026-12-07 for PR #27.
+- PR #27: https://github.com/EZibbb/NSK-sklad/pull/27 — CLOSED, merged=true at 2026-12-07T10:56:56Z.
+- Merge method: squash. Merge commit on `main`: `c7a774a22bc79d3070996972bdfc1876c441e0ad`. PR head merged: `a74c31700f7f12e739b783a869ed0611ea3a7e29`.
+- GitHub required the draft PR to be marked Ready for review before merge. This changed PR metadata only; no code or scope changed.
+- Post-merge CI #1192 / run `47805173579` on exact merge commit `c7a774a22bc79d3070996972bdfc1876c441e0ad`: SUCCESS. TypeScript check, full server/store tests, browser acceptance (Playwright), production build and evidence upload all passed.
+- Post-merge evidence artifact: `w1-f-client-session-isolation-playwright`, ID `16052507324`, SHA-256 `10df23788c32f0adcd9f2c54bf62db78609465d45a745cb27ce1cc9cb6acbb13`, expires 2026-12-21.
+- This closes the bounded implementation and CI task W1-WH-PROJECTION-01 only. It does not close the entire Wave 1, does not promote AC/AT statuses, and is not production clearance.
+- Explicit remaining blockers: AC-CR-ACL-007 remains NOT_VERIFIED because safe CSV export projection and assigned-warehouse ledger read are not implemented; Warehousekeeper access to current FX, ledger and CSV remains denied.
+- Separate write-authorization blocker retained: `POST /api/stock/adjust` is permission-gated but does not enforce the caller's active warehouse grant. The approved §5.27 package excluded stock-adjustment policy changes. Do not enable Warehousekeeper operational use until a separately approved write-authorization package closes this issue.
+- No production database, deployment, live business data, SKU/catalogue/stock/history changes, migrations or schema changes occurred.
+
+**Next step:** continue with the next dependency in the existing Wave 1 plan. First prepare a bounded proposal and record it in this same execution journal; do not create a new audit/status document or change code/schema/tests/build until the exact next package is explicitly approved.
