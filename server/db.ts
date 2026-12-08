@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -1043,4 +1044,25 @@ function runMigrations(db: SqliteDb): void {
     });
     apply();
   }
+}
+
+export interface MigrationEvidence {
+  id: string;
+  checksum: string;
+  applied: boolean;
+  appliedAt: string | null;
+}
+
+export function getMigrationManifest(db: SqliteDb): MigrationEvidence[] {
+  const rows = db.prepare('SELECT id, applied_at FROM _migrations').all() as Array<{ id: string; applied_at: string }>;
+  const applied = new Map(rows.map((row) => [row.id, row.applied_at]));
+  return MIGRATIONS.map((migration) => {
+    const source = [migration.id, migration.sql ?? '', migration.run?.toString() ?? ''].join(String.fromCharCode(0));
+    return {
+      id: migration.id,
+      checksum: createHash('sha256').update(source).digest('hex'),
+      applied: applied.has(migration.id),
+      appliedAt: applied.get(migration.id) ?? null,
+    };
+  });
 }

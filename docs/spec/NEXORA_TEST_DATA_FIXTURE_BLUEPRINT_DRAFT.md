@@ -334,3 +334,8 @@ Implementation must proceed incrementally and preserve these boundaries:
 7. SPEC-015 remains a separate test-design artifact; its document-level approval state is not changed by this SPEC-016 decision. A green CI run or a harness commit does not promote AC or test statuses.
 
 The first implementation slice will support current-source identity, warehouse, product, stock, reservation, transfer, inbound-review, FX, ledger and audit data where those tables and fields exist. The harness must explicitly report unsupported fixture namespaces rather than silently omit or emulate them.
+
+
+### 10.1 First current-source harness slice
+
+The first implementation slice provides reusable isolated SQLite creation and cleanup, ordered migration evidence with SHA-256 checksums derived from the migration definitions, foreign-key/integrity assertions, fixed fixture clock and stable ID generator, deterministic synthetic current-source fixture loading, secret-safe full-table snapshots, fixture-file hashing and an evidence writer for manifest, before/after database state, request/response log, assertions and reviewer status. It deliberately does not implement target-only commercial/import/document entities or unresolved finance policy. Its smoke test is not a NEXORA-AT-127 acceptance run.
