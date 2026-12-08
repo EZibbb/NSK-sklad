@@ -164,6 +164,7 @@ const requestRecords: Array<Record<string, unknown>> = [];
     before,
     after,
     assertions,
+    requests: requestRecords,
     result: 'PASS',
   });
   assert.ok(fs.existsSync(path.join(evidenceDirectory, 'manifest.json')));
