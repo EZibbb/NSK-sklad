@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130`; PR #34 CLOSED / MERGED, merge commit `ce196513e43e4843d8fdc8acff0663c823e0b331`; post-merge CI #1348 SUCCESS. **Текущий пакет:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE`; PR #35 открыт, финальный head `90d8068e38774d05d6a4f2e661509ce0467fdb0b`, CI #1361 SUCCESS; ожидает отдельного разрешения на merge.  
+**Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130`; PR #34 CLOSED / MERGED, merge commit `ce196513e43e4843d8fdc8acff0663c823e0b331`; post-merge CI #1348 SUCCESS. **Текущий пакет:** `W1-P2 ACL / DATA ACCESS MATRIX` — AC-CR-ACL-001–012 / AT-084–095; пакет активирован после закрытия bounded W1-P1.  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -13,7 +13,7 @@
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
 - **Текущая Wave:** Wave 1. Активный execution bundle — `W1-P1` (AC-CR-OPS-006/008, AT-113/115); единица планирования — крупные функциональные пакеты, AT являются внутренними проверками.
-- **Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130` — DONE_VERIFIED только в границах owner-approved bounded package §5.89; PR #34 объединён, post-merge CI #1348 SUCCESS на точном merge commit. Предыдущие bounded пакеты `W1-MODAL-ACCESSIBILITY-AT129`, `W1-SYNC-AUX-RESOURCE-STATES-01`, `W1-API-ERROR-CONTRACT-01` и `W1-SNAPSHOT-REQUEST-ORDER-01` закрыты только в своих scope. `AC-CR-SYNC-011` остаётся NOT_VERIFIED; SPEC-015 AT-130 row остаётся READY, не PASS. Следующий пакет после завершения bounded W1-P1 scope и его merge — `W1-P2 ACL / DATA ACCESS MATRIX` (AC-CR-ACL-001–012 / AT-084–095); AT-131 остаётся внутренним тестом W1-P3, а не самостоятельным следующим owner-facing этапом.
+- **Последний закрытый пакет:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE` — DONE_VERIFIED только в границах bounded package §5.95; PR #35 merged, post-merge CI #1363 SUCCESS на точном merge commit `b2a694b58f5b654c79c715e55e09c1c4f6f2339d`. Предыдущие bounded пакеты остаются закрытыми только в своих scope; PR #34 объединён, post-merge CI #1348 SUCCESS на точном merge commit. Предыдущие bounded пакеты `W1-MODAL-ACCESSIBILITY-AT129`, `W1-SYNC-AUX-RESOURCE-STATES-01`, `W1-API-ERROR-CONTRACT-01` и `W1-SNAPSHOT-REQUEST-ORDER-01` закрыты только в своих scope. `AC-CR-SYNC-011` остаётся NOT_VERIFIED; SPEC-015 AT-130 row остаётся READY, не PASS. Следующий пакет после завершения bounded W1-P1 scope и его merge — `W1-P2 ACL / DATA ACCESS MATRIX` (AC-CR-ACL-001–012 / AT-084–095); AT-131 остаётся внутренним тестом W1-P3, а не самостоятельным следующим owner-facing этапом.
 - **Статус:** W1-MODAL-ACCESSIBILITY-AT129 = DONE_VERIFIED строго для bounded §5.86; PR #33 merged; post-merge CI #1340 SUCCESS; W1-SYNC-AUX-RESOURCE-STATES-01 = DONE_VERIFIED (bounded §5.48 package; PR #32 squash merged; post-merge CI #1333 SUCCESS on exact main merge commit); W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17). Последние bounded пакеты W1-API-ERROR-CONTRACT-01 (PR #31) и W1-SYNC-AUX-RESOURCE-STATES-01 (PR #32) = DONE_VERIFIED; PR #32 merged. Bounded `AC-CR-SYNC-010` / `NEXORA-AT-129` shared ModalShell keyboard lifecycle merged in PR #33; post-merge CI #1340 SUCCESS; full AC remains NOT_VERIFIED. `AC-CR-SYNC-003` / `NEXORA-AT-122` remains closed only for bounded snapshot-read scope §5.36–5.40; full AC remains NOT_VERIFIED.
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -3228,3 +3228,38 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 - Wave 1 remains incomplete; this package closes only its approved bounded implementation scope.
 
 **Следующий шаг:** получить отдельное разрешение владельца на squash merge PR #35. После merge проверить уже существующий post-merge CI, записать merge SHA/evidence и перейти к крупному пакету W1-P2 ACL без отдельного согласования внутренних AT.
+
+
+## 5.95. W1-P1 merge, post-merge CI и переход к W1-P2 — 2026-12-08
+
+**W1-P1:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE` — `DONE_VERIFIED` только для bounded implementation scope AC-CR-OPS-006 / AT-113 и AC-CR-OPS-008 / AT-115. Это не означает полного закрытия OPS acceptance criteria или Wave 1.
+
+### Merge и post-merge CI
+- PR #35 `W1-P1: platform runtime and migration safety` squash-merged в `main`.
+- Проверенный PR head перед merge: `7fdd09e4e106c499a809ea1c438f5714be785891`.
+- Merge commit и точный `main` head: `b2a694b58f5b654c79c715e55e09c1c4f6f2339d`.
+- Post-merge CI #1363 / run `48059823262`: **SUCCESS** на точном merge commit. Job `Typecheck, tests and build` завершён успешно; TypeScript check, server tests, browser acceptance tests и последующие шаги job завершились успешно.
+- CI не запускался вручную; проверен только автоматически созданный post-merge run.
+
+### Post-merge evidence artifacts
+- `w1-p1-platform-runtime-migration-evidence`: ID `16167657651`, size 3737 bytes, expires `2026-12-22T12:29:23Z`.
+- `nexora-spec016-harness-evidence`: ID `16167433284`, size 7023 bytes, expires `2026-12-22T12:29:20Z`.
+- `w1-f-client-session-isolation-playwright`: ID `16167139378`, size 213651 bytes, expires `2026-12-22T12:29:19Z`.
+- `nexora-at127-acceptance-evidence`: ID `16165859740`, size 7113 bytes, expires `2026-12-22T12:29:22Z`.
+- Companion artifacts сохранены как результаты workflow; они не переоценивают и не повышают статус unrelated acceptance tests.
+
+### Статусы и границы
+- Bounded W1-P1 package: `DONE_VERIFIED` после merge и успешного post-merge CI.
+- SPEC-015 AT-113 / AT-115 остаются `READY`, не `PASS`; reviewer остаётся `NOT_ASSIGNED`.
+- AC-CR-OPS-006 и AC-CR-OPS-008 остаются `NOT_VERIFIED` до полного criterion-level review и необходимых эксплуатационных evidence (включая backup/restore и release procedure).
+- Production DB, реальные данные, production deployment и Vercel не затрагивались.
+- Историческая запись §5.94 отражает состояние до merge; этот раздел фиксирует окончательный merge/CI результат и имеет приоритет при определении текущего статуса W1-P1.
+
+### Следующий крупный пакет: W1-P2 ACL / DATA ACCESS MATRIX
+- **Scope:** AC-CR-ACL-001–012; SPEC-015 NEXORA-AT-084–095.
+- **Цель:** подтвердить и закрыть согласованную серверную матрицу доступа по субъекту, tenant, объекту, складу, полям, действиям, артефактам и impersonation; исправлять реализацию в соответствии с Master Specification, не ослабляя требования.
+- **Тестовые контракты:** AT-084–095; фикстуры SPEC-016 F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-COMMERCIAL и F-DOCUMENT с детерминированными overlays каждого AT.
+- **Исходные сигналы аудита:** AC-CR-ACL-001 и AC-CR-ACL-003 отмечены как GAP на исследованном baseline; AC-CR-ACL-002 — PARTIAL; остальные ACL criteria — NOT_VERIFIED. Эти baseline-метки требуют проверки против текущего `main`, а не автоматического предположения, что дефект всё ещё присутствует.
+- **Правило выполнения:** единый крупный функциональный пакет и один интегрированный PR, если зависимости и риск позволяют; AT — внутренний checklist/evidence, не отдельные пользовательские согласования. Разделять пакет только при установленной технической причине.
+- **Out of scope:** ослабление Master Specification, production deployment/data, изменение утверждённой role/permission policy без решения владельца, и merge без отдельного разрешения владельца.
+- **Статус:** `IN_PROGRESS` — подготовка и реализация W1-P2 начинается после этой фиксации.
