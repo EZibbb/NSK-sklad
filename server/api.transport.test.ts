@@ -75,6 +75,7 @@ console.log('API transport classification and unknown-code fallback tests passed
 // not only through the standalone transport classifier.
 const { api } = await import('../src/api.ts');
 const originalFetch = globalThis.fetch;
+const originalNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 
 async function assertApiClientTransportFailure(
   name: string,
@@ -98,6 +99,13 @@ async function assertApiClientTransportFailure(
 }
 
 try {
+  // Node's built-in navigator reports onLine=false in this CI environment;
+  // emulate an online browser so a generic fetch rejection classifies as network.
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { onLine: true },
+  });
+
   await assertApiClientTransportFailure(
     'apiRequest network rejection',
     new TypeError('fetch failed: internal host and token=secret'),
@@ -131,6 +139,11 @@ try {
   );
 } finally {
   globalThis.fetch = originalFetch;
+  if (originalNavigatorDescriptor) {
+    Object.defineProperty(globalThis, 'navigator', originalNavigatorDescriptor);
+  } else {
+    Reflect.deleteProperty(globalThis, 'navigator');
+  }
 }
 
 console.log('API client transport execution-path tests passed.');
