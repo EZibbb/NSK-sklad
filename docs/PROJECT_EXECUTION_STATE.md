@@ -3107,13 +3107,13 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 
 | Пакет | Включённые AC / AT | Смысл и границы |
 |---|---|---|
-| **W1-P1 PLATFORM / RUNTIME GATE** | OPS-006 / AT-113; OPS-008 / AT-115; OPS-011 / AT-118 | Единый runtime/build/release + безопасные миграции + ingress/bootstrap/abuse controls. Production topology, TLS ingress и эксплуатационные измерения не выдумывать; связанные части остаются gated внешними decisions и Wave 8. |
+| **W1-P1 PLATFORM / RUNTIME + MIGRATION GATE** | OPS-006 / AT-113; OPS-008 / AT-115 | Единый runtime/build/release contract и безопасный migration/upgrade contract. Production command, fail-closed startup, typed environment validation, migration concurrency and fail-closed recovery. Не менять package identity без release identity approval; не подключать production DB. |
 | **W1-P2 ACL / DATA ACCESS MATRIX** | ACL-001–012 / AT-084–095 | Единая сквозная матрица role × action × field × tenant × ownership × warehouse для API, list/detail/search/count/facets/export/download и mutations. Уже закрытые bounded warehouse-grant/projection/CSV/FX slices повторно использовать как evidence. |
 | **W1-P3 API COMMANDS + CLIENT SYNCHRONIZATION** | SYNC-001–013 / AT-120–131, AT-146 | Один интегрированный контракт mutation/refresh, freshness, request/session generations, submitting, unknown outcome, conflict reconciliation, API errors, screen states и bounded bootstrap. Внутри пакета разделять server command и browser client tracks, но не превращать каждый AT в отдельный owner-facing этап. AT-127 evidence переиспользовать без повторного прогона; AT-130 READY не повышать до PASS без отдельного reviewer evidence; AT-122/129 bounded evidence не выдавать за полный AC. |
-| **W1-P4 SECURITY / SESSION LIFECYCLE** | SEC-001–010 / AT-132–141; связанные session/impersonation/offboarding условия ACL-004/009/011 координировать с P2 | Единый browser/server security gate: untrusted content, browser storage, session/CSRF, state reset, headers/CSP, URL, file/export security, dependency scanning и production-like acceptance. NS-233/NS-473 не додумывать; коммерческие/file artifact fixtures, которых нет в current source, не фабриковать; production-like части требуют утверждённой среды. |
+| **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** | SEC-001–010 / AT-132–141 + OPS-011 / AT-118; связанные session/impersonation/offboarding условия ACL-004/009/011 координировать с P2 | Единый browser/server security gate: untrusted content, browser storage, session/CSRF, state reset, headers/CSP, URL, file/export security, dependency scanning, ingress/bootstrap/abuse controls и production-like acceptance. NS-210 rate/payload budgets и NS-218 topology/TLS/proxy decisions не выдумывать; production-like части требуют утверждённой среды. |
 | **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** | AUDIT-001–003 / AT-142–144; actor attribution ACL-008 координировать с P2 | Сквозной actor-attributed append-only audit, independent integrity verification, retention/legal hold и complete export. NS-025/NS-048 и custodian/key/retention decisions являются реальными блокерами; нельзя заявлять tamper-evidence по обычному ledger. |
 
-- Пять пакетов — укрупнённые execution bundles, а не обещание ровно пяти PR. PR дробится только если независимые зависимости, архитектурные границы или обязательные внешние approval gates требуют отдельного выпуска. Внутри каждого пакета все AT остаются тестовыми подпунктами.
+- Пять пакетов — укрупнённые execution bundles, а не обещание ровно пяти PR. После уточнения зависимостей OPS-011/AT-118 перенесён из runtime/migration bundle в security/network bundle: P1 содержит 2 AC, P4 — 11 AC. PR дробится только если независимые зависимости, архитектурные границы или обязательные внешние approval gates требуют отдельного выпуска. Внутри каждого пакета все AT остаются тестовыми подпунктами.
 - Существующие W1-A…W1-F из §5.2 не переименовываются и не удаляются. Эти пять bundles — способ выполнить остаток их scope крупными результатами; W1-ID-FOUNDATION-01 и W1-TENANT-DATA-01 остаются DONE_VERIFIED в bounded scope.
 
 ### Зависимости и правила недопущения искусственных блокировок
@@ -3132,3 +3132,52 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Никакой production/deployment/Vercel/real data scope не добавлен.
 
 **Следующий шаг:** начать W1-P1 PLATFORM / RUNTIME GATE: точечно сверить AT-113/115/118 с текущими scripts, workflow, migration runner, server ingress/bootstrap и существующими тестами; затем выполнить единый безопасный пакет без отдельных согласований на каждый внутренний тест или исправление.
+
+ 
+## 5.93. CI консолидации и read-only старт W1-P1 — 2026-12-08
+
+### CI после документальной консолидации
+
+- CI #1351 / run `48054427033` для commit `3b7ecd0525fa24af350067058d8378a95f090d09` завершился `cancelled`.
+- CI #1352 / run `48054543600` для commit `d38df710901194934a72d9d51c46d6fab9279981` завершился `cancelled`.
+- Причина: последующие push в `main` заменяли предыдущие запуски из-за workflow concurrency `cancel-in-progress: true`. Это процессное отклонение от правила не коммитить в main, пока его CI выполняется. Изменялись только документы; кодовые проверки не были изменены/ослаблены.
+- Последний CI #1353 / run `48054763682` завершился `completed / success` на точном main SHA `b5fc7129b6422739afbf8f37ab29143b307b79d1`. TypeScript, server tests, browser acceptance, build и все три evidence uploads — SUCCESS. Артефакты: browser ID `16164487977` (213547 bytes, retention до 2026-12-22T11:59:24Z); SPEC-016 harness ID `16163594618` (6998 bytes, retention до 2026-12-22T11:59:25Z); AT-127 ID `16164609975` (7114 bytes, retention до 2026-12-22T11:59:26Z).
+- Корректирующее правило: документальные изменения одного логического шага теперь собирать в один commit; перед следующим push в main дождаться завершения текущего main CI. Проверять CI — только читать существующий run, не запускать новый.
+
+### Уточнение состава пяти bundles
+
+- W1-P1 теперь включает только AC-CR-OPS-006 / AT-113 и AC-CR-OPS-008 / AT-115 (2 AC).
+- AC-CR-OPS-011 / AT-118 перенесён в W1-P4 вместе с SEC-001–010: это ingress/bootstrap/abuse boundary и имеет общие зависимости с security/topology.
+- Итоговый счётчик остаётся неизменным: P1=2, P2=12, P3=13, P4=11, P5=3; всего 41 AC/AT. Это уточнение не меняет нормативный Wave 1 scope.
+
+### W1-P1 — подтверждённый read-only crosswalk
+
+**Нормативная трассировка:** Wave 1 shared runtime/migration prerequisites → Master Specification operational/runtime and evidence model → AC-CR-OPS-006 / AT-113, AC-CR-OPS-008 / AT-115 → SPEC-016 F-OPERATIONS.
+
+**AT-113 / AC-CR-OPS-006:**
+- Уже есть: GitHub CI использует Node 22, `npm ci`, TypeScript check, server tests, Playwright browser acceptance и `npm run build`; lockfile v3 committed. Текущие package scripts включают `start: node server.ts`.
+- Gap: `package.json` не задаёт `engines`; CI не запускает именно production start command; при `NODE_ENV=production` отсутствие `dist` приводит к Vite middleware fallback, потому что `isProd` одновременно проверяет production mode и наличие `dist`; явный environment contract и fail-fast validation не доказаны.
+- Не менять package name/version `react-example@0.0.0`: NS-220 требует отдельного release identity disposition, которого нет в текущем scope.
+
+**AT-115 / AC-CR-OPS-008:**
+- Уже есть: миграции 0001–0012 выполняются в SQLite transactions; таблица `_migrations` фиксирует ID/time; `getMigrationManifest` вычисляет SHA-256 по определениям миграций. Существуют populated legacy migration rehearsals, fail-closed tests для orphan references и W1-TENANT-DATA-01 WAL-checkpoint backup/restore rehearsal (§5.21).
+- Gap: текущий `runMigrations` читает applied IDs до цикла и не перепроверяет marker внутри write transaction; нет явного отказа для неизвестных IDs в `_migrations`; отдельный multi-process migration race test не найден. Нужны deterministic positive/negative tests для serialized migration startup, unknown/corrupt schema, rollback marker и сохранения legacy rows.
+- Backup/restore evidence из §5.21 повторно использовать. Не строить новый production backup/retention service и не трогать production DB в рамках этого пакета.
+
+**Текущие исходники и evidence:**
+- `package.json` blob `8d999f78f67dee0c7314fe1a3cd88003087e3ef5`.
+- `.github/workflows/ci.yml` blob `882c4fb5420f3cfbcbac996880b516a38be5aad1`.
+- `server.ts` blob `cca923e47bb68c5b296333b649fde597fccf2520`.
+- `server/db.ts` blob `b4c1f49f3f8b69a480f6c923af51fcfb15e8184f`.
+- `server/store.test.ts` blob `7c68572fa024e21a18feb96d6dea2071378d039e`.
+- `server/test-harness/spec016.ts` blob `b3828ac37a17aadb6b90fe4b469d530ce178688b`.
+- SPEC-016 F-OPERATIONS содержит OPS-CLEAN-DB, OPS-LEGACY-DB, OPS-CORRUPT-DB, OPS-BACKUP-01/BAD и OPS-STARTUP-FAIL. Текущий SPEC-016 harness отмечает migration/integrity evidence как partial; backup/restore fixtures не входят в текущий harness slice.
+
+### Явные блокеры и границы
+
+- AC-CR-OPS-006/008 не включают AC-CR-OPS-007 (health/readiness/graceful shutdown) и AC-CR-OPS-009 (full production smoke/release gate): они не добавляются в Wave 1 bundle автоматически.
+- Deployment topology NS-218 остаётся OWNER_DECISION_REQUIRED. Rate/payload/concurrency budgets NS-210 также требуют owner decision. Они относятся к P4/network или более поздним operations gates и не должны быть выдуманы в P1.
+- Production deployment, Vercel, production data, secret changes и irreversible DB migration remain out of scope.
+- Read-only inspection завершён; код, package files, migration code, tests и CI workflow ещё не изменялись. Текущий пакет W1-P1 подготовлен к implementation scope: fail-closed production startup + runtime contract + deterministic migration runner/recovery tests, без production topology/backup service redesign.
+
+**Следующий шаг:** создать рабочую ветку от проверенного main, выполнить единый W1-P1 implementation package, провести локальные/CI проверки в рамках одного PR и сохранить единый evidence bundle. Merge — только после отдельного разрешения владельца.
