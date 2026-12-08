@@ -3364,3 +3364,34 @@ Continue the single integrated W1-P3 crosswalk for remaining SYNC criteria (AC-C
 
 ### Next step
 Inspect the automatically triggered CI on the exact final commit after this journal update. If the AT-124 test fails, fix the actual race without weakening the one-command assertion. If it passes, record exact CI/evidence and continue the integrated W1-P3 crosswalk; do not merge PR #37.
+
+
+## 5.107. W1-P3 — AT-124 synchronous duplicate-submit guard — exact-head CI verification — 2026-12-08
+
+**Task:** `W1-P3-SUBMIT-GUARD-01`  
+**Traceability:** Wave 1 / W1-P3 → Master Specification CR-SYNC → AC-CR-SYNC-005 → NEXORA-AT-124 → SPEC-016 F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION.  
+**Status:** `READY_FOR_REVIEW` for the bounded duplicate-submit implementation and its CI regression only. AC-CR-SYNC-005 remains `NOT_VERIFIED`; W1-P3 and Wave 1 remain `IN_PROGRESS`.
+
+### Exact Git and CI
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- PR #36 / W1-P2: OPEN / DRAFT / NOT MERGED; head `6b6059371cec50c63310edb35e839833ca59ef8a`; CI #1401 / run `48141144540`: SUCCESS on exact head.
+- PR #37 / W1-P3: OPEN / DRAFT / NOT MERGED; head `30b95b071aa9705d201b73c3d8f26b48fb83e1bd`.
+- CI #1406 / run `48143376621`: **SUCCESS** on exact PR #37 head `30b95b071aa9705d201b73c3d8f26b48fb83e1bd`.
+- TypeScript, server tests, browser acceptance tests, build, production startup smoke and all configured evidence upload/cleanup steps succeeded. The browser acceptance job includes the AT-124 synchronous double-`requestSubmit()` regression and its exactly-one-reservation-POST assertion.
+- No manual CI run was started. Runs #1403–1405 were automatically superseded/cancelled; they are not acceptance evidence.
+
+### CI artifacts
+- `w1-f-client-session-isolation-playwright`: artifact `16206227477`, SHA-256 `0d2ff08eb3025e06527488d0ebf19165e806f3815a5b31e018e4c14fb5ffffc0`.
+- `w1-p1-platform-runtime-migration-evidence`: artifact `16206222521`, SHA-256 `9d2453719137126edb1a6b1c7fd08768f37a38a4601027b7deaa070bd0b016bd`.
+- `nexora-spec016-harness-evidence`: artifact `16205817919`, SHA-256 `2e5051a2ec020b7eecfc59170e120d9f3c26b25d395ffc3fc080398aae77b5c2`.
+- `nexora-at127-acceptance-evidence`: artifact `16205677871`, SHA-256 `44275b28ec02653cdfeac84db13d3b96c0586012662bcbb1ab35899862bd0ed8`. This is the workflow's retained/reused AT-127 acceptance evidence; this run does not rerun or re-promote AT-127.
+- Artifacts were non-expired at verification time.
+
+### Acceptance boundary
+- The exact-head CI validates the newly added AT-124 browser regression and the configured general workflow.
+- This does not prove every AC-CR-SYNC-005 form/action path or all keyboard/browser permutations. AC-CR-SYNC-005 stays `NOT_VERIFIED`; AT-124 evidence is a passing CI regression, not independent reviewer sign-off.
+- Existing AT-122, AT-127, AT-129 and AT-130 evidence was not repeated or status-promoted.
+- No PR merged.
+
+### Next action
+Continue W1-P3 with the next non-duplicative SYNC bundle after the AT-124 guard: inspect and implement the client-visible unknown mutation outcome (AC-CR-SYNC-006 / AT-125) and business-conflict reconciliation (AC-CR-SYNC-007 / AT-126) only to the extent permitted by the existing API/operation contracts. Preserve no-automatic-POST-retry semantics, operation reference, authoritative refresh and explicit user reconfirmation; add deterministic tests and evidence. Do not start the bounded-bootstrap/pagination scope (AT-146/AC-CR-SYNC-013) as a substitute or overlap it with Wave 2 AT-145.
