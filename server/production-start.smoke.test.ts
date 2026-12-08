@@ -100,7 +100,7 @@ async function run(): Promise<void> {
     assert.equal(bootstrap.status, 200);
     const page = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /<html[\\s>]/i, 'production command must serve the built SPA');
+    assert.match(await page.text(), /<html[\s>]/i, 'production command must serve the built SPA');
 
     productionChild.kill('SIGTERM');
     const normalExit = await waitForClose(productionChild, 5000);

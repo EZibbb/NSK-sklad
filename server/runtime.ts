@@ -16,7 +16,7 @@ export function loadRuntimeConfig(
   const rawPort = env.PORT?.trim();
   const port = rawPort ? Number(rawPort) : 3000;
   if (
-    (rawPort !== undefined && !/^\\d+$/.test(rawPort))
+    (rawPort !== undefined && !/^\d+$/.test(rawPort))
     || !Number.isSafeInteger(port)
     || port < 1
     || port > 65535
