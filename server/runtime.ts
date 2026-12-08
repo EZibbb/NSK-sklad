@@ -13,6 +13,11 @@ export function loadRuntimeConfig(
     );
   }
 
+  const nodeEnv = env.NODE_ENV?.trim();
+  if (nodeEnv !== undefined && !['development', 'test', 'production'].includes(nodeEnv)) {
+    throw new Error('NODE_ENV must be development, test, or production when set.');
+  }
+
   const rawPort = env.PORT?.trim();
   const port = rawPort ? Number(rawPort) : 3000;
   if (

@@ -69,6 +69,7 @@ async function run(): Promise<void> {
   assert.throws(() => loadRuntimeConfig({ PORT: 'not-a-port' }, '22.14.0'), /PORT must be an integer/i);
   assert.throws(() => loadRuntimeConfig({ DB_PATH: '   ' }, '22.14.0'), /DB_PATH must not be empty/i);
   assert.throws(() => loadRuntimeConfig({}, '20.0.0'), /Unsupported Node.js runtime/i);
+  assert.throws(() => loadRuntimeConfig({ NODE_ENV: 'staging' }, '22.14.0'), /NODE_ENV must be development, test, or production/i);
 
   const repoRoot = process.cwd();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-production-start-'));
