@@ -2717,3 +2717,15 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - PR #32 не имеет опубликованных review submissions или inline review threads на момент аудита. PR остаётся OPEN / unmerged. Merge, deployment, production data access, schema/migration changes не выполнялись.
 - Task status: `W1-SYNC-AUX-RESOURCE-STATES-01` остаётся `IN_PROGRESS`; bounded UI implementation и текущий CI подтверждены, но Definition of Done не закрыт из-за transport-wrapper test gap и обязательных SPEC-016 / DB-backed evidence gates. Нельзя объявлять пакет READY_FOR_REVIEW или DONE_VERIFIED.
 - Следующий разрешённый шаг: добавить тесты реального `apiRequest` execution path для fetch rejection, abort и malformed successful JSON в рамках уже утверждённого scope; затем повторно проверить CI. SPEC-016 approval и canonical DB fixture/evidence implementation требуют отдельного решения владельца и не подменяются локальными mock-тестами.
+
+## 5.63. Интеграционные тесты реального API client transport path — 2026-12-08
+
+- В рамках следующего шага W1-SYNC-AUX-RESOURCE-STATES-01 устранён конкретный review gap из §5.62: `server/api.transport.test.ts` теперь вызывает публичный `api.getAuthBootstrap()`, проходя через реальный внутренний `apiRequest`, а не только через standalone classifier/parser.
+- Добавлены контролируемые `globalThis.fetch` сценарии: сетевой `TypeError` → `network`; `DOMException` с `AbortError` → `aborted`; `DOMException` с `TimeoutError` → `timeout`; успешный HTTP response с malformed JSON → `invalid_response`. Для каждого проверяется тип ошибки/категория и отсутствие утечки stack/token/secret; для malformed JSON проверяется точное безопасное сообщение.
+- Изменён только `server/api.transport.test.ts`; тестовый файл повторно загружен из GitHub и exact content совпадает. Blob SHA: `e913b9ff7a97d3ff12b141cdc5e78861c0cfcc0a`.
+- Code/test commit: `0758605f0c76a14e30fb77f2bc5da7f5cc012012`. PR #32 head подтверждён на этом SHA; PR остаётся OPEN / unmerged; base `main` SHA остаётся `01b216cf69d4a04dd2506f2747be3dda7394ca46`.
+- Сразу после code commit проверка workflow runs по точному SHA вернула пустой список; CI ещё не был виден. Это не означает PASS/FAIL и не подтверждает локальный запуск тестов. Ожидается автоматический PR CI; после появления проверить полный job и artifact. Дополнительный локальный запуск не заявляется.
+- Scope не расширялся: нет изменений API contract, schema/migrations, production data, deployment, SPEC-015 или SPEC-016. SPEC-016 v0.2 остаётся `TEST DESIGN DRAFT — NOT APPROVED FOR IMPLEMENTATION`; canonical isolated DB fixture/evidence gate не закрыт.
+- Статусы без изменений: `W1-SYNC-AUX-RESOURCE-STATES-01` = IN_PROGRESS; `AC-CR-SYNC-008` = NOT_VERIFIED (исторический audit baseline PARTIAL); `NEXORA-AT-127` = DESIGN_COMPLETE_BLOCKED. Этот тестовый шаг закрывает только gap в доказательстве транспортного wrapper path, но не полный DoD.
+- Следующий шаг: проверить автоматически созданный CI на точном актуальном PR head SHA, включая TypeScript, server tests, browser acceptance, build и artifact. PR #32 не сливать без отдельного явного подтверждения владельца.
+
