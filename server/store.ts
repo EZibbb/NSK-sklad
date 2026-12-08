@@ -2159,13 +2159,17 @@ export class WarehouseStore {
         ? this.db.prepare('SELECT * FROM reservations WHERE tenant_id = ? AND creator_membership_id = ? ORDER BY rowid DESC')
           .all(this.tenantId, viewerMembershipId) as ReservationRow[]
         : [];
+    const ledgerCount = includeTeamMembers
+      ? (this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }).c
+      : viewerMembershipId
+        ? (this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ? AND actor_id = ?')
+          .get(this.tenantId, viewerMembershipId) as { c: number }).c
+        : 0;
     return {
       products: this.assembleProducts(),
       transfers: transferRows.map(rowToTransfer),
       reservations: reservationRows.map(rowToReservation),
-      ledgerCount: (
-        this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }
-      ).c,
+      ledgerCount,
       fx: this.readFx(),
       warehouses: this.getWarehouses(),
       accountOptions: this.getPublicAccountHints(),
@@ -3103,6 +3107,14 @@ export class WarehouseStore {
     }
 
     const tx = this.db.transaction((): Reservation => {
+      if (params.actorRole === 'manager') {
+        const membershipId = params.membershipId ?? params.actorId;
+        const activeManager = membershipId && this.db.prepare(`
+          SELECT membership_id FROM memberships
+          WHERE tenant_id = ? AND membership_id = ? AND role = 'manager' AND status = 'active'
+        `).get(this.tenantId, membershipId);
+        if (!activeManager) throw new HttpError(403, 'Активное членство Менеджера не подтверждено');
+      }
       const product = this.requireProduct(params.productId);
       this.requireWarehouse(params.warehouseId, true);
       const bucket = this.getStockRow(params.productId, params.warehouseId);
@@ -3183,6 +3195,13 @@ export class WarehouseStore {
     if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
+      if (params.actorRole === 'manager') {
+        const activeManager = params.membershipId && this.db.prepare(`
+          SELECT membership_id FROM memberships
+          WHERE tenant_id = ? AND membership_id = ? AND role = 'manager' AND status = 'active'
+        `).get(this.tenantId, params.membershipId);
+        if (!activeManager) throw new HttpError(403, 'Активное членство Менеджера не подтверждено');
+      }
       if (params.actorRole === 'manager' &&
         (!params.membershipId || res.creator_membership_id !== params.membershipId)) {
         throw new HttpError(404, 'Резерв не найден');

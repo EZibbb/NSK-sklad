@@ -95,11 +95,11 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     id: 'storekeeper',
     title: 'Кладовщик',
     defaultUserName: 'Кладовщик',
-    summary: 'Перемещения между назначенными складами; ручная корректировка остатков и операции с резервами недоступны.',
+    summary: 'Операционные действия только на назначенных складах; без цен, резервирования и складских корректировок.',
     permissions: {
       canViewCatalog: true,
       canReserve: false,
-      canFulfillReserve: false,
+      canFulfillReserve: true,
       canTransfer: true,
       canAdjustStock: false,
       canEditPrices: false,

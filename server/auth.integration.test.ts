@@ -985,6 +985,7 @@ async function run(): Promise<void> {
     },
   });
   assert.equal(reserveForProjection.status, 201, 'Director creates synthetic reservation fixture');
+  const reserveForProjectionRecord = await reserveForProjection.json() as { id: string };
 
   const projectionStorekeeperLogin = await request('/api/auth/login', {
     method: 'POST',
@@ -993,6 +994,13 @@ async function run(): Promise<void> {
   assert.equal(projectionStorekeeperLogin.status, 200, 'Warehousekeeper login succeeds');
   const projectionStorekeeperSession = await projectionStorekeeperLogin.json() as { token: string };
   assert.ok(projectionStorekeeperSession.token);
+
+  const assignedReservationFulfilment = await request(
+    `/api/reserves/${reserveForProjectionRecord.id}/fulfill`,
+    { method: 'POST', token: projectionStorekeeperSession.token },
+  );
+  assert.equal(assignedReservationFulfilment.status, 200,
+    'Warehousekeeper may physically fulfil a reservation allocated to an actively assigned warehouse');
 
   const transferForProjection = await request('/api/transfers', {
     method: 'POST', token: projectionStorekeeperSession.token,
@@ -1425,10 +1433,13 @@ async function run(): Promise<void> {
   assert.equal((await request(`/api/transfers/${transfer.id}/receive`, { method: 'POST',
     token: storekeeperSession.token })).status, 200);
 
-  for (const route of ['/api/reserves', '/api/reserves/missing/release', '/api/reserves/missing/fulfill']) {
+  for (const route of ['/api/reserves', '/api/reserves/missing/release']) {
     assert.equal((await request(route, { method: 'POST', token: storekeeperSession.token,
       body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 1 } })).status, 403);
   }
+  assert.equal((await request('/api/reserves/missing/fulfill', {
+    method: 'POST', token: storekeeperSession.token,
+  })).status, 404, 'Warehousekeeper fulfilment permission is evaluated, but unknown reservation IDs remain concealed');
   const historyResponse = await request('/api/warehouse-grants?membershipId=usr-manager-1', { token: directorSession.token });
   const history = await historyResponse.json() as Array<{ revokedAt: string | null }>;
   assert.ok(history.some((g) => g.revokedAt !== null));
