@@ -1422,6 +1422,9 @@ async function run(): Promise<void> {
     .run(aclManager.id, 'ACL Manager A', 'manager', managerAReservation.id);
   ownerDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
     .run(aclManager.id, 'ACL Manager A', 'manager', managerAEvent.id);
+  ownerDb.prepare('UPDATE ledger SET details = ?, impersonated_by = ? WHERE id = ?')
+    .run('PRIVATE-LEDGER-DETAIL-MARKER', 'PRIVATE-IMPERSONATOR-MARKER', managerAEvent.id);
+  const managerASku = (ownerDb.prepare('SELECT sku FROM ledger WHERE id = ?').get(managerAEvent.id) as { sku: string }).sku;
 
   const managerBReserveResponse = await request('/api/reserves', {
     method: 'POST', token: directorSession.token,
@@ -1456,6 +1459,16 @@ async function run(): Promise<void> {
   assert.equal(managerALedger.items[0].details, 'Ваше действие в доступном контуре');
   assert.equal(managerALedger.items[0].changes, undefined);
   assert.equal(managerALedger.items[0].impersonatedBy, undefined);
+  const hiddenManagerDetailSearch = await request('/api/ledger?search=PRIVATE-LEDGER-DETAIL-MARKER', {
+    token: aclManagerSession.token,
+  });
+  assert.equal((await hiddenManagerDetailSearch.json() as { total: number }).total, 0,
+    'Manager cannot infer redacted ledger details through search');
+  const visibleManagerSkuSearch = await request('/api/ledger?search=' + encodeURIComponent(managerASku), {
+    token: aclManagerSession.token,
+  });
+  assert.equal((await visibleManagerSkuSearch.json() as { total: number }).total, 1,
+    'Manager can search visible SKU fields in own ledger events');
 
   const managerAReleaseB = await request(`/api/reserves/${managerBReservation.id}/release`, {
     method: 'POST', token: aclManagerSession.token,
