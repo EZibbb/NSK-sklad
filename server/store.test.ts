@@ -241,6 +241,27 @@ console.log('Тесты склада (SQLite):');
         item.pricesUsd.stop === null && Object.keys(item.warehouses).length === 0 && item.minStock === 0));
     });
     test('Manager ledger query is constrained by server-derived actor membership and redacts sensitive details', () => {
+      const db = new Database(dbPath);
+      db.prepare('UPDATE ledger SET details = ?, impersonated_by = ? WHERE tenant_id = ? AND actor_id = ?')
+        .run('PRIVATE-LEDGER-DETAIL-MARKER', 'PRIVATE-IMPERSONATOR-MARKER', 'tenant-legacy-default', 'usr-manager-1');
+      db.close();
+
+      const hiddenDetailSearch = store.queryLedgerPaginated({
+        search: 'PRIVATE-LEDGER-DETAIL-MARKER',
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+      });
+      const hiddenImpersonationSearch = store.queryLedgerPaginated({
+        search: 'PRIVATE-IMPERSONATOR-MARKER',
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+      });
+      const visibleSkuSearch = store.queryLedgerPaginated({
+        search: p.sku,
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+      });
+      assert.equal(hiddenDetailSearch.total, 0, 'redacted details cannot be inferred through search');
+      assert.equal(hiddenImpersonationSearch.total, 0, 'redacted impersonation metadata cannot be inferred through search');
+      assert.equal(visibleSkuSearch.total, 1, 'Manager search remains available on the visible SKU field');
+
       const own = store.queryLedgerPaginated({
         visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
         includeImpersonatedBy: false,
