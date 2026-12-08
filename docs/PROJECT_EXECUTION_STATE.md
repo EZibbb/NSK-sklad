@@ -3311,3 +3311,47 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 
 ### Следующий шаг
 Проверить branch diff и автоматически созданный PR CI. При ошибках исправлять реализацию без ослабления спецификации; после зелёного CI собрать недостающие доказательства/решения и только затем просить отдельное разрешение на merge. W1-P2 не переводить в DONE_VERIFIED, пока все применимые критерии и явно зависимые блокеры не получили документированный disposition.
+
+## 5.97. W1-P2 — current ACL boundary after Warehousekeeper ledger projection and Manager fail-closed — 2026-12-08
+
+**Этот раздел supersedes §5.96 для текущего состояния branch. W1-P2 остаётся IN_PROGRESS; PR #36 остаётся DRAFT и не объединён.**
+
+### Current branch and implementation
+- Branch: work/w1-p2-acl-data-access-matrix; base main SHA e78c0ac8af7f92cc30b51112e89553915b673883.
+- Current code head before this journal update: 81017f2ae4f55d02f405508e9da26b1f96f2e14f.
+- Основные commits: 74b2c95 (migration 0013 + creator membership IDs + Manager owner scope); 279eb9f (Warehousekeeper assigned physical fulfilment); cf55d2f/201b7df/cf62e93/833e2df (Warehousekeeper safe operational ledger projection and route); f140b42/41cee59/ed541a6/7cb7659 (Manager standalone reservation fail-closed, store/API/browser tests); fcc28fe/81017f2 (legacy Manager fixture corrections). Полная commit history остаётся в PR #36.
+- Migration 0013 adds nullable creator_membership_id to reservations/transfers, indexes and tenant-consistency triggers. Legacy backfill occurs only for a unique tenant + display name + role match; ambiguous rows remain unowned.
+- Manager snapshot is restricted to records with the same stable creator membership; Manager ledger is actor-scoped and redacts free-form details, changes and impersonation metadata.
+- Manager standalone reservation create/release is now fail-closed at both permission and store boundaries. canReserve=false for Manager until a quote-linked workflow exists; no unlinked legacy route may substitute for that workflow. Existing owner-attributed records remain visible only within creator scope.
+- Warehousekeeper physical fulfilment is allowed only with an active membership and current warehouse grant. Create/release and stock adjustment remain denied.
+- Warehousekeeper ledger now uses a dedicated allowlist (stock_in, stock_out, reserve_fulfill, transfer_send, transfer_receive), filters to currently assigned warehouse endpoints, rejects an explicit unassigned warehouse, searches SKU only, redacts actor ID/impersonation metadata/change payloads/free-form details, and redacts unassigned transfer endpoints.
+- Director tenant-wide oversight and existing two-warehouse grant checks for transfer dispatch/receipt remain intact.
+
+### CI history and validation status
+- CI #1369 / run 48069600979: SUCCESS on earlier code head ad8550e; validated Manager owner/ledger scoping and assigned fulfilment before Warehousekeeper ledger projection and Manager quote-linked fail-closed changes.
+- CI #1370 / run 48070210308: SUCCESS on documentation/role-summary head b15e888; TypeScript, server tests, browser acceptance, build and production-start smoke passed.
+- CI #1371: CANCELLED by subsequent branch update.
+- CI #1372: FAIL — TypeScript narrowing caused by an obsolete explicit Warehousekeeper ledger deny; deny removed and dedicated projection route retained.
+- CI #1373: FAIL — old integration assertion still expected blanket Warehousekeeper ledger denial; assertion updated to require the safe scoped projection.
+- CI #1374 / run 48071549961: SUCCESS on code head 833e2df; validated Warehousekeeper assigned-warehouse ledger projection, redaction, server/browser tests and production-start smoke. This predates the Manager standalone reservation fail-closed change.
+- CI #1375–#1377: CANCELLED by subsequent branch updates.
+- CI #1378: FAIL — integration fixture referenced a display-name property absent from the narrow test type; replaced with a stable fixture label.
+- CI #1379: FAIL — legacy impersonation fixture wrote a membership ID where the ledger stores the display label; corrected in commit 81017f2.
+- Current code head 81017f2 has not yet produced a recorded CI run. No manual dispatch or rerun was performed; next validation must be the automatic PR check on the current head.
+- Artifacts from #1374 are historical workflow artifacts only, not dedicated W1-P2 criterion evidence. No W1-P2 criterion evidence manifest/artifact exists yet.
+
+### Remaining criteria and blockers
+- AC-CR-ACL-001/003 remain NOT_VERIFIED: creator identity is stable and legacy Manager visibility is creator-scoped, but current-assignee/quote linkage, quote reassignment and quantity/reason-based release do not exist. Standalone Manager create/release is disabled rather than bypassing the quote policy.
+- AC-CR-ACL-004: Director tenant oversight exists; quote reassignment/delegation is unavailable until quote domain exists.
+- AC-CR-ACL-005/006: seller allowlist and counterparty minimization remain blocked by absent seller/counterparty routes and models.
+- AC-CR-ACL-007: Warehousekeeper field projection, grants, assigned fulfilment and safe assigned-warehouse operational ledger are implemented on current routes; full criterion-level matrix/evidence/reviewer disposition remains open.
+- AC-CR-ACL-008: server-derived actor attribution, Manager actor scope/redaction and Warehousekeeper operational projection exist; full impersonation/audit acceptance evidence remains open.
+- AC-CR-ACL-009: impersonation entry remains Director-only and uses the effective employee role; safe exit/return grant, expiry and replay controls remain blocked by owner decision NS-473.
+- AC-CR-ACL-010: revision/artifact routes do not exist; ACL cannot be verified until that domain is implemented.
+- AC-CR-ACL-011: offboarding revokes sessions and warehouse grants; atomic quote/document portfolio reassignment remains blocked by absent domains.
+- AC-CR-ACL-012: complete role × tenant × owner/current assignee × warehouse × field × state × export/artifact matrix and criterion-level evidence package remain incomplete.
+- SPEC-015 AT-084–095 remain DESIGN_COMPLETE_BLOCKED; regression tests in PR #36 do not convert them to PASS.
+- No production DB, real business data, Vercel, external deployment, secret rotation or owner-policy change was performed.
+
+### Next step
+Allow the automatic PR CI to validate the current code head. If green, complete the bounded W1-P2 evidence/review pass, update this journal with the exact CI/artifact digests, then request separate owner approval before any merge. Do not mark the 12 ACs or Wave 1 complete from this bounded slice.
