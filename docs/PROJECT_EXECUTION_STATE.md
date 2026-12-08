@@ -3583,3 +3583,28 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 
 ### Next permitted step
 Obtain and record the outstanding owner/domain decisions and independent review for the existing W1-P2 package; reconcile Master Specification G10/implementation-authorization wording through the established owner approval process. After those blockers are resolved, complete only the newly enabled P2 scope and its dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
+
+
+## 5.105. W1-P2 — exact-head CI #1410 completion and continuation gate — 2026-12-08
+
+**Task:** `YCR-W1-P2-EXACT-HEAD-CI-RECONCILIATION-04`  
+**Status:** `BLOCKED` for further implementation/acceptance; exact-head CI verification and journal reconciliation completed. No application code, tests, schema, fixture definitions, or normative requirements changed.
+
+### Exact GitHub state
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- W1-P2 branch `work/w1-p2-acl-data-access-matrix`: `59158f0289c4dfe42ef32940a63b3f25e5f20f45`.
+- PR #36: OPEN / DRAFT / NOT MERGED; base `main` is the exact SHA above; PR head matches the branch head.
+- CI #1410 / run `48145340229`: **SUCCESS** on exact head `59158f0289c4dfe42ef32940a63b3f25e5f20f45`. The single job, `Typecheck, tests and build`, completed successfully.
+- CI #1410 was inspected read-only. No manual dispatch or rerun was performed.
+- PR #37 / W1-P3 remains OPEN / DRAFT / NOT MERGED at `c44240423dc112f21be98222ae8b0f1a68f01c75`; its existing CI #1409 / run `48144849721` is SUCCESS on that exact head. This does not reorder the canonical Wave 1 package sequence.
+- No submitted PR reviews were found for #36. No PR was merged.
+
+### Anti-duplicate and acceptance boundary
+- This verification supersedes the pending-CI statement in §5.104; it does not supersede its source, scope, owner/domain, or acceptance findings.
+- The existing W1-P2 bounded implementation and implementation-side diff review are already recorded in §5.97–5.103. No repeat implementation, regression suite, or broad audit was performed.
+- CI #1410 verifies the configured combined workflow only. It does not supply the dedicated criterion-level evidence bundle or independent reviewer disposition for NEXORA-AT-084–095; AC-CR-ACL-001–012 and AT-084–095 are not promoted to PASS.
+- The remaining W1-P2 blockers are unchanged: quote creator/current-assignee/reassignment and release-reason workflow; seller allowlist; field-minimized counterparty domain; revision-bound artifacts; atomic offboarding portfolio reassignment; NS-473 impersonation safe exit/return-grant/re-auth/expiry/replay decision; complete route/field matrix, dedicated evidence, and independent review.
+- The Master Specification records owner approval of normative baseline SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`, while G10 remains IN PROGRESS and §§162, 221 and 309 retain unresolved final-approval / implementation-authorization language. This contradiction remains an owner-level gate and is not resolved by CI.
+
+### Next permitted step
+Obtain and record the outstanding owner/domain decisions, reconcile the Master Specification G10 and implementation-authorization wording through the established owner process, and obtain independent review for the existing W1-P2 package. Then implement only newly authorized P2 scope and produce its dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
