@@ -3263,3 +3263,39 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 - **Правило выполнения:** единый крупный функциональный пакет и один интегрированный PR, если зависимости и риск позволяют; AT — внутренний checklist/evidence, не отдельные пользовательские согласования. Разделять пакет только при установленной технической причине.
 - **Out of scope:** ослабление Master Specification, production deployment/data, изменение утверждённой role/permission policy без решения владельца, и merge без отдельного разрешения владельца.
 - **Статус:** `IN_PROGRESS` — подготовка и реализация W1-P2 начинается после этой фиксации.
+
+## 5.96. W1-P2 — первая реализационная дельта ACL для существующих складских маршрутов — 2026-12-08
+
+**Пакет W1-P2 остаётся IN_PROGRESS.** Этот раздел фиксирует первую интегрированную реализационную дельту на legacy operational routes. Он не объявляет AC-CR-ACL-001–012 или Wave 1 завершёнными.
+
+### Branch и commits
+- Branch: work/w1-p2-acl-data-access-matrix, создан от main после успешного CI #1365.
+- Commit 74b2c95c0ed627932449543235984ec3021bd7ed: additive migration 0013, stable creator-membership attribution for reservations/transfers, Manager resource/ledger scoping, ownership and warehouse-grant checks, unit tests.
+- Commit 279eb9f604f5eea16d866587ac337bb9fe494b42: enabled the existing normative Warehousekeeper physical reservation-fulfilment capability and added direct HTTP coverage.
+- Commit 0445ed23d7b4be0153129805806bfffa36192bcb: updated the integration assertion for the grant-backed capability.
+- Текущий branch head: 0445ed23d7b4be0153129805806bfffa36192bcb.
+- PR/CI evidence пока не зарегистрированы; никаких merge/deploy действий не выполнялось.
+
+### Реализованная дельта
+1. Migration 0013_resource_creator_membership_attribution добавляет nullable creator_membership_id к reservations/transfers, индексы и tenant-consistency triggers. Legacy attribution backfill выполняется только при ровно одном совпадении по tenant + display name + role; неоднозначные/неопределимые записи остаются без owner ID и не раскрываются Manager.
+2. Manager snapshot теперь фильтрует reservations/transfers по стабильному creator membership ID; ledgerCount и GET /api/ledger ограничены server-derived actor membership. Client filters могут только сузить этот scope.
+3. Manager release проверяет активное членство и совпадение creator membership с вызывающим Manager; чужой или неатрибутированный legacy reservation возвращает безопасный 404 до изменения stock/status/ledger.
+4. Warehousekeeper получил нормативную capability физического fulfilment резерва, но store layer разрешает её только для активного Warehousekeeper membership с действующим grant на warehouse самого reservation. Policy release/extension и stock adjustment не открываются.
+5. Transfer creator membership сохраняется для дальнейшего object-scope filtering. Уже существующая проверка transfer dispatch/receive требует оба warehouse grants.
+6. Добавлены unit и direct HTTP regression checks для owner IDOR, отсутствия side effects при denial и fulfilment только на назначенном складе.
+
+### Ограничения и непокрытые критерии
+- Это legacy operational slice, не полная реализация quote ACL. Manager reservation сейчас не связан с quote/current assignee; manager release остаётся whole-reservation и не принимает отдельные quantity/reason. Поэтому AC-CR-ACL-001/003 и AT-084/086 не могут считаться PASS.
+- AC-CR-ACL-004: Director oversight доступен в существующей tenant scope, но quote reassignment/delegation отсутствует вместе с quote domain.
+- AC-CR-ACL-005/006: seller allowlist и counterparty minimization заблокированы отсутствующими seller/counterparty routes и моделями.
+- AC-CR-ACL-007: Warehousekeeper field projection и warehouse grants уже есть; physical reservation fulfilment теперь добавлен. Warehousekeeper audit-ledger read остаётся denied, а не scoped operational projection; полное acceptance criterion не закрыто.
+- AC-CR-ACL-008: ledger actor attribution уже использует server-derived membership и impersonatedBy; эта дельта сужает Manager visibility, но не закрывает полный audit/impersonation evidence.
+- AC-CR-ACL-009: impersonation entry остаётся Director-only и действует под effective employee role; безопасный exit/return grant, expiry и replay controls заблокированы owner decision NS-473.
+- AC-CR-ACL-010: revision/artifact routes отсутствуют; нельзя подтвердить их ACL до реализации соответствующего домена.
+- AC-CR-ACL-011: offboarding уже отзывает sessions и warehouse grants; атомарная передача quote/document portfolio отсутствует вместе с quote/document domain.
+- AC-CR-ACL-012: полная role × tenant × owner/current assignee × warehouse × field × state × export/artifact matrix ещё не выполнена.
+- SPEC-015 AT-084–095 остаются DESIGN_COMPLETE_BLOCKED; новые unit/HTTP checks являются реализационной регрессией, а не criterion-level evidence package или reviewer PASS.
+- Не менялись production DB, реальные данные, внешнее deployment, Vercel, owner policy или утверждённые запреты.
+
+### Следующий шаг
+Проверить branch diff и автоматически созданный PR CI. При ошибках исправлять реализацию без ослабления спецификации; после зелёного CI собрать недостающие доказательства/решения и только затем просить отдельное разрешение на merge. W1-P2 не переводить в DONE_VERIFIED, пока все применимые критерии и явно зависимые блокеры не получили документированный disposition.
