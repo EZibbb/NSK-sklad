@@ -846,8 +846,12 @@ async function startServer(): Promise<void> {
       res.json(warehouseStore.getWarehousekeeperSnapshot(req.auth!.membershipId));
       return;
     }
+    if (req.auth!.role === 'manager') {
+      res.json(warehouseStore.getSnapshot(false, req.auth!.membershipId, 'manager'));
+      return;
+    }
     await warehouseStore.syncFxRate(false);
-    const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam, req.auth!.membershipId);
+    const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam, req.auth!.membershipId, req.auth!.role);
     res.json(snapshot);
   });
 
@@ -855,7 +859,9 @@ async function startServer(): Promise<void> {
   app.get('/api/warehouses', requireAuth, (req: AuthenticatedRequest, res: Response) => {
     res.json(req.auth!.role === 'storekeeper'
       ? warehouseStore.listWarehousekeeperWarehouses(req.auth!.membershipId)
-      : warehouseStore.listWarehouses());
+      : req.auth!.role === 'manager'
+        ? warehouseStore.listManagerWarehouses(req.auth!.membershipId)
+        : warehouseStore.listWarehouses());
   });
 
   app.post(
@@ -928,8 +934,8 @@ async function startServer(): Promise<void> {
 
   // Live FX rate endpoint (CBR / ExchangeRate API)
   app.get('/api/fx-rate', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-    if (req.auth!.role === 'storekeeper') {
-      res.status(403).json({ error: 'Доступ к курсу валют кладовщику запрещён' });
+    if (req.auth!.role !== 'admin') {
+      res.status(403).json({ error: 'Доступ к курсу валют разрешён только в рамках полномочий Руководителя или связанного КП' });
       return;
     }
     const force = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -1272,6 +1278,10 @@ async function startServer(): Promise<void> {
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
     const deficitOnly = req.query.deficitOnly === '1' || req.query.deficitOnly === 'true';
+    if (req.auth!.role === 'manager' && deficitOnly) {
+      res.status(403).json({ error: 'Фильтр по остаткам недоступен вне связанного КП/операции' });
+      return;
+    }
     const params = {
       page: Number.isFinite(page) ? page : 1,
       limit: Number.isFinite(limit) ? limit : 50,
@@ -1281,7 +1291,7 @@ async function startServer(): Promise<void> {
     };
     res.json(req.auth!.role === 'storekeeper'
       ? warehouseStore.queryWarehousekeeperProductsPaginated(params, req.auth!.membershipId)
-      : warehouseStore.queryProductsPaginated(params));
+      : warehouseStore.queryProductsPaginated(params, req.auth!.role === 'manager' ? 'manager' : 'full'));
   });
 
   app.post(
