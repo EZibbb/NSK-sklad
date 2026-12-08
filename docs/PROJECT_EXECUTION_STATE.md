@@ -2870,9 +2870,17 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 
 ## 5.78. Owner review accepted for NEXORA-AT-127 — 2026-12-08
 
-- Владелец явно принял результаты ограниченного NEXORA-AT-127 и разрешил зафиксировать owner-review в чате 2026-12-08. Reviewer: `EZibbb` (владелец репозитория); timestamp зафиксирован при подтверждении: `2026-12-08T11:58:49+03:00`; decision: `ACCEPTED`.
+- Владелец явно принял результаты ограниченного NEXORA-AT-127 и разрешил зафиксировать owner-review в чате 2026-12-08. Reviewer: `EZibbb` (владелец репозитория); дата owner-review: `2026-12-08`; точное время не фиксируется, поскольку оно не было независимо подтверждено; decision: `ACCEPTED`.
 - Принята только bounded область теста: шесть вспомогательных UI resource flows, API transport/error classification и изолированное HTTP/DB evidence. Не принимаются и не объявляются проверенными transfer/reservation mutation behavior, target-only commercial entities, durable idempotency, полная mutation reconciliation и остальные требования AC-CR-SYNC-008.
 - SPEC-015: строка `NEXORA-AT-127` переведена `READY → PASS` после автоматического прогона и явной owner-review. Обновлён evidence writer `server/test-harness/spec016.ts` (review metadata optional; generic harness smoke остаётся `NOT_ASSIGNED`), а `server/nexora-at-127.integration.test.ts` передаёт owner-review metadata и проверяет `reviewer.txt`/`manifest.json`.
 - Исторический артефакт CI #1326 (`nexora-at127-acceptance-evidence`, ID `16150446783`, SHA-256 `9cd6c9e090dfbfc363703fa12031c7cb0ed75bfe272fe7c6f65b7662695b3444`) создан до owner-review и остаётся неизменным с `NOT_ASSIGNED`. Новый CI после этого commit должен сформировать отдельный evidence bundle с `reviewerStatus=OWNER_ACCEPTED`; его точные run/artifact IDs фиксируются по факту.
 - `AC-CR-SYNC-008` остаётся `NOT_VERIFIED`; `NEXORA-AT-127` — `PASS` только как test-row bounded result. `W1-SYNC-AUX-RESOURCE-STATES-01` остаётся `READY_FOR_REVIEW`, PR #32 открыт и не объединён. Это подтверждение не является разрешением на merge. Main, production data, schema/migrations и deployment не затронуты.
 - Следующий шаг: проверить CI на новом branch head, проверить сгенерированный reviewer metadata/evidence bundle и затем отдельно запросить разрешение на merge PR #32.
+
+
+## 5.79. Correction: owner-review evidence records date, not unverified time — 2026-12-08
+
+- При проверке CI #1327 выявлено, что предыдущая запись содержала неподтверждённое точное время `2026-12-08T11:58:49+03:00`. Это время удалено: достоверно подтверждена дата одобрения владельца — `2026-12-08`; точное время не заявляется.
+- Evidence schema использует `reviewedOn: YYYY-MM-DD` вместо `reviewedAt`; интеграционный тест проверяет именно дату. Это не меняет reviewer identity `EZibbb`, решение `ACCEPTED` или ограниченный scope owner-review.
+- CI #1327 (`48025005060`) остаётся успешно пройденным для предыдущей версии с историческим timestamp. Для устранения недостоверного времени создана корректирующая версия; новый CI и artifact digest будут проверены отдельно. До этого CI #1327 остаётся green для кода на SHA `4d5f94d6d8902ffa2a2181687e6e481881ab48ba`, но evidence reviewer timestamp признан superseded.
+- Статусы scope не изменяются: NEXORA-AT-127 PASS только как bounded test-row после owner approval; AC-CR-SYNC-008 NOT_VERIFIED; пакет READY_FOR_REVIEW; PR #32 OPEN/unmerged.

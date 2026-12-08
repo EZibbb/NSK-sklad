@@ -393,17 +393,17 @@ try {
     requests: client.getRecords(),
     review: {
       reviewerId: 'EZibbb',
-      reviewedAt: '2026-12-08T11:58:49+03:00',
+      reviewedOn: '2026-12-08',
       decision: 'ACCEPTED',
       reference: 'Owner approval in project conversation; execution journal §5.78',
     },
   });
   const reviewerText = fs.readFileSync(path.resolve('artifacts/acceptance/NEXORA-AT-127/reviewer.txt'), 'utf8');
-  const evidenceManifest = JSON.parse(fs.readFileSync(path.resolve('artifacts/acceptance/NEXORA-AT-127/manifest.json'), 'utf8')) as { reviewerStatus: string; review?: { reviewerId: string; reviewedAt: string; decision: string } };
+  const evidenceManifest = JSON.parse(fs.readFileSync(path.resolve('artifacts/acceptance/NEXORA-AT-127/manifest.json'), 'utf8')) as { reviewerStatus: string; review?: { reviewerId: string; reviewedOn: string; decision: string } };
   assert.match(reviewerText, /OWNER ACCEPTED/);
   assert.equal(evidenceManifest.reviewerStatus, 'OWNER_ACCEPTED');
   assert.equal(evidenceManifest.review?.reviewerId, 'EZibbb');
-  assert.equal(evidenceManifest.review?.reviewedAt, '2026-12-08T11:58:49+03:00');
+  assert.equal(evidenceManifest.review?.reviewedOn, '2026-12-08');
   assert.equal(evidenceManifest.review?.decision, 'ACCEPTED');
   child.kill('SIGTERM');
   await new Promise<void>((resolve) => {
