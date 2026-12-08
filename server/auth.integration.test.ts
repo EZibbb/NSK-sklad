@@ -1289,7 +1289,7 @@ async function run(): Promise<void> {
     permissions: { canFulfillReserve: boolean; canExportCsv: boolean };
   };
   assert.equal(storekeeperSession.role, 'storekeeper', 'fresh session uses the updated role');
-  assert.equal(storekeeperSession.permissions.canFulfillReserve, false, 'Warehousekeeper fulfilment remains denied pending its own grant-backed slice');
+  assert.equal(storekeeperSession.permissions.canFulfillReserve, true, 'Warehousekeeper has only the grant-backed physical fulfilment capability');
   assert.equal(storekeeperSession.permissions.canExportCsv, true, 'Warehousekeeper receives only the separate operational export capability');
   const managerRoleWarehouseGrant = await request('/api/warehouse-grants', {
     method: 'POST', token: directorSession.token,
