@@ -758,7 +758,7 @@ test.describe('NEXORA-AT-129 bounded ModalShell keyboard lifecycle', () => {
 
     await expect(dialog).toBeVisible();
     await expect(heading).toBeFocused();
-    await expect(dialog).toHaveAttribute('aria-labelledby', await heading.getAttribute('id'));
+    expect(await dialog.getAttribute('aria-labelledby')).toBe(await heading.getAttribute('id'));
 
     // A programmatic focus escape is recovered on the next keyboard traversal.
     await page.evaluate(() => (document.body as HTMLElement).focus());
