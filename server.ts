@@ -971,10 +971,6 @@ async function startServer(): Promise<void> {
   });
 
   app.get('/api/ledger', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    if (req.auth!.role === 'storekeeper') {
-      res.status(403).json({ error: 'Доступ к журналу аудита кладовщику запрещён' });
-      return;
-    }
     const page = Number(req.query.page ?? 1);
     const limit = Number(req.query.limit ?? 50);
     const action = typeof req.query.action === 'string' ? req.query.action : undefined;
