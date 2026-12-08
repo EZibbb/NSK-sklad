@@ -2,10 +2,14 @@
 
 **Version:** 0.3  
 **Date:** 2026-12-05  
-**Status:** TEST DESIGN v0.2 — NOT APPROVED FOR IMPLEMENTATION  
+**Status:** APPROVED FOR IMPLEMENTATION — OWNER APPROVAL 2026-12-08; BOUNDED EXECUTION SCOPE: NEXORA-AT-127  
 **Purpose:** Turn the 148 numbered acceptance criteria into a controlled execution register. This inventory is a test-planning index, not evidence of passing tests.  
 **Source catalogue:** `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md`  
 **Traceability:** `docs/history/NEXORA_SOURCE_TO_ACCEPTANCE_CROSSWALK.md`
+
+**Status:** APPROVED FOR IMPLEMENTATION — OWNER APPROVAL 2026-12-08; BOUNDED EXECUTION SCOPE: NEXORA-AT-127
+
+**Owner approval record (2026-12-08):** The owner explicitly approved SPEC-015 v0.3 for implementation and execution of **NEXORA-AT-127 only**, under its existing AC-CR-SYNC-008 positive/negative scenarios and the current-source boundaries of SPEC-016 v0.2. This is not blanket authorization to implement or execute the other 147 test rows. It does not change any AC verification status, test result, Master Specification requirement, unresolved target-only fixture disposition, production-data restriction, migration/deployment boundary, or PR merge gate. NEXORA-AT-127 remains `DESIGN_COMPLETE_BLOCKED` until its concrete API/HTTP/DB/browser assertions and required evidence artifacts are implemented and pass.
 
 ## Execution rules
 
