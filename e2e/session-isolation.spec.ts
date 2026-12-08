@@ -91,6 +91,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   let markFollowupSnapshotStarted!: () => void;
   let markFollowupSnapshotFinished!: () => void;
   let actorAStateRequests = 0;
+  let reserveMutationRequests = 0;
   let holdOutOfOrderSnapshots = false;
   let outOfOrderFirstStatus: 200 | 500 = 200;
   let releaseOutOfOrderFirst!: () => void;
@@ -160,6 +161,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   });
 
   await page.route('**/api/reserves', async (route: Route) => {
+    reserveMutationRequests += 1;
     const payload = route.request().postDataJSON() as { clientName?: string };
     if (
       route.request().headers().authorization === 'Bearer synthetic-token-a' &&
@@ -294,6 +296,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   return {
     releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished,
     releaseMutation, mutationStarted, mutationFinished,
+    get reserveMutationRequestCount() { return reserveMutationRequests; },
     holdNextFollowupSnapshot: () => { holdFollowupSnapshot = true; },
     failNextFollowupSnapshot: () => { holdFollowupSnapshot = true; failNextFollowupSnapshot = true; },
     releaseFollowupSnapshot, followupSnapshotStarted, followupSnapshotFinished,
@@ -560,6 +563,32 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByRole('button', { name: 'Обновить данные' })).toBeEnabled();
     await page.getByRole('button', { name: 'Обновить данные' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Данные синхронизированы' })).toBeVisible();
+  });
+
+  test('AT-124: synchronous duplicate submit attempts dispatch only one reservation command', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('AT-124 duplicate submit');
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Поставить в резерв' }) });
+    await form.evaluate((element) => {
+      const target = element as HTMLFormElement;
+      target.requestSubmit();
+      target.requestSubmit();
+    });
+    await mocks.mutationStarted;
+    expect(mocks.reserveMutationRequestCount).toBe(1);
+
+    mocks.releaseMutation();
+    await mocks.mutationFinished;
+    await expect(page.getByText('Позиция поставлена в резерв')).toBeVisible();
+    expect(mocks.reserveMutationRequestCount).toBe(1);
   });
 
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
