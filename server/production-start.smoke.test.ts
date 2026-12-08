@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { loadRuntimeConfig } from './runtime.ts';
 
 function reservePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -63,6 +64,12 @@ async function waitForHttp(child: ChildProcessWithoutNullStreams, url: string, r
 }
 
 async function run(): Promise<void> {
+  assert.equal(loadRuntimeConfig({}, '22.14.0').port, 3000);
+  assert.equal(loadRuntimeConfig({ PORT: '8080' }, '22.14.0').port, 8080);
+  assert.throws(() => loadRuntimeConfig({ PORT: 'not-a-port' }, '22.14.0'), /PORT must be an integer/i);
+  assert.throws(() => loadRuntimeConfig({ DB_PATH: '   ' }, '22.14.0'), /DB_PATH must not be empty/i);
+  assert.throws(() => loadRuntimeConfig({}, '20.0.0'), /Unsupported Node.js runtime/i);
+
   const repoRoot = process.cwd();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-production-start-'));
   let productionChild: ChildProcessWithoutNullStreams | null = null;

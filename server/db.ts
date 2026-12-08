@@ -1007,9 +1007,9 @@ export function openDatabase(dbPath?: string): SqliteDb {
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
   }
   const db = new Database(resolved);
+  db.pragma('busy_timeout = 5000');
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
   try {
     runMigrations(db);
     return db;

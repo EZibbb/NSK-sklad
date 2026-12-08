@@ -1,11 +1,9 @@
-import type { ProcessEnv } from 'node:process';
-
 export interface RuntimeConfig {
   port: number;
 }
 
 export function loadRuntimeConfig(
-  env: ProcessEnv,
+  env: NodeJS.ProcessEnv,
   nodeVersion: string,
 ): RuntimeConfig {
   const nodeMajor = Number(nodeVersion.split('.')[0]);
