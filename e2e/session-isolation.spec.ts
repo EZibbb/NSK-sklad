@@ -738,3 +738,51 @@ test('AT-127 API transport errors are classified without exposing low-level deta
   expect(result.unknownCode).toBe('VALIDATION_ERROR');
   expect(result.unknownMessage).toBe('Не удалось выполнить запрос');
 });
+
+
+test.describe('NEXORA-AT-129 bounded ModalShell keyboard lifecycle', () => {
+  async function openReserveModal(page: Page) {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    return page.getByRole('dialog', { name: 'Постановка позиции в резерв' });
+  }
+
+  test('AT-129: dialog is named, receives initial focus, traps keyboard focus and restores its trigger', async ({ page }) => {
+    const dialog = await openReserveModal(page);
+    const heading = dialog.getByRole('heading', { name: 'Постановка позиции в резерв' });
+
+    await expect(dialog).toBeVisible();
+    await expect(heading).toBeFocused();
+    expect(await dialog.getAttribute('aria-labelledby')).toBe(await heading.getAttribute('id'));
+
+    // A programmatic focus escape is recovered on the next keyboard traversal.
+    await page.evaluate(() => (document.body as HTMLElement).focus());
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Закрыть окно' })).toBeFocused();
+
+    // Shift+Tab from the first control wraps to the last enabled control.
+    await page.keyboard.press('Shift+Tab');
+    await expect(dialog.getByRole('button', { name: 'Поставить в резерв' })).toBeFocused();
+
+    // Escape follows the existing close policy and restores the invoking control.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Резерв', exact: true })).toBeFocused();
+  });
+
+  test('AT-129: explicit close works when the invoking control is no longer connected', async ({ page }) => {
+    const dialog = await openReserveModal(page);
+    const trigger = page.getByRole('button', { name: 'Резерв', exact: true });
+
+    await trigger.evaluate((element) => element.remove());
+    await dialog.getByRole('button', { name: 'Закрыть окно' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('body')).toBeFocused();
+    expect(await trigger.count()).toBe(0);
+  });
+});
