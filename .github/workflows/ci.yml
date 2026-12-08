@@ -65,6 +65,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nexora-spec016-harness-evidence
-          path: artifacts/spec016-harness-smoke/
+          path: |
+            artifacts/spec016-harness-smoke/
+            artifacts/acceptance/NEXORA-AT-127/
           if-no-files-found: ignore
           retention-days: 14
