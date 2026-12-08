@@ -1092,7 +1092,8 @@ async function run(): Promise<void> {
   assert.deepEqual(((await storekeeperWarehouses.json()) as Array<{ id: string }>).map((w) => w.id), ['msk', 'spb']);
 
   assert.equal((await request('/api/fx-rate', { token: projectionStorekeeperSession.token })).status, 403);
-  assert.equal((await request('/api/ledger', { token: projectionStorekeeperSession.token })).status, 403);
+  assert.equal((await request('/api/ledger', { token: projectionStorekeeperSession.token })).status, 200,
+    'Warehousekeeper receives only the assigned-warehouse operational ledger projection');
   assert.equal((await request('/api/csv/export', { token: projectionStorekeeperSession.token })).status, 410, 'legacy synchronous route is disabled for every role');
   assert.equal((await request('/api/state')).status, 401);
 
