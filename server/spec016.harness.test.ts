@@ -195,6 +195,7 @@ const requestRecords: Array<Record<string, unknown>> = [];
   });
   assert.ok(fs.existsSync(path.join(evidenceDirectory, 'manifest.json')));
   assert.ok(fs.existsSync(path.join(evidenceDirectory, 'before-after-db.json')));
+  assert.ok(fs.readFileSync(path.join(evidenceDirectory, 'reviewer.txt'), 'utf8').endsWith('\n'));
   console.log('SPEC-016 harness smoke passed (' + assertions.length + ' assertions); evidence: ' + evidenceDirectory);
 } finally {
   isolated.cleanup();
