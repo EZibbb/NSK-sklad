@@ -1375,20 +1375,49 @@ async function run(): Promise<void> {
   assert.equal(aclManagerLogin.status, 200);
   const aclManagerSession = await aclManagerLogin.json() as { token: string };
 
-  const managerAReserveResponse = await request('/api/reserves', {
+  assert.equal((await request('/api/reserves', {
     method: 'POST', token: aclManagerSession.token,
+    body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 1,
+      clientName: 'Manager A private', priceTier: 'wholesale', comment: '' },
+  })).status, 403, 'Manager cannot create a standalone reservation outside a quote-linked workflow');
+  assert.equal((await request('/api/reserves', {
+    method: 'POST', token: managerGrantSession.token,
+    body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 2,
+      clientName: 'Manager B private', priceTier: 'wholesale', comment: '' },
+  })).status, 403, 'Manager B cannot create a standalone reservation either');
+
+  // Director seeds two historical reservations, then fixture ownership/actor IDs model legacy Manager records.
+  const managerAReserveResponse = await request('/api/reserves', {
+    method: 'POST', token: directorSession.token,
     body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 1,
       clientName: 'Manager A private', priceTier: 'wholesale', comment: '' },
   });
   assert.equal(managerAReserveResponse.status, 201);
   const managerAReservation = await managerAReserveResponse.json() as { id: string };
+  const ownerDb = new Database(dbPath);
+  const managerAEvent = ownerDb.prepare(
+    "SELECT id FROM ledger WHERE tenant_id = 'tenant-legacy-default' AND action = 'reserve_create' AND product_id = 'grant-test-product' ORDER BY id DESC LIMIT 1",
+  ).get() as { id: number };
+  ownerDb.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+    .run(aclManager.id, 'ACL Manager A', 'manager', managerAReservation.id);
+  ownerDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
+    .run(aclManager.id, 'ACL Manager A', 'manager', managerAEvent.id);
+
   const managerBReserveResponse = await request('/api/reserves', {
-    method: 'POST', token: managerGrantSession.token,
+    method: 'POST', token: directorSession.token,
     body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 2,
       clientName: 'Manager B private', priceTier: 'wholesale', comment: '' },
   });
   assert.equal(managerBReserveResponse.status, 201);
   const managerBReservation = await managerBReserveResponse.json() as { id: string };
+  const managerBEvent = ownerDb.prepare(
+    "SELECT id FROM ledger WHERE tenant_id = 'tenant-legacy-default' AND action = 'reserve_create' AND product_id = 'grant-test-product' ORDER BY id DESC LIMIT 1",
+  ).get() as { id: number };
+  ownerDb.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+    .run(legacyEmployee.id, legacyEmployee.name, 'manager', managerBReservation.id);
+  ownerDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
+    .run(legacyEmployee.id, legacyEmployee.name, 'manager', managerBEvent.id);
+  ownerDb.close();
 
   const managerAStateResponse = await request('/api/state', { token: aclManagerSession.token });
   const managerAState = await managerAStateResponse.json() as { reservations: Array<{ id: string }> };
@@ -1398,22 +1427,27 @@ async function run(): Promise<void> {
   assert.deepEqual(managerBState.reservations.map((item) => item.id), [managerBReservation.id]);
 
   const managerALedgerResponse = await request('/api/ledger', { token: aclManagerSession.token });
-  const managerALedger = await managerALedgerResponse.json() as { items: Array<{ actorId: string | null }> };
+  const managerALedger = await managerALedgerResponse.json() as {
+    items: Array<{ actorId: string | null; details: string; changes?: unknown; impersonatedBy?: string }>;
+  };
   assert.equal(managerALedgerResponse.status, 200);
-  assert.ok(managerALedger.items.length > 0);
+  assert.equal(managerALedger.items.length, 1);
   assert.ok(managerALedger.items.every((item) => item.actorId === aclManager.id));
+  assert.equal(managerALedger.items[0].details, 'Ваше действие в доступном контуре');
+  assert.equal(managerALedger.items[0].changes, undefined);
+  assert.equal(managerALedger.items[0].impersonatedBy, undefined);
 
   const managerAReleaseB = await request(`/api/reserves/${managerBReservation.id}/release`, {
     method: 'POST', token: aclManagerSession.token,
   });
-  assert.equal(managerAReleaseB.status, 404, 'Manager A cannot release Manager B reservation by guessed ID');
+  assert.equal(managerAReleaseB.status, 403, 'Manager A cannot release any legacy standalone reservation without quote-linked workflow');
   const managerBReleaseA = await request(`/api/reserves/${managerAReservation.id}/release`, {
     method: 'POST', token: managerGrantSession.token,
   });
-  assert.equal(managerBReleaseA.status, 404, 'Manager B cannot release Manager A reservation by guessed ID');
+  assert.equal(managerBReleaseA.status, 403, 'Manager B cannot release another Manager reservation');
   assert.equal((await request(`/api/reserves/${managerBReservation.id}/release`, {
     method: 'POST', token: managerGrantSession.token,
-  })).status, 200, 'Manager may release own reservation');
+  })).status, 403, 'Manager B cannot release own standalone reservation without quote-linked workflow');
 
   assert.equal((await request('/api/warehouse-grants?membershipId=usr-storekeeper', { token: managerGrantSession.token })).status, 403);
   assert.equal((await request('/api/warehouse-grants', { method: 'POST', token: storekeeperSession.token,
