@@ -2882,7 +2882,7 @@ export class WarehouseStore {
     dateFrom?: string;
     dateTo?: string;
     search?: string;
-    visibility?: { actorMembershipId?: string };
+    visibility?: { actorMembershipId?: string; redactSensitive?: boolean };
   }): { whereSql: string; sqlParams: unknown[] } {
     const where: string[] = ['tenant_id = ?'];
     const sqlParams: unknown[] = [this.tenantId];
@@ -2942,10 +2942,15 @@ export class WarehouseStore {
     const q = (params.search ?? '').trim().toLowerCase();
     if (q) {
       const pattern = `%${q}%`;
-      where.push(
-        "(LOWER(COALESCE(sku, '')) LIKE ? OR LOWER(details) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(COALESCE(impersonated_by, '')) LIKE ?)",
-      );
-      sqlParams.push(pattern, pattern, pattern, pattern);
+      if (params.visibility?.redactSensitive) {
+        where.push("LOWER(COALESCE(sku, '')) LIKE ?");
+        sqlParams.push(pattern);
+      } else {
+        where.push(
+          "(LOWER(COALESCE(sku, '')) LIKE ? OR LOWER(details) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(COALESCE(impersonated_by, '')) LIKE ?)",
+        );
+        sqlParams.push(pattern, pattern, pattern, pattern);
+      }
     }
 
     return {
