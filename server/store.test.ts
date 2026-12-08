@@ -1522,7 +1522,7 @@ console.log('Тесты склада (SQLite):');
     "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
   ).get('tenant-legacy-default', prod.id) as { id: number };
   auditDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ?, impersonated_by = ? WHERE id = ?')
-    .run('usr-manager-1', 'Менеджер 1', 'manager', 'usr-director', legacyEvent.id);
+    .run('usr-manager-1', 'Менеджер 1', 'manager', 'Руководитель', legacyEvent.id);
   auditDb.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
     .run('usr-manager-1', 'Менеджер 1', 'manager', legacyReserve.id);
   auditDb.close();
