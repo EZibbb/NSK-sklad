@@ -3420,3 +3420,49 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 - W1-P2 package: `IN_PROGRESS`, not DONE_VERIFIED.
 - No new owner decision was made; unresolved NS-473 remains a hard gate. No production or deployment operation.
 - Next permitted action: complete the integrated bounded legacy ACL evidence/review pass for PR #36; do not create separate user-facing tasks for individual ATs.
+
+
+## 5.100. W1-P2 — Manager catalogue/stock/FX field projection and ledger-search hardening — 2026-12-08
+
+**This section records the next integrated legacy ACL correction after the §5.99 crosswalk.** W1-P2 remains `IN_PROGRESS`; PR #36 remains OPEN / DRAFT / not merged.
+
+### Finding and normative basis
+- Final route review found that Manager `GET /api/state` and `GET /api/products` still exposed company-wide stock/transit/reserve buckets and min-stock thresholds; product projections also included all price tiers. `GET /api/fx-rate` exposed current company FX. The catalogue UI rendered those fields for Manager.
+- This contradicted Master Specification §12 and SPEC-004: Manager may read physical quantities only within an authorized quote/operation scope, and commercial price tiers only within an own/currently assigned quote. No quote-linked workflow exists in this legacy application slice. Therefore the correct current behavior is fail-closed, not a global catalogue/stock/FX fallback.
+- A second search-side-channel review found that Manager ledger search still matched free-form details and impersonation metadata even though those fields were redacted in the returned DTO. That allowed inference through result counts and was inconsistent with field-level ACL before search.
+
+### Implemented correction
+1. Manager state and paginated product projections now retain only operational product identity (SKU/name/category/taxonomy); stock/transit/reserve buckets, min-stock thresholds and all price tiers are redacted. The API does not serialize company-wide stock values.
+2. Manager state carries a non-sensitive restricted FX placeholder; Manager `GET /api/fx-rate` is denied, and the Manager state route no longer triggers an FX refresh.
+3. Manager warehouse directory/snapshot is limited to warehouses referenced by that Manager's own legacy reservations/transfers. Company-wide directory is not exposed.
+4. Manager stock/deficit filtering is denied at the API boundary. Product search/category filtering remains over permitted product identity fields.
+5. Manager UI no longer renders price tiers, FX controls, stock/transit/reserve columns, warehouse selectors, stock filters or CSV controls. Manager reservation view also hides commercial fields. Warehousekeeper's assigned warehouse operational projection remains separate and unchanged.
+6. Manager ledger search is limited to visible SKU. Search over redacted details, actor/impersonation metadata cannot be used to infer hidden values.
+7. No owner policy was expanded; no quote workflow, seller/counterparty domain, impersonation exit or reservation policy release was invented.
+
+### Code and regression commits
+- `9bd04cfd54769e4660f3e297772a4f0438d755bf`: Manager product/stock/FX redaction in store.
+- `bbf48554b2352c26c47f1762ae3a43d033996e0b`: Manager state, warehouse directory, FX and deficit-filter HTTP enforcement.
+- `606ae4346c0453300d944963fed2082f410a6454`: Manager catalogue UI field suppression.
+- `cd4e82881f73fc54676aaf4f0afab018b30efb58`: App role-specific UI projection; this intermediate commit was subsequently covered by corrected browser expectations.
+- `4c2a313ec0c29f92a9ea7905b956a1ed0cfcbdb2`, `715682d9e2e94af27b4d28f07de8f8ca547eaca2`, `45f45722b3e0d2302530fa0fedaac2052ac13e5a`, `f21c08068de330c4cd22e2cacca6ada6ee4434ee`, `7adee56efc23874da09858dce4fdd222cdf77638`: store/HTTP/browser regression coverage and corrected Manager UI expectations.
+- `1a7fa318c8a7a00c11c11dafaeb192fdeef51d47`: sensitive Manager ledger search restricted to SKU.
+- `1699a410e9cc9e65e898ba849c1c64ee5a29922d`, `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`: store and direct HTTP regression checks for hidden-detail/impersonation search side channels.
+- Current PR head: `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`; base main remains `e78c0ac8af7f92cc30b51112e89553915b673883`.
+
+### CI and evidence
+- CI #1391 failed on intermediate head `cd4e828` because an existing browser test still expected Manager currency controls after role switch. Server tests passed; the browser expectation was corrected to assert that Manager has no currency/FX, CSV, price or stock controls.
+- CI #1393 / run `48080013525`: SUCCESS on `f21c08068de330c4cd22e2cacca6ada6ee4434ee`; TypeScript, server tests, browser acceptance (19 passed), build, production-start smoke and all upload/cleanup steps succeeded.
+- **CI #1396 / run `48080742333`: SUCCESS on the exact current PR head `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`.** TypeScript check, server tests (including direct HTTP Manager ledger-search boundary), browser acceptance (19 passed), build, production-start smoke, all evidence upload steps and cleanup succeeded. No manual dispatch or rerun.
+- Browser/session isolation artifact: ID `16175988276`, 240215 bytes, SHA-256 `b84c466615d47425bc237f3e06641e9c021aea0dc4a457596cc0750a11787511`.
+- SPEC-016 harness artifact: ID `16177795527`, 7122 bytes, SHA-256 `3a24fe1781275a843d14be0d22f5307052738cd0219fa06176d6356a657b326a`.
+- AT-127 artifact: ID `16177156575`, 7218 bytes, SHA-256 `dda5f920fb536e9a7e2d96bc62523ee8071bb88dc5480ef077fc45e35b47c8ca`.
+- W1-P1 runtime/migration artifact: ID `16177546834`, 3807 bytes, SHA-256 `9851d388cfe1b760ebc4e0f31e639dd3b50a178d775a0f3079113a26eb986f6c`.
+- These are standard workflow artifacts, not dedicated criterion-level evidence for AT-084–095. No AC or AT status is promoted by this CI.
+
+### Current disposition
+- Implemented and CI-verified: Manager legacy creator scope, Manager catalogue/stock/FX field minimization, Manager ledger search minimization, Warehousekeeper assigned-warehouse physical fulfilment and operational ledger projection.
+- AC-CR-ACL-001–003, 007–008 remain PARTIAL / NOT_VERIFIED at criterion level; the current legacy slice is safer but does not implement quote/current-assignee scope or the full route/field matrix.
+- AC-CR-ACL-004–006, 010–012 retain the domain prerequisites recorded in §5.99. AC-CR-ACL-009 remains blocked by owner decision NS-473. AT-084–095 remain `DESIGN_COMPLETE_BLOCKED`.
+- W1-P2 remains `IN_PROGRESS`; no DONE_VERIFIED claim. PR #36 remains Draft and unmerged. Separate explicit owner approval is still required for merge.
+- Next action: final review of the complete PR diff and bounded evidence/disposition pass. Keep absent quote, seller, counterparty and document routes fail-closed; do not broaden the package by inventing missing domain policy.
