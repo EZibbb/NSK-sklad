@@ -28,8 +28,34 @@ async function findAvailablePort(): Promise<number> {
 }
 
 const testId = 'NEXORA-AT-127';
+const clock = createFixedClock('2026-01-15T10:00:00.000Z');
+const nextId = createStableIdGenerator('nexora-at-127');
+const scenarioId = nextId('aux-resource-api-db');
+const fixtureNow = clock.nowIso();
 const isolated = createIsolatedSpec016Database(testId);
 const dbPath = isolated.dbPath;
+
+// Seed only synthetic current-source records before the server starts. A product
+// row prevents the application bootstrap from importing the repository CSV.
+const fixtureDb = isolated.db;
+const tenantId = 'tenant-legacy-default';
+const warehouseIds = ['msk', 'spb', 'rov'];
+const insertWarehouse = fixtureDb.prepare(
+  'INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
+);
+warehouseIds.forEach((id, index) => insertWarehouse.run(
+  id, tenantId, 'AT127-' + id.toUpperCase(), 'Synthetic City ' + (index + 1),
+  'AT127 ' + id.toUpperCase(), 'Synthetic test address', index, fixtureNow,
+));
+const productId = nextId('product');
+fixtureDb.prepare(`
+  INSERT INTO products
+    (id, tenant_id, sku, name, category, subgroup, subcategory, price_stop_usd,
+     price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
+     is_archived, version, updated_at, min_stock)
+  VALUES (?, ?, 'AT127-SKU-001', 'AT-127 Synthetic Pump', 'Test fixtures', '', '',
+          10, 11, 12, 13, 14, 0, 1, ?, 1)
+`).run(productId, tenantId, fixtureNow);
 isolated.db.close();
 
 const exportDirectory = path.join(isolated.directory, 'private-exports');
@@ -53,9 +79,6 @@ child.stderr.on('data', (chunk) => { childOutput += chunk.toString(); });
 
 const client = createHttpTestClient(baseUrl);
 const assertions: Array<{ name: string; passed: boolean }> = [];
-const clock = createFixedClock('2026-01-15T10:00:00.000Z');
-const nextId = createStableIdGenerator('nexora-at-127');
-const scenarioId = nextId('aux-resource-api-db');
 let before = { schemaVersion: 1 as const, tables: [] as Array<{ name: string; rows: Array<Record<string, unknown>> }> };
 let after = before;
 let failure: unknown;
@@ -114,6 +137,69 @@ try {
   const token = String((setup.body as Record<string, unknown>).token);
   const authorization = { headers: { Authorization: 'Bearer ' + token } };
 
+  // Complete the deterministic, synthetic current-source fixture overlay using
+  // the same temporary database opened by the HTTP server.
+  const seedDb = openIndependentSpec016Connection(dbPath);
+  try {
+    const seed = seedDb.transaction(() => {
+      seedDb.prepare(
+        'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, 0, ?)',
+      ).run(tenantId, productId, 'msk', 12, 2);
+      seedDb.prepare(`
+        INSERT INTO reservations
+          (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
+           client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
+        VALUES ('AT127-RSV-001', ?, 'AT127-RES-001', ?, 'AT127-SKU-001',
+                'AT-127 Synthetic Pump', 'msk', 2, 'Synthetic Client', 'retail', '',
+                'active', 'AT-127 Manager', 'manager', ?, ?)
+      `).run(tenantId, productId, fixtureNow, fixtureNow);
+      seedDb.prepare(`
+        INSERT INTO transfers
+          (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id,
+           to_warehouse_id, quantity, status, comment, created_by, created_by_role,
+           created_at, completed_at, completed_by)
+        VALUES ('AT127-TR-001', ?, 'AT127-TRANSFER-001', ?, 'AT127-SKU-001',
+                'AT-127 Synthetic Pump', 'msk', 'spb', 1, 'received',
+                'Synthetic acceptance baseline', 'AT-127 Manager', 'manager', ?, ?, 'AT-127 Manager')
+      `).run(tenantId, productId, fixtureNow, fixtureNow);
+      seedDb.prepare(`
+        INSERT INTO inbound_transit_review_items
+          (id, tenant_id, source_hash, source_file_name, source_row, sku, product_name,
+           quantity, status, sender, destination_warehouse_id, shipment_date,
+           expected_arrival_date, converted_shipment_id, closure_reason, created_at, updated_at)
+        VALUES ('AT127-INBOUND-001', ?, ?, 'at127-synthetic.csv', 2, 'AT127-SKU-001',
+                'AT-127 Synthetic Pump', 3, 'requires_details', 'Synthetic Supplier',
+                'spb', NULL, '2026-01-20', NULL, NULL, ?, ?)
+      `).run(tenantId, 'c'.repeat(64), fixtureNow, fixtureNow);
+      seedDb.prepare(`
+        INSERT INTO fx_rates
+          (tenant_id, cbr_rate, source, rate_date, fetched_at, effective_rate,
+           manual_override, markup_percent, actor_name)
+        VALUES (?, 90.5, 'SPEC-016 synthetic fixture', '2026-01-15', ?, 90.5, NULL, 0, 'AT-127 Fixture')
+      `).run(tenantId, fixtureNow);
+      seedDb.prepare(`
+        INSERT INTO ledger
+          (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id,
+           target_warehouse_id, product_id, sku, quantity_delta, details, actor_id,
+           impersonated_by, details_json)
+        VALUES (?, 'AT127-LEDGER-001', ?, 'stock_received', 'AT-127 Manager',
+                'manager', 'msk', NULL, ?, 'AT127-SKU-001', 12,
+                'Synthetic AT-127 fixture event', 'usr-manager-1', NULL, ?)
+      `).run(tenantId, fixtureNow, productId, JSON.stringify({ fixture: true, testId }));
+      seedDb.prepare(
+        "INSERT INTO settings (tenant_id, key, value) VALUES (?, 'company_profile', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value",
+      ).run(tenantId, JSON.stringify({
+        companyName: 'AT-127 Synthetic Company',
+        legalName: 'AT-127 Synthetic Company LLC',
+        taxIdentifier: 'AT127-TEST-TAX',
+        address: 'Synthetic only',
+      }));
+    });
+    seed();
+  } finally {
+    seedDb.close();
+  }
+
   // Capture the same isolated SQLite database that the HTTP server uses.
   before = takeSnapshot();
 
@@ -135,6 +221,19 @@ try {
       assert.equal(result.record.requestId, result.response.headers.get('X-Request-Id'));
     });
   }
+
+  const productsResponse = await client.request('/api/products?page=1&limit=10', authorization);
+  check('product resource is backed by the deterministic synthetic fixture', () => {
+    assert.ok(JSON.stringify(productsResponse.body).includes('AT127-SKU-001'));
+  });
+  const inboundResponse = await client.request('/api/inbound-transit/review', authorization);
+  check('inbound review resource is backed by the deterministic synthetic fixture', () => {
+    assert.ok(JSON.stringify(inboundResponse.body).includes('AT127-INBOUND-001'));
+  });
+  const ledgerResponse = await client.request('/api/ledger?page=1&limit=10', authorization);
+  check('audit ledger resource is backed by the deterministic synthetic fixture', () => {
+    assert.ok(JSON.stringify(ledgerResponse.body).includes('AT127-LEDGER-001'));
+  });
 
   const malformedInput = await client.request('/api/auth/login', {
     method: 'POST',
@@ -201,19 +300,28 @@ try {
     testId,
     criterionId: 'AC-CR-SYNC-008',
     buildSha: process.env.GITHUB_SHA || null,
-    sqliteVersion: String((isolated.migrations[0] && isolated.migrations.length) ? 'migration-manifest-verified' : 'unknown'),
+    sqliteVersion: (() => {
+      const db = openIndependentSpec016Connection(dbPath);
+      try {
+        return String((db.prepare('SELECT sqlite_version() AS version').get() as { version: string }).version);
+      } finally {
+        db.close();
+      }
+    })(),
     migrations: isolated.migrations,
     fixtures: {
       spec: 'SPEC-016 v0.2',
       scenarioId,
-      fixedClockReference: clock.nowIso(),
+      scenarioTimestampReferenceOnly: clock.nowIso(),
+      applicationClockInjected: false,
       database: 'isolated temporary SQLite database used by the HTTP server',
       identity: 'synthetic initial-setup account in the disposable legacy tenant',
+      fixtureIds: { tenantId, productId, warehouseIds, reservationId: 'AT127-RSV-001', transferId: 'AT127-TR-001', inboundReviewId: 'AT127-INBOUND-001', ledgerEntryId: 'AT127-LEDGER-001' },
       exercisedResources: ['company-profile', 'products', 'fx-rate-history', 'inbound-transit-review', 'ledger-actors', 'ledger'],
       targetOnlyGroups: {
         'F-COMMERCIAL': 'NOT_APPLICABLE_TO_CURRENT_BASELINE',
-        'F-TRANSFER': 'baseline snapshot only; no transfer mutation in AC-CR-SYNC-008',
-        'F-RESERVATION': 'baseline snapshot only; no reservation mutation in AC-CR-SYNC-008',
+        'F-TRANSFER': 'synthetic terminal transfer row seeded; no transfer mutation in AC-CR-SYNC-008',
+        'F-RESERVATION': 'synthetic active reservation row seeded; no reservation mutation in AC-CR-SYNC-008',
       },
     },
     before,
