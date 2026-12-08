@@ -157,9 +157,9 @@ console.log('Тесты склада (SQLite):');
 }
 
 
-/* W1-P2 current-source ACL regression: stable creator scope and assigned physical fulfilment. */
+/* W1-P2 current-source ACL regression: stable creator scope and fail-closed quote-linked commands. */
 {
-  const { store, cleanup } = makeStore();
+  const { store, cleanup, dbPath } = makeStore();
   try {
     const p = seedProduct(store, 'ACL-OWNER-001', { msk: 10, spb: 5, rov: 0 });
     const managerB = store.addTeamMember({
@@ -168,46 +168,79 @@ console.log('Тесты склада (SQLite):');
     });
     const reserveA = store.createReserve({
       productId: p.id, warehouseId: 'msk', quantity: 2, clientName: 'A', priceTier: 'wholesale',
-      comment: '', actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
-      actorName: 'Менеджер 1', actorRole: 'manager',
+      comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
     });
+    const db = new Database(dbPath);
+    const reserveAEvent = db.prepare(
+      "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
+    ).get('tenant-legacy-default', p.id) as { id: number };
+    db.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+      .run('usr-manager-1', 'Менеджер 1', 'manager', reserveA.id);
+    db.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
+      .run('usr-manager-1', 'Менеджер 1', 'manager', reserveAEvent.id);
+
     const reserveB = store.createReserve({
       productId: p.id, warehouseId: 'spb', quantity: 3, clientName: 'B', priceTier: 'wholesale',
-      comment: '', actorId: managerB.id, membershipId: managerB.id,
-      actorName: managerB.name, actorRole: 'manager',
+      comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
     });
+    const reserveBEvent = db.prepare(
+      "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
+    ).get('tenant-legacy-default', p.id) as { id: number };
+    db.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+      .run(managerB.id, managerB.name, 'manager', reserveB.id);
+    db.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
+      .run(managerB.id, managerB.name, 'manager', reserveBEvent.id);
+    db.close();
+
     const beforeDenied = store.getSnapshot();
+    assert.throws(
+      () => store.createReserve({
+        productId: p.id, warehouseId: 'msk', quantity: 1, clientName: 'Standalone', priceTier: 'wholesale',
+        comment: '', actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
+        actorName: 'Менеджер 1', actorRole: 'manager',
+      }),
+      (error) => error instanceof HttpError && error.status === 403,
+    );
     assert.throws(
       () => store.releaseReserve({
         reservationId: reserveB.id, actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
         actorName: 'Менеджер 1', actorRole: 'manager',
       }),
-      (error) => error instanceof HttpError && error.status === 404,
+      (error) => error instanceof HttpError && error.status === 403,
+    );
+    assert.throws(
+      () => store.releaseReserve({
+        reservationId: reserveA.id, actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
+        actorName: 'Менеджер 1', actorRole: 'manager',
+      }),
+      (error) => error instanceof HttpError && error.status === 403,
     );
     const afterDenied = store.getSnapshot();
-    test('Manager cannot release another Manager reservation by guessed ID; denial has no stock or ledger side effect', () => {
+    test('Manager cannot create or release standalone reservations without quote-linked workflow; denials have no side effects', () => {
       assert.equal(afterDenied.ledgerCount, beforeDenied.ledgerCount);
       assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.spb.reserve, 3);
       assert.equal(afterDenied.reservations.find((item) => item.id === reserveB.id)!.status, 'active');
+      assert.equal(afterDenied.reservations.find((item) => item.id === reserveA.id)!.status, 'active');
     });
-    test('Manager state snapshot contains only reservations created by that stable membership', () => {
+    test('Manager snapshot contains only legacy reservations attributed to that stable membership', () => {
       const managerASnapshot = store.getSnapshot(false, 'usr-manager-1');
       const managerBSnapshot = store.getSnapshot(false, managerB.id);
       assert.deepEqual(managerASnapshot.reservations.map((item) => item.id), [reserveA.id]);
       assert.deepEqual(managerBSnapshot.reservations.map((item) => item.id), [reserveB.id]);
     });
-    test('Manager ledger query is constrained by server-derived actor membership', () => {
-      const own = store.queryLedgerPaginated({ visibility: { actorMembershipId: 'usr-manager-1' } });
-      assert.ok(own.items.length > 0);
+    test('Manager ledger query is constrained by server-derived actor membership and redacts sensitive details', () => {
+      const own = store.queryLedgerPaginated({
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+        includeImpersonatedBy: false,
+      });
+      assert.equal(own.items.length, 1);
       assert.ok(own.items.every((entry) => entry.actorId === 'usr-manager-1'));
+      assert.equal(own.items[0].details, 'Ваше действие в доступном контуре');
+      assert.equal(own.items[0].changes, undefined);
+      assert.equal(own.items[0].impersonatedBy, undefined);
       assert.ok(!own.items.some((entry) => entry.actorId === managerB.id));
-    });
-    store.releaseReserve({
-      reservationId: reserveA.id, actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
-      actorName: 'Менеджер 1', actorRole: 'manager',
-    });
-    test('Manager can release own legacy reservation under creator-membership scope', () => {
-      assert.equal(store.getSnapshot().reservations.find((item) => item.id === reserveA.id)!.status, 'released');
     });
   } finally {
     store.close();
@@ -1432,7 +1465,7 @@ console.log('Тесты склада (SQLite):');
 
 // 17. История изменений руководителя: детали Было -> Стало, просмотр профиля, фильтры и экспорт CSV
 {
-  const { store, cleanup } = makeStore();
+  const { store, cleanup, dbPath } = makeStore();
   const prod = store.createProduct({
     sku: 'AUD-DIFF-1',
     name: 'Трансивер для аудита',
@@ -1470,19 +1503,29 @@ console.log('Тесты склада (SQLite):');
     assert.equal(changes[2].after, '$25.00');
   });
 
-  // Создаём резерв от имени Менеджера 1 в режиме просмотра профиля Руководителем
-  store.createReserve({
+  // Legacy audit fixture: Director-created reserve event is attributed to the effective Manager actor.
+  const legacyReserve = store.createReserve({
     productId: prod.id,
     warehouseId: 'msk',
     quantity: 2,
     clientName: '=HYPERLINK("http://evil")',
     priceTier: 'wholesale',
     comment: '+тест-формула',
-    actorId: 'usr-manager-1',
-    actorName: 'Менеджер 1',
-    actorRole: 'manager',
+    actorId: 'usr-director',
+    membershipId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
     impersonatedBy: 'usr-director',
   });
+  const auditDb = new Database(dbPath);
+  const legacyEvent = auditDb.prepare(
+    "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
+  ).get('tenant-legacy-default', prod.id) as { id: number };
+  auditDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ?, impersonated_by = ? WHERE id = ?')
+    .run('usr-manager-1', 'Менеджер 1', 'manager', 'usr-director', legacyEvent.id);
+  auditDb.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+    .run('usr-manager-1', 'Менеджер 1', 'manager', legacyReserve.id);
+  auditDb.close();
 
   test('impersonatedBy сохраняется как имя инициатора и скрывается при includeImpersonatedBy = false', () => {
     const adminView = store.queryLedgerPaginated({
@@ -1497,9 +1540,12 @@ console.log('Тесты склада (SQLite):');
     const managerView = store.queryLedgerPaginated({
       action: 'reserve_create',
       includeImpersonatedBy: false,
+      visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
     });
     assert.equal(managerView.total, 1);
     assert.equal(managerView.items[0].impersonatedBy, undefined);
+    assert.equal(managerView.items[0].details, 'Ваше действие в доступном контуре');
+    assert.equal(managerView.items[0].changes, undefined);
   });
 
   test('queryLedgerPaginated фильтрует по группам событий, сотруднику и диапазону дат', () => {
