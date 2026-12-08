@@ -3373,3 +3373,50 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 
 ### Immediate next step
 Выполнить итоговый diff/review PR #36 и подготовить criterion-level disposition/evidence для текущего bounded ACL slice. После этого запросить отдельное разрешение владельца на merge; не считать PR merge или Wave 1 completion implied by CI success.
+
+## 5.99. W1-P2 — consolidated ACL crosswalk and package disposition — 2026-12-08
+
+**Read-only crosswalk completed before further implementation.** This section supersedes earlier provisional next-step wording in §5.97–5.98. W1-P2 remains `IN_PROGRESS`; PR #36 remains OPEN / DRAFT and is not merged.
+
+### Source baseline and validation
+- Re-read `PROJECT_WORK_PROTOCOL.md` and this journal; followed §4.1: one integrated package, internal AT are not separate owner-facing tasks.
+- Normative sources inspected: Master Specification §§3, 4.6–4.8, 5.2–5.3, 12–17, 19–21; SPEC-002 AC-CR-ACL-001–012; SPEC-004 role/field matrix; SPEC-006 API contract; SPEC-007 logical data model; SPEC-015 AT-084–095; SPEC-016 canonical fixtures; unified Wave 1 roadmap.
+- Current PR head: `285def8fea75622b04337ef18eb7cb31550cae9e`; code head represented by the PR branch: `81017f2ae4f55d02f405508e9da26b1f96f2e14f`; base `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`. PR branch is 21 commits ahead and 0 behind main.
+- CI #1382 / run `48074424216`: SUCCESS on exact PR head `285def8fea75622b04337ef18eb7cb31550cae9e`; the workflow's combined TypeScript/tests/build job completed successfully. Existing workflow artifacts: browser/session isolation `16175075158`, SPEC-016 harness `16174505728`, W1-P1 runtime/migration `16174196238`, AT-127 `16174086560`. These are generic workflow artifacts, not a dedicated ACL criterion evidence bundle. No manual dispatch or rerun.
+- PR #36 has no submitted reviews or inline review threads. No production DB/data, deployment, Vercel, or owner-policy change was made.
+
+### AC → implementation → test → fixture disposition
+
+| AC / AT | Current verified implementation boundary | Missing acceptance surface / disposition |
+|---|---|---|
+| ACL-001 / AT-084 | Migration 0013 stores stable creator membership IDs for legacy reservations/transfers; unique-only backfill; ambiguous rows stay unowned. | Quote creator + current assignee and immutable creator across reassignment do not exist because quote domain/routes are absent. **Partial bounded legacy evidence only; full AC/AT NOT_VERIFIED.** |
+| ACL-002 / AT-085 | Server-side session, tenant, membership and warehouse-grant checks exist on touched legacy reservation/transfer/ledger routes; PR adds direct HTTP denial/side-effect regression tests. | No exhaustive method × role × tenant × object × owner × warehouse × field × state × export/artifact route matrix across all present/future endpoints. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-003 / AT-086 | Manager snapshot/reservation visibility is creator-membership scoped; Manager ledger is actor scoped and redacted; standalone Manager reservation create/release fails closed without quote linkage. | No quote list/detail/history/amount/status/attachment/search/facets/aggregate/export scope because quote/registry domain is absent. Creator is not a substitute for current-assignee access. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-004 / AT-087 | Director retains tenant-wide oversight of existing tenant resources; actor context is server-derived. | No quote reassignment/current-assignee workflow, assignment history, or explicit delegated exception model. Do not invent generic delegation. Depends on commercial quote aggregate. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-005 / AT-088 | SPEC-004 defines Director-managed seller allowlist and deny-by-default Manager seller selection. | Seller Organization, Seller Assignment, quote seller selection and issue-time enforcement are absent from current application schema/routes. Implement with commercial domain; no client-supplied seller scope. **Blocked by absent domain implementation; no permissive fallback.** |
+| ACL-006 / AT-089 | Existing adjacent account/team projections are minimized; no counterparty-domain access is exposed by this legacy slice. | Counterparty entity, typed search/autocomplete/history and field-specific projections are absent. Must apply the SPEC-004 distinction between shared legal master, quote-local contact data and sensitive bank requisites; do not expose general directory/history. **Blocked by absent domain and field-level implementation; fail closed.** |
+| ACL-007 / AT-090 | Active Warehousekeeper membership + current warehouse grant gates physical reservation fulfilment; operational ledger projection uses action allowlist and assigned warehouse endpoints with field redaction. | Full route/query/export and all physical workflow field matrix still requires criterion-level direct HTTP evidence; unrelated generic catalogue exports do not prove reservation DTO minimization. **Strong bounded implementation; full AC/AT NOT_VERIFIED.** |
+| ACL-008 / AT-091 | Authenticated context supplies server-derived membership actor; migration adds stable creator attribution; Manager/Warehousekeeper projections redact sensitive actor/impersonation details. | Complete immutable role snapshot + dual real/represented actor proof for every relevant event and full audit acceptance are not established by this PR. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-009 / AT-092 | Impersonation entry is Director-only and uses represented employee scope; existing actor attribution is retained. | Secure exit/return, re-authentication, expiry and replay protection are explicit NS-473 release gate. **BLOCKED; no implementation guess until owner disposition.** |
+| ACL-010 / AT-093 | No quote revision/artifact endpoint is introduced by this legacy ACL slice. | Quote revision and revision-bound PDF/artifact domain/routes are absent; download-time ACL, short-lived grants, retention/legal-hold and immutable revision linkage depend on commercial/document work (Wave 4/6 roadmap). **BLOCKED by domain prerequisites.** |
+| ACL-011 / AT-094 | Existing employee deactivation/session revocation and warehouse-grant revocation are retained; author attribution for legacy reservations/transfers is preserved where uniquely resolvable. | No commercial/document portfolio or atomic reassignment workflow; physical deletion/history semantics and pending-task disposition cannot be fully evidenced without those aggregates. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-012 / AT-095 | PR includes targeted store, direct HTTP and browser regressions for touched Manager/Warehousekeeper legacy routes. | Full matrix explicitly depends on seller, counterparty, quote, revision/artifact, reassignment, offboarding and impersonation exit cases. **Blocked until dependent domains/gates are available; no blanket PASS.** |
+
+### Canonical fixture and evidence mapping
+- AT-084–095 all reference deterministic overlays over SPEC-016 `F-IDENTITY`, `F-WAREHOUSE`, `F-PRODUCT`, `F-STOCK`, `F-RESERVATION`, `F-TRANSFER`, `F-COMMERCIAL`, and `F-DOCUMENT`. These canonical fixture groups exist, including synthetic SELL-A/SELL-B, counterparty, quote and revision-bound artifact examples; fixture definitions do not mean the corresponding application domain exists.
+- Current PR regression tests are bounded implementation tests, not complete AT-084–095 executions. SPEC-015 statuses remain `DESIGN_COMPLETE_BLOCKED`; no AT or AC baseline status is promoted.
+- A criterion evidence bundle must be generated from actual complete scenarios: manifest, request/response log, before/after DB assertions and reviewer disposition. Generic CI uploads are not substitutes.
+
+### Consolidated execution plan and boundaries
+1. **Finish the existing legacy ACL slice as one integrated deliverable:** perform final source/diff review; confirm current route list and all positive/negative direct HTTP checks for creator scoping, Manager fail-closed behavior, Warehousekeeper assigned-warehouse fulfilment and ledger projection; produce a dedicated W1-P2 evidence manifest with exact code/test/fixture/CI references. Fix any defects found without weakening SPEC-004.
+2. **Do not fabricate missing commercial/document domains inside this legacy PR.** Seller allowlist, counterparty field minimization, quote creator/current-assignee/reassignment, revision/artifact ACL and atomic portfolio transfer must be implemented with their owning domain aggregates and state machines in their roadmap packages, then consumed by the full ACL matrix. Keep all unimplemented routes denied.
+3. **Keep NS-473 blocked** until the owner selects/approves the secure impersonation exit/return policy. Keep reservation expiry/extension disabled under NS-385; this PR does not add policy release or extension.
+4. **Complete cross-domain AT-084–095 only after those dependencies exist.** Do not promote AC-CR-ACL-001–012 or Wave 1 from this bounded legacy slice.
+5. **Review/merge gate:** PR #36 remains Draft until evidence and code review are complete. Merge still requires separate explicit owner approval.
+
+### Result
+- Read-only crosswalk: COMPLETE.
+- Existing PR code validation: CI #1382 SUCCESS.
+- W1-P2 package: `IN_PROGRESS`, not DONE_VERIFIED.
+- No new owner decision was made; unresolved NS-473 remains a hard gate. No production or deployment operation.
+- Next permitted action: complete the integrated bounded legacy ACL evidence/review pass for PR #36; do not create separate user-facing tasks for individual ATs.
