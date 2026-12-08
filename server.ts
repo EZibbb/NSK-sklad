@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { runtimeConfig } from './server/runtime.ts';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1692,24 +1693,31 @@ async function startServer(): Promise<void> {
   // API-only mode is reserved for isolated HTTP integration tests.
   // It deliberately skips Vite/static middleware and never changes normal startup.
   if (process.env.OPTICSTOCK_API_ONLY !== '1') {
-    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist'));
-    if (!isProd) {
+    const isProd = process.env.NODE_ENV === 'production';
+    if (isProd) {
+      const distPath = path.resolve('dist');
+      const indexPath = path.join(distPath, 'index.html');
+      if (!fs.existsSync(distPath) || !fs.statSync(distPath).isDirectory()
+        || !fs.existsSync(indexPath) || !fs.statSync(indexPath).isFile()) {
+        throw new Error(
+          `Production startup requires built frontend assets at ${indexPath}. Run "npm run build" before "npm start".`,
+        );
+      }
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(indexPath);
+      });
+    } else {
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',
       });
       app.use(vite.middlewares);
-    } else {
-      const distPath = path.resolve('dist');
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
-      });
     }
   }
 
-  const port = Number(process.env.PORT) || 3000;
+  const port = runtimeConfig.port;
   app.listen(port, '0.0.0.0', () => {
     console.log(`OpticStock server running on http://0.0.0.0:${port}`);
   });

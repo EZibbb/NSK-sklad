@@ -49,6 +49,9 @@ jobs:
       - name: Build application
         run: npm run build
 
+      - name: Production startup smoke
+        run: npm run test:production-start
+
       - name: Upload browser test evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+
+function reservePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const listener = net.createServer();
+    listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', () => {
+      const address = listener.address();
+      if (!address || typeof address === 'string') {
+        listener.close();
+        reject(new Error('Unable to reserve a local TCP port'));
+        return;
+      }
+      const port = address.port;
+      listener.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function waitForClose(child: ChildProcessWithoutNullStreams, timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('Production smoke child did not exit before timeout'));
+    }, timeoutMs);
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once('close', (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal });
+    });
+  });
+}
+
+async function waitForHttp(child: ChildProcessWithoutNullStreams, url: string, readOutput: () => string): Promise<Response> {
+  const deadline = Date.now() + 15_000;
+  let lastError = 'no response';
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(`Production server exited early: ${readOutput()}`);
+    }
+    try {
+      const response = await fetch(url);
+      if (response.ok) return response;
+      lastError = `HTTP ${response.status}`;
+    } catch (error) {
+      lastError = String(error);
+    }
+    await delay(100);
+  }
+  throw new Error(`Production server did not become ready: ${lastError}; ${readOutput()}`);
+}
+
+async function run(): Promise<void> {
+  const repoRoot = process.cwd();
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-production-start-'));
+  let productionChild: ChildProcessWithoutNullStreams | null = null;
+  try {
+    assert.ok(fs.statSync(path.join(repoRoot, 'dist', 'index.html')).isFile(), 'production smoke requires the preceding build step');
+
+    const port = await reservePort();
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    productionChild = spawn(npmCommand, ['start'], {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        PORT: String(port),
+        DB_PATH: path.join(tempDir, 'production.sqlite'),
+        EXPORT_STORAGE_DIR: path.join(tempDir, 'private-exports'),
+        OPTICSTOCK_SKIP_INITIAL_FX_SYNC: '1',
+      },
+      stdio: 'pipe',
+    });
+    let output = '';
+    productionChild.stdout.setEncoding('utf8');
+    productionChild.stderr.setEncoding('utf8');
+    productionChild.stdout.on('data', (chunk: string) => { output += chunk; });
+    productionChild.stderr.on('data', (chunk: string) => { output += chunk; });
+
+    const bootstrap = await waitForHttp(productionChild, `http://127.0.0.1:${port}/api/auth/bootstrap`, () => output);
+    assert.equal(bootstrap.status, 200);
+    const page = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<html[\\s>]/i, 'production command must serve the built SPA');
+
+    productionChild.kill('SIGTERM');
+    const normalExit = await waitForClose(productionChild, 5000);
+    assert.equal(normalExit.signal, 'SIGTERM');
+    productionChild = null;
+
+    const emptyCwd = path.join(tempDir, 'missing-dist-cwd');
+    fs.mkdirSync(emptyCwd);
+    const missingPort = await reservePort();
+    const missingDistChild = spawn(process.execPath, [path.join(repoRoot, 'server.ts')], {
+      cwd: emptyCwd,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        PORT: String(missingPort),
+        DB_PATH: path.join(tempDir, 'missing-dist.sqlite'),
+        EXPORT_STORAGE_DIR: path.join(tempDir, 'missing-dist-exports'),
+        OPTICSTOCK_SKIP_INITIAL_FX_SYNC: '1',
+      },
+      stdio: 'pipe',
+    });
+    let missingOutput = '';
+    missingDistChild.stdout.setEncoding('utf8');
+    missingDistChild.stderr.setEncoding('utf8');
+    missingDistChild.stdout.on('data', (chunk: string) => { missingOutput += chunk; });
+    missingDistChild.stderr.on('data', (chunk: string) => { missingOutput += chunk; });
+    const missingExit = await waitForClose(missingDistChild, 10_000);
+    assert.equal(missingExit.code, 1, `missing production dist must fail closed: ${missingOutput}`);
+    assert.match(missingOutput, /production startup requires built frontend assets/i);
+    console.log('Production start and fail-closed missing-dist smoke checks passed.');
+  } finally {
+    if (productionChild && productionChild.exitCode === null) {
+      productionChild.kill('SIGKILL');
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

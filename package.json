@@ -10,8 +10,10 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx server/store.test.ts && tsx server/auth.integration.test.ts && tsx server/api.transport.test.ts && tsx server/spec016.harness.test.ts && tsx server/nexora-at-127.integration.test.ts",
-    "test:e2e": "playwright test"
+    "test": "tsx server/store.test.ts && tsx server/auth.integration.test.ts && tsx server/api.transport.test.ts && tsx server/spec016.harness.test.ts && tsx server/nexora-at-127.integration.test.ts && npm run test:db-migrations",
+    "test:e2e": "playwright test",
+    "test:db-migrations": "tsx server/db.migrations.test.ts",
+    "test:production-start": "tsx server/production-start.smoke.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -35,5 +37,8 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "@playwright/test": "1.57.0"
+  },
+  "engines": {
+    "node": ">=22 <23"
   }
 }

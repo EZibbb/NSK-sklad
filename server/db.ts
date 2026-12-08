@@ -1030,10 +1030,22 @@ function runMigrations(db: SqliteDb): void {
   const applied = new Set(
     (db.prepare('SELECT id FROM _migrations').all() as Array<{ id: string }>).map((r) => r.id),
   );
+  const knownMigrationIds = new Set(MIGRATIONS.map((migration) => migration.id));
+  const unknownApplied = [...applied].filter((id) => !knownMigrationIds.has(id)).sort();
+  if (unknownApplied.length > 0) {
+    throw new Error(
+      `Database contains unknown migration marker(s): ${unknownApplied.join(', ')}. Refusing to start with an unrecognized schema history.`,
+    );
+  }
+
+  const hasMigration = db.prepare('SELECT 1 AS applied FROM _migrations WHERE id = ?');
   const insertMarker = db.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)');
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.id)) continue;
     const apply = db.transaction(() => {
+      // Another process may have applied this migration after our initial read.
+      // Re-check under the write lock so concurrent startup cannot re-run DDL.
+      if (hasMigration.get(migration.id)) return;
       if (migration.sql) {
         db.exec(migration.sql);
       }
@@ -1042,7 +1054,7 @@ function runMigrations(db: SqliteDb): void {
       }
       insertMarker.run(migration.id, new Date().toISOString());
     });
-    apply();
+    apply.immediate();
   }
 }
 
