@@ -3,12 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { createHttpTestClient } from './test-harness/http.ts';
+import { applyPercentScaled, divideScaled, fromScaledInteger, multiplyScaled, toScaledInteger } from './test-harness/decimal-oracle.ts';
 import {
   createAsyncBarrier,
   createFixedClock,
   createIsolatedSpec016Database,
   createStableIdGenerator,
   loadSpec016CurrentSourceFixtures,
+  TestFaultInjectedError,
   loadFixtureFile,
   openIndependentSpec016Connection,
   hashFixtureFile,
@@ -32,6 +34,30 @@ const requestRecords: Array<Record<string, unknown>> = [];
     await assertion();
     assertions.push({ name, passed: true });
   }
+  check('independent decimal oracle requires explicit rounding and uses integer arithmetic', () => {
+    assert.equal(toScaledInteger('12.34', 2, 'HALF_UP'), 1234n);
+    assert.equal(fromScaledInteger(1234n, 2), '12.34');
+    assert.equal(multiplyScaled(125n, 200n, 2, 'HALF_UP'), 250n);
+    assert.equal(divideScaled(100n, 300n, 2, 'HALF_UP'), 33n);
+    assert.equal(applyPercentScaled(10000n, 750n, 2, 'HALF_UP'), 750n);
+    assert.equal(toScaledInteger('1.005', 2, 'HALF_UP'), 101n);
+    assert.equal(toScaledInteger('1.005', 2, 'HALF_EVEN'), 100n);
+    assert.equal(toScaledInteger('-1.005', 2, 'HALF_UP'), -101n);
+  });
+  check('named fixture fault injection rolls back the complete seed transaction', () => {
+    const faultDb = createIsolatedSpec016Database('SPEC016-FAULT-ROLLBACK');
+    try {
+      assert.throws(
+        () => loadSpec016CurrentSourceFixtures(faultDb.db, clock, { faultAt: 'after-products' }),
+        TestFaultInjectedError,
+      );
+      assert.equal((faultDb.db.prepare("SELECT COUNT(*) AS count FROM tenants WHERE tenant_id = 'tenant-a'").get() as { count: number }).count, 0);
+      assert.equal((faultDb.db.prepare("SELECT COUNT(*) AS count FROM products WHERE tenant_id = 'tenant-a'").get() as { count: number }).count, 0);
+      assert.equal((faultDb.db.prepare("SELECT COUNT(*) AS count FROM warehouses WHERE tenant_id = 'tenant-a'").get() as { count: number }).count, 0);
+    } finally {
+      faultDb.cleanup();
+    }
+  });
   check('migrations are applied and checksummed', () => {
     assert.ok(isolated.migrations.length >= 12);
     assert.ok(isolated.migrations.every((entry) => entry.applied && /^[a-f0-9]{64}$/.test(entry.checksum)));

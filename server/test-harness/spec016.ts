@@ -71,11 +71,36 @@ function sha256(value: Buffer | string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType<typeof createFixedClock>) {
+export class TestFaultInjectedError extends Error {
+  constructor(point: string) {
+    super('SPEC-016 test fault injected at ' + point);
+    this.name = 'TestFaultInjectedError';
+  }
+}
+
+export function createTestFaultInjector(failAt?: string) {
+  const reached: string[] = [];
+  return {
+    hit(point: string) {
+      reached.push(point);
+      if (failAt === point) throw new TestFaultInjectedError(point);
+    },
+    getReachedPoints: () => reached.slice(),
+  };
+}
+
+export function loadSpec016CurrentSourceFixtures(
+  db: SqliteDb,
+  clock: ReturnType<typeof createFixedClock>,
+  options: { faultAt?: string } = {},
+) {
   const now = clock.nowIso();
+  const fault = createTestFaultInjector(options.faultAt);
+  const seed = db.transaction(() => {
   const tenant = db.prepare("INSERT INTO tenants (tenant_id, name, status, created_at) VALUES (?, ?, 'active', ?)");
   tenant.run('tenant-a', 'Nexora Demo LLC', now);
   tenant.run('tenant-b', 'Contoso Demo Ltd.', now);
+  fault.hit('after-tenants');
 
   const user = db.prepare("INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at) VALUES (?, ?, NULL, 0, NULL, 0, ?, ?)");
   [['user-dir-a', 'director-a', 'active'], ['user-mgr-a', 'manager-a', 'active'], ['user-mgr-a2', 'manager-a2', 'active'], ['user-wh-a', 'warehouse-a', 'active'], ['user-dir-b', 'director-b', 'active'], ['user-disabled-a', 'disabled-a', 'disabled'], ['user-no-tenant', 'outside-a', 'active']]
@@ -85,10 +110,12 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
   [['usr-director', 'tenant-a', 'user-dir-a', 'Director A', 'admin'], ['usr-manager-1', 'tenant-a', 'user-mgr-a', 'Manager A', 'manager'], ['usr-manager-2', 'tenant-a', 'user-mgr-a2', 'Manager A2', 'manager'], ['usr-storekeeper', 'tenant-a', 'user-wh-a', 'Warehousekeeper A', 'storekeeper'], ['member-dir-b', 'tenant-b', 'user-dir-b', 'Director B', 'admin']]
     .forEach((row) => member.run(row[0], row[1], row[2], row[3], row[4], row[4], 'active', now, null));
   member.run('user-disabled-a', 'tenant-a', 'user-disabled-a', 'Former employee A', 'manager', 'Former manager', 'disabled', now, now);
+  fault.hit('after-identity');
 
   const warehouse = db.prepare("INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   [['msk', 'tenant-a', 'MSK', 'Moscow', 'Moscow', 1, 0], ['spb', 'tenant-a', 'SPB', 'Saint Petersburg', 'Saint Petersburg', 1, 1], ['rov', 'tenant-a', 'ROV', 'Rostov-on-Don', 'Rostov', 1, 2], ['warehouse-archived', 'tenant-a', 'ARCH', 'Synthetic', 'Archived', 0, 3], ['warehouse-blocked', 'tenant-a', 'BLOCK', 'Synthetic', 'Blocked', 1, 4], ['msk-b', 'tenant-b', 'MSK', 'Moscow', 'Moscow B', 1, 0]]
     .forEach((row) => warehouse.run(row[0], row[1], row[2], row[3], row[4], 'Synthetic address', row[5], row[6], now));
+  fault.hit('after-warehouses');
 
   const product = db.prepare("INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory, price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd, is_archived, version, updated_at, min_stock) VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, 1, ?, ?)");
   [
@@ -98,23 +125,28 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
     ['product-archived', 'tenant-a', 'NX-DEMO-004', 'Archived demo part', 'Components', 5, 6, 7, 8, 9, 1, 0],
     ['product-a-b', 'tenant-b', 'NX-DEMO-001', 'Tenant B demo pump', 'Equipment', 80, 90, 100, 125, 130, 0, 5],
   ].forEach((row) => product.run(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10], now, row[11]));
+  fault.hit('after-products');
 
   const stock = db.prepare("INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, 0, ?)");
   [['tenant-a', 'product-a', 'msk', 20, 5], ['tenant-a', 'product-a', 'spb', 8, 2], ['tenant-a', 'product-a', 'rov', 0, 0], ['tenant-a', 'product-b', 'msk', 3, 0], ['tenant-a', 'product-b', 'spb', 10, 0], ['tenant-a', 'product-c', 'msk', 0, 0], ['tenant-b', 'product-a-b', 'msk-b', 20, 5]]
     .forEach((row) => stock.run(row[0], row[1], row[2], row[3], row[4]));
+  fault.hit('after-stock');
 
   const reservation = db.prepare("INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity, client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   reservation.run('RSV-ACT-01', 'tenant-a', 'RSV-0001', 'product-a', 'NX-DEMO-001', 'Demo pump', 'msk', 5, 'Contoso Demo', 'retail', '', 'active', 'Manager A', 'manager', now, now);
   reservation.run('RSV-ACT-03', 'tenant-a', 'RSV-0003', 'product-a', 'NX-DEMO-001', 'Demo pump', 'spb', 2, 'Contoso Demo', 'retail', '', 'active', 'Manager A', 'manager', now, now);
   reservation.run('RSV-TERM-01', 'tenant-a', 'RSV-0005', 'product-b', 'NX-DEMO-002', 'Demo valve', 'spb', 2, 'Contoso Demo', 'retail', '', 'fulfilled', 'Manager A', 'manager', now, now);
+  fault.hit('after-reservations');
 
   const transfer = db.prepare("INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id, quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   transfer.run('TR-RECEIVED-01', 'tenant-a', 'TR-0001', 'product-b', 'NX-DEMO-002', 'Demo valve', 'spb', 'rov', 3, 'received', 'Synthetic terminal transfer', 'Manager A', 'manager', now, now, 'Manager A');
   transfer.run('TR-CANCEL-01', 'tenant-a', 'TR-0002', 'product-a', 'NX-DEMO-001', 'Demo pump', 'msk', 'rov', 2, 'cancelled', 'Synthetic cancelled transfer', 'Manager A', 'manager', now, now, 'Manager A');
+  fault.hit('after-transfers');
 
   const inbound = db.prepare("INSERT INTO inbound_transit_review_items (id, tenant_id, source_hash, source_file_name, source_row, sku, product_name, quantity, status, sender, destination_warehouse_id, shipment_date, expected_arrival_date, converted_shipment_id, closure_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   inbound.run('REV-01', 'tenant-a', 'a'.repeat(64), 'synthetic-inbound.csv', 2, 'NX-DEMO-001', 'Demo pump', 12, 'requires_details', 'Northwind Parts Demo', 'spb', null, '2026-01-20', null, null, now, now);
   inbound.run('REV-02', 'tenant-a', 'b'.repeat(64), 'synthetic-inbound.csv', 3, 'NX-DEMO-002', 'Demo valve', 5, 'closed_without_shipment', 'Northwind Parts Demo', 'msk', null, null, null, 'Synthetic duplicate review', now, now);
+  fault.hit('after-inbound');
 
   const setting = db.prepare('INSERT INTO settings (tenant_id, key, value) VALUES (?, ?, ?)');
   setting.run('tenant-a', 'company_profile', JSON.stringify({ companyName: 'Nexora Demo LLC', legalName: 'Nexora Demo LLC', taxIdentifier: 'TEST-TAX-001', address: 'Synthetic only' }));
@@ -123,14 +155,17 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
   const fx = db.prepare("INSERT INTO fx_rates (tenant_id, cbr_rate, source, rate_date, fetched_at, effective_rate, manual_override, markup_percent, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   fx.run('tenant-a', 90.5, 'SPEC-016 synthetic fixture', '2026-01-14', now, 90.5, null, 0, 'Fixture');
   fx.run('tenant-a', 91.25, 'SPEC-016 synthetic fixture', '2026-01-15', now, 91.25, null, 0, 'Fixture');
+  fault.hit('after-fx');
 
   const ledger = db.prepare("INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, warehouse_id, target_warehouse_id, product_id, sku, quantity_delta, details, actor_id, impersonated_by, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   ledger.run('tenant-a', 'LEDGER-SPEC016-001', now, 'stock_received', 'Manager A', 'manager', 'msk', null, 'product-a', 'NX-DEMO-001', 2, 'Synthetic fixture event', 'usr-manager-1', null, JSON.stringify({ fixture: true }));
   ledger.run('tenant-a', 'LEDGER-SPEC016-002', now, 'transfer_received', 'Director A', 'admin', 'spb', 'rov', 'product-b', 'NX-DEMO-002', 3, 'Synthetic fixture event', 'usr-director', null, JSON.stringify({ fixture: true }));
+  fault.hit('after-ledger');
 
   const grant = db.prepare("INSERT INTO warehouse_grants (grant_id, tenant_id, membership_id, warehouse_id, granted_by_membership_id, granted_at, grant_reason) VALUES (?, ?, ?, ?, ?, ?, ?)");
   grant.run('GRANT-WH-A-MSK', 'tenant-a', 'usr-storekeeper', 'msk', 'usr-director', now, 'Synthetic fixture grant');
   grant.run('GRANT-WH-A-SPB', 'tenant-a', 'usr-storekeeper', 'spb', 'usr-director', now, 'Synthetic fixture grant');
+  fault.hit('after-grants');
 
   return {
     schemaVersion: 'SPEC-016 v0.2',
@@ -154,7 +189,8 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
       'TR-SELF-APPROVE-01': 'Negative authorization overlay',
       'WH-BLOCK': 'Warehouse row is seeded; active-stock/document archive-blocker overlay is deferred',
     },
-  };
+  });
+  return seed();
 }
 
 export interface DatabaseSnapshot {

@@ -230,10 +230,10 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 - Fixed clock with advance-to/advance-by controls and fixture-provided stable IDs (implemented in the current-source harness).
 - Explicit fixture loader with dependency validation and named scenario overlays.
 - Independent DB connection factory and reusable concurrency barrier (implemented and smoke-tested; domain race scenarios remain separate acceptance work).
-- Transaction fault-injection hooks at named write boundaries, guarded so they cannot be enabled in production.
+- Test-only named fault-injection points inside the fixture seed transaction, guarded from application/production imports; application business write-boundary injection remains a separate future scope.
 - HTTP test client with isolated cookie jar, same-origin enforcement, origin/header controls and secret-safe request/response records (implemented and smoke-tested).
 - Root-confined non-symlink file fixture loader and SHA-256/byte-length metadata (implemented and smoke-tested).
-- Decimal reference oracle independent of production calculation code; policy-dependent outputs remain blocked until owner decisions are approved.
+- Independent BigInt decimal reference oracle with explicit scale and rounding mode (implemented); tax, FX and commercial expected-value policies remain TBD/BLOCKED until owner decisions are approved.
 - Snapshot/assertion helpers for rows, stock buckets, documents, ledger and audit, with sensitive values redacted or one-way hashed.
 - Evidence collector that records test/criterion IDs, build SHA, migration checksums, environment, command, stdout/stderr, DB snapshots, sanitized request/response data, artifact hashes and reviewer status.
 
@@ -243,7 +243,7 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 - Stable synthetic actor, warehouse, product, quantity and lifecycle identifiers defined.
 - Current-source aliases documented separately from target-only entities.
 - Exact legal identifiers, operational thresholds, finance rounding/tax policy and retention periods remain TBD where not already approved.
-- Harness implementation: PARTIAL — reusable isolated SQLite lifecycle, migration checksums, current-source fixture loader, fixed clock/IDs, independent DB connection, concurrency barrier, HTTP test client, root-confined file loader/hash, safe DB snapshots and evidence writer are implemented. Test-only transaction fault injection and independent decimal oracle remain outstanding.
+- Harness implementation: PARTIAL — reusable isolated SQLite lifecycle, migration checksums, current-source fixture loader, fixed clock/IDs, independent DB connection, concurrency barrier, HTTP test client, root-confined file loader/hash, safe DB snapshots, evidence writer, test-only fixture transaction fault injection and independent BigInt decimal oracle are implemented. Application business write-boundary injection and canonical acceptance execution remain outstanding.
 - Canonical NEXORA-AT-127 execution: NOT_RUN; harness smoke tests validate infrastructure only and are not an acceptance pass.
 - No application business behavior or production data was changed by the harness implementation.
 
@@ -344,3 +344,8 @@ The first implementation slice provides reusable isolated SQLite creation and cl
 ### 10.2 HTTP, independent connection and file fixture harness slice
 
 The second implementation slice adds a reusable HTTP client with an isolated cookie jar, same-origin restriction, configurable Origin/Referer/Fetch Metadata, and sanitized request/response records containing body hashes rather than credentials or raw payloads. It also adds an independent SQLite connection factory, a reusable async barrier, and a root-confined regular-file fixture loader with byte length and SHA-256. These helpers are infrastructure-tested against synthetic local resources only; they do not constitute NEXORA-AT-127 acceptance evidence.
+
+
+### 10.3 Fault-injection and independent decimal oracle slice
+
+The harness now supports named test-only fault points inside the synthetic fixture seeding transaction. A forced failure after a named phase must roll back all fixture writes; these hooks are not imported by application code and do not alter production transaction behavior. A separate BigInt-based decimal oracle supports explicit scale and caller-selected DOWN, UP, HALF_UP or HALF_EVEN rounding for parsing, formatting, multiplication, division and percentage calculations. It does not choose tax, FX, currency or commercial policy; expected values for those policies remain TBD until owner approval.
