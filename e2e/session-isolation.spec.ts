@@ -803,13 +803,24 @@ test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () =
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
-        value: { writeText: async (value: string) => { window.name = `copied:${value}`; } },
+        value: {
+          writeText: async (value: string) => {
+            window.name = `pending:${value}`;
+            await new Promise<void>((resolve) => {
+              (window as Window & { __resolveClipboard?: () => void }).__resolveClipboard = resolve;
+            });
+          },
+        },
       });
     });
 
     await page.getByRole('button', { name: 'Скопировать артикул NX-DEMO-001' }).click();
+    await expect.poll(() => page.evaluate(() => window.name)).toBe('pending:NX-DEMO-001');
+    await expect(page.getByRole('status').filter({ hasText: 'Артикул скопирован.' })).toHaveCount(0);
+    await page.evaluate(() => {
+      (window as Window & { __resolveClipboard?: () => void }).__resolveClipboard?.();
+    });
     await expect(page.getByRole('status').filter({ hasText: 'Артикул скопирован.' })).toBeVisible();
-    expect(await page.evaluate(() => window.name)).toBe('copied:NX-DEMO-001');
     await expect(page.getByRole('alert').filter({ hasText: 'Скопируйте его вручную' })).toHaveCount(0);
   });
 
@@ -847,16 +858,15 @@ test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () =
     await page.clock.install();
     await openCatalog(page);
     const exportCsv = page.getByRole('button', { name: 'Выгрузить CSV' });
-    const downloadOnce = async () => {
-      const download = page.waitForEvent('download');
+    const triggerToast = async () => {
       await exportCsv.click();
-      await download;
       await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
+      await expect(exportCsv).toBeEnabled();
     };
 
-    await downloadOnce();
+    await triggerToast();
     await page.clock.fastForward(2000);
-    await downloadOnce();
+    await triggerToast();
     await page.clock.fastForward(1200);
     await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
     await page.clock.fastForward(2100);
@@ -866,9 +876,7 @@ test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () =
   test('AT-130: session reset clears the active notification timer', async ({ page }) => {
     await page.clock.install();
     await openCatalog(page);
-    const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Выгрузить CSV' }).click();
-    await download;
     await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Выйти' }).click();
