@@ -69,6 +69,7 @@ const child = spawn(process.execPath, ['./node_modules/tsx/dist/cli.mjs', 'serve
     EXPORT_STORAGE_DIR: exportDirectory,
     PORT: String(port),
     OPTICSTOCK_API_ONLY: '1',
+    OPTICSTOCK_SKIP_INITIAL_FX_SYNC: '1',
     NODE_ENV: 'test',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
