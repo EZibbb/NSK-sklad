@@ -964,6 +964,10 @@ async function run(): Promise<void> {
     Object.values(product.pricesUsd).every((price) => price === null) && Object.keys(product.warehouses).length === 0),
     'Manager state snapshot omits stock, thresholds and commercial price tiers');
   assert.deepEqual(managerState.warehouses, [], 'Manager state snapshot does not disclose the company-wide warehouse directory');
+  const managerWarehouseDirectory = await request('/api/warehouses', { token: managerSession.token });
+  assert.equal(managerWarehouseDirectory.status, 200);
+  assert.deepEqual(await managerWarehouseDirectory.json(), managerState.warehouses,
+    'Manager warehouse directory matches only warehouses linked to own legacy operations');
   assert.deepEqual(managerState.fx, { usdToRub: 0, cbrRate: 0, markupPercent: 0, manualOverride: null, source: 'restricted', updatedAt: '', cbrDate: '' },
     'Manager state snapshot contains no live FX values');
   assert.ok(managerState.accountOptions.length > 0);
