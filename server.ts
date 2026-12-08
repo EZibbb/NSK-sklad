@@ -538,8 +538,11 @@ async function startServer(): Promise<void> {
 
   startCatalogExportWorkers();
 
-  // Initial FX sync on startup (non-blocking if offline)
-  runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.syncFxRate(false)).catch(() => undefined);
+  // Initial FX sync on startup (non-blocking if offline). Isolated acceptance tests
+  // can disable this external dependency to keep their SQLite evidence deterministic.
+  if (process.env.OPTICSTOCK_SKIP_INITIAL_FX_SYNC !== '1') {
+    runWithTenantScope(LEGACY_TENANT_ID, () => warehouseStore.syncFxRate(false)).catch(() => undefined);
+  }
 
   // Auth bootstrap (checks active cookie/Bearer session + whether initial setup is needed)
   app.get('/api/auth/bootstrap', (req: Request, res: Response) => {
