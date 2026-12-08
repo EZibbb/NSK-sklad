@@ -1345,8 +1345,23 @@ async function run(): Promise<void> {
   } finally { grantDb.close(); }
 
   // W1-P2: Manager object and audit visibility follows stable creator membership, not guessed IDs.
+  // managerSession was intentionally logged out and usr-manager-1 was changed to Storekeeper above;
+  // create a fresh Manager A identity rather than reusing a revoked/elevated session.
+  const aclManagerCreate = await request('/api/team', {
+    method: 'POST', token: directorSession.token,
+    body: { name: 'ACL Manager A', login: 'acl_manager_a', role: 'manager',
+      title: 'Менеджер', password: 'ACL-Manager-A-2026!' },
+  });
+  assert.equal(aclManagerCreate.status, 201);
+  const aclManager = await aclManagerCreate.json() as { id: string };
+  const aclManagerLogin = await request('/api/auth/login', {
+    method: 'POST', body: { memberId: aclManager.id, password: 'ACL-Manager-A-2026!' },
+  });
+  assert.equal(aclManagerLogin.status, 200);
+  const aclManagerSession = await aclManagerLogin.json() as { token: string };
+
   const managerAReserveResponse = await request('/api/reserves', {
-    method: 'POST', token: managerSession.token,
+    method: 'POST', token: aclManagerSession.token,
     body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 1,
       clientName: 'Manager A private', priceTier: 'wholesale', comment: '' },
   });
@@ -1367,14 +1382,14 @@ async function run(): Promise<void> {
   const managerBState = await managerBStateResponse.json() as { reservations: Array<{ id: string }> };
   assert.deepEqual(managerBState.reservations.map((item) => item.id), [managerBReservation.id]);
 
-  const managerALedgerResponse = await request('/api/ledger', { token: managerSession.token });
+  const managerALedgerResponse = await request('/api/ledger', { token: aclManagerSession.token });
   const managerALedger = await managerALedgerResponse.json() as { items: Array<{ actorId: string | null }> };
   assert.equal(managerALedgerResponse.status, 200);
   assert.ok(managerALedger.items.length > 0);
-  assert.ok(managerALedger.items.every((item) => item.actorId === 'usr-manager-1'));
+  assert.ok(managerALedger.items.every((item) => item.actorId === aclManager.id));
 
   const managerAReleaseB = await request(`/api/reserves/${managerBReservation.id}/release`, {
-    method: 'POST', token: managerSession.token,
+    method: 'POST', token: aclManagerSession.token,
   });
   assert.equal(managerAReleaseB.status, 404, 'Manager A cannot release Manager B reservation by guessed ID');
   const managerBReleaseA = await request(`/api/reserves/${managerAReservation.id}/release`, {
