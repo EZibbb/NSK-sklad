@@ -553,7 +553,9 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
 
     await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Данные могут быть устаревшими' })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'Операция выполнена, но данные не удалось обновить' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Причина:' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Последнее успешное обновление:' })).toBeVisible();
+    await expect(page.getByText('Позиция поставлена в резерв')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Обновить данные' })).toBeEnabled();
     await page.getByRole('button', { name: 'Обновить данные' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Данные синхронизированы' })).toBeVisible();
