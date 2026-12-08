@@ -74,10 +74,10 @@ export const ROLE_DEFINITIONS: Record<RoleId, RoleDefinition> = {
     id: 'manager',
     title: 'Менеджер',
     defaultUserName: 'Менеджер 1',
-    summary: 'Просмотр каталога, цен USD/RUB и остатков. Постановка и снятие резервов.',
+    summary: 'Просмотр разрешённых полей каталога и собственных операций; резервирование только через quote-linked workflow.',
     permissions: {
       canViewCatalog: true,
-      canReserve: true,
+      canReserve: false,
       canFulfillReserve: false,
       canTransfer: false,
       canAdjustStock: false,

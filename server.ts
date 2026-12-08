@@ -1027,7 +1027,10 @@ async function startServer(): Promise<void> {
         dateTo,
         search,
         includeImpersonatedBy: isAdmin,
-        visibility: isAdmin ? undefined : { actorMembershipId: req.auth!.membershipId },
+        visibility: isAdmin ? undefined : {
+          actorMembershipId: req.auth!.membershipId,
+          redactSensitive: req.auth!.role === 'manager',
+        },
       }),
     );
   });

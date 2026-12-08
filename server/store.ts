@@ -2937,7 +2937,7 @@ export class WarehouseStore {
     dateTo?: string;
     search?: string;
     includeImpersonatedBy?: boolean;
-    visibility?: { actorMembershipId?: string };
+    visibility?: { actorMembershipId?: string; redactSensitive?: boolean };
   }): PaginatedResult<LedgerEntry> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
@@ -2959,8 +2959,12 @@ export class WarehouseStore {
 
     const items: LedgerEntry[] = rows.map((r) => {
       const entry = rowToLedgerEntry(r);
-      if (params.includeImpersonatedBy === false) {
+      if (params.includeImpersonatedBy === false || params.visibility?.redactSensitive) {
         delete entry.impersonatedBy;
+      }
+      if (params.visibility?.redactSensitive) {
+        entry.details = 'Ваше действие в доступном контуре';
+        delete entry.changes;
       }
       return entry;
     });
@@ -3179,24 +3183,16 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
-    if (params.actorRole === 'manager' && !(params.membershipId ?? params.actorId)) {
-      throw new HttpError(403, 'Для создания резерва требуется подтверждённое членство');
+    if (params.actorRole === 'manager') {
+      throw new HttpError(403, 'Самостоятельное резервирование Менеджером отключено: требуется собственный или назначенный quote-linked workflow');
     }
-    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
+    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции создания и снятия резервов для Кладовщика запрещены');
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new HttpError(400, 'Количество должно быть больше нуля');
     }
 
     const tx = this.db.transaction((): Reservation => {
-      if (params.actorRole === 'manager') {
-        const membershipId = params.membershipId ?? params.actorId;
-        const activeManager = membershipId && this.db.prepare(`
-          SELECT membership_id FROM memberships
-          WHERE tenant_id = ? AND membership_id = ? AND role = 'manager' AND status = 'active'
-        `).get(this.tenantId, membershipId);
-        if (!activeManager) throw new HttpError(403, 'Активное членство Менеджера не подтверждено');
-      }
       const product = this.requireProduct(params.productId);
       this.requireWarehouse(params.warehouseId, true);
       const bucket = this.getStockRow(params.productId, params.warehouseId);
@@ -3274,23 +3270,11 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
-    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
+    if (params.actorRole !== 'admin') {
+      throw new HttpError(403, 'Снятие резерва доступно только Руководителю; Менеджеру нужен quote-linked workflow');
+    }
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
-      if (params.actorRole === 'manager') {
-        const activeManager = params.membershipId && this.db.prepare(`
-          SELECT membership_id FROM memberships
-          WHERE tenant_id = ? AND membership_id = ? AND role = 'manager' AND status = 'active'
-        `).get(this.tenantId, params.membershipId);
-        if (!activeManager) throw new HttpError(403, 'Активное членство Менеджера не подтверждено');
-      }
-      if (params.actorRole === 'manager' &&
-        (!params.membershipId || res.creator_membership_id !== params.membershipId)) {
-        throw new HttpError(404, 'Резерв не найден');
-      }
-      if (params.actorRole !== 'admin' && params.actorRole !== 'manager') {
-        throw new HttpError(403, 'Роль не может снимать резервы');
-      }
       if (res.status !== 'active') {
         throw new HttpError(409, 'Резерв уже закрыт');
       }
