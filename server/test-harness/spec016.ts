@@ -241,7 +241,7 @@ export function writeSpec016Evidence(input: {
   requests?: Array<Record<string, unknown>>;
   review?: { reviewerId: string; reviewedOn: string; decision: 'ACCEPTED'; reference: string };
 }) {
-  if (input.review && (!input.review.reviewerId.trim() || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.review.reviewedOn) || input.review.decision !== 'ACCEPTED' || !input.review.reference.trim())) {
+  if (input.review && (!input.review.reviewerId.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(input.review.reviewedOn) || input.review.decision !== 'ACCEPTED' || !input.review.reference.trim())) {
     throw new Error('Invalid SPEC-016 reviewer sign-off metadata');
   }
   fs.mkdirSync(input.outputDirectory, { recursive: true });
