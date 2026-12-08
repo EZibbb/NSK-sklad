@@ -43,7 +43,7 @@ The HTTP layer verifies the nested error DTO, server-generated `requestId` / `X-
 
 ## Owner review — NEXORA-AT-127 (2026-12-08)
 
-- The owner explicitly accepted the bounded NEXORA-AT-127 automated evidence and authorized recording the owner-review decision. Reviewer identity is the repository owner account `EZibbb`; review timestamp recorded from the approval interaction: `2026-12-08T11:58:49+03:00`; decision: `ACCEPTED`.
+- The owner explicitly accepted the bounded NEXORA-AT-127 automated evidence and authorized recording the owner-review decision. Reviewer identity is the repository owner account `EZibbb`; review date recorded from the approval interaction: `2026-12-08T11:58:49+03:00`; decision: `ACCEPTED`.
 - Scope accepted: only the bounded auxiliary-resource UI states and API transport/error behavior described above, including the isolated temporary-SQLite HTTP/DB evidence. The owner review does not accept untested transfer/reservation mutation behavior, target-only commercial fixtures, durable idempotency, full mutation reconciliation or any other AC-CR-SYNC-008 subrequirements.
 - The immutable CI #1326 artifact generated before this review continues to state `NOT_ASSIGNED`; it is historical pre-review evidence, not overwritten. The next CI run regenerates the same evidence with the owner-review metadata in `reviewer.txt` and `manifest.json`, and the test asserts those fields.
 - This PASS is the SPEC-015 test-row result only. `AC-CR-SYNC-008` remains `NOT_VERIFIED`; `W1-SYNC-AUX-RESOURCE-STATES-01` remains `READY_FOR_REVIEW` until PR #32 is separately approved for merge and post-merge verification is complete.
@@ -299,7 +299,7 @@ Each run must emit one machine-readable JSON manifest. The following is the mini
   },
   "review": {
     "reviewerId": "<authenticated-reviewer-id>",
-    "reviewedAt": "<RFC3339-UTC>",
+    "reviewedOn": "<RFC3339-UTC>",
     "deviations": []
   }
 }

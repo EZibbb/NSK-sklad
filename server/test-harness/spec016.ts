@@ -239,14 +239,14 @@ export function writeSpec016Evidence(input: {
   assertions: Array<{ name: string; passed: boolean }>;
   result: 'PASS' | 'FAIL' | 'BLOCKED';
   requests?: Array<Record<string, unknown>>;
-  review?: { reviewerId: string; reviewedAt: string; decision: 'ACCEPTED'; reference: string };
+  review?: { reviewerId: string; reviewedOn: string; decision: 'ACCEPTED'; reference: string };
 }) {
-  if (input.review && (!input.review.reviewerId.trim() || !Number.isFinite(Date.parse(input.review.reviewedAt)) || input.review.decision !== 'ACCEPTED' || !input.review.reference.trim())) {
+  if (input.review && (!input.review.reviewerId.trim() || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.review.reviewedOn) || input.review.decision !== 'ACCEPTED' || !input.review.reference.trim())) {
     throw new Error('Invalid SPEC-016 reviewer sign-off metadata');
   }
   fs.mkdirSync(input.outputDirectory, { recursive: true });
   const reviewerText = input.review
-    ? `OWNER ACCEPTED — reviewer: ${input.review.reviewerId}; reviewedAt: ${input.review.reviewedAt}; decision: ${input.review.decision}; reference: ${input.review.reference}.\n`
+    ? `OWNER ACCEPTED — reviewer: ${input.review.reviewerId}; reviewedOn: ${input.review.reviewedOn}; decision: ${input.review.decision}; reference: ${input.review.reference}.\n`
     : 'NOT_ASSIGNED — automated harness evidence only; owner/reviewer acceptance is pending.\n';
   const files: Record<string, string> = {
     'before-after-db.json': JSON.stringify({ before: input.before, after: input.after }, null, 2),
