@@ -1414,9 +1414,9 @@ async function run(): Promise<void> {
     "SELECT id FROM ledger WHERE tenant_id = 'tenant-legacy-default' AND action = 'reserve_create' AND product_id = 'grant-test-product' ORDER BY id DESC LIMIT 1",
   ).get() as { id: number };
   ownerDb.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
-    .run(legacyEmployee.id, legacyEmployee.name, 'manager', managerBReservation.id);
+    .run(legacyEmployee.id, 'Manager B', 'manager', managerBReservation.id);
   ownerDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
-    .run(legacyEmployee.id, legacyEmployee.name, 'manager', managerBEvent.id);
+    .run(legacyEmployee.id, 'Manager B', 'manager', managerBEvent.id);
   ownerDb.close();
 
   const managerAStateResponse = await request('/api/state', { token: aclManagerSession.token });
