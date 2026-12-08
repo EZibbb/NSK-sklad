@@ -87,7 +87,7 @@ async function run(): Promise<void> {
   const runtimeDb = new Database(':memory:');
   const sqliteVersion = (runtimeDb.prepare('SELECT sqlite_version() AS version').get() as { version: string }).version;
   runtimeDb.close();
-  assert.match(sqliteVersion, /^\\d+\\.\\d+\\.\\d+$/);
+  assert.match(sqliteVersion, /^[0-9]+[.][0-9]+[.][0-9]+$/);
 
   const repoRoot = process.cwd();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-production-start-'));

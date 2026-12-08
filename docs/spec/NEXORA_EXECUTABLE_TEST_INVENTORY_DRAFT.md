@@ -10,7 +10,8 @@
 **Status:** APPROVED FOR IMPLEMENTATION — OWNER APPROVAL 2026-12-08; BOUNDED EXECUTION SCOPES: NEXORA-AT-127, NEXORA-AT-130, W1-P1 (NEXORA-AT-113/115)
 
 **Owner approval record (2026-12-08):** The owner explicitly approved SPEC-015 v0.3 for implementation and execution of **NEXORA-AT-127 only**, under its existing AC-CR-SYNC-008 positive/negative scenarios and the current-source boundaries of SPEC-016 v0.2. This is not blanket authorization to implement or execute the other 147 test rows. It does not change any AC verification status, test result, Master Specification requirement, unresolved target-only fixture disposition, production-data restriction, migration/deployment boundary, or PR merge gate. NEXORA-AT-127 remains `DESIGN_COMPLETE_BLOCKED` until its concrete API/HTTP/DB/browser assertions and required evidence artifacts are implemented and pass.
-The owner additionally approved the consolidated functional-package execution model and authorized the bounded W1-P1 runtime/migration package (NEXORA-AT-113 and NEXORA-AT-115). This approval covers the documented isolated test/code scope; it does not authorize production deployment, production database access, release identity changes, or PR merge.\n
+The owner additionally approved the consolidated functional-package execution model and authorized the bounded W1-P1 runtime/migration package (NEXORA-AT-113 and NEXORA-AT-115). This approval covers the documented isolated test/code scope; it does not authorize production deployment, production database access, release identity changes, or PR merge.
+
 ## Execution rules
 
 - Every criterion has one primary acceptance test ID; add linked child test IDs for separate endpoints, roles, state transitions, boundaries or concurrency variants where needed.

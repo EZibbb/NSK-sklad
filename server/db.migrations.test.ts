@@ -52,7 +52,7 @@ if (childMode) {
       const manifest = getMigrationManifest(migrated);
       appliedMigrationEvidence = manifest;
       sqliteRuntimeVersion = (migrated.prepare('SELECT sqlite_version() AS version').get() as { version: string }).version;
-      assert.match(sqliteRuntimeVersion, /^\\d+\\.\\d+\\.\\d+$/);
+      assert.match(sqliteRuntimeVersion, /^[0-9]+[.][0-9]+[.][0-9]+$/);
       assert.ok(manifest.length > 0);
       assert.ok(manifest.every((entry) => entry.applied), 'all migrations must have exactly one committed marker');
       const integrity = migrated.pragma('integrity_check') as Array<{ integrity_check: string }>;
