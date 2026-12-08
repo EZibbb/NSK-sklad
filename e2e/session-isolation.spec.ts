@@ -86,6 +86,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
   let markMutationStarted!: () => void;
   let markMutationFinished!: () => void;
   let holdFollowupSnapshot = false;
+  let failNextFollowupSnapshot = false;
   let releaseFollowupSnapshot!: () => void;
   let markFollowupSnapshotStarted!: () => void;
   let markFollowupSnapshotFinished!: () => void;
@@ -244,11 +245,15 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
       if (actorAStateRequests === 2 && holdFollowupSnapshot) {
         markFollowupSnapshotStarted();
         await followupSnapshotGate;
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(snapshot('A')),
-        });
+        if (failNextFollowupSnapshot) {
+          await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Synthetic refresh unavailable' }) });
+        } else {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(snapshot('A')),
+          });
+        }
         markFollowupSnapshotFinished();
         return;
       }
@@ -290,6 +295,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished,
     releaseMutation, mutationStarted, mutationFinished,
     holdNextFollowupSnapshot: () => { holdFollowupSnapshot = true; },
+    failNextFollowupSnapshot: () => { holdFollowupSnapshot = true; failNextFollowupSnapshot = true; },
     releaseFollowupSnapshot, followupSnapshotStarted, followupSnapshotFinished,
     holdOutOfOrderSnapshotReads: (firstStatus: 200 | 500) => {
       holdOutOfOrderSnapshots = true;
@@ -523,6 +529,31 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     expect(result.serverFailureCode).toBe('INTERNAL_ERROR');
     expect(result.serverFailureMessage).toBe('Внутренняя ошибка сервера');
     expect(result.serverFailureMessage).not.toContain('secret');
+  });
+
+  test('W1-P3: successful reservation remains successful when follow-up snapshot refresh fails', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    mocks.failNextFollowupSnapshot();
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('Refresh failure after commit');
+    await page.getByRole('button', { name: 'Поставить в резерв' }).click();
+    await mocks.mutationStarted;
+    mocks.releaseMutation();
+    await mocks.mutationFinished;
+    await mocks.followupSnapshotStarted;
+    await mocks.followupSnapshotFinished;
+
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Данные могут быть устаревшими' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Операция выполнена, но данные не удалось обновить' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Обновить данные' })).toBeEnabled();
   });
 
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
