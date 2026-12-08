@@ -3332,3 +3332,35 @@ Open/retain a Draft PR for this isolated P3 slice, inspect only its automaticall
 
 ### Next action
 Continue the single integrated W1-P3 crosswalk for remaining SYNC criteria (AC-CR-SYNC-003–013 and bootstrap) against Master Spec, SPEC-015, SPEC-016 and current code/tests. Keep completed AT evidence; do not repeat AT-122/127/129/130. Identify the next non-duplicative implementation bundle and external dependencies before editing. No merge without separate owner approval.
+
+
+## 5.106. W1-P3 — synchronous duplicate-submit guard across modal forms — 2026-12-08
+
+**Task:** `W1-P3-SUBMIT-GUARD-01`  
+**Traceability:** Wave 1 / W1-P3 → Master Specification CR-SYNC → AC-CR-SYNC-005 → NEXORA-AT-124 → SPEC-016 F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION.  
+**Status:** `IN_PROGRESS` — implementation and deterministic browser test committed; exact-head CI pending.
+
+### Anti-duplicate check
+- Existing modal forms already had visual `submitting` state and disabled submit buttons, but their handlers only used asynchronous React state. No synchronous in-flight guard prevented two submit events from entering the handler before the disabled render was applied.
+- Existing AT-122 tests deliberately dispatch two independent release commands and exercise snapshot concurrency; that is not a duplicate-submit test for one form. AT-127, AT-129 and AT-130 remain reused and untouched.
+- This change closes only the modal form double-dispatch gap; it does not claim the full AC-CR-SYNC-005 unified policy across every page-level/admin action, close/Escape policy or every keyboard/browser combination.
+
+### Implemented
+- Added a synchronous `useRef` in-flight lock to all five stateful modal submit handlers in `src/components/Modals.tsx`: reservation, transfer, stock adjustment, product create/edit and account switch.
+- Each handler checks the ref before validation/dispatch, locks before invoking the async operation, and unlocks in `finally`; existing disabled UI state and error handling remain intact.
+- Added an AT-124 Playwright regression in `e2e/session-isolation.spec.ts`: after opening the reservation form, the harness synchronously invokes `requestSubmit()` twice while the first command is pending and asserts exactly one POST reaches the mocked API and one success path completes.
+- No server routes, DB/schema, business command semantics, ACL, session policy or production data changed.
+
+### Verification boundary
+- Post-write fetch verified five refs, five guards, five lock assignments and five finally unlocks in the modal file; browser test and exact one-request assertion were present in the E2E file.
+- No local test execution is claimed. CI on the new final PR head is pending; AT-124 is not promoted to PASS until its exact-head browser run and evidence are inspected.
+- AC-CR-SYNC-005 remains `NOT_VERIFIED`; this is a bounded implementation slice, not full criterion acceptance.
+
+### Git
+- Branch: `work/w1-p3-client-freshness`; PR #37 remains OPEN / DRAFT / not merged.
+- Modal commit: `bdc35ee07de366c829ba641ab63b19f990e08c06`; blob `f2aca2c2b7427bc676ce80ce5300e8108b2b4360`.
+- E2E commit: `f0ec10e92bc9dfc6905280ab70500609eb87365e`; blob `f45e8b39afc1144543e02872a1335a947d2a4a2e`.
+- HEAD before this journal update: `f0ec10e92bc9dfc6905280ab70500609eb87365e`.
+
+### Next step
+Inspect the automatically triggered CI on the exact final commit after this journal update. If the AT-124 test fails, fix the actual race without weakening the one-command assertion. If it passes, record exact CI/evidence and continue the integrated W1-P3 crosswalk; do not merge PR #37.
