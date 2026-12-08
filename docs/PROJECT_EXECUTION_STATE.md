@@ -3395,3 +3395,28 @@ Inspect the automatically triggered CI on the exact final commit after this jour
 
 ### Next action
 Continue W1-P3 with the next non-duplicative SYNC bundle after the AT-124 guard: inspect and implement the client-visible unknown mutation outcome (AC-CR-SYNC-006 / AT-125) and business-conflict reconciliation (AC-CR-SYNC-007 / AT-126) only to the extent permitted by the existing API/operation contracts. Preserve no-automatic-POST-retry semantics, operation reference, authoritative refresh and explicit user reconfirmation; add deterministic tests and evidence. Do not start the bounded-bootstrap/pagination scope (AT-146/AC-CR-SYNC-013) as a substitute or overlap it with Wave 2 AT-145.
+
+
+## 5.108. W1-P3 — next SYNC bundle crosswalk and normative implementation gate — 2026-12-08
+
+**Task:** `W1-P3-UNKNOWN-OUTCOME-CONFLICT-01`  
+**Traceability:** Wave 1 / W1-P3 → Master Specification CR-SYNC → AC-CR-SYNC-006 / AC-CR-SYNC-007 → NEXORA-AT-125 / NEXORA-AT-126 → SPEC-016 SYNC overlay (F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION).  
+**Status:** `BLOCKED` — read-only crosswalk completed; implementation is gated by the Master Specification v1.0 approval prerequisite. No code or test files changed in this step.
+
+### Reconciled source findings
+- AC-CR-SYNC-006 remains `NOT_VERIFIED`. Positive/negative criteria require client-visible unknown outcome after a dispatched write, an operation reference, a check/reconciliation path before any retry, and no automatic POST replay.
+- Current `src/api.ts` contains `ApiMutationOutcomeUnknownError` with method and `requestMayHaveBeenProcessed`; transport tests distinguish a dispatched mutation with unknown outcome and assert no automatic replay. This is bounded transport classification only.
+- SPEC-015's AT-127 note explicitly says durable idempotency, operation reconciliation and manual replay are not implemented by that bounded package. Current inspected client methods do not carry a client operationId for the applicable stock/reservation/transfer mutation calls, and no operation-status reconciliation path was identified. Do not promote AT-125 or claim its operation-reference criterion is met.
+- AC-CR-SYNC-007 remains `NOT_VERIFIED`. API client preserves HTTP status/code in `ApiError`; API contract defines 409 `STATE_CONFLICT` / `VERSION_CONFLICT` behavior as refresh state and require an explicit user decision. Existing inspected App mutation handlers generally display the error message but do not perform a dedicated post-conflict authoritative snapshot reconciliation. This is a concrete client gap, not evidence that the server returns a current snapshot in its error DTO.
+- SPEC-015 rows NEXORA-AT-125 and NEXORA-AT-126 remain `DESIGN_COMPLETE_BLOCKED`; SPEC-016 SYNC fixture contract calls for a controlled response barrier, session generation, request order, mutation operation ID, version and expected client state. Existing AT-122/124/127 evidence is not a substitute and was not rerun.
+- Master Specification v1.0 states that implementation work remains prohibited until explicit Master Specification v1.0 approval (see its API/implementation gate and G10 approval status). The inspected canonical specification records G10 as `IN PROGRESS`, and this repository crosswalk did not identify an exact approved Master Specification v1.0 commit/owner approval. A general request to continue the project does not waive that explicit normative gate.
+
+### Decision and scope boundary
+- Do not change `src/api.ts`, `src/App.tsx`, server routes, persistence, operation/idempotency behavior or AT-125/126 tests until the required Master Specification v1.0 approval is recorded.
+- AT-125 additionally depends on an approved operation identity/status contract and server-side idempotency/reconciliation support; do not invent an endpoint, response DTO or retention policy.
+- AT-126's client-side 409 reconciliation is a valid bounded implementation candidate once the normative implementation gate is cleared. Expected behavior: preserve the original conflict, perform only an authoritative read refresh, show the conflict reason, keep the failed mutation un-replayed, and require a new explicit user action based on refreshed state.
+- Do not start AC-CR-SYNC-013 / AT-146 here; it is a separate bounded-bootstrap/resource-separation scope and must not be conflated with Wave 2 AT-145.
+- PR #37 remains OPEN / DRAFT / NOT MERGED. No CI was triggered by this read-only crosswalk. No merge performed.
+
+### Next action
+Resolve and record the formal Master Specification v1.0 approval gate and, for AT-125, the approved operation identity/status contract. Until then, keep the implementation blocked; continue only read-only traceability work that does not change normative requirements or code.
