@@ -282,8 +282,9 @@ export default function App() {
       return await loadSnapshot(generation);
     } catch (err) {
       if (isStaleSessionRequestError(err) || !isSessionGenerationCurrent(generation)) return false;
-      showToast('Операция выполнена, но данные не удалось обновить. Последний достоверный снимок сохранён; повторите обновление.');
-      return false;
+      // The mutation itself already succeeded. Let the caller complete its success path;
+      // freshness state below the header exposes the failed refresh without inviting a replay.
+      return true;
     }
   }, [loadSnapshot, showToast]);
 
@@ -664,7 +665,7 @@ export default function App() {
                     ? `Данные синхронизированы${snapshotFreshness.lastSuccessfulSyncAt ? `: ${new Date(snapshotFreshness.lastSuccessfulSyncAt).toLocaleString('ru-RU')}` : ''}`
                     : snapshotFreshness.status === 'loading'
                       ? 'Обновляем данные… Последний достоверный снимок сохранён.'
-                      : `Данные могут быть устаревшими. Последнее успешное обновление: ${snapshotFreshness.lastSuccessfulSyncAt ? new Date(snapshotFreshness.lastSuccessfulSyncAt).toLocaleString('ru-RU') : 'нет'}.`}
+                      : `Данные могут быть устаревшими. Последнее успешное обновление: ${snapshotFreshness.lastSuccessfulSyncAt ? new Date(snapshotFreshness.lastSuccessfulSyncAt).toLocaleString('ru-RU') : 'нет'}.${snapshotFreshness.message ? ` Причина: ${snapshotFreshness.message}.` : ''}`}
                 </span>
                 {snapshotFreshness.status !== 'fresh' && (
                   <button type="button" onClick={() => void loadSnapshot().catch(() => undefined)} disabled={snapshotFreshness.status === 'loading'} className="rounded-md border border-current px-3 py-1 font-medium disabled:opacity-50">
