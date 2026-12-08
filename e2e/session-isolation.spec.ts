@@ -796,6 +796,7 @@ test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () =
     await mocks.delayedStarted;
     mocks.releaseDelayed();
     await mocks.delayedFinished;
+    return mocks;
   }
 
   test('AT-130: clipboard success is announced only after the browser promise resolves', async ({ page }) => {
@@ -856,10 +857,13 @@ test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () =
 
   test('AT-130: a previous identical toast timer cannot dismiss the newer notification', async ({ page }) => {
     await page.clock.install();
-    await openCatalog(page);
+    const mocks = await openCatalog(page);
     const exportCsv = page.getByRole('button', { name: 'Выгрузить CSV' });
     const triggerToast = async () => {
       await exportCsv.click();
+      await mocks.exportStarted;
+      mocks.releaseExport();
+      await mocks.exportFinished;
       await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
       await expect(exportCsv).toBeEnabled();
     };
@@ -875,8 +879,11 @@ test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () =
 
   test('AT-130: session reset clears the active notification timer', async ({ page }) => {
     await page.clock.install();
-    await openCatalog(page);
+    const mocks = await openCatalog(page);
     await page.getByRole('button', { name: 'Выгрузить CSV' }).click();
+    await mocks.exportStarted;
+    mocks.releaseExport();
+    await mocks.exportFinished;
     await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Выйти' }).click();
