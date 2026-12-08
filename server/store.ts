@@ -39,6 +39,11 @@ import {
   type VerifiedTenantScope,
 } from '../shared/types.ts';
 
+const REDACTED_MANAGER_FX: FxRateInfo = {
+  usdToRub: 0, cbrRate: 0, markupPercent: 0, manualOverride: null,
+  source: 'restricted', updatedAt: '', cbrDate: '',
+};
+
 const DEFAULT_WAREHOUSES: Array<{
   id: string;
   code: string;
@@ -2144,7 +2149,30 @@ export class WarehouseStore {
 
   // --- Снимки и справочники ---
 
-  getSnapshot(includeTeamMembers = true, viewerMembershipId?: string): WarehouseStateSnapshot {
+  private redactManagerProducts(products: Product[]): Product[] {
+    return products.map((product) => ({
+      ...product,
+      minStock: 0,
+      pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
+      warehouses: {} as Product['warehouses'],
+    }));
+  }
+
+  listManagerWarehouses(membershipId: string): WarehouseInfo[] {
+    const reservationRows = this.db.prepare(
+      'SELECT warehouse_id FROM reservations WHERE tenant_id = ? AND creator_membership_id = ?',
+    ).all(this.tenantId, membershipId) as Array<{ warehouse_id: string }>;
+    const transferRows = this.db.prepare(
+      'SELECT from_warehouse_id, to_warehouse_id FROM transfers WHERE tenant_id = ? AND creator_membership_id = ?',
+    ).all(this.tenantId, membershipId) as Array<{ from_warehouse_id: string; to_warehouse_id: string }>;
+    const visibleIds = new Set<string>([
+      ...reservationRows.map((row) => row.warehouse_id),
+      ...transferRows.flatMap((row) => [row.from_warehouse_id, row.to_warehouse_id]),
+    ]);
+    return this.getWarehouses().filter((warehouse) => visibleIds.has(warehouse.id));
+  }
+
+  getSnapshot(includeTeamMembers = true, viewerMembershipId?: string, viewerRole?: RoleId): WarehouseStateSnapshot {
     const transferRows = includeTeamMembers
       ? this.db.prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
         .all(this.tenantId) as TransferRow[]
@@ -2166,12 +2194,12 @@ export class WarehouseStore {
           .get(this.tenantId, viewerMembershipId) as { c: number }).c
         : 0;
     return {
-      products: this.assembleProducts(),
+      products: viewerRole === 'manager' ? this.redactManagerProducts(this.assembleProducts()) : this.assembleProducts(),
       transfers: transferRows.map(rowToTransfer),
       reservations: reservationRows.map(rowToReservation),
       ledgerCount,
-      fx: this.readFx(),
-      warehouses: this.getWarehouses(),
+      fx: viewerRole === 'manager' ? REDACTED_MANAGER_FX : this.readFx(),
+      warehouses: viewerRole === 'manager' ? this.listManagerWarehouses(viewerMembershipId ?? '') : this.getWarehouses(),
       accountOptions: this.getPublicAccountHints(),
       teamMembers: includeTeamMembers ? this.getTeamMembers() : [],
     };
@@ -2752,7 +2780,7 @@ export class WarehouseStore {
     search?: string;
     category?: string;
     deficitOnly?: boolean;
-  }): PaginatedResult<Product> {
+  }, projection: 'full' | 'manager' = 'full'): PaginatedResult<Product> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
     const where: string[] = ['p.tenant_id = ?', 'p.is_archived = 0'];
@@ -2843,7 +2871,7 @@ export class WarehouseStore {
       };
     });
 
-    return { items, total, page, limit, totalPages };
+    return { items: projection === 'manager' ? this.redactManagerProducts(items) : items, total, page, limit, totalPages };
   }
 
   private buildLedgerWhere(params: {
