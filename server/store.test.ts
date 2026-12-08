@@ -235,7 +235,7 @@ console.log('Тесты склада (SQLite):');
         item.minStock === 0));
       assert.equal(managerASnapshot.fx.source, 'restricted');
       assert.equal(managerASnapshot.fx.usdToRub, 0);
-      assert.ok(managerASnapshot.warehouses.every((warehouse) => warehouse.id === 'spb'));
+      assert.deepEqual(managerASnapshot.warehouses.map((warehouse) => warehouse.id), ['msk']);
       const managerProducts = store.queryProductsPaginated({ search: p.sku }, 'manager');
       assert.ok(managerProducts.items.every((item) =>
         item.pricesUsd.stop === null && Object.keys(item.warehouses).length === 0 && item.minStock === 0));
