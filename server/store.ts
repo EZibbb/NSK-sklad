@@ -2976,10 +2976,13 @@ export class WarehouseStore {
     search?: string;
   }, membershipId: string): PaginatedResult<LedgerEntry> {
     const grantedWarehouseIds = this.getWarehousekeeperWarehouseIds(membershipId);
-    if (params.warehouseId && !grantedWarehouseIds.includes(params.warehouseId)) {
+    const requestedWarehouseId = params.warehouseId && params.warehouseId !== 'all'
+      ? params.warehouseId
+      : undefined;
+    if (requestedWarehouseId && !grantedWarehouseIds.includes(requestedWarehouseId)) {
       throw new HttpError(403, 'Запрошен склад вне разрешённой области доступа');
     }
-    const warehouseIds = params.warehouseId ? [params.warehouseId] : grantedWarehouseIds;
+    const warehouseIds = requestedWarehouseId ? [requestedWarehouseId] : grantedWarehouseIds;
     const allowedActions: LedgerActionType[] = [
       'stock_in',
       'stock_out',
@@ -2995,9 +2998,13 @@ export class WarehouseStore {
       totalPages: 1,
     });
     if (!warehouseIds.length) return emptyPage();
-    if (params.action && !allowedActions.includes(params.action as LedgerActionType)) return emptyPage();
+    if (params.action && params.action !== 'all' && !allowedActions.includes(params.action as LedgerActionType)) {
+      return emptyPage();
+    }
 
-    const actions = params.action ? [params.action as LedgerActionType] : allowedActions;
+    const actions = params.action && params.action !== 'all'
+      ? [params.action as LedgerActionType]
+      : allowedActions;
     const where = [
       'tenant_id = ?',
       `action IN (${actions.map(() => '?').join(', ')})`,
