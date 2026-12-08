@@ -1343,6 +1343,48 @@ async function run(): Promise<void> {
       VALUES ('tenant-legacy-default', 'grant-test-product', ?, ?, 0, 0)`);
     ins.run('msk', 10); ins.run('spb', 0); ins.run('rov', 0);
   } finally { grantDb.close(); }
+
+  // W1-P2: Manager object and audit visibility follows stable creator membership, not guessed IDs.
+  const managerAReserveResponse = await request('/api/reserves', {
+    method: 'POST', token: managerSession.token,
+    body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 1,
+      clientName: 'Manager A private', priceTier: 'wholesale', comment: '' },
+  });
+  assert.equal(managerAReserveResponse.status, 201);
+  const managerAReservation = await managerAReserveResponse.json() as { id: string };
+  const managerBReserveResponse = await request('/api/reserves', {
+    method: 'POST', token: managerGrantSession.token,
+    body: { productId: 'grant-test-product', warehouseId: 'msk', quantity: 2,
+      clientName: 'Manager B private', priceTier: 'wholesale', comment: '' },
+  });
+  assert.equal(managerBReserveResponse.status, 201);
+  const managerBReservation = await managerBReserveResponse.json() as { id: string };
+
+  const managerAStateResponse = await request('/api/state', { token: managerSession.token });
+  const managerAState = await managerAStateResponse.json() as { reservations: Array<{ id: string }> };
+  assert.deepEqual(managerAState.reservations.map((item) => item.id), [managerAReservation.id]);
+  const managerBStateResponse = await request('/api/state', { token: managerGrantSession.token });
+  const managerBState = await managerBStateResponse.json() as { reservations: Array<{ id: string }> };
+  assert.deepEqual(managerBState.reservations.map((item) => item.id), [managerBReservation.id]);
+
+  const managerALedgerResponse = await request('/api/ledger', { token: managerSession.token });
+  const managerALedger = await managerALedgerResponse.json() as { items: Array<{ actorId: string | null }> };
+  assert.equal(managerALedgerResponse.status, 200);
+  assert.ok(managerALedger.items.length > 0);
+  assert.ok(managerALedger.items.every((item) => item.actorId === 'usr-manager-1'));
+
+  const managerAReleaseB = await request(`/api/reserves/${managerBReservation.id}/release`, {
+    method: 'POST', token: managerSession.token,
+  });
+  assert.equal(managerAReleaseB.status, 404, 'Manager A cannot release Manager B reservation by guessed ID');
+  const managerBReleaseA = await request(`/api/reserves/${managerAReservation.id}/release`, {
+    method: 'POST', token: managerGrantSession.token,
+  });
+  assert.equal(managerBReleaseA.status, 404, 'Manager B cannot release Manager A reservation by guessed ID');
+  assert.equal((await request(`/api/reserves/${managerBReservation.id}/release`, {
+    method: 'POST', token: managerGrantSession.token,
+  })).status, 200, 'Manager may release own reservation');
+
   assert.equal((await request('/api/warehouse-grants?membershipId=usr-storekeeper', { token: managerGrantSession.token })).status, 403);
   assert.equal((await request('/api/warehouse-grants', { method: 'POST', token: storekeeperSession.token,
     body: { membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'not allowed' } })).status, 403);
