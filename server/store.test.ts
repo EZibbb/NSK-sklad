@@ -2661,6 +2661,7 @@ console.log('Тесты склада (SQLite):');
     try {
       test('migration 0011 creates tenant-bound warehouse grants and partial active uniqueness', () => {
         assert.ok(db.prepare("SELECT id FROM _migrations WHERE id = '0011_warehouse_grants'").get());
+        assert.ok(db.prepare("SELECT id FROM _migrations WHERE id = '0013_resource_creator_membership_attribution'").get());
         assert.deepEqual(db.pragma('foreign_key_check'), []);
         const fks = db.pragma('foreign_key_list(warehouse_grants)') as Array<{ table: string; from: string; to: string }>;
         assert.ok(fks.some((fk) => fk.table === 'memberships' && fk.from === 'membership_id'));
@@ -2754,14 +2755,21 @@ console.log('Тесты склада (SQLite):');
           actorName: 'Руководитель', actorRole: 'admin' });
         assert.equal(store.listWarehouseGrants('usr-storekeeper').filter((g) => g.revokedAt === null).length, 0);
       });
-      test('Warehousekeeper reserve create/release/fulfil are denied at store boundary', () => {
+      const reservationWithoutGrant = store.createReserve({
+        productId: product.id, warehouseId: 'msk', quantity: 1, clientName: 'Grant-required fulfilment',
+        priceTier: 'wholesale', comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+        actorName: 'Руководитель', actorRole: 'admin',
+      });
+      test('Warehousekeeper cannot create or policy-release reservations; physical fulfilment requires an active warehouse grant', () => {
         assert.throws(() => store.createReserve({ productId: product.id, warehouseId: 'msk', quantity: 1,
           clientName: 'X', priceTier: 'wholesale', comment: '', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
           (error) => error instanceof HttpError && error.status === 403);
         assert.throws(() => store.releaseReserve({ reservationId: 'missing', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
           (error) => error instanceof HttpError && error.status === 403);
-        assert.throws(() => store.fulfillReserve({ reservationId: 'missing', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
-          (error) => error instanceof HttpError && error.status === 403);
+        assert.throws(() => store.fulfillReserve({
+          reservationId: reservationWithoutGrant.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+          actorName: 'Кладовщик', actorRole: 'storekeeper',
+        }), (error) => error instanceof HttpError && error.status === 404);
       });
       test('grant and revoke events remain attributed in ledger', () => {
         const history = store.listWarehouseGrants('usr-storekeeper');
