@@ -12,7 +12,7 @@ import {
   writeSpec016Evidence,
 } from './test-harness/spec016.ts';
 import { createHttpTestClient } from './test-harness/http.ts';
-import { ApiError, parseApiErrorResponse } from '../src/api.ts';
+import { ApiError, ApiMutationOutcomeUnknownError, ApiTransportError, api, classifyApiTransportError, parseApiErrorResponse } from '../src/api.ts';
 
 async function findAvailablePort(): Promise<number> {
   const probe = net.createServer();
@@ -281,6 +281,66 @@ try {
     assert.equal(malformedErrorBody.message, 'Внутренняя ошибка сервера');
     assert.equal(malformedErrorBody.requestId, 'at127-malformed-error');
   });
+
+  const originalFetch = globalThis.fetch;
+  const originalNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
+    const readAbort = classifyApiTransportError(
+      new DOMException('caller cancelled before dispatch', 'AbortError'),
+      AbortSignal.abort(),
+      true,
+    );
+    check('caller abort remains distinct from an unknown mutation outcome', () => {
+      assert.ok(readAbort instanceof ApiTransportError);
+      assert.equal(readAbort.kind, 'aborted');
+    });
+
+    let mutationFetchCalls = 0;
+    globalThis.fetch = (async (_input, init) => {
+      mutationFetchCalls += 1;
+      assert.equal(init?.method, 'PATCH');
+      throw new DOMException('request may have reached the server', 'AbortError');
+    }) as typeof fetch;
+    await assert.rejects(
+      api.updateCompanyProfile({ name: 'AT-127 Synthetic Company', inn: 'AT127-TEST' }),
+      (error: unknown) => {
+        assert.ok(error instanceof ApiMutationOutcomeUnknownError);
+        assert.equal(error.method, 'PATCH');
+        assert.equal(error.requestMayHaveBeenProcessed, true);
+        assert.match(error.message, /Обновите данные перед повтором/);
+        assert.doesNotMatch(error.message, /may have reached|stack|token=|secret/i);
+        return true;
+      },
+    );
+    check('dispatched mutation abort is an unknown outcome and is not automatically replayed', () => {
+      assert.equal(mutationFetchCalls, 1);
+    });
+
+    globalThis.fetch = (async () => new Response('{malformed successful mutation response', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+    await assert.rejects(
+      api.updateCompanyProfile({ name: 'AT-127 Synthetic Company', inn: 'AT127-TEST' }),
+      (error: unknown) => {
+        assert.ok(error instanceof ApiMutationOutcomeUnknownError);
+        assert.equal(error.method, 'PATCH');
+        assert.equal(error.requestMayHaveBeenProcessed, true);
+        return true;
+      },
+    );
+    check('malformed successful mutation response is an unknown outcome, not a safe retry signal', () => {
+      assert.ok(true);
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalNavigatorDescriptor) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigatorDescriptor);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  }
 
   after = takeSnapshot();
   const businessTablesBefore = before.tables.filter((table) => !/session/i.test(table.name));
