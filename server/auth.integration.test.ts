@@ -954,9 +954,18 @@ async function run(): Promise<void> {
   const managerState = await managerStateResponse.json() as {
     teamMembers: unknown[];
     accountOptions: Array<Record<string, unknown>>;
+    products: Array<{ minStock: number; pricesUsd: Record<string, number | null>; warehouses: Record<string, unknown> }>;
+    warehouses: Array<{ id: string }>;
+    fx: { source: string; usdToRub: number };
   };
   assert.deepEqual(managerState.teamMembers, [],
     'non-admin state snapshot omits the full team directory');
+  assert.ok(managerState.products.every((product) => product.minStock === 0 &&
+    Object.values(product.pricesUsd).every((price) => price === null) && Object.keys(product.warehouses).length === 0),
+    'Manager state snapshot omits stock, thresholds and commercial price tiers');
+  assert.deepEqual(managerState.warehouses, [], 'Manager state snapshot does not disclose the company-wide warehouse directory');
+  assert.deepEqual(managerState.fx, { usdToRub: 0, cbrRate: 0, markupPercent: 0, manualOverride: null, source: 'restricted', updatedAt: '', cbrDate: '' },
+    'Manager state snapshot contains no live FX values');
   assert.ok(managerState.accountOptions.length > 0);
   for (const account of managerState.accountOptions) {
     assert.deepEqual(Object.keys(account).sort(), ['id', 'name'],
@@ -1114,14 +1123,21 @@ async function run(): Promise<void> {
   assert.ok('pricesUsd' in directorProductsBody.items[0], 'Director product response retains commercial tiers');
 
   const managerFxCurrent = await request('/api/fx-rate', { token: managerSession.token });
-  assert.equal(managerFxCurrent.status, 200, 'Manager current-FX behavior remains unchanged');
+  assert.equal(managerFxCurrent.status, 403, 'Manager cannot read company-wide FX outside an authorized quote');
 
   const managerProductProjection = await request('/api/products?search=HTTP-TENANT-A-ONLY', {
     token: managerSession.token,
   });
   assert.equal(managerProductProjection.status, 200);
-  const managerProductsBody = await managerProductProjection.json() as { items: Array<Record<string, unknown>> };
-  assert.ok('pricesUsd' in managerProductsBody.items[0], 'Manager product response retains commercial tiers');
+  const managerProductsBody = await managerProductProjection.json() as {
+    items: Array<{ minStock: number; pricesUsd: Record<string, number | null>; warehouses: Record<string, unknown> }>;
+  };
+  assert.ok(managerProductsBody.items.length > 0);
+  assert.ok(managerProductsBody.items.every((product) => product.minStock === 0 &&
+    Object.values(product.pricesUsd).every((price) => price === null) && Object.keys(product.warehouses).length === 0),
+    'Manager product response omits commercial prices, stock and deficit thresholds');
+  const managerDeficitFilter = await request('/api/products?deficitOnly=1', { token: managerSession.token });
+  assert.equal(managerDeficitFilter.status, 403, 'Manager cannot infer stock levels through deficit filtering');
 
   const shortNewEmployee = await request('/api/team', {
     method: 'POST',
