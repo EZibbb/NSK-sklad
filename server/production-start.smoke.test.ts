@@ -27,10 +27,22 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function signalProcessTree(child: ChildProcessWithoutNullStreams, signal: NodeJS.Signals): void {
+  if (process.platform !== 'win32' && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Fall back to signaling the direct child if the process group has already exited.
+    }
+  }
+  child.kill(signal);
+}
+
 function waitForClose(child: ChildProcessWithoutNullStreams, timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      child.kill('SIGKILL');
+      signalProcessTree(child, 'SIGKILL');
       reject(new Error('Production smoke child did not exit before timeout'));
     }, timeoutMs);
     child.once('error', (error) => {
@@ -90,6 +102,7 @@ async function run(): Promise<void> {
         OPTICSTOCK_SKIP_INITIAL_FX_SYNC: '1',
       },
       stdio: 'pipe',
+      detached: process.platform !== 'win32',
     });
     let output = '';
     productionChild.stdout.setEncoding('utf8');
@@ -103,9 +116,9 @@ async function run(): Promise<void> {
     assert.equal(page.status, 200);
     assert.match(await page.text(), /<html[\s>]/i, 'production command must serve the built SPA');
 
-    productionChild.kill('SIGTERM');
+    signalProcessTree(productionChild, 'SIGTERM');
     const normalExit = await waitForClose(productionChild, 5000);
-    assert.equal(normalExit.signal, 'SIGTERM');
+    assert.ok(normalExit.signal === 'SIGTERM' || normalExit.code === 0 || normalExit.code === 143);
     productionChild = null;
 
     const emptyCwd = path.join(tempDir, 'missing-dist-cwd');
@@ -134,7 +147,7 @@ async function run(): Promise<void> {
     console.log('Production start and fail-closed missing-dist smoke checks passed.');
   } finally {
     if (productionChild && productionChild.exitCode === null) {
-      productionChild.kill('SIGKILL');
+      signalProcessTree(productionChild, 'SIGKILL');
     }
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
