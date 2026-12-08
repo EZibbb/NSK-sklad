@@ -77,16 +77,16 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
   tenant.run('tenant-b', 'Contoso Demo Ltd.', now);
 
   const user = db.prepare("INSERT INTO users (user_id, login, password_hash, has_password, pin_hash, has_pin, status, created_at) VALUES (?, ?, NULL, 0, NULL, 0, ?, ?)");
-  [['user-dir-a', 'director-a', 'active'], ['user-mgr-a', 'manager-a', 'active'], ['user-wh-a', 'warehouse-a', 'active'], ['user-dir-b', 'director-b', 'active'], ['user-disabled-a', 'disabled-a', 'disabled'], ['user-no-tenant', 'outside-a', 'active']]
+  [['user-dir-a', 'director-a', 'active'], ['user-mgr-a', 'manager-a', 'active'], ['user-mgr-a2', 'manager-a2', 'active'], ['user-wh-a', 'warehouse-a', 'active'], ['user-dir-b', 'director-b', 'active'], ['user-disabled-a', 'disabled-a', 'disabled'], ['user-no-tenant', 'outside-a', 'active']]
     .forEach((row) => user.run(row[0], row[1], row[2], now));
 
   const member = db.prepare("INSERT INTO memberships (membership_id, tenant_id, user_id, display_name, role, title, status, created_at, deactivated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  [['usr-director', 'tenant-a', 'user-dir-a', 'Director A', 'admin'], ['usr-manager-1', 'tenant-a', 'user-mgr-a', 'Manager A', 'manager'], ['usr-storekeeper', 'tenant-a', 'user-wh-a', 'Warehousekeeper A', 'storekeeper'], ['member-dir-b', 'tenant-b', 'user-dir-b', 'Director B', 'admin']]
+  [['usr-director', 'tenant-a', 'user-dir-a', 'Director A', 'admin'], ['usr-manager-1', 'tenant-a', 'user-mgr-a', 'Manager A', 'manager'], ['usr-manager-2', 'tenant-a', 'user-mgr-a2', 'Manager A2', 'manager'], ['usr-storekeeper', 'tenant-a', 'user-wh-a', 'Warehousekeeper A', 'storekeeper'], ['member-dir-b', 'tenant-b', 'user-dir-b', 'Director B', 'admin']]
     .forEach((row) => member.run(row[0], row[1], row[2], row[3], row[4], row[4], 'active', now, null));
   member.run('user-disabled-a', 'tenant-a', 'user-disabled-a', 'Former employee A', 'manager', 'Former manager', 'disabled', now, now);
 
   const warehouse = db.prepare("INSERT INTO warehouses (id, tenant_id, code, city, short_name, address, is_active, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  [['msk', 'tenant-a', 'MSK', 'Moscow', 'Moscow', 1, 0], ['spb', 'tenant-a', 'SPB', 'Saint Petersburg', 'Saint Petersburg', 1, 1], ['rov', 'tenant-a', 'ROV', 'Rostov-on-Don', 'Rostov', 1, 2], ['warehouse-archived', 'tenant-a', 'ARCH', 'Synthetic', 'Archived', 0, 3], ['msk-b', 'tenant-b', 'MSK', 'Moscow', 'Moscow B', 1, 0]]
+  [['msk', 'tenant-a', 'MSK', 'Moscow', 'Moscow', 1, 0], ['spb', 'tenant-a', 'SPB', 'Saint Petersburg', 'Saint Petersburg', 1, 1], ['rov', 'tenant-a', 'ROV', 'Rostov-on-Don', 'Rostov', 1, 2], ['warehouse-archived', 'tenant-a', 'ARCH', 'Synthetic', 'Archived', 0, 3], ['warehouse-blocked', 'tenant-a', 'BLOCK', 'Synthetic', 'Blocked', 1, 4], ['msk-b', 'tenant-b', 'MSK', 'Moscow', 'Moscow B', 1, 0]]
     .forEach((row) => warehouse.run(row[0], row[1], row[2], row[3], row[4], 'Synthetic address', row[5], row[6], now));
 
   const product = db.prepare("INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory, price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd, is_archived, version, updated_at, min_stock) VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, 1, ?, ?)");
@@ -134,8 +134,8 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
   return {
     schemaVersion: 'SPEC-016 v0.2',
     createdAt: now,
-    fixtureGroupsLoaded: ['F-IDENTITY', 'F-WAREHOUSE', 'F-PRODUCT', 'F-STOCK', 'F-RESERVATION', 'F-TRANSFER', 'F-INBOUND', 'F-SECURITY (identity-only)', 'F-FINANCE (FX-history-only)'],
-    fixtureIds: ['TEN-A', 'TEN-B', 'CO-A', 'U-DIR-A', 'U-MGR-A', 'U-WH-A', 'U-DIR-B', 'U-DISABLED-A', 'U-OUTSIDE', 'WH-MSK', 'WH-SPB', 'WH-ROV', 'WH-ARCH', 'PRD-A', 'PRD-B', 'PRD-C', 'PRD-ARCH', 'RSV-ACT-01', 'RSV-ACT-03', 'RSV-TERM-01', 'TR-RECEIVED-01', 'TR-CANCEL-01', 'REV-01', 'REV-02'],
+    fixtureGroupsLoaded: ['F-IDENTITY (current-source subset)', 'F-WAREHOUSE (current-source subset)', 'F-PRODUCT (valid baseline; duplicate candidate deferred)', 'F-STOCK', 'F-RESERVATION (baseline; overlays deferred)', 'F-TRANSFER (terminal baseline; overlays deferred)', 'F-INBOUND', 'F-SECURITY (identity/grants subset)', 'F-FINANCE (FX-history only)'],
+    fixtureIds: ['TEN-A', 'TEN-B', 'CO-A', 'U-DIR-A', 'U-MGR-A', 'U-MGR-A2', 'U-WH-A', 'U-DIR-B', 'U-DISABLED-A', 'U-OUTSIDE', 'WH-MSK', 'WH-SPB', 'WH-ROV', 'WH-ARCH', 'WH-BLOCK', 'PRD-A', 'PRD-B', 'PRD-C', 'PRD-ARCH', 'RSV-ACT-01', 'RSV-ACT-03', 'RSV-TERM-01', 'TR-RECEIVED-01', 'TR-CANCEL-01', 'REV-01', 'REV-02'],
     deferredFixtureGroups: {
       'F-COMMERCIAL': 'NOT_APPLICABLE_TO_CURRENT_BASELINE: seller/counterparty/quote aggregates are absent',
       'F-IMPORT': 'NOT_APPLICABLE_TO_CURRENT_BASELINE: durable import-job model is absent',
@@ -143,6 +143,15 @@ export function loadSpec016CurrentSourceFixtures(db: SqliteDb, clock: ReturnType
       'F-FINANCE': 'PARTIAL/BLOCKED: FX history is seeded; decimal oracle awaits approved tax/rounding policy',
       'F-OPERATIONS': 'PARTIAL: migration and integrity evidence is available; backup/restore fixtures are not part of this slice',
       'F-SECURITY': 'PARTIAL: synthetic identities and grants are seeded; full session/MFA/impersonation matrix is not part of this slice',
+    },
+    deferredScenarioOverlays: {
+      'PRD-DUP': 'Negative-only duplicate-SKU candidate; excluded from the valid baseline',
+      'RSV-ACT-02': 'Requires dedicated reserve=8 scenario snapshot',
+      'RSV-EXP-01': 'Expiry-specific overlay under controlled clock',
+      'TR-DRAFT-01': 'Draft/approval transition overlay',
+      'TR-TRANSIT-01': 'Transit quantity overlay',
+      'TR-SELF-APPROVE-01': 'Negative authorization overlay',
+      'WH-BLOCK': 'Warehouse row is seeded; active-stock/document archive-blocker overlay is deferred',
     },
   };
 }

@@ -6,6 +6,7 @@ import {
   createIsolatedSpec016Database,
   createStableIdGenerator,
   loadSpec016CurrentSourceFixtures,
+  hashFixtureFile,
   snapshotSqliteDatabase,
   writeSpec016Evidence,
 } from './test-harness/spec016.ts';
@@ -29,6 +30,10 @@ try {
     assert.equal(isolated.db.pragma('foreign_keys', { simple: true }), 1);
     assert.deepEqual(isolated.db.pragma('foreign_key_check'), []);
   });
+  check('second manager and warehouse blocker fixture identities are seeded', () => {
+    assert.equal((isolated.db.prepare("SELECT COUNT(*) AS count FROM memberships WHERE membership_id = 'usr-manager-2'").get() as { count: number }).count, 1);
+    assert.equal((isolated.db.prepare("SELECT COUNT(*) AS count FROM warehouses WHERE id = 'warehouse-blocked'").get() as { count: number }).count, 1);
+  });
   check('overlapping SKU fixture is tenant-scoped', () => {
     const rows = isolated.db.prepare("SELECT tenant_id, id FROM products WHERE sku = 'NX-DEMO-001' ORDER BY tenant_id").all();
     assert.deepEqual(rows, [{ tenant_id: 'tenant-a', id: 'product-a' }, { tenant_id: 'tenant-b', id: 'product-a-b' }]);
@@ -50,6 +55,13 @@ try {
     assert.equal(clock.nowIso(), '2026-01-15T10:01:00.000Z');
     clock.advanceTo('2026-01-15T10:02:00.000Z');
     assert.equal(clock.nowIso(), '2026-01-15T10:02:00.000Z');
+  });
+  check('fixture-file hashing records byte length and SHA-256', () => {
+    const fixturePath = path.join(isolated.directory, 'synthetic-fixture.txt');
+    fs.writeFileSync(fixturePath, 'synthetic-only-fixture');
+    const result = hashFixtureFile(fixturePath);
+    assert.equal(result.byteLength, Buffer.byteLength('synthetic-only-fixture'));
+    assert.match(result.sha256, /^[a-f0-9]{64}$/);
   });
   check('read-only operations leave the full database snapshot unchanged', () => {
     isolated.db.prepare("SELECT COUNT(*) AS count FROM products WHERE tenant_id = 'tenant-a'").get();
