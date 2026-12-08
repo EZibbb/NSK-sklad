@@ -3271,10 +3271,14 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 ### Branch и commits
 - Branch: work/w1-p2-acl-data-access-matrix, создан от main после успешного CI #1365.
 - Commit 74b2c95c0ed627932449543235984ec3021bd7ed: additive migration 0013, stable creator-membership attribution for reservations/transfers, Manager resource/ledger scoping, ownership and warehouse-grant checks, unit tests.
-- Commit 279eb9f604f5eea16d866587ac337bb9fe494b42: enabled the existing normative Warehousekeeper physical reservation-fulfilment capability and added direct HTTP coverage.
+- Commit 279eb9f604f5eea16d866587ac337bb9fe494b42: enabled the normative Warehousekeeper physical reservation-fulfilment capability and added direct HTTP coverage.
 - Commit 0445ed23d7b4be0153129805806bfffa36192bcb: updated the integration assertion for the grant-backed capability.
-- Текущий branch head: 0445ed23d7b4be0153129805806bfffa36192bcb.
-- PR/CI evidence пока не зарегистрированы; никаких merge/deploy действий не выполнялось.
+- Commit d13337ccf097bb3212473380e3f783aa92b20d43: added direct HTTP Manager owner and audit isolation checks.
+- Commit f1bbb3a3194f95b7940eedd52abf81157efd3809: aligned the previous store-level test with the grant-backed physical fulfilment policy.
+- Commit 9320c4614a23f8a4b65c438fb5d18f305aaf2806: created a fresh Manager A identity for HTTP isolation tests after the original test session was intentionally revoked/role-changed.
+- Commit ad8550ef0499d34e6722dc658cf29f1d5b4ebbb1: corrected the Manager A snapshot request to use its active session.
+- Текущий branch head: ad8550ef0499d34e6722dc658cf29f1d5b4ebbb1.
+- PR #36 is OPEN / DRAFT, not merged; mergeable=true. No deployment or production operation was performed.
 
 ### Реализованная дельта
 1. Migration 0013_resource_creator_membership_attribution добавляет nullable creator_membership_id к reservations/transfers, индексы и tenant-consistency triggers. Legacy attribution backfill выполняется только при ровно одном совпадении по tenant + display name + role; неоднозначные/неопределимые записи остаются без owner ID и не раскрываются Manager.
@@ -3283,6 +3287,14 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 4. Warehousekeeper получил нормативную capability физического fulfilment резерва, но store layer разрешает её только для активного Warehousekeeper membership с действующим grant на warehouse самого reservation. Policy release/extension и stock adjustment не открываются.
 5. Transfer creator membership сохраняется для дальнейшего object-scope filtering. Уже существующая проверка transfer dispatch/receive требует оба warehouse grants.
 6. Добавлены unit и direct HTTP regression checks для owner IDOR, отсутствия side effects при denial и fulfilment только на назначенном складе.
+
+### CI history и artifacts
+- CI #1366 / run 48068665716: FAIL — старый store-level test всё ещё ожидал запрет любого Warehousekeeper fulfilment; тест исправлен под нормативный grant-backed physical fulfilment, без изменения security checks.
+- CI #1367 / run 48069048050: FAIL — HTTP Manager isolation test использовал уже отозванную сессию после предыдущего logout/role-change test; исправлено созданием отдельной активной Manager A identity.
+- CI #1368 / run 48069527471: CANCELLED следующим push на PR branch; не используется как evidence.
+- **CI #1369 / run 48069600979: SUCCESS на точном head ad8550ef0499d34e6722dc658cf29f1d5b4ebbb1.** TypeScript, server tests, browser acceptance, build, production-start smoke, все workflow upload steps и cleanup завершились успешно. Manual dispatch/re-run не выполнялся.
+- Standard workflow artifacts (не являются самостоятельным criterion-level W1-P2 evidence): browser/session isolation ID 16172595644, 224292 bytes, SHA-256 8ca342ab427d035769f10669042ccc13283f018d4f7027636b442b9937d86bee, expires 2026-12-22T13:25:26Z; SPEC-016 harness ID 16170988219, 7100 bytes, SHA-256 4180560ab2533a1dedca08cd871166d93985e761e222decca321f5e7712ab778, expires 2026-12-22T13:25:28Z; AT-127 ID 16171526924, 7202 bytes, SHA-256 7d02ba87edcc84cd09d7e777cb2a3383d67bcc51f67e701faa65bc67af6ec5af, expires 2026-12-22T13:25:30Z; W1-P1 runtime/migration ID 16170449758, 3800 bytes, SHA-256 25c56c6f96ce32c60373f735db863cdc2e6e2effddeab8577c98be13ee2246d8, expires 2026-12-22T13:25:31Z.
+- Dedicated W1-P2 criterion evidence manifest/artifact has not yet been created. AT-084–095 remain DESIGN_COMPLETE_BLOCKED.
 
 ### Ограничения и непокрытые критерии
 - Это legacy operational slice, не полная реализация quote ACL. Manager reservation сейчас не связан с quote/current assignee; manager release остаётся whole-reservation и не принимает отдельные quantity/reason. Поэтому AC-CR-ACL-001/003 и AT-084/086 не могут считаться PASS.
