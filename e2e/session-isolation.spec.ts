@@ -13,7 +13,7 @@ const rolePermissions = {
     canImportCsv: true, canExportCsv: true, canManageWarehouses: true, canManageTeam: true,
   },
   manager: {
-    canViewCatalog: true, canReserve: true, canFulfillReserve: false, canTransfer: false,
+    canViewCatalog: true, canReserve: false, canFulfillReserve: false, canTransfer: false,
     canAdjustStock: false, canEditPrices: false, canEditProducts: false, canManageFx: false,
     canImportCsv: false, canExportCsv: false, canManageWarehouses: false, canManageTeam: false,
   },
