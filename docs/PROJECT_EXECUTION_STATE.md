@@ -3355,3 +3355,21 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 
 ### Next step
 Allow the automatic PR CI to validate the current code head. If green, complete the bounded W1-P2 evidence/review pass, update this journal with the exact CI/artifact digests, then request separate owner approval before any merge. Do not mark the 12 ACs or Wave 1 complete from this bounded slice.
+## 5.98. W1-P2 — CI #1381 на актуальном PR head — 2026-12-08
+
+- **CI #1381 / run 48073936064: SUCCESS на точном PR head 8b4a93ed66ceff56dd030241a29fa0ed90009958.** Этот commit включает кодовый head 81017f2 и superseding journal section §5.97.
+- TypeScript check: SUCCESS.
+- Server tests: SUCCESS, включая миграцию 0013, stable creator membership, Manager standalone reservation denial, Manager owner-scoped legacy snapshot, actor-scoped/redacted Manager ledger, Warehousekeeper assigned physical fulfilment и safe assigned-warehouse ledger projection.
+- Browser acceptance tests: SUCCESS, включая role-permission fixture с canReserve=false для Manager.
+- Build: SUCCESS.
+- Production startup smoke: SUCCESS.
+- Workflow cleanup and all upload steps: SUCCESS. Manual dispatch/re-run: NOT USED.
+- Browser/session isolation artifact: ID 16174685667, 230972 bytes, SHA-256 465d4de353df52e98009d00919ea5ffb7706b50db45c1c797f7f594e8e5d5807, expires 2026-12-22T13:49:09Z.
+- SPEC-016 harness artifact: ID 16173623714, 7102 bytes, SHA-256 2341dedb0b14df3b7ebba4b53a7fa5ce5b7d7ca97287cb1ae5d0b074c2eb9ac9, expires 2026-12-22T13:49:10Z.
+- AT-127 artifact: ID 16174640250, 7208 bytes, SHA-256 57b77acc8e8ccccc8082649c7e1e56bb242c71080a1964256208cf4992b47fb8, expires 2026-12-22T13:49:11Z.
+- W1-P1 runtime/migration artifact: ID 16174510584, 3803 bytes, SHA-256 99a31d00087f741de5c7136b014449a562a78dc470e3c0584b2390004a6e3146, expires 2026-12-22T13:49:12Z.
+- Эти standard workflow artifacts не являются самостоятельным W1-P2 criterion evidence manifest. AT-084–095 остаются DESIGN_COMPLETE_BLOCKED; AC-CR-ACL-001–012 не переводились в PASS.
+- PR #36 остаётся OPEN / DRAFT / not merged. Merge approval is still a separate owner gate. No production DB, production deployment, Vercel or real business data was used.
+
+### Immediate next step
+Выполнить итоговый diff/review PR #36 и подготовить criterion-level disposition/evidence для текущего bounded ACL slice. После этого запросить отдельное разрешение владельца на merge; не считать PR merge или Wave 1 completion implied by CI success.
