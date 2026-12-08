@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -83,6 +84,11 @@ async function run(): Promise<void> {
   assert.throws(() => loadRuntimeConfig({}, '20.0.0'), /Unsupported Node.js runtime/i);
   assert.throws(() => loadRuntimeConfig({ NODE_ENV: 'staging' }, '22.14.0'), /NODE_ENV must be development, test, or production/i);
 
+  const runtimeDb = new Database(':memory:');
+  const sqliteVersion = (runtimeDb.prepare('SELECT sqlite_version() AS version').get() as { version: string }).version;
+  runtimeDb.close();
+  assert.match(sqliteVersion, /^\\d+\\.\\d+\\.\\d+$/);
+
   const repoRoot = process.cwd();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexora-production-start-'));
   let productionChild: ChildProcessWithoutNullStreams | null = null;
@@ -147,7 +153,7 @@ async function run(): Promise<void> {
     const evidenceDir = path.join(repoRoot, 'artifacts/acceptance/NEXORA-AT-113');
     fs.mkdirSync(evidenceDir, { recursive: true });
     const assertions = [
-      { id: 'AT113-01', assertion: 'Node.js 22.x runtime is accepted and unsupported Node major is rejected.', passed: true },
+      { id: 'AT113-01', assertion: 'Node.js 22.x runtime is accepted, unsupported Node major is rejected, and the SQLite engine version is recorded.', passed: true },
       { id: 'AT113-02', assertion: 'PORT defaults to 3000; valid configured port is accepted; malformed port is rejected.', passed: true },
       { id: 'AT113-03', assertion: 'Blank DB_PATH and unsupported NODE_ENV fail runtime configuration validation.', passed: true },
       { id: 'AT113-04', assertion: 'The exact npm start production command serves the API bootstrap and built SPA from dist.', passed: true },
@@ -166,6 +172,7 @@ async function run(): Promise<void> {
       workflowRunNumber: process.env.GITHUB_RUN_NUMBER || null,
       workflowRunUrl: runUrl,
       nodeVersion: process.versions.node,
+      sqliteVersion,
       platform: process.platform,
       architecture: process.arch,
       runtimeContract: { node: '22.x', portDefault: 3000, databasePath: 'optional DB_PATH; default data/warehouse.sqlite', exportStorage: 'optional EXPORT_STORAGE_DIR; private home-directory default', nodeEnv: ['development', 'test', 'production'] },

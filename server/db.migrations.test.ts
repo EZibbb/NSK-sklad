@@ -8,6 +8,7 @@ import { getMigrationManifest, openDatabase } from './db.ts';
 
 const childMode = process.env.NEXORA_MIGRATION_TEST_CHILD === '1';
 let appliedMigrationEvidence: ReturnType<typeof getMigrationManifest> = [];
+let sqliteRuntimeVersion = 'unknown';
 
 if (childMode) {
   const db = openDatabase();
@@ -50,6 +51,8 @@ if (childMode) {
     try {
       const manifest = getMigrationManifest(migrated);
       appliedMigrationEvidence = manifest;
+      sqliteRuntimeVersion = (migrated.prepare('SELECT sqlite_version() AS version').get() as { version: string }).version;
+      assert.match(sqliteRuntimeVersion, /^\\d+\\.\\d+\\.\\d+$/);
       assert.ok(manifest.length > 0);
       assert.ok(manifest.every((entry) => entry.applied), 'all migrations must have exactly one committed marker');
       const integrity = migrated.pragma('integrity_check') as Array<{ integrity_check: string }>;
@@ -107,6 +110,7 @@ if (childMode) {
       workflowRunNumber: process.env.GITHUB_RUN_NUMBER || null,
       workflowRunUrl: runUrl,
       nodeVersion: process.versions.node,
+      sqliteVersion: sqliteRuntimeVersion,
       platform: process.platform,
       fixtureIds: ['OPS-CLEAN-DB', 'OPS-LEGACY-DB', 'OPS-CORRUPT-DB', 'OPS-BACKUP-01'],
       databaseBoundary: 'temporary isolated SQLite files only; no production database or business data',
