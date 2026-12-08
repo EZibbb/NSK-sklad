@@ -3608,3 +3608,30 @@ Obtain and record the outstanding owner/domain decisions and independent review 
 
 ### Next permitted step
 Obtain and record the outstanding owner/domain decisions, reconcile the Master Specification G10 and implementation-authorization wording through the established owner process, and obtain independent review for the existing W1-P2 package. Then implement only newly authorized P2 scope and produce its dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
+
+
+
+## 5.106. W1-P2 — exact-head CI #1411 completion and current-head reconciliation — 2026-12-08
+
+**Task:** `YCR-W1-P2-EXACT-HEAD-CI-RECONCILIATION-05`  
+**Status:** `BLOCKED` for further implementation/acceptance; exact-head CI verification completed. This entry records the new documentation-only head and its automatic CI. No application code, tests, schema, fixture definitions, or normative requirements changed.
+
+### Exact GitHub state
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- W1-P2 branch `work/w1-p2-acl-data-access-matrix`: `de1877b146b8480bdd55f4c1ec08bb4f0273f225`.
+- PR #36: OPEN / DRAFT / NOT MERGED; base remains the exact `main` SHA above; PR head matches the branch head.
+- CI #1411 / run `48146181153`: **SUCCESS** on exact head `de1877b146b8480bdd55f4c1ec08bb4f0273f225`.
+- The single job, `Typecheck, tests and build`, completed successfully. TypeScript, server tests, browser acceptance, application build, production startup smoke, browser/SPEC-016/AT-127/W1-P1 evidence uploads, and cleanup all succeeded.
+- CI #1411 was inspected read-only. No manual dispatch or rerun was performed.
+- PR #37 remains OPEN / DRAFT / NOT MERGED at `c44240423dc112f21be98222ae8b0f1a68f01c75`; its previously verified CI #1409 remains historical evidence for that exact P3 head. No PR was merged.
+
+### Anti-duplicate and acceptance boundary
+- This entry supersedes the pending-CI statement from the previous continuation check; it does not change the canonical Wave 1 order or the P2 acceptance disposition.
+- W1-P1 bounded scope remains merged and must not be repeated. W1-P2 bounded legacy implementation and implementation-side diff review remain completed as recorded in §§5.97–5.105. No repeat implementation, regression suite, or broad audit was performed here.
+- CI #1411 validates the configured workflow on the exact current P2 head. It does not provide the dedicated criterion-level evidence bundle or independent reviewer disposition for NEXORA-AT-084–095. AC-CR-ACL-001–012 and AT-084–095 are not promoted to PASS.
+- PR #36 has no submitted independent review at this check and remains Draft. No merge was performed.
+- Remaining P2 blockers are unchanged: quote creator/current-assignee/reassignment and release-reason workflow; seller allowlist; field-minimized counterparty domain; revision-bound artifacts; atomic offboarding portfolio reassignment; NS-473 impersonation safe exit/return-grant/re-auth/expiry/replay decision; complete route/field matrix, dedicated evidence, and independent review.
+- The Master Specification records owner approval of normative baseline SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`, while G10 remains IN PROGRESS and §§162, 221 and 309 retain unresolved final-approval / implementation-authorization language. CI success does not resolve this owner-level contradiction or authorize the missing domain behavior.
+
+### Next permitted step
+Obtain and record the outstanding owner/domain decisions, reconcile the Master Specification G10 and implementation-authorization wording through the established owner process, and obtain independent review for the existing W1-P2 package. Then implement only newly authorized P2 scope and produce dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
