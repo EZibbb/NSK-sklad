@@ -239,13 +239,20 @@ export function writeSpec016Evidence(input: {
   assertions: Array<{ name: string; passed: boolean }>;
   result: 'PASS' | 'FAIL' | 'BLOCKED';
   requests?: Array<Record<string, unknown>>;
+  review?: { reviewerId: string; reviewedAt: string; decision: 'ACCEPTED'; reference: string };
 }) {
+  if (input.review && (!input.review.reviewerId.trim() || !Number.isFinite(Date.parse(input.review.reviewedAt)) || input.review.decision !== 'ACCEPTED' || !input.review.reference.trim())) {
+    throw new Error('Invalid SPEC-016 reviewer sign-off metadata');
+  }
   fs.mkdirSync(input.outputDirectory, { recursive: true });
+  const reviewerText = input.review
+    ? `OWNER ACCEPTED — reviewer: ${input.review.reviewerId}; reviewedAt: ${input.review.reviewedAt}; decision: ${input.review.decision}; reference: ${input.review.reference}.\n`
+    : 'NOT_ASSIGNED — automated harness evidence only; owner/reviewer acceptance is pending.\n';
   const files: Record<string, string> = {
     'before-after-db.json': JSON.stringify({ before: input.before, after: input.after }, null, 2),
     'request-response.log': (input.requests || []).map((request) => JSON.stringify(request)).join('\n') + '\n',
     'assertions.json': JSON.stringify(input.assertions, null, 2),
-    'reviewer.txt': 'NOT_ASSIGNED — automated harness evidence only; owner/reviewer acceptance is pending.\n',
+    'reviewer.txt': reviewerText,
   };
   const hashes: Record<string, string> = {};
   Object.entries(files).forEach(([name, content]) => {
@@ -265,7 +272,8 @@ export function writeSpec016Evidence(input: {
     fixtureManifest: input.fixtures,
     fixtureManifestSha256: sha256(JSON.stringify(input.fixtures)),
     evidenceFiles: hashes,
-    reviewerStatus: 'NOT_ASSIGNED',
+    reviewerStatus: input.review ? 'OWNER_ACCEPTED' : 'NOT_ASSIGNED',
+    review: input.review || null,
   };
   const text = JSON.stringify(manifest, null, 2);
   fs.writeFileSync(path.join(input.outputDirectory, 'manifest.json'), text, { encoding: 'utf8', mode: 0o600 });
