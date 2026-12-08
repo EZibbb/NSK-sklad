@@ -1375,7 +1375,7 @@ async function run(): Promise<void> {
   assert.equal(managerBReserveResponse.status, 201);
   const managerBReservation = await managerBReserveResponse.json() as { id: string };
 
-  const managerAStateResponse = await request('/api/state', { token: managerSession.token });
+  const managerAStateResponse = await request('/api/state', { token: aclManagerSession.token });
   const managerAState = await managerAStateResponse.json() as { reservations: Array<{ id: string }> };
   assert.deepEqual(managerAState.reservations.map((item) => item.id), [managerAReservation.id]);
   const managerBStateResponse = await request('/api/state', { token: managerGrantSession.token });
