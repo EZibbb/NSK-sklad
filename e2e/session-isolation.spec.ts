@@ -549,6 +549,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     mocks.releaseMutation();
     await mocks.mutationFinished;
     await mocks.followupSnapshotStarted;
+    mocks.releaseFollowupSnapshot();
     await mocks.followupSnapshotFinished;
 
     await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
