@@ -177,6 +177,17 @@ export function classifyApiTransportError(
   return new ApiTransportError('network');
 }
 
+export class ApiMutationOutcomeUnknownError extends Error {
+  readonly method: string;
+  readonly requestMayHaveBeenProcessed = true;
+
+  constructor(method: string) {
+    super('Не удалось подтвердить результат операции. Обновите данные перед повтором.');
+    this.name = 'ApiMutationOutcomeUnknownError';
+    this.method = method;
+  }
+}
+
 export class StaleSessionRequestError extends Error {
   constructor() {
     super('Запрос относится к завершённой сессии');
@@ -246,6 +257,11 @@ async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${requestToken}`);
   }
 
+  const method = (options.method ?? 'GET').toUpperCase();
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  const signalWasAbortedBeforeDispatch = options.signal?.aborted ?? false;
+  const onlineAtDispatch = typeof navigator === 'undefined' ? true : navigator.onLine;
+
   let response: Response;
   try {
     response = await awaitSessionResult(fetch(url, {
@@ -255,7 +271,10 @@ async function apiRequest<T>(
     }), requestGeneration);
   } catch (error) {
     if (error instanceof StaleSessionRequestError) throw error;
-    throw classifyApiTransportError(error, options.signal);
+    if (isMutation && !signalWasAbortedBeforeDispatch && onlineAtDispatch) {
+      throw new ApiMutationOutcomeUnknownError(method);
+    }
+    throw classifyApiTransportError(error, options.signal, onlineAtDispatch);
   }
   assertSessionGeneration(requestGeneration);
 
@@ -277,6 +296,7 @@ async function apiRequest<T>(
     data = await awaitSessionResult(response.json() as Promise<T>, requestGeneration);
   } catch (error) {
     if (error instanceof StaleSessionRequestError) throw error;
+    if (isMutation) throw new ApiMutationOutcomeUnknownError(method);
     throw classifyApiTransportError(error, options.signal);
   }
   assertSessionGeneration(requestGeneration);
