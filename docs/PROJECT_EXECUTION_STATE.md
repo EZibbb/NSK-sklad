@@ -3512,3 +3512,24 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 - PR #36: OPEN / DRAFT / not merged. No independent review submitted. Keep Draft until CI #1397 completes and evidence/reviewer disposition is addressed.
 - W1-P2: IN_PROGRESS; not DONE_VERIFIED. AC-CR-ACL-001–012 and AT-084–095 remain at their previously recorded partial/blocked/not-verified statuses.
 - Next action: check existing CI #1397 only (do not dispatch a new run); if green, perform the final documentation/head consistency check and prepare the bounded package for independent review. Merge still requires separate explicit owner approval.
+
+
+## 5.102. W1-P2 — CI #1398 completion and PR head consistency — 2026-12-08
+
+**Purpose:** reconcile the stale CI/head references in §5.101 with the final GitHub state after the documentation commit. This is a status/evidence correction only; no source, test, policy, scope, or AC/AT disposition changes.
+
+### Verified GitHub state
+- CI #1397 / run `48081370649`, head `5f7dfe8663d7b2bc6420bfb0e099b28373f2f3d2`: `CANCELLED`. It was superseded by a subsequent push; it is not a failing result and is not the final-head validation.
+- CI #1398 / run `48082574967`, head `76f07aabb08204299b3f244fb7607be71037d93b`: `SUCCESS`.
+- CI #1398 contains one job, `Typecheck, tests and build`; all steps completed successfully: dependency install, Chromium install, TypeScript, server tests, browser acceptance, application build, production startup smoke, four evidence uploads, and cleanup.
+- The successful check-run is attached to exact PR head `76f07aabb08204299b3f244fb7607be71037d93b`; the run's PR association also reports that exact head and base `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- PR #36 remains OPEN / DRAFT / not merged; GitHub reports `mergeable_state=clean`. No submitted PR reviews or inline review comments were present at verification.
+- CI #1398 was inspected read-only. No manual dispatch or rerun was performed.
+
+### Corrected disposition
+- The stale statements in §5.101 that CI #1397 was still in progress and that the previous head was the current head are superseded by this section.
+- Current verified PR head: `76f07aabb08204299b3f244fb7607be71037d93b`.
+- Latest exact-head CI: #1398 / `48082574967` — SUCCESS.
+- CI #1397 / `48081370649` — CANCELLED after superseding push, not a red failure.
+- W1-P2 remains `IN_PROGRESS`; PR #36 remains Draft and unmerged. AC-CR-ACL-001–012 and AT-084–095 retain their existing partial / blocked / not-verified dispositions. CI success does not close cross-domain requirements or establish criterion-level acceptance.
+- Next step: retain the bounded package for independent review and resolve the documented domain/owner blockers through the existing roadmap. Merge still requires separate explicit owner approval.
