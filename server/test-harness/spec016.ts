@@ -189,6 +189,7 @@ export function loadSpec016CurrentSourceFixtures(
       'TR-SELF-APPROVE-01': 'Negative authorization overlay',
       'WH-BLOCK': 'Warehouse row is seeded; active-stock/document archive-blocker overlay is deferred',
     },
+  };
   });
   return seed();
 }
