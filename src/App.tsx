@@ -75,7 +75,9 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<WarehouseStateSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastSequenceRef = useRef(0);
 
   const [currencyMode, setCurrencyMode] = useState<CurrencyMode>('USD');
   const [warehouseFilter, setWarehouseFilter] = useState<WarehouseFilter>('all');
@@ -101,13 +103,20 @@ export default function App() {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+    const id = ++toastSequenceRef.current;
     const generation = getSessionGeneration();
-    setToast(msg);
-    setTimeout(() => {
+    setToast({ id, message: msg });
+    toastTimerRef.current = setTimeout(() => {
       if (isSessionGenerationCurrent(generation)) {
-        setToast((prev) => (prev === msg ? null : prev));
+        setToast((current) => (current?.id === id ? null : current));
       }
+      toastTimerRef.current = null;
     }, 3200);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
   }, []);
 
   const applyAuthenticatedSession = useCallback((session: AuthSessionResponse): number => {
@@ -122,6 +131,8 @@ export default function App() {
     setSnapshot(null);
     setLoading(true);
     setError(null);
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = null;
     setToast(null);
     setActiveSection('catalog');
     setMobileMenuOpen(false);
@@ -158,6 +169,8 @@ export default function App() {
     setAdjustModal(null);
     setEditProductModal(null);
     setAccountModalOpen(false);
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = null;
     setToast(null);
     setError(null);
     setAuthAccounts([]);
@@ -948,7 +961,7 @@ export default function App() {
           role="status"
           className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-medium shadow-lg"
         >
-          {toast}
+          {toast.message}
         </div>
       )}
     </div>
