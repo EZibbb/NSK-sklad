@@ -539,6 +539,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     mocks.releaseDelayed();
     await mocks.delayedFinished;
     await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Данные синхронизированы' })).toBeVisible();
 
     mocks.failNextFollowupSnapshot();
     await page.getByRole('button', { name: 'Резерв', exact: true }).click();
@@ -554,6 +555,8 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Данные могут быть устаревшими' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Операция выполнена, но данные не удалось обновить' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Обновить данные' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Обновить данные' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Данные синхронизированы' })).toBeVisible();
   });
 
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
