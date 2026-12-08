@@ -3466,3 +3466,49 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 - AC-CR-ACL-004–006, 010–012 retain the domain prerequisites recorded in §5.99. AC-CR-ACL-009 remains blocked by owner decision NS-473. AT-084–095 remain `DESIGN_COMPLETE_BLOCKED`.
 - W1-P2 remains `IN_PROGRESS`; no DONE_VERIFIED claim. PR #36 remains Draft and unmerged. Separate explicit owner approval is still required for merge.
 - Next action: final review of the complete PR diff and bounded evidence/disposition pass. Keep absent quote, seller, counterparty and document routes fail-closed; do not broaden the package by inventing missing domain policy.
+
+
+## 5.101. W1-P2 — integrated PR #36 diff review and bounded evidence index — 2026-12-08
+
+**Review result:** bounded legacy ACL implementation is internally consistent with the approved deny-by-default rules in Master Specification §12 and SPEC-004 v0.3 for the touched current-source routes. No merge or policy expansion is performed. W1-P2 remains `IN_PROGRESS`.
+
+### Final PR diff inventory
+- PR #36 head: `5f7dfe8663d7b2bc6420bfb0e099b28373f2f3d2`; base main: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- Compare: 36 commits ahead, 0 behind; 11 changed files; no unexpected paths.
+- Files: `server/db.ts`, `server/store.ts`, `server/store.test.ts`, `server.ts`, `server/auth.integration.test.ts`, `shared/types.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `e2e/session-isolation.spec.ts`, `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md`, `docs/PROJECT_EXECUTION_STATE.md`.
+- No submitted PR reviews or inline review threads exist. This is an implementation-side review, not independent reviewer approval.
+
+### Code-to-test evidence index
+| Boundary | Implementation reference | Regression reference / assertion |
+|---|---|---|
+| Stable creator attribution and unique-only historical backfill | `server/db.ts:1003–1080`, migration `0013_resource_creator_membership_attribution` | `server/store.test.ts:160–307`; migration/tenant integrity, creator ownership, ambiguous ownership remains unassigned |
+| Manager owner-scoped legacy snapshot, redacted catalogue, restricted FX and warehouse directory | `server/store.ts:2152–2205`; `server.ts:843–873`, `server.ts:1275+` | `server/store.test.ts:160–307`; `server/auth.integration.test.ts:1125–1150` plus state checks around 950–975 |
+| Manager standalone reservation fail-closed and no side effects | `shared/types.ts` Manager capability; `server.ts:1113+` permission-gated command | `server/store.test.ts:160–260`; `server/auth.integration.test.ts:1390–1475`; denied stock writes also compared before/after at 1500–1540 |
+| Manager ledger actor scope, field redaction and no hidden-field search side channel | `server.ts:979–1040`; `server/store.ts:2877–2995` | `server/store.test.ts:230–307`; `server/auth.integration.test.ts:1435–1480` |
+| Warehousekeeper assigned-warehouse physical fulfilment and operational ledger projection | `server/store.ts:3008+`; `server.ts` reservation/ledger routes | `server/store.test.ts:309+`; `server/auth.integration.test.ts:980–1125`, including denied unassigned warehouse, minimized DTO, search/count, and no-write checks |
+| Manager browser projection after role/session switch | `src/App.tsx:668–669`; `src/components/CatalogView.tsx:46–47` | `e2e/session-isolation.spec.ts:422–465`, verifies no FX, CSV, price, stock/transit/reserve controls after switch |
+
+### Evidence artifacts and validation boundary
+- Exact code head `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`: CI #1396 / run `48080742333` SUCCESS. It includes TypeScript, server tests, browser acceptance (19 passed), build, production-start smoke and all evidence upload/cleanup steps.
+- CI #1396 browser/session artifact ID `16175988276`, 240215 bytes, SHA-256 `b84c466615d47425bc237f3e06641e9c021aea0dc4a457596cc0750a11787511`.
+- CI #1396 SPEC-016 harness artifact ID `16177795527`, 7122 bytes, SHA-256 `3a24fe1781275a843d14be0d22f5307052738cd0219fa06176d6356a657b326a`.
+- CI #1396 AT-127 artifact ID `16177156575`, 7218 bytes, SHA-256 `dda5f920fb536e9a7e2d96bc62523ee8071bb88dc5480ef077fc45e35b47c8ca`.
+- CI #1396 W1-P1 runtime/migration artifact ID `16177546834`, 3807 bytes, SHA-256 `9851d388cfe1b760ebc4e0f31e639dd3b50a178d775a0f3079113a26eb986f6c`.
+- Documentation/matrix head `5f7dfe8663d7b2bc6420bfb0e099b28373f2f3d2` triggers CI #1397 / run `48081370649`. At review time GitHub reports `in_progress`; Chromium installation is still running and TypeScript/server/browser/build steps have not started. It is not evidence yet. No manual dispatch/re-run.
+- The standard artifacts above are workflow evidence only. They are not dedicated AT-084–095 criterion artifacts and do not promote AC/AT statuses. The code-to-test index above is the bounded legacy slice evidence map; a complete criterion-level manifest/request-response/before-after/reviewer bundle remains outstanding for AT-084–095.
+
+### Review findings and residual boundaries
+- No direct evidence found in this diff of cross-tenant client-controlled scope: the touched routes use authenticated tenant/store context; the tests attempt tenant/warehouse query overrides and assert they do not widen the Warehousekeeper projection.
+- Manager product and ledger projections are restricted before serialization; Manager ledger search predicates are restricted to SKU, preventing count inference from redacted details/impersonation metadata.
+- Manager standalone reservation create/release is denied at the capability/store boundary until quote/current-assignee workflow exists; no legacy global fallback is introduced.
+- Warehousekeeper physical fulfilment is restricted by active membership and current warehouse grant; operational ledger is assigned-warehouse/action allowlisted and field-minimized.
+- This review does not certify untouched endpoints, full export/download ACL, full quote/seller/counterparty/document domains, impersonation exit or offboarding portfolio reassignment. Those remain the explicit cross-domain gaps in §5.99–5.100.
+- No new source-code defect was identified in the bounded paths reviewed. No source code or test assertion was weakened during this review.
+
+### Disposition
+- Bounded implementation-side diff review: COMPLETE.
+- Exact code head CI #1396: SUCCESS.
+- Documentation/matrix head CI #1397: IN_PROGRESS at time of record; must be checked before PR lifecycle transition.
+- PR #36: OPEN / DRAFT / not merged. No independent review submitted. Keep Draft until CI #1397 completes and evidence/reviewer disposition is addressed.
+- W1-P2: IN_PROGRESS; not DONE_VERIFIED. AC-CR-ACL-001–012 and AT-084–095 remain at their previously recorded partial/blocked/not-verified statuses.
+- Next action: check existing CI #1397 only (do not dispatch a new run); if green, perform the final documentation/head consistency check and prepare the bounded package for independent review. Merge still requires separate explicit owner approval.
