@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -184,8 +185,8 @@ export function snapshotSqliteDatabase(db: SqliteDb): DatabaseSnapshot {
 }
 
 export function hashFixtureFile(filePath: string): { byteLength: number; sha256: string } {
-  const bytes = fs.readFileSync(filePath);
-  return { byteLength: bytes.byteLength, sha256: sha256(bytes) };
+  const loaded = loadFixtureFile(path.dirname(path.resolve(filePath)), path.basename(filePath));
+  return { byteLength: loaded.byteLength, sha256: loaded.sha256 };
 }
 
 export function writeSpec016Evidence(input: {
@@ -200,11 +201,12 @@ export function writeSpec016Evidence(input: {
   after: DatabaseSnapshot;
   assertions: Array<{ name: string; passed: boolean }>;
   result: 'PASS' | 'FAIL' | 'BLOCKED';
+  requests?: Array<Record<string, unknown>>;
 }) {
   fs.mkdirSync(input.outputDirectory, { recursive: true });
   const files: Record<string, string> = {
     'before-after-db.json': JSON.stringify({ before: input.before, after: input.after }, null, 2),
-    'request-response.log': 'No HTTP requests in this harness smoke test; this is not NEXORA-AT-127 execution.\\n',
+    'request-response.log': (input.requests || []).map((request) => JSON.stringify(request)).join('\n') + '\n',
     'assertions.json': JSON.stringify(input.assertions, null, 2),
     'reviewer.txt': 'NOT_ASSIGNED — automated harness evidence only; owner/reviewer acceptance is pending.\\n',
   };
@@ -232,4 +234,44 @@ export function writeSpec016Evidence(input: {
   fs.writeFileSync(path.join(input.outputDirectory, 'manifest.json'), text, { encoding: 'utf8', mode: 0o600 });
   hashes['manifest.json'] = sha256(text);
   return { directory: input.outputDirectory, artifactHashes: hashes };
+}
+
+export function openIndependentSpec016Connection(dbPath: string): SqliteDb {
+  const db = new Database(dbPath);
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
+  if ((db.pragma('foreign_keys', { simple: true }) as number) !== 1) {
+    db.close();
+    throw new Error('Independent SQLite connection did not enable foreign keys');
+  }
+  return db;
+}
+
+export function createAsyncBarrier(parties: number) {
+  if (!Number.isInteger(parties) || parties < 1) throw new Error('Barrier parties must be a positive integer');
+  let arrivals = 0;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return {
+    wait: async () => {
+      arrivals += 1;
+      if (arrivals > parties) throw new Error('Barrier received more arrivals than configured');
+      if (arrivals === parties) release();
+      await gate;
+    },
+    get arrived() { return arrivals; },
+  };
+}
+
+export function loadFixtureFile(rootDirectory: string, relativePath: string): { bytes: Buffer; byteLength: number; sha256: string } {
+  const root = path.resolve(rootDirectory);
+  const target = path.resolve(root, relativePath);
+  const relative = path.relative(root, target);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error('Fixture file path must stay inside its declared root');
+  }
+  const stat = fs.lstatSync(target);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Fixture must be a regular non-symlink file');
+  const bytes = fs.readFileSync(target);
+  return { bytes, byteLength: bytes.byteLength, sha256: sha256(bytes) };
 }

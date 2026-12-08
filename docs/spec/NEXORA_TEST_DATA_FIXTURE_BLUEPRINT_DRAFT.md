@@ -227,12 +227,12 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 ## 6. Required reusable harness capabilities (existing ad hoc support is not sufficient)
 
 - Reusable temporary database lifecycle per test/scenario, migration manifest/checksum capture, required pragma assertions and guaranteed cleanup (temporary DBs and HTTP server processes already exist in individual tests, but no shared SPEC-016 lifecycle helper exists).
-- Fixed clock with advance-to/advance-by controls and fixture-provided stable IDs (not yet available as shared harness services).
+- Fixed clock with advance-to/advance-by controls and fixture-provided stable IDs (implemented in the current-source harness).
 - Explicit fixture loader with dependency validation and named scenario overlays.
-- Independent DB connection factory and reusable concurrency barrier (one setup-race test exists; a general-purpose harness does not).
+- Independent DB connection factory and reusable concurrency barrier (implemented and smoke-tested; domain race scenarios remain separate acceptance work).
 - Transaction fault-injection hooks at named write boundaries, guarded so they cannot be enabled in production.
-- HTTP test client with isolated cookie jar and origin/header controls (existing HTTP integration helpers are test-specific and need reusable extraction).
-- File fixture loader and SHA-256 manifest.
+- HTTP test client with isolated cookie jar, same-origin enforcement, origin/header controls and secret-safe request/response records (implemented and smoke-tested).
+- Root-confined non-symlink file fixture loader and SHA-256/byte-length metadata (implemented and smoke-tested).
 - Decimal reference oracle independent of production calculation code; policy-dependent outputs remain blocked until owner decisions are approved.
 - Snapshot/assertion helpers for rows, stock buckets, documents, ledger and audit, with sensitive values redacted or one-way hashed.
 - Evidence collector that records test/criterion IDs, build SHA, migration checksums, environment, command, stdout/stderr, DB snapshots, sanitized request/response data, artifact hashes and reviewer status.
@@ -339,3 +339,8 @@ The first implementation slice will support current-source identity, warehouse, 
 ### 10.1 First current-source harness slice
 
 The first implementation slice provides reusable isolated SQLite creation and cleanup, ordered migration evidence with SHA-256 checksums derived from the migration definitions, foreign-key/integrity assertions, fixed fixture clock and stable ID generator, deterministic synthetic current-source fixture loading, secret-safe full-table snapshots, fixture-file hashing and an evidence writer for manifest, before/after database state, request/response log, assertions and reviewer status. It deliberately does not implement target-only commercial/import/document entities or unresolved finance policy. Its smoke test is not a NEXORA-AT-127 acceptance run.
+
+
+### 10.2 HTTP, independent connection and file fixture harness slice
+
+The second implementation slice adds a reusable HTTP client with an isolated cookie jar, same-origin restriction, configurable Origin/Referer/Fetch Metadata, and sanitized request/response records containing body hashes rather than credentials or raw payloads. It also adds an independent SQLite connection factory, a reusable async barrier, and a root-confined regular-file fixture loader with byte length and SHA-256. These helpers are infrastructure-tested against synthetic local resources only; they do not constitute NEXORA-AT-127 acceptance evidence.

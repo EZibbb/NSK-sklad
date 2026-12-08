@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createServer } from 'node:http';
+import { createHttpTestClient } from './test-harness/http.ts';
 import {
+  createAsyncBarrier,
   createFixedClock,
   createIsolatedSpec016Database,
   createStableIdGenerator,
   loadSpec016CurrentSourceFixtures,
+  loadFixtureFile,
+  openIndependentSpec016Connection,
   hashFixtureFile,
   snapshotSqliteDatabase,
   writeSpec016Evidence,
@@ -18,6 +23,7 @@ try {
   const fixtures = loadSpec016CurrentSourceFixtures(isolated.db, clock);
   const before = snapshotSqliteDatabase(isolated.db);
   const assertions: Array<{ name: string; passed: boolean }> = [];
+const requestRecords: Array<Record<string, unknown>> = [];
   function check(name: string, assertion: () => void): void {
     assertion();
     assertions.push({ name, passed: true });
@@ -59,10 +65,80 @@ try {
   check('fixture-file hashing records byte length and SHA-256', () => {
     const fixturePath = path.join(isolated.directory, 'synthetic-fixture.txt');
     fs.writeFileSync(fixturePath, 'synthetic-only-fixture');
+    const loaded = loadFixtureFile(isolated.directory, 'synthetic-fixture.txt');
     const result = hashFixtureFile(fixturePath);
-    assert.equal(result.byteLength, Buffer.byteLength('synthetic-only-fixture'));
+    assert.equal(loaded.byteLength, Buffer.byteLength('synthetic-only-fixture'));
+    assert.equal(loaded.bytes.toString('utf8'), 'synthetic-only-fixture');
+    assert.equal(result.byteLength, loaded.byteLength);
+    assert.equal(result.sha256, loaded.sha256);
     assert.match(result.sha256, /^[a-f0-9]{64}$/);
   });
+  check('independent database connections and concurrency barrier are reusable', async () => {
+    const peer = openIndependentSpec016Connection(isolated.dbPath);
+    try {
+      assert.equal(peer.pragma('foreign_keys', { simple: true }), 1);
+      assert.equal((peer.prepare("SELECT COUNT(*) AS count FROM tenants").get() as { count: number }).count, 3);
+    } finally {
+      peer.close();
+    }
+    const barrier = createAsyncBarrier(2);
+    let bothReleased = false;
+    await Promise.all([
+      (async () => { await barrier.wait(); assert.equal(barrier.arrived, 2); })(),
+      (async () => { await barrier.wait(); assert.equal(barrier.arrived, 2); bothReleased = true; })(),
+    ]);
+    assert.equal(bothReleased, true);
+  });
+  const httpServer = createServer((request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    if (request.url === '/set-cookie') {
+      response.setHeader('Set-Cookie', 'spec016-session=synthetic-cookie-value; HttpOnly; SameSite=Lax');
+      response.setHeader('X-Request-Id', 'spec016-http-001');
+      response.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    response.setHeader('X-Request-Id', 'spec016-http-002');
+    response.end(JSON.stringify({
+      cookie: request.headers.cookie || '',
+      origin: request.headers.origin || '',
+      referer: request.headers.referer || '',
+      fetchSite: request.headers['sec-fetch-site'] || '',
+    }));
+  });
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const address = httpServer.address();
+    if (!address || typeof address === 'string') throw new Error('Unable to bind local HTTP test server');
+    const client = createHttpTestClient('http://127.0.0.1:' + address.port);
+    const setCookie = await client.request('/set-cookie', {
+      headers: { Authorization: 'Bearer synthetic-secret-value' },
+    });
+    assert.equal(setCookie.response.status, 200);
+    const echo = await client.request('/echo', {
+      method: 'POST',
+      origin: 'https://test.invalid',
+      referer: 'https://test.invalid/form',
+      fetchSite: 'same-origin',
+      fetchMode: 'cors',
+      fetchDest: 'empty',
+      body: { password: 'synthetic-secret-value' },
+    });
+    const echoBody = echo.body as { cookie: string; origin: string; referer: string; fetchSite: string };
+    assert.equal(echoBody.cookie, 'spec016-session=synthetic-cookie-value');
+    assert.equal(echoBody.origin, 'https://test.invalid');
+    assert.equal(echoBody.referer, 'https://test.invalid/form');
+    assert.equal(echoBody.fetchSite, 'same-origin');
+    assert.equal(client.getRecords().length, 2);
+    assert.ok(!JSON.stringify(client.getRecords()).includes('synthetic-secret-value'));
+    assert.ok(!JSON.stringify(client.getRecords()).includes('synthetic-cookie-value'));
+    requestRecords.push(...client.getRecords());
+    assertions.push({ name: 'reusable HTTP client isolates cookies, controls request metadata and redacts secrets', passed: true });
+  } finally {
+    await new Promise<void>((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve()));
+  }
   check('read-only operations leave the full database snapshot unchanged', () => {
     isolated.db.prepare("SELECT COUNT(*) AS count FROM products WHERE tenant_id = 'tenant-a'").get();
     isolated.db.prepare("SELECT COUNT(*) AS count FROM ledger WHERE tenant_id = 'tenant-a'").get();
