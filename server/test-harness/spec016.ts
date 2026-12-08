@@ -245,7 +245,7 @@ export function writeSpec016Evidence(input: {
     'before-after-db.json': JSON.stringify({ before: input.before, after: input.after }, null, 2),
     'request-response.log': (input.requests || []).map((request) => JSON.stringify(request)).join('\n') + '\n',
     'assertions.json': JSON.stringify(input.assertions, null, 2),
-    'reviewer.txt': 'NOT_ASSIGNED — automated harness evidence only; owner/reviewer acceptance is pending.\\n',
+    'reviewer.txt': 'NOT_ASSIGNED — automated harness evidence only; owner/reviewer acceptance is pending.\n',
   };
   const hashes: Record<string, string> = {};
   Object.entries(files).forEach(([name, content]) => {
