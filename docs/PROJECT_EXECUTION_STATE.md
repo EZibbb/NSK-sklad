@@ -3263,3 +3263,38 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 - **Правило выполнения:** единый крупный функциональный пакет и один интегрированный PR, если зависимости и риск позволяют; AT — внутренний checklist/evidence, не отдельные пользовательские согласования. Разделять пакет только при установленной технической причине.
 - **Out of scope:** ослабление Master Specification, production deployment/data, изменение утверждённой role/permission policy без решения владельца, и merge без отдельного разрешения владельца.
 - **Статус:** `IN_PROGRESS` — подготовка и реализация W1-P2 начинается после этой фиксации.
+
+
+## 5.104. W1-P3 — snapshot freshness and mutation/refresh separation — 2026-12-08
+
+**Task:** `W1-P3-CLIENT-FRESHNESS-01`  
+**Package:** W1-P3 API COMMANDS + CLIENT SYNCHRONIZATION  
+**Bounded scope:** AC-CR-SYNC-001–002 / NEXORA-AT-120–121.  
+**Status:** IN_PROGRESS — implementation and regression scenario committed; exact-head CI and full verification pending.
+
+### Anti-duplicate and dependency check
+- Canonical Wave 1 crosswalk §5.92 groups SYNC-001–013 plus SYNC-013 bootstrap into one W1-P3 package. Existing bounded evidence for AT-122, AT-127, AT-129 and AT-130 is retained and is not repeated.
+- P2 PR #36 remains OPEN / DRAFT / unmerged. This P3 client freshness slice does not modify authorization policy, server ACL, schema or domain mutation semantics; it is isolated to client snapshot lifecycle and a browser regression. Full P2 ACL acceptance remains dependency-blocked as recorded in §§5.99–5.103.
+- Main baseline: `e78c0ac8af7f92cc30b51112e89553915b673883`. No existing branch named `work/w1-p3-client-freshness` existed when created.
+
+### Implemented
+1. `src/App.tsx` now records snapshot freshness as `fresh/loading/stale/error` and stores `lastSuccessfulSyncAt` after a successful snapshot read.
+2. A failed refresh preserves the last known snapshot, marks it stale, exposes the safe error and last successful timestamp, and offers an explicit refresh action.
+3. Mutation success is no longer conflated with the subsequent snapshot refresh. If the mutation succeeded but its follow-up GET fails, the caller still completes its success path; the UI separately marks the displayed snapshot stale. This prevents a successful mutation from being presented as failed or inviting an accidental duplicate submit.
+4. `e2e/session-isolation.spec.ts` adds a controlled browser scenario: reservation POST succeeds, follow-up state GET returns synthetic 503, the prior snapshot remains visible and stale, the mutation success notification remains, and a manual refresh restores the fresh state.
+
+### Validation boundary
+- Post-write GitHub fetch verified the changed App and E2E files and the expected freshness, stale-preservation, mutation-success and recovery assertions.
+- No local test/build execution is claimed. Exact-head CI has not yet been observed for this branch.
+- AC-CR-SYNC-001–002 remain `NOT_VERIFIED`; AT-120–121 remain `DESIGN_COMPLETE_BLOCKED` until exact acceptance evidence and reviewer disposition exist. This bounded regression is not a full AT pass.
+- No server API, DB schema, operationId/idempotency, expectedVersion, ACL, security policy or production configuration changed.
+
+### Git
+- Branch: `work/w1-p3-client-freshness`.
+- App commit: `39c3e817b53d504b6475a7cc743a7b2ce10d3e32`; final App correction commit: `d2d81cf40019eada00cb90f65a54ff74c409db24`.
+- E2E commits: `3e0ca3f8d4676b07d4581965745c7e8da01cd185`, `1438511e77a230fc68503d6b2f0a31d0ab81f732`, `65d0c7d2bacd5ae0c63803cb4256cabf8e8505b0`, `ee5ee38134bc27c5c73034db0c22de8896a4b3ee`.
+- App blob SHA: `95c14a18a4312cbffd4c18bdd0356560cbef1c09`; E2E blob SHA: `078bda2d68117e5de92e82e80b437fe2579f6918`.
+- Current branch HEAD at journal entry: `ee5ee38134bc27c5c73034db0c22de8896a4b3ee`.
+
+### Next step
+Open/retain a Draft PR for this isolated P3 slice, inspect only its automatically-created CI run on the exact PR head, correct any failures without weakening assertions, then update this section with exact CI/job results and final HEAD. Do not merge. Continue the remaining P3 crosswalk only after this bounded slice is verified.
