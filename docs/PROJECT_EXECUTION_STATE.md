@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Последний рабочий пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130`; PR #34 CLOSED / MERGED, merge commit `ce196513e43e4843d8fdc8acff0663c823e0b331`; post-merge CI #1348 SUCCESS на точном merge commit. Рабочая ветка больше не является активной. PR #33 и #34 объединены отдельно с явным разрешением владельца.  
+**Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130`; PR #34 CLOSED / MERGED, merge commit `ce196513e43e4843d8fdc8acff0663c823e0b331`; post-merge CI #1348 SUCCESS. **Текущая задача:** W1-CONSOLIDATION-01 — закрепить пакетную модель и свести остаток Wave 1 в крупные функциональные пакеты; кодовые изменения пока не начаты.  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -12,7 +12,7 @@
 ## 1. Текущее положение
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
-- **Текущая Wave:** Wave 1.
+- **Текущая Wave:** Wave 1. Активная задача `W1-CONSOLIDATION-01` — консолидация оставшихся требований в крупные пакеты; AT больше не являются самостоятельной единицей планирования.
 - **Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130` — DONE_VERIFIED только в границах owner-approved bounded package §5.89; PR #34 объединён, post-merge CI #1348 SUCCESS на точном merge commit. Предыдущие bounded пакеты `W1-MODAL-ACCESSIBILITY-AT129`, `W1-SYNC-AUX-RESOURCE-STATES-01`, `W1-API-ERROR-CONTRACT-01` и `W1-SNAPSHOT-REQUEST-ORDER-01` закрыты только в своих scope. `AC-CR-SYNC-011` остаётся NOT_VERIFIED; SPEC-015 AT-130 row остаётся READY, не PASS. Следующий кандидат после read-only сверки — AC-CR-SYNC-012 / NEXORA-AT-131; он остаётся PLANNED/BLOCKED для реализации до отдельного bounded scope, fixture readiness и owner approval (§5.90).
 - **Статус:** W1-MODAL-ACCESSIBILITY-AT129 = DONE_VERIFIED строго для bounded §5.86; PR #33 merged; post-merge CI #1340 SUCCESS; W1-SYNC-AUX-RESOURCE-STATES-01 = DONE_VERIFIED (bounded §5.48 package; PR #32 squash merged; post-merge CI #1333 SUCCESS on exact main merge commit); W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17). Последние bounded пакеты W1-API-ERROR-CONTRACT-01 (PR #31) и W1-SYNC-AUX-RESOURCE-STATES-01 (PR #32) = DONE_VERIFIED; PR #32 merged. Bounded `AC-CR-SYNC-010` / `NEXORA-AT-129` shared ModalShell keyboard lifecycle merged in PR #33; post-merge CI #1340 SUCCESS; full AC remains NOT_VERIFIED. `AC-CR-SYNC-003` / `NEXORA-AT-122` remains closed only for bounded snapshot-read scope §5.36–5.40; full AC remains NOT_VERIFIED.
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
@@ -3033,3 +3033,54 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Блокирующее ограничение fixtures: SPEC-016 v0.2 прямо запрещает фабриковать target-only коммерческие и расширенные складские сущности как persisted current-source records. Между тем общий SPEC-015 row AT-131 ссылается на F-COMMERCIAL, F-STOCK, F-TRANSFER и F-RESERVATION и требует Browser E2E + HTTP integration. До реализации необходимо определить точные current-source сценарии/экраны, проверить каждую сущность/поле по реальной схеме и отделить `NOT_APPLICABLE_TO_CURRENT_BASELINE` от target acceptance. Нельзя молча урезать нормативный AC или подменять отсутствующие сущности mock-данными в DB acceptance.
 - Вывод: `NEXORA-AT-131` выбран как следующий кандидат для подготовки bounded package, но **не готов к реализации** в текущем общем виде. Предварительный допустимый путь — сначала составить адресный crosswalk существующих экранов и already-covered AT-127 assertions, затем предложить отдельный owner-approved bounded slice с конкретными файлами, положительными/отрицательными сценариями, fixture boundary и Definition of Done. Full AC-CR-SYNC-012 остаётся `NOT_VERIFIED`; AT-131 остаётся `DESIGN_COMPLETE_BLOCKED`. Ни код, ни SPEC-015, ни SPEC-016 не изменялись.
 - Следующий разрешённый шаг: подготовить read-only crosswalk и предложение точного bounded scope для AT-131; запросить отдельное подтверждение владельца до любых изменений тестов, SPEC-015 или кода. Не переходить к AT-132 и не объявлять Wave 1/MVP завершёнными.
+
+
+## 5.91. Переход на крупные функциональные пакеты и консолидация Wave 1 — 2026-12-08
+
+**Task:** `W1-CONSOLIDATION-01`  
+**Статус:** IN_PROGRESS — регламент обновлён; единый read-only crosswalk и итоговая группировка Wave 1 выполняются.
+
+### Решение владельца и изменение процесса
+
+- Владелец явно поручил закрепить укрупнённое планирование и продолжить работу, отдельно указав не отходить от утверждённого плана и сократить количество промежуточных согласований.
+- В `docs/PROJECT_WORK_PROTOCOL.md` добавлен раздел 4.1 «Крупные функциональные пакеты — обязательная единица планирования». Commit `3b7ecd0525fa24af350067058d8378a95f090d09`; blob SHA `b40bd78a91cb73b6fde7727e8fee282ee220b3e6`.
+- Новое правило: связанные AC/AT/fixtures/код/доказательства объединяются в один пакет, если у них общие границы и DoD. Внутренние исправления и проверки не требуют отдельного цикла согласования. Не объединять несвязанные требования, не повторять закрытые bounded-пакеты и не ослаблять критерии.
+- Владелец не должен подтверждать каждый внутренний шаг. Исполнитель самостоятельно ведёт безопасную последовательность в утверждённом scope; отдельное решение запрашивается только при изменении требований/scope, существенном миграционном или необратимом риске, production/real data/deployment, секретах, незакрытых security/legal/operations decisions и merge PR.
+
+### Основание и сохранение исходного плана
+
+- Канонический Wave 1 scope не меняется: AC-CR-ACL-001–012; AC-CR-SEC-001–010; AC-CR-SYNC-001–013; AC-CR-AUDIT-001–003; prerequisites AC-CR-OPS-006, OPS-008, OPS-011. См. unified roadmap Wave 1 и Master Specification §§5, 7, 8, 12, 13, 16, 17.
+- Существующая декомпозиция W1-A…W1-F из §5.2 сохраняется. Это шесть workstreams, а не обещание шести PR и не новые Wave/AC. W1-A foundation и уже закрытые bounded пакеты учитываются как существующие результаты; повторная реализация допускается только при найденном конкретном gap.
+- Предварительная укрупнённая группировка:
+  1. **W1-A — Identity / tenant / ownership foundation + shared runtime prerequisites.** Сверить остаточные AC и prerequisites OPS-006/008/011; сохранить DONE_VERIFIED для уже закрытых W1-ID-FOUNDATION-01 и W1-TENANT-DATA-01 только в их bounded scope.
+  2. **W1-B — End-to-end ACL enforcement.** Объединить оставшуюся проверку AC-ACL-001–012 в единую role × action × field × tenant × ownership × warehouse matrix, включая list/detail/search/count/facets/export/download и direct API. Не дублировать уже закрытые warehouse-grants, projections, CSV export и FX-history slices.
+  3. **W1-C — API / command guarantees.** Единый пакет для недостающих общих command guarantees: strict schema, operationId/payload hash, durable idempotency, expectedVersion/If-Match, conflict/reconciliation, request/error contract. Увязать с соответствующими SYNC AC и доменными мутациями, не переносить stock-domain реализацию из Wave 3 без нужды.
+  4. **W1-D — Audit attribution / integrity / retention / export.** Свести AC-AUDIT-001–003 и связанные actor-attribution assertions; tamper-evidence и retention остаются gated соответствующими NS-025/NS-048 decisions.
+  5. **W1-E — Security / sessions / impersonation / offboarding.** Свести AC-SEC-001–010 и связанные ACL session/impersonation/offboarding требования; transport/CSRF и impersonation-return не додумывать при открытых NS-233/NS-473.
+  6. **W1-F — Client synchronization / browser lifecycle / bootstrap.** Свести оставшиеся AC-SYNC-001–013 в единый crosswalk с разделением server-command и client-state ответственности; учесть AT-131 и AT-146 как внутренние test work items, не отдельные пользовательские этапы. Не повторять уже доказанные bounded AT-122/127/129/130 сценарии.
+- Указанная группировка предварительная до завершения crosswalk. Если точные AC или зависимости требуют раздельных release gates, внутри workstream допустимы отдельные пакеты; количество PR заранее не фиксируется. Это не меняет порядок Wave 0 → Wave 1 → последующие Wave и не закрывает ни один AC автоматически.
+
+### Единый Definition of Done для крупного пакета
+
+1. Все включённые AC-ID и их положительные/отрицательные условия перечислены; out-of-scope и target-only fixture boundaries указаны явно.
+2. Существующие закрытые bounded-пакеты и тесты учтены; дублирующие assertions исключены без потери нормативного покрытия.
+3. Реализация и enforcement выполнены на требуемом серверном/DB/browser слое; hidden UI controls не считаются ACL enforcement.
+4. Все относящиеся тесты пройдены; CI зелёный на точном итоговом commit; нет ослабления тестов или требований.
+5. Сохранены evidence artifacts, SHA, reviewer/owner disposition где требуется; обновлены SPEC-015/AC statuses только при наличии полного доказательства.
+6. Пакет и его остаточные риски записаны в этом журнале; AC/Wave не объявляются закрытыми сверх реально доказанного scope.
+
+### Текущая последовательность
+
+1. Завершить один read-only crosswalk по всему Wave 1: все AC → SPEC-015 AT → SPEC-016 fixture → существующие merged commits/tests → зависимости/внешние решения → остающийся gap.
+2. Сформировать финальную очередь крупных пакетов и выбрать первый по критическому пути, а не по номеру следующего AT.
+3. После фиксации очереди вести один основной пакет за раз; внутренние тесты/исправления/CI retries выполнять в рамках него без повторных запросов владельцу.
+4. Merge PR по-прежнему требует отдельного явного разрешения. Production/deployment/Vercel и реальные данные не входят в эту работу.
+
+### Проверки и ограничения
+
+- Перед изменением прочитаны текущие версии обязательного регламента, журнала, Master Specification, roadmap, SPEC-002, SPEC-015, SPEC-016 и audit baseline CSV. Источники не заменяются этим планом.
+- Read-only сверка подтвердила, что AT-131 не является отдельной самостоятельной целью и не последним пунктом Wave 1; в SPEC-015 также есть AT-132–146 и связанные AC. Но общее число будущих PR/пакетов не вычисляется простым подсчётом AT.
+- Никакой код, миграции, тесты, SPEC-002, SPEC-015 или SPEC-016 этим изменением не затрагивались. Ни один AC не повышен в статусе. Wave 1 и MVP остаются незавершёнными.
+- Протокол commit `3b7ecd0525fa24af350067058d8378a95f090d09` автоматически инициировал обычный CI push; ручной dispatch/re-run не выполнялся. Результат CI будет записан после проверки существующего запуска.
+
+**Следующий разрешённый шаг:** закончить read-only crosswalk Wave 1 и закрепить итоговую очередь пакетов в этом журнале; после этого сразу начать первый безопасный пакет по плану без согласования каждого внутреннего действия.
