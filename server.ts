@@ -847,7 +847,7 @@ async function startServer(): Promise<void> {
       return;
     }
     await warehouseStore.syncFxRate(false);
-    const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam);
+    const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam, req.auth!.membershipId);
     res.json(snapshot);
   });
 
@@ -1020,6 +1020,7 @@ async function startServer(): Promise<void> {
         dateTo,
         search,
         includeImpersonatedBy: isAdmin,
+        visibility: isAdmin ? undefined : { actorMembershipId: req.auth!.membershipId },
       }),
     );
   });

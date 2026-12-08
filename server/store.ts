@@ -2144,15 +2144,25 @@ export class WarehouseStore {
 
   // --- Снимки и справочники ---
 
-  getSnapshot(includeTeamMembers = true): WarehouseStateSnapshot {
+  getSnapshot(includeTeamMembers = true, viewerMembershipId?: string): WarehouseStateSnapshot {
+    const transferRows = includeTeamMembers
+      ? this.db.prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
+        .all(this.tenantId) as TransferRow[]
+      : viewerMembershipId
+        ? this.db.prepare('SELECT * FROM transfers WHERE tenant_id = ? AND creator_membership_id = ? ORDER BY rowid DESC')
+          .all(this.tenantId, viewerMembershipId) as TransferRow[]
+        : [];
+    const reservationRows = includeTeamMembers
+      ? this.db.prepare('SELECT * FROM reservations WHERE tenant_id = ? ORDER BY rowid DESC')
+        .all(this.tenantId) as ReservationRow[]
+      : viewerMembershipId
+        ? this.db.prepare('SELECT * FROM reservations WHERE tenant_id = ? AND creator_membership_id = ? ORDER BY rowid DESC')
+          .all(this.tenantId, viewerMembershipId) as ReservationRow[]
+        : [];
     return {
       products: this.assembleProducts(),
-      transfers: (this.db
-        .prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
-        .all(this.tenantId) as TransferRow[]).map(rowToTransfer),
-      reservations: (this.db
-        .prepare('SELECT * FROM reservations WHERE tenant_id = ? ORDER BY rowid DESC')
-        .all(this.tenantId) as ReservationRow[]).map(rowToReservation),
+      transfers: transferRows.map(rowToTransfer),
+      reservations: reservationRows.map(rowToReservation),
       ledgerCount: (
         this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }
       ).c,
@@ -2840,9 +2850,15 @@ export class WarehouseStore {
     dateFrom?: string;
     dateTo?: string;
     search?: string;
+    visibility?: { actorMembershipId?: string };
   }): { whereSql: string; sqlParams: unknown[] } {
     const where: string[] = ['tenant_id = ?'];
     const sqlParams: unknown[] = [this.tenantId];
+
+    if (params.visibility?.actorMembershipId) {
+      where.push('actor_id = ?');
+      sqlParams.push(params.visibility.actorMembershipId);
+    }
 
     if (params.group && params.group !== 'all') {
       const groupActions = LEDGER_ACTION_GROUPS[params.group];
@@ -2917,6 +2933,7 @@ export class WarehouseStore {
     dateTo?: string;
     search?: string;
     includeImpersonatedBy?: boolean;
+    visibility?: { actorMembershipId?: string };
   }): PaginatedResult<LedgerEntry> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
@@ -3071,10 +3088,14 @@ export class WarehouseStore {
     priceTier: PriceTierKey;
     comment: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
+    if (params.actorRole === 'manager' && !(params.membershipId ?? params.actorId)) {
+      throw new HttpError(403, 'Для создания резерва требуется подтверждённое членство');
+    }
     if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
@@ -3120,14 +3141,15 @@ export class WarehouseStore {
       this.db
         .prepare(`
           INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
-            client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            client_name, price_tier, comment, status, created_by, created_by_role, creator_membership_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
         `)
         .run(
           reservation.id, this.tenantId, reservation.number, reservation.productId, reservation.sku,
           reservation.productName, reservation.warehouseId, reservation.quantity,
           reservation.clientName, reservation.priceTier, reservation.comment,
-          reservation.createdBy, reservation.createdByRole, reservation.createdAt, reservation.updatedAt,
+          reservation.createdBy, reservation.createdByRole, params.membershipId ?? params.actorId ?? null,
+          reservation.createdAt, reservation.updatedAt,
         );
 
       this.addLedger({
@@ -3153,6 +3175,7 @@ export class WarehouseStore {
   releaseReserve(params: {
     reservationId: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
@@ -3160,6 +3183,13 @@ export class WarehouseStore {
     if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
+      if (params.actorRole === 'manager' &&
+        (!params.membershipId || res.creator_membership_id !== params.membershipId)) {
+        throw new HttpError(404, 'Резерв не найден');
+      }
+      if (params.actorRole !== 'admin' && params.actorRole !== 'manager') {
+        throw new HttpError(403, 'Роль не может снимать резервы');
+      }
       if (res.status !== 'active') {
         throw new HttpError(409, 'Резерв уже закрыт');
       }
@@ -3200,13 +3230,22 @@ export class WarehouseStore {
   fulfillReserve(params: {
     reservationId: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
-    if (params.actorRole !== 'admin') throw new HttpError(403, 'Отгрузка резервов временно доступна только Руководителю');
+    if (params.actorRole !== 'admin' && params.actorRole !== 'storekeeper') {
+      throw new HttpError(403, 'Физическая отгрузка резерва доступна только назначенному Кладовщику или Руководителю');
+    }
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
+      if (params.actorRole === 'storekeeper') {
+        const membershipId = params.membershipId ?? params.actorId;
+        if (!membershipId || !this.getWarehousekeeperWarehouseIds(membershipId).includes(res.warehouse_id)) {
+          throw new HttpError(404, 'Резерв не найден');
+        }
+      }
       if (res.status !== 'active') {
         throw new HttpError(409, 'Резерв уже закрыт');
       }
@@ -3336,13 +3375,14 @@ export class WarehouseStore {
       this.db
         .prepare(`
           INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
-            quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            quantity, status, comment, created_by, created_by_role, creator_membership_id, created_at, completed_at, completed_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           order.id, this.tenantId, order.number, order.productId, order.sku, order.productName,
           order.fromWarehouse, order.toWarehouse, order.quantity, order.status, order.comment,
-          order.createdBy, order.createdByRole, order.createdAt, order.completedAt, order.completedBy,
+          order.createdBy, order.createdByRole, params.membershipId ?? params.actorId ?? null,
+          order.createdAt, order.completedAt, order.completedBy,
         );
 
       this.addLedger({
@@ -4300,6 +4340,7 @@ interface ReservationRow {
   status: string;
   created_by: string;
   created_by_role: string;
+  creator_membership_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -4317,6 +4358,7 @@ interface TransferRow {
   comment: string;
   created_by: string;
   created_by_role: string;
+  creator_membership_id: string | null;
   created_at: string;
   completed_at: string | null;
   completed_by: string | null;
