@@ -3533,3 +3533,23 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 - CI #1397 / `48081370649` — CANCELLED after superseding push, not a red failure.
 - W1-P2 remains `IN_PROGRESS`; PR #36 remains Draft and unmerged. AC-CR-ACL-001–012 and AT-084–095 retain their existing partial / blocked / not-verified dispositions. CI success does not close cross-domain requirements or establish criterion-level acceptance.
 - Next step: retain the bounded package for independent review and resolve the documented domain/owner blockers through the existing roadmap. Merge still requires separate explicit owner approval.
+
+## 5.103. YCR continuation protocol and reconciliation of PR #36 head — 2026-12-08
+
+### Owner instruction and durable continuation trigger
+- Владелец потребовал перед каждым продолжением обязательно проверять, что предполагаемые действия не дублируют уже выполненную работу, и закрепить короткую команду для запуска полного цикла сверки документов и исполнения.
+- В `docs/PROJECT_WORK_PROTOCOL.md` добавлен §11: команда **«Продолжай по протоколу YCR»** запускает повторную сверку Git/веток/PR/точных CI SHA, чтение актуального журнала и нормативных источников, anti-duplicate check по коммитам/исходникам/тестам/артефактам, выполнение следующего разрешённого пакета, пост-проверку и запись доказательств.
+- Тот же регламент применяется по умолчанию к сообщениям «Далее» и «Продолжай»; триггер — удобный явный сигнал, а не условие для соблюдения правил. CI проверяется read-only; ручной запуск запрещён. Merge PR требует отдельного разрешения.
+- Commit регламента: `a4564fe0958e347df3b29a54ccc433d919eb0ba3`; новый blob SHA: `213aa5e4d136d8c594a78e7f94b15a87ee09106c`.
+
+### Проверка противоречия в §5.102
+- GitHub PR #36 подтверждает текущий head `52369348c239a1796be1a88cf4d97fe05b468335`, base `e78c0ac8af7f92cc30b51112e89553915b673883`; PR остаётся OPEN / DRAFT / не слит.
+- Для точного head `52369348c239a1796be1a88cf4d97fe05b468335` существующий CI #1399 / run `48084942272` завершён с conclusion `success`. Проверка была read-only; новый CI вручную не запускался.
+- Следовательно, §5.102 содержит устаревшие сведения о head `76f07aabb08204299b3f244fb7607be71037d93b` и CI #1398. Они были верны для предыдущего коммита, но не описывают текущий PR head. Этот раздел фиксирует актуальное состояние, не переписывая историю предыдущего запуска.
+- Последующая фиксация этого раздела и следующая фиксация протокола вызовут обычный CI через push; после фиксаций проверить существующие runs на точном новом HEAD, не dispatch/re-run.
+
+### Anti-duplicate gate и следующий шаг
+- Не повторять W1-P1: он завершён и влит в `main`.
+- Не повторять W1-P2 implementation, bounded diff review, crosswalk или уже выполненные тесты. PR #36 остаётся отдельным Draft PR с независимой приёмкой и criterion-level evidence/domain blockers; CI success не закрывает AC-CR-ACL-001–012 и AT-084–095.
+- Ранее заявленный переход непосредственно к «P3» не считается утверждённым изменением очереди. Перед новой реализацией требуется завершить сверку активной очереди по каноническому unified roadmap и точным остаткам W1-C…W1-F / пакетов §5.92, не дублируя закрытые bounded slices. Выбрать следующий независимый пакет по критическому пути и зависимостям.
+- Следующий шаг: сверить полную очередь Wave 1 и точные статусы SYNC/SEC/AUDIT/OPS в roadmap, SPEC-002, SPEC-015, SPEC-016 и коде; затем начать один недублирующий пакет с чётким DoD. Не объявлять W1-P2 или Wave 1 завершёнными.
