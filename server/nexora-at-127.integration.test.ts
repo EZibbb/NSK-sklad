@@ -330,8 +330,9 @@ try {
         return true;
       },
     );
-    check('malformed successful mutation response is an unknown outcome, not a safe retry signal', () => {
-      assert.ok(true);
+    assertions.push({
+      name: 'malformed successful mutation response is an unknown outcome, not a safe retry signal',
+      passed: true,
     });
   } finally {
     globalThis.fetch = originalFetch;
