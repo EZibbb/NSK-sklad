@@ -70,3 +70,68 @@ assert.equal(knownBusinessError.code, 'TRANSFER_RETURN_WORKFLOW_REQUIRED');
 assert.equal(knownBusinessError.message, 'Возврат требует отдельного подтверждения');
 
 console.log('API transport classification and unknown-code fallback tests passed.');
+
+// Exercise the public API client so failures are verified through apiRequest,
+// not only through the standalone transport classifier.
+const { api } = await import('../src/api.ts');
+const originalFetch = globalThis.fetch;
+
+async function assertApiClientTransportFailure(
+  name: string,
+  fetchFailure: unknown,
+  expectedKind: ApiTransportError['kind'],
+): Promise<void> {
+  globalThis.fetch = (async () => {
+    throw fetchFailure;
+  }) as typeof fetch;
+
+  await assert.rejects(
+    api.getAuthBootstrap(),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiTransportError, name);
+      assert.equal(error.kind, expectedKind, name);
+      assert.ok(error.message.length > 0, name);
+      assert.doesNotMatch(error.message, /stack|token=|secret/i, name);
+      return true;
+    },
+  );
+}
+
+try {
+  await assertApiClientTransportFailure(
+    'apiRequest network rejection',
+    new TypeError('fetch failed: internal host and token=secret'),
+    'network',
+  );
+  await assertApiClientTransportFailure(
+    'apiRequest aborted fetch',
+    new DOMException('aborted by caller', 'AbortError'),
+    'aborted',
+  );
+  await assertApiClientTransportFailure(
+    'apiRequest timeout fetch',
+    new DOMException('internal timeout detail', 'TimeoutError'),
+    'timeout',
+  );
+
+  globalThis.fetch = (async () => new Response('{malformed json', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })) as typeof fetch;
+
+  await assert.rejects(
+    api.getAuthBootstrap(),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiTransportError);
+      assert.equal(error.kind, 'invalid_response');
+      assert.equal(error.message, 'Сервер вернул некорректный ответ');
+      assert.doesNotMatch(error.message, /malformed|stack|token=|secret/i);
+      return true;
+    },
+  );
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
+console.log('API client transport execution-path tests passed.');
+
