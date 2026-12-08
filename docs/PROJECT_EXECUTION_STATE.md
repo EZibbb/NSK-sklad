@@ -2,7 +2,7 @@
 
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
-**Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130`; PR #34 CLOSED / MERGED, merge commit `ce196513e43e4843d8fdc8acff0663c823e0b331`; post-merge CI #1348 SUCCESS. **Текущая задача:** W1-CONSOLIDATION-01 — закрепить пакетную модель и свести остаток Wave 1 в крупные функциональные пакеты; кодовые изменения пока не начаты.  
+**Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130`; PR #34 CLOSED / MERGED, merge commit `ce196513e43e4843d8fdc8acff0663c823e0b331`; post-merge CI #1348 SUCCESS. **Текущий пакет:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE`; PR #35 открыт, финальный head `90d8068e38774d05d6a4f2e661509ce0467fdb0b`, CI #1361 SUCCESS; ожидает отдельного разрешения на merge.  
 **Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
 **Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
 **Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
@@ -12,8 +12,8 @@
 ## 1. Текущее положение
 
 - **Общий этап:** Wave 1 — shared platform, identity, authorization, synchronization and audit foundations; W1-ID-FOUNDATION-01 = DONE_VERIFIED; W1-TENANT-DATA-01 = DONE_VERIFIED в границах утверждённого bounded package §5.21.
-- **Текущая Wave:** Wave 1. Активная задача `W1-CONSOLIDATION-01` — консолидация оставшихся требований в крупные пакеты; AT больше не являются самостоятельной единицей планирования.
-- **Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130` — DONE_VERIFIED только в границах owner-approved bounded package §5.89; PR #34 объединён, post-merge CI #1348 SUCCESS на точном merge commit. Предыдущие bounded пакеты `W1-MODAL-ACCESSIBILITY-AT129`, `W1-SYNC-AUX-RESOURCE-STATES-01`, `W1-API-ERROR-CONTRACT-01` и `W1-SNAPSHOT-REQUEST-ORDER-01` закрыты только в своих scope. `AC-CR-SYNC-011` остаётся NOT_VERIFIED; SPEC-015 AT-130 row остаётся READY, не PASS. Следующий кандидат после read-only сверки — AC-CR-SYNC-012 / NEXORA-AT-131; он остаётся PLANNED/BLOCKED для реализации до отдельного bounded scope, fixture readiness и owner approval (§5.90).
+- **Текущая Wave:** Wave 1. Активный execution bundle — `W1-P1` (AC-CR-OPS-006/008, AT-113/115); единица планирования — крупные функциональные пакеты, AT являются внутренними проверками.
+- **Последний закрытый пакет:** `W1-SYNC-CLIPBOARD-FEEDBACK-AT130` — DONE_VERIFIED только в границах owner-approved bounded package §5.89; PR #34 объединён, post-merge CI #1348 SUCCESS на точном merge commit. Предыдущие bounded пакеты `W1-MODAL-ACCESSIBILITY-AT129`, `W1-SYNC-AUX-RESOURCE-STATES-01`, `W1-API-ERROR-CONTRACT-01` и `W1-SNAPSHOT-REQUEST-ORDER-01` закрыты только в своих scope. `AC-CR-SYNC-011` остаётся NOT_VERIFIED; SPEC-015 AT-130 row остаётся READY, не PASS. Следующий пакет после завершения bounded W1-P1 scope и его merge — `W1-P2 ACL / DATA ACCESS MATRIX` (AC-CR-ACL-001–012 / AT-084–095); AT-131 остаётся внутренним тестом W1-P3, а не самостоятельным следующим owner-facing этапом.
 - **Статус:** W1-MODAL-ACCESSIBILITY-AT129 = DONE_VERIFIED строго для bounded §5.86; PR #33 merged; post-merge CI #1340 SUCCESS; W1-SYNC-AUX-RESOURCE-STATES-01 = DONE_VERIFIED (bounded §5.48 package; PR #32 squash merged; post-merge CI #1333 SUCCESS on exact main merge commit); W1-TENANT-DATA-01 = DONE_VERIFIED (bounded §5.21 package; SKU uniqueness remains deferred to Wave 2); W1-WH-GRANTS-01 = DONE_VERIFIED for exact bounded §5.24 package (PR #26 merged; post-merge CI #1178 SUCCESS); W1-WH-PROJECTION-01 = DONE_VERIFIED for exact bounded §5.27 package (PR #27 merged; post-merge CI #1192 SUCCESS; no production clearance); W1-CSV-EXPORT-ACL-01 = merged PR #28; W1-STOCK-ADJUST-DIRECTOR-ACL-01 = DONE_VERIFIED для bounded authorization package (PR #29 merged; PR-head CI #1245 SUCCESS; main CI #1247 SUCCESS); W1-PREP-05 = DONE_VERIFIED; W1-ID-FOUNDATION-01 = DONE_VERIFIED (§5.20); W1-PREP-03 = DONE_VERIFIED (§5.18); W1-PREP-04 = DONE_VERIFIED (§5.19); W1-F-CLIENT-01 = DONE_VERIFIED; W1-AUTHZ-FXHIST-01 = DONE_VERIFIED в ограниченном route slice (§5.17). Последние bounded пакеты W1-API-ERROR-CONTRACT-01 (PR #31) и W1-SYNC-AUX-RESOURCE-STATES-01 (PR #32) = DONE_VERIFIED; PR #32 merged. Bounded `AC-CR-SYNC-010` / `NEXORA-AT-129` shared ModalShell keyboard lifecycle merged in PR #33; post-merge CI #1340 SUCCESS; full AC remains NOT_VERIFIED. `AC-CR-SYNC-003` / `NEXORA-AT-122` remains closed only for bounded snapshot-read scope §5.36–5.40; full AC remains NOT_VERIFIED.
 - **Код:** PR #25 merged squash commit `fe372a37981981bf37682947d44681ca54407a63`; предыдущие Wave 1 merges: PR #22 `613a29d262eacf70ad7e8b2eb154c4e141e04e0e`, PR #23 `a570dadb395c3f7d7312161f6c76ef10d83d95cd`, PR #24 `e560c8be14902f0976f1fce2e5890932b4b090d0`.
 - **Проверки:** CI #1171 / run `47791501582` SUCCESS на journal commit `28b3216aae4cd1fb3deda3040a63a96d164aa1c9` (документация-only после merge PR #25): TypeScript, 110 server/store tests, HTTP auth integration, multi-process setup race, login rate limit, 7/7 Playwright, production build и artifact upload прошли.
@@ -3181,3 +3181,50 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Read-only inspection завершён; код, package files, migration code, tests и CI workflow ещё не изменялись. Текущий пакет W1-P1 подготовлен к implementation scope: fail-closed production startup + runtime contract + deterministic migration runner/recovery tests, без production topology/backup service redesign.
 
 **Следующий шаг:** создать рабочую ветку от проверенного main, выполнить единый W1-P1 implementation package, провести локальные/CI проверки в рамках одного PR и сохранить единый evidence bundle. Merge — только после отдельного разрешения владельца.
+
+
+## 5.94. W1-P1 implementation, CI evidence и готовность PR #35 — 2026-12-08
+
+**Task:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE`  
+**Scope:** AC-CR-OPS-006 / NEXORA-AT-113 и AC-CR-OPS-008 / NEXORA-AT-115.  
+**Статус:** READY_FOR_REVIEW — bounded implementation и CI evidence готовы; PR #35 не объединён.
+
+### Реализация
+
+PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-runtime-gate`, final head `90d8068e38774d05d6a4f2e661509ce0467fdb0b`, 9 changed files.
+
+- `package.json` / `package-lock.json`: Node.js supported range `>=22 <23`.
+- `server/runtime.ts`: fail-fast validation Node major, NODE_ENV, PORT, DB_PATH и EXPORT_STORAGE_DIR; default PORT=3000.
+- `server.ts`: production mode больше не падает обратно на Vite dev middleware при отсутствии `dist/index.html`; production startup прекращается с диагностикой.
+- `server/db.ts`: busy timeout задаётся до WAL mode; неизвестные migration markers отклоняются; каждый migration marker перепроверяется внутри `BEGIN IMMEDIATE` transaction, чтобы параллельный процесс не выполнял одну миграцию повторно.
+- `server/db.migrations.test.ts`: два независимых процесса запускают миграции на одной временной SQLite DB; проверяются ровно один marker на миграцию, SQLite integrity_check и отказ при неизвестной schema history.
+- `server/production-start.smoke.test.ts`: exact `npm start` в production mode обслуживает API bootstrap и built SPA; без dist startup завершается ошибкой; проверяются invalid runtime/env inputs и фиксируются Node/SQLite versions.
+- `.github/workflows/ci.yml`: добавлены production-start smoke и единый upload artifact для AT-113/AT-115.
+- SPEC-015 v0.5: AT-113 и AT-115 имеют execution profiles; обе строки переведены в READY, не PASS. SPEC-016 v0.2 не изменялся; используются существующие F-OPERATIONS fixture IDs и временные изолированные БД.
+
+### CI history и итоговая проверка
+
+- CI #1355 / run `48056255681`: FAIL только на cleanup production smoke child process; TypeScript, server tests, browser 19/19 и build прошли. Исправлено завершение всей process group, не ослабляя acceptance assertions.
+- CI #1356 / run `48056815967`: SUCCESS на head `02bd3ddc4dd33a6f264830440d0360a48e035320`; production start/missing-dist smoke прошёл.
+- CI #1357: CANCELLED новым push на PR branch; не используется как evidence.
+- CI #1358 / run `48057502297`: SUCCESS на head `6e3ddd042aca51cf5d5f7e585161bba6933753a7`; AT-113/115 evidence files uploaded.
+- CI #1359 / run `48057954071`: FAIL из-за ошибочного regex в SQLite version assertion; исправлено на явную numeric pattern, не ослабляя проверку.
+- CI #1360 / run `48058232503`: SUCCESS на head `5eccfd407ad2b5dac7660865705b27425b0c768b`; Node/SQLite versions записываются в evidence.
+- **Final PR CI #1361 / run `48058686166`: SUCCESS на точном final PR head `90d8068e38774d05d6a4f2e661509ce0467fdb0b`.** TypeScript, server tests, browser acceptance 19/19, build, production startup smoke, all evidence uploads and cleanup passed. Manual workflow dispatch/re-run не выполнялся.
+
+### Evidence
+
+- Combined artifact `w1-p1-platform-runtime-migration-evidence`: ID `16166786822`, size 3736 bytes, SHA-256 `e130a6a91d6660b9bad39c2f30d94665e7cd7423108832aec2ec326161069463`, retained through `2026-12-22T12:22:41Z`.
+- Artifact contains `NEXORA-AT-113` and `NEXORA-AT-115` manifests, assertions, reviewer placeholders and migration DB state summary. Reviewer status is `NOT_ASSIGNED`.
+- Additional CI #1361 artifacts: browser report ID `16167181191`; SPEC-016 harness ID `16165674625`; existing AT-127 evidence ID `16166033285`. These companion artifacts do not re-run or promote AT-127.
+- Exact evidence is bound to the tested PR head and CI run. Artifact retention is finite; digests/IDs are recorded for traceability.
+
+### Остаточные ограничения
+
+- W1-P1 implementation slice is READY_FOR_REVIEW, but PR #35 is not merged. No merge has been performed.
+- SPEC-015 AT-113/AT-115 = READY, not PASS; reviewer remains NOT_ASSIGNED.
+- AC-CR-OPS-006 and AC-CR-OPS-008 remain NOT_VERIFIED until full criterion-level review, backup/restore and release procedure evidence is accepted. This bounded package does not claim complete operational release readiness.
+- No production database, real business data, production deployment, Vercel, secrets, package identity rename, OPS-007/009/011 scope or irreversible migration was included.
+- Wave 1 remains incomplete; this package closes only its approved bounded implementation scope.
+
+**Следующий шаг:** получить отдельное разрешение владельца на squash merge PR #35. После merge проверить уже существующий post-merge CI, записать merge SHA/evidence и перейти к крупному пакету W1-P2 ACL без отдельного согласования внутренних AT.
