@@ -225,10 +225,20 @@ console.log('Тесты склада (SQLite):');
       assert.equal(afterDenied.reservations.find((item) => item.id === reserveA.id)!.status, 'active');
     });
     test('Manager snapshot contains only legacy reservations attributed to that stable membership', () => {
-      const managerASnapshot = store.getSnapshot(false, 'usr-manager-1');
-      const managerBSnapshot = store.getSnapshot(false, managerB.id);
+      const managerASnapshot = store.getSnapshot(false, 'usr-manager-1', 'manager');
+      const managerBSnapshot = store.getSnapshot(false, managerB.id, 'manager');
       assert.deepEqual(managerASnapshot.reservations.map((item) => item.id), [reserveA.id]);
       assert.deepEqual(managerBSnapshot.reservations.map((item) => item.id), [reserveB.id]);
+      assert.ok(managerASnapshot.products.every((item) =>
+        item.pricesUsd.stop === null && item.pricesUsd.partner === null &&
+        item.pricesUsd.wholesale === null && Object.keys(item.warehouses).length === 0 &&
+        item.minStock === 0));
+      assert.equal(managerASnapshot.fx.source, 'restricted');
+      assert.equal(managerASnapshot.fx.usdToRub, 0);
+      assert.ok(managerASnapshot.warehouses.every((warehouse) => warehouse.id === 'spb'));
+      const managerProducts = store.queryProductsPaginated({ search: p.sku }, 'manager');
+      assert.ok(managerProducts.items.every((item) =>
+        item.pricesUsd.stop === null && Object.keys(item.warehouses).length === 0 && item.minStock === 0));
     });
     test('Manager ledger query is constrained by server-derived actor membership and redacts sensitive details', () => {
       const own = store.queryLedgerPaginated({
