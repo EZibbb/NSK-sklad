@@ -218,7 +218,7 @@ console.log('Тесты склада (SQLite):');
 {
   const { store, cleanup } = makeStore();
   try {
-    const p = seedProduct(store, 'ACL-WH-FULFILL-001', { msk: 8, spb: 5, rov: 0 });
+    const p = seedProduct(store, 'ACL-WH-FULFILL-001', { msk: 8, spb: 5, rov: 5 });
     store.grantWarehouseAccess({
       membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'W1-P2 assigned physical fulfilment test',
       actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
@@ -229,7 +229,7 @@ console.log('Тесты склада (SQLite):');
       actorName: 'Руководитель', actorRole: 'admin',
     });
     const unassigned = store.createReserve({
-      productId: p.id, warehouseId: 'spb', quantity: 2, clientName: 'Unassigned', priceTier: 'wholesale',
+      productId: p.id, warehouseId: 'rov', quantity: 2, clientName: 'Unassigned', priceTier: 'wholesale',
       comment: '', actorId: 'usr-director', membershipId: 'usr-director',
       actorName: 'Руководитель', actorRole: 'admin',
     });
@@ -245,8 +245,8 @@ console.log('Тесты склада (SQLite):');
     test('Warehousekeeper cannot fulfil reservation allocated to an unassigned warehouse', () => {
       assert.equal(afterDenied.ledgerCount, beforeDenied.ledgerCount);
       assert.equal(afterDenied.reservations.find((item) => item.id === unassigned.id)!.status, 'active');
-      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.spb.stock, 5);
-      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.spb.reserve, 2);
+      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.rov.stock, 5);
+      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.rov.reserve, 2);
     });
     const fulfilled = store.fulfillReserve({
       reservationId: assigned.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
@@ -256,6 +256,42 @@ console.log('Тесты склада (SQLite):');
       assert.equal(fulfilled.status, 'fulfilled');
       assert.equal(store.getSnapshot().products.find((item) => item.id === p.id)!.warehouses.msk.stock, 6);
       assert.equal(store.getSnapshot().products.find((item) => item.id === p.id)!.warehouses.msk.reserve, 0);
+    });
+
+    store.grantWarehouseAccess({
+      membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'W1-P2 assigned transfer endpoint',
+      actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const transfer = store.createTransfer({
+      productId: p.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 1, comment: 'private transfer detail',
+      actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper', actorName: 'Кладовщик', actorRole: 'storekeeper',
+    });
+    store.receiveTransfer({
+      transferId: transfer.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+      actorName: 'Кладовщик', actorRole: 'storekeeper',
+    });
+    store.fulfillReserve({
+      reservationId: unassigned.id, actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const warehousekeeperLedger = store.queryWarehousekeeperLedgerPaginated({ limit: 200 }, 'usr-storekeeper');
+    test('Warehousekeeper ledger includes only operational events touching assigned warehouses and redacts private fields', () => {
+      assert.equal(warehousekeeperLedger.total, 3);
+      assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'reserve_fulfill' && item.warehouseId === 'msk'));
+      assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'transfer_send' &&
+        item.warehouseId === 'msk' && item.targetWarehouseId === 'spb'));
+      assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'transfer_receive' &&
+        item.warehouseId === 'msk' && item.targetWarehouseId === 'spb'));
+      assert.ok(warehousekeeperLedger.items.every((item) =>
+        item.details === 'Операция на назначенном складе' &&
+        !('actorId' in item) && !('changes' in item) && !('impersonatedBy' in item)));
+      assert.ok(!warehousekeeperLedger.items.some((item) =>
+        item.warehouseId === 'rov' || item.targetWarehouseId === 'rov'));
+    });
+    test('Warehousekeeper cannot query an unassigned warehouse or commercial/admin ledger action', () => {
+      assert.throws(() => store.queryWarehousekeeperLedgerPaginated({ warehouseId: 'rov' }, 'usr-storekeeper'),
+        (error) => error instanceof HttpError && error.status === 403);
+      assert.equal(store.queryWarehousekeeperLedgerPaginated({ action: 'price_update' }, 'usr-storekeeper').total, 0);
     });
   } finally {
     store.close();

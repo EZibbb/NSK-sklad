@@ -1011,6 +1011,20 @@ async function run(): Promise<void> {
   });
   assert.equal(transferForProjection.status, 201, 'Warehousekeeper can dispatch with both active grants');
 
+  const warehousekeeperLedgerResponse = await request('/api/ledger', { token: projectionStorekeeperSession.token });
+  assert.equal(warehousekeeperLedgerResponse.status, 200);
+  const warehousekeeperLedger = await warehousekeeperLedgerResponse.json() as {
+    items: Array<Record<string, unknown> & { action: string; details: string }>;
+  };
+  assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'reserve_fulfill'));
+  assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'transfer_send'));
+  assert.ok(warehousekeeperLedger.items.every((item) =>
+    item.details === 'Операция на назначенном складе' &&
+    !('actorId' in item) && !('changes' in item) && !('impersonatedBy' in item)));
+  assert.equal((await request('/api/ledger?warehouseId=rov', {
+    token: projectionStorekeeperSession.token,
+  })).status, 403, 'Warehousekeeper cannot request an unassigned warehouse ledger');
+
   const beforeProjectionReads = new Database(dbPath);
   const projectionCountsBefore = {
     ledger: (beforeProjectionReads.prepare("SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = 'tenant-legacy-default'").get() as { c: number }).c,

@@ -2968,6 +2968,81 @@ export class WarehouseStore {
     return { items, total, page, limit, totalPages };
   }
 
+  queryWarehousekeeperLedgerPaginated(params: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    warehouseId?: string;
+    search?: string;
+  }, membershipId: string): PaginatedResult<LedgerEntry> {
+    const grantedWarehouseIds = this.getWarehousekeeperWarehouseIds(membershipId);
+    if (params.warehouseId && !grantedWarehouseIds.includes(params.warehouseId)) {
+      throw new HttpError(403, 'Запрошен склад вне разрешённой области доступа');
+    }
+    const warehouseIds = params.warehouseId ? [params.warehouseId] : grantedWarehouseIds;
+    const allowedActions: LedgerActionType[] = [
+      'stock_in',
+      'stock_out',
+      'reserve_fulfill',
+      'transfer_send',
+      'transfer_receive',
+    ];
+    const emptyPage = (): PaginatedResult<LedgerEntry> => ({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: Math.min(200, Math.max(1, Math.round(params.limit ?? 50))),
+      totalPages: 1,
+    });
+    if (!warehouseIds.length) return emptyPage();
+    if (params.action && !allowedActions.includes(params.action as LedgerActionType)) return emptyPage();
+
+    const actions = params.action ? [params.action as LedgerActionType] : allowedActions;
+    const where = [
+      'tenant_id = ?',
+      `action IN (${actions.map(() => '?').join(', ')})`,
+      `(warehouse_id IN (${warehouseIds.map(() => '?').join(', ')}) OR target_warehouse_id IN (${warehouseIds.map(() => '?').join(', ')}))`,
+    ];
+    const sqlParams: unknown[] = [this.tenantId, ...actions, ...warehouseIds, ...warehouseIds];
+    const search = (params.search ?? '').trim().toLowerCase();
+    if (search) {
+      where.push("LOWER(COALESCE(sku, '')) LIKE ?");
+      sqlParams.push(`%${search}%`);
+    }
+
+    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+    const total = (this.db.prepare(`SELECT COUNT(*) AS c FROM ledger ${whereSql}`).get(...sqlParams) as { c: number }).c;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+    const rows = this.db.prepare(`SELECT * FROM ledger ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .all(...sqlParams, limit, offset) as LedgerRow[];
+
+    const granted = new Set(warehouseIds);
+    const items: LedgerEntry[] = rows.map((row) => {
+      const entry = rowToLedgerEntry(row);
+      return {
+        id: entry.id,
+        timestamp: entry.timestamp,
+        action: entry.action,
+        actorName: entry.actorName,
+        actorRole: entry.actorRole,
+        warehouseId: entry.warehouseId && granted.has(entry.warehouseId) ? entry.warehouseId : null,
+        targetWarehouseId: entry.targetWarehouseId && granted.has(entry.targetWarehouseId)
+          ? entry.targetWarehouseId
+          : null,
+        productId: entry.productId,
+        sku: entry.sku,
+        quantityDelta: entry.quantityDelta,
+        details: 'Операция на назначенном складе',
+      };
+    });
+
+    return { items, total, page, limit, totalPages };
+  }
+
   getLedgerActors(): LedgerActorOption[] {
     const members = this.getTeamMembers();
     const seenById = new Set<string>();

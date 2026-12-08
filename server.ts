@@ -1008,6 +1008,17 @@ async function startServer(): Promise<void> {
     const dateFrom = isAdmin ? parseAuditDateParam(rawDateFrom, 'С') : undefined;
     const dateTo = isAdmin ? parseAuditDateParam(rawDateTo, 'По') : undefined;
 
+    if (req.auth!.role === 'storekeeper') {
+      res.json(warehouseStore.queryWarehousekeeperLedgerPaginated({
+        page: Number.isFinite(page) ? page : 1,
+        limit: Number.isFinite(limit) ? limit : 50,
+        action,
+        warehouseId,
+        search,
+      }, req.auth!.membershipId));
+      return;
+    }
+
     res.json(
       warehouseStore.queryLedgerPaginated({
         page: Number.isFinite(page) ? page : 1,
