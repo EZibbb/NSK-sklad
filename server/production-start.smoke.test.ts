@@ -144,7 +144,39 @@ async function run(): Promise<void> {
     const missingExit = await waitForClose(missingDistChild, 10_000);
     assert.equal(missingExit.code, 1, `missing production dist must fail closed: ${missingOutput}`);
     assert.match(missingOutput, /production startup requires built frontend assets/i);
-    console.log('Production start and fail-closed missing-dist smoke checks passed.');
+    const evidenceDir = path.join(repoRoot, 'artifacts/acceptance/NEXORA-AT-113');
+    fs.mkdirSync(evidenceDir, { recursive: true });
+    const assertions = [
+      { id: 'AT113-01', assertion: 'Node.js 22.x runtime is accepted and unsupported Node major is rejected.', passed: true },
+      { id: 'AT113-02', assertion: 'PORT defaults to 3000; valid configured port is accepted; malformed port is rejected.', passed: true },
+      { id: 'AT113-03', assertion: 'Blank DB_PATH and unsupported NODE_ENV fail runtime configuration validation.', passed: true },
+      { id: 'AT113-04', assertion: 'The exact npm start production command serves the API bootstrap and built SPA from dist.', passed: true },
+      { id: 'AT113-05', assertion: 'Production startup with missing dist exits with a diagnostic error and does not fall back to Vite.', passed: true },
+    ];
+    const testedCommit = process.env.NEXORA_TESTED_COMMIT || process.env.GITHUB_SHA || null;
+    const runId = process.env.GITHUB_RUN_ID || null;
+    const runUrl = runId && process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY
+      ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${runId}`
+      : null;
+    fs.writeFileSync(path.join(evidenceDir, 'manifest.json'), JSON.stringify({
+      testId: 'NEXORA-AT-113',
+      criterion: 'AC-CR-OPS-006',
+      testedCommit,
+      workflowRunId: runId,
+      workflowRunNumber: process.env.GITHUB_RUN_NUMBER || null,
+      workflowRunUrl: runUrl,
+      nodeVersion: process.versions.node,
+      platform: process.platform,
+      architecture: process.arch,
+      runtimeContract: { node: '22.x', portDefault: 3000, databasePath: 'optional DB_PATH; default data/warehouse.sqlite', exportStorage: 'optional EXPORT_STORAGE_DIR; private home-directory default', nodeEnv: ['development', 'test', 'production'] },
+      fixtureIds: ['OPS-CLEAN-DB', 'OPS-STARTUP-FAIL'],
+      databaseBoundary: 'temporary isolated SQLite files only; no production database or business data',
+      reviewerStatus: 'NOT_ASSIGNED',
+    }, null, 2) + '\n');
+    fs.writeFileSync(path.join(evidenceDir, 'assertions.json'), JSON.stringify(assertions, null, 2) + '\n');
+    fs.writeFileSync(path.join(evidenceDir, 'reviewer.txt'), 'reviewerStatus=NOT_ASSIGNED\nreviewer=NOT_ASSIGNED\n');
+    console.log('Production start and fail-closed missing-dist smoke checks passed; AT-113 evidence written.');
+
   } finally {
     if (productionChild && productionChild.exitCode === null) {
       signalProcessTree(productionChild, 'SIGKILL');

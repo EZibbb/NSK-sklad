@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   verify:
+    env:
+      NEXORA_TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     name: Typecheck, tests and build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -78,5 +80,16 @@ jobs:
         with:
           name: nexora-at127-acceptance-evidence
           path: artifacts/acceptance/NEXORA-AT-127/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload W1-P1 runtime and migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w1-p1-platform-runtime-migration-evidence
+          path: |
+            artifacts/acceptance/NEXORA-AT-113/
+            artifacts/acceptance/NEXORA-AT-115/
           if-no-files-found: ignore
           retention-days: 14
