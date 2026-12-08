@@ -75,6 +75,11 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<WarehouseStateSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [snapshotFreshness, setSnapshotFreshness] = useState<{
+    status: 'fresh' | 'loading' | 'stale' | 'error';
+    lastSuccessfulSyncAt: string | null;
+    message?: string;
+  }>({ status: 'loading', lastSuccessfulSyncAt: null });
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastSequenceRef = useRef(0);
@@ -131,6 +136,7 @@ export default function App() {
     setSnapshot(null);
     setLoading(true);
     setError(null);
+    setSnapshotFreshness({ status: 'loading', lastSuccessfulSyncAt: null });
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = null;
     setToast(null);
@@ -158,6 +164,7 @@ export default function App() {
     setPermissions(ROLE_DEFINITIONS.manager.permissions);
     setImpersonatedBy(null);
     setSnapshot(null);
+    setSnapshotFreshness({ status: 'loading', lastSuccessfulSyncAt: null });
     setActiveSection('catalog');
     setMobileMenuOpen(false);
     setCurrencyMode('USD');
@@ -200,6 +207,7 @@ export default function App() {
     if (!isSessionGenerationCurrent(expectedGeneration)) return false;
     const requestOrder = ++snapshotRequestOrderRef.current;
     setLoading(true);
+    setSnapshotFreshness((current) => ({ ...current, status: 'loading', message: undefined }));
     try {
       const data = await api.getState();
       if (!isSessionGenerationCurrent(expectedGeneration) || requestOrder !== snapshotRequestOrderRef.current) return false;
@@ -245,6 +253,7 @@ export default function App() {
           }
         : data as WarehouseStateSnapshot;
       setSnapshot(normalized);
+      setSnapshotFreshness({ status: 'fresh', lastSuccessfulSyncAt: new Date().toISOString() });
       setError(null);
       setLoading(false);
       return true;
@@ -253,7 +262,13 @@ export default function App() {
       if (isSessionGenerationCurrent(expectedGeneration)) {
         setLoading(false);
         if (!isStaleSessionRequestError(err)) {
-          setError(err instanceof Error ? err.message : 'Не удалось загрузить данные склада');
+          const message = err instanceof Error ? err.message : 'Не удалось загрузить данные склада';
+          setError(message);
+          setSnapshotFreshness((current) => ({
+            status: current.lastSuccessfulSyncAt ? 'stale' : 'error',
+            lastSuccessfulSyncAt: current.lastSuccessfulSyncAt,
+            message,
+          }));
         }
       }
       throw err;
@@ -266,10 +281,11 @@ export default function App() {
     try {
       return await loadSnapshot(generation);
     } catch (err) {
-      if (isStaleSessionRequestError(err)) return false;
-      throw err;
+      if (isStaleSessionRequestError(err) || !isSessionGenerationCurrent(generation)) return false;
+      showToast('Операция выполнена, но данные не удалось обновить. Последний достоверный снимок сохранён; повторите обновление.');
+      return false;
     }
-  }, [loadSnapshot]);
+  }, [loadSnapshot, showToast]);
 
   const bootstrap = useCallback(async () => {
     let generation = getSessionGeneration();
@@ -615,7 +631,7 @@ export default function App() {
 
         {/* Content Viewport */}
         <main className="flex-1 p-6 max-w-[1600px] w-full mx-auto">
-          {loading ? (
+          {loading && !snapshot ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
@@ -627,7 +643,7 @@ export default function App() {
               </div>
               <div className="h-96 bg-white border border-slate-200 rounded-lg animate-pulse" />
             </div>
-          ) : error || !snapshot ? (
+          ) : !snapshot ? (
             <div className="bg-white border border-slate-200 rounded-lg p-8 text-center space-y-3">
               <div className="text-sm font-semibold text-red-700">
                 {error ?? 'Не удалось загрузить данные склада'}
@@ -642,6 +658,20 @@ export default function App() {
             </div>
           ) : (
             <>
+              <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${snapshotFreshness.status === 'fresh' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`} role="status" aria-live="polite">
+                <span>
+                  {snapshotFreshness.status === 'fresh'
+                    ? `Данные синхронизированы${snapshotFreshness.lastSuccessfulSyncAt ? `: ${new Date(snapshotFreshness.lastSuccessfulSyncAt).toLocaleString('ru-RU')}` : ''}`
+                    : snapshotFreshness.status === 'loading'
+                      ? 'Обновляем данные… Последний достоверный снимок сохранён.'
+                      : `Данные могут быть устаревшими. Последнее успешное обновление: ${snapshotFreshness.lastSuccessfulSyncAt ? new Date(snapshotFreshness.lastSuccessfulSyncAt).toLocaleString('ru-RU') : 'нет'}.`}
+                </span>
+                {snapshotFreshness.status !== 'fresh' && (
+                  <button type="button" onClick={() => void loadSnapshot().catch(() => undefined)} disabled={snapshotFreshness.status === 'loading'} className="rounded-md border border-current px-3 py-1 font-medium disabled:opacity-50">
+                    Обновить данные
+                  </button>
+                )}
+              </div>
               {activeSection === 'catalog' && (
                 <CatalogView
                   products={snapshot.products}
