@@ -3,7 +3,7 @@
 **Document ID:** SPEC-016  
 **Version:** 0.2  
 **Date:** 2026-12-05  
-**Status:** TEST DESIGN DRAFT — NOT APPROVED FOR IMPLEMENTATION  
+**Status:** APPROVED FOR IMPLEMENTATION — OWNER APPROVAL 2026-12-08; CURRENT-SOURCE HARNESS SCOPE  
 **Purpose:** Define repeatable, synthetic, isolated fixtures for acceptance tests. This document is a test-data contract only; it does not create production seed data or change application code.
 
 ## 1. Authority and separation of concerns
@@ -12,8 +12,8 @@ This blueprint is derived from the target logical model in `NEXORA_DATA_MODEL_DR
 
 The current application baseline and the target NEXORA acceptance model must not be conflated:
 
-- Current source exposes roles `manager`, `storekeeper`, `admin`; default member IDs include `usr-director`, `usr-manager-1`, `usr-storekeeper`. Current default warehouse IDs are `msk`, `spb`, `rov`. The current source model does not contain a tenant entity, quote/seller/counterparty entities, supplier shipment aggregate, or the full target reservation/transfer line model.
-- Target acceptance fixtures include tenant isolation, commercial entities, richer reservations/transfers, import jobs and immutable artifacts. These are logical test fixtures for the specified target and must be marked `NOT_APPLICABLE_TO_CURRENT_BASELINE` until the relevant implementation exists.
+- Current source exposes roles `manager`, `storekeeper`, `admin`; default member IDs include `usr-director`, `usr-manager-1`, `usr-storekeeper`. Current default warehouse IDs are `msk`, `spb`, `rov`. Tenant and membership tables, plus tenant-scoped store access, exist in the current source baseline (migration `0009_tenant_identity_foundation`). The current source still does not contain quote/seller/counterparty entities, a full supplier-shipment aggregate, or the complete target reservation/transfer line model.
+- Target acceptance fixtures include tenant isolation, commercial entities, richer reservations/transfers, import jobs and immutable artifacts. Tenant identity can be seeded against the current schema, but full target isolation acceptance still requires its own tests. Seller/counterparty/quote entities, richer line models, import-job and immutable-artifact records that are absent from the current source must be marked `NOT_APPLICABLE_TO_CURRENT_BASELINE` until the relevant implementation exists.
 - Existing default seed data is not a deterministic test fixture: current team creation timestamps use wall-clock time and catalog seed reads a repository CSV. Acceptance tests must use isolated temporary databases and explicitly seeded records rather than relying on default startup seed contents.
 - Never use real customer, employee, supplier, password, bank or tax data. All names, identifiers and values below are synthetic.
 
@@ -224,19 +224,18 @@ For each product/warehouse:
 
 A single deterministic decimal-safe reference calculator is required for tests. It must receive explicit currency, quantity, unit price, discount type/value, tax policy, FX rate/snapshot and rounding stage. It must return line net, discount, taxable base, tax, gross, currency conversion and rounded display values. The exact rounding mode, decimal scale, FX source/freshness and tax treatment remain governed by approved owner decisions; unresolved policies are parameters/TBD, not invented fixture expectations.
 
-## 6. Required harness capabilities (not yet implemented)
+## 6. Required reusable harness capabilities (existing ad hoc support is not sufficient)
 
-- Temporary database path per test and guaranteed cleanup.
-- Fixed clock with advance-to/advance-by controls.
-- Stable ID generator or fixture-provided IDs.
-- Explicit fixture loader with dependency validation.
-- Independent DB connection factory and concurrency barrier.
-- Transaction fault-injection hooks at named write boundaries.
-- HTTP test client with isolated cookie jar and origin/header controls.
-- File fixture loader and SHA-256 manifest.
-- Decimal reference oracle independent of production calculation code.
-- Snapshot/assertion helpers for rows, stock buckets, documents, ledger and audit.
-- Evidence collector that records test ID, build SHA, migration checksums, environment, command, stdout/stderr, DB snapshots and reviewer.
+- Reusable temporary database lifecycle per test/scenario, migration manifest/checksum capture, required pragma assertions and guaranteed cleanup (temporary DBs and HTTP server processes already exist in individual tests, but no shared SPEC-016 lifecycle helper exists).
+- Fixed clock with advance-to/advance-by controls and fixture-provided stable IDs (implemented in the current-source harness).
+- Explicit fixture loader with dependency validation and named scenario overlays.
+- Independent DB connection factory and reusable concurrency barrier (implemented and smoke-tested; domain race scenarios remain separate acceptance work).
+- Test-only named fault-injection points inside the fixture seed transaction, guarded from application/production imports; application business write-boundary injection remains a separate future scope.
+- HTTP test client with isolated cookie jar, same-origin enforcement, origin/header controls and secret-safe request/response records (implemented and smoke-tested).
+- Root-confined non-symlink file fixture loader and SHA-256/byte-length metadata (implemented and smoke-tested).
+- Independent BigInt decimal reference oracle with explicit scale and rounding mode (implemented); tax, FX and commercial expected-value policies remain TBD/BLOCKED until owner decisions are approved.
+- Snapshot/assertion helpers for rows, stock buckets, documents, ledger and audit, with sensitive values redacted or one-way hashed.
+- Evidence collector that records test/criterion IDs, build SHA, migration checksums, environment, command, stdout/stderr, DB snapshots, sanitized request/response data, artifact hashes and reviewer status.
 
 ## 7. Readiness status
 
@@ -244,9 +243,9 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 - Stable synthetic actor, warehouse, product, quantity and lifecycle identifiers defined.
 - Current-source aliases documented separately from target-only entities.
 - Exact legal identifiers, operational thresholds, finance rounding/tax policy and retention periods remain TBD where not already approved.
-- Harness implementation: NOT_STARTED.
-- Test execution: NOT_RUN.
-- No code changed by this specification.
+- Harness implementation: PARTIAL — reusable isolated SQLite lifecycle, migration checksums, current-source fixture loader, fixed clock/IDs, independent DB connection, concurrency barrier, HTTP test client, root-confined file loader/hash, safe DB snapshots, evidence writer, test-only fixture transaction fault injection and independent BigInt decimal oracle are implemented. Application business write-boundary injection and canonical acceptance execution remain outstanding.
+- Canonical NEXORA-AT-127 execution: NOT_RUN; harness smoke tests validate infrastructure only and are not an acceptance pass.
+- No application business behavior or production data was changed by the harness implementation.
 
 
 ## 8. SPEC-015 v0.2 execution overlays and fixture assignment
@@ -319,3 +318,34 @@ For every document fixture, seed and evidence must record artifact ID, tenant, q
 The canonical fixture namespace is now 13 groups: F-IDENTITY, F-WAREHOUSE, F-PRODUCT, F-STOCK, F-RESERVATION, F-TRANSFER, F-INBOUND, F-COMMERCIAL, F-IMPORT, F-SECURITY, F-OPERATIONS, F-FINANCE and F-DOCUMENT. All references in the family mapping and SPEC-015 overlays must use these exact names. F-CSV is not a valid alias.
 
 This catalogue correction does not implement a fixture loader or create executable data. Fixed clock, stable IDs, migration checksums, independent decimal oracle, artifact hashing and isolated storage remain harness requirements.
+
+## 10. Owner approval and implementation boundary — 2026-12-08
+
+The owner explicitly approved implementation of SPEC-016 v0.2 on 2026-12-08. This approval authorizes implementation of the reusable test-data and evidence harness against the **current repository baseline**, using synthetic data and isolated temporary resources only.
+
+Implementation must proceed incrementally and preserve these boundaries:
+
+1. Build reusable temporary SQLite lifecycle, migration manifest/checksum capture, foreign-key assertions, fixed test clock, stable fixture IDs, dependency-validated fixture loading, named overlays, before/after snapshots, sanitized request/response evidence, manifest/hash generation and guaranteed cleanup.
+2. Seed only entities and relationships supported by the current schema. Existing tenant/membership support must be exercised with synthetic tenant identities; it must not be described as proof that every target tenant/ACL acceptance criterion passes.
+3. Mark target-only fixture entities as `NOT_APPLICABLE_TO_CURRENT_BASELINE` until their corresponding domain implementation exists. In particular, seller/counterparty/quote artifacts, full supplier-shipment aggregates, target-only import jobs and richer reservation/transfer line models must not be fabricated as if they were persisted application records.
+4. Finance oracle cases whose expected results depend on unresolved tax, rounding, scale or FX policy remain BLOCKED/TBD; no policy is inferred by the fixture harness.
+5. Evidence must not contain plaintext passwords, session tokens, private keys, production identifiers or unredacted secrets. Sensitive database fields are redacted or represented by one-way hashes in snapshots.
+6. This approval does not approve production database access, production seed data, schema migrations, deployment, PR merge, or changes to business behavior. PR #32 remains open and requires separate owner approval to merge.
+7. SPEC-015 remains a separate test-design artifact; its document-level approval state is not changed by this SPEC-016 decision. A green CI run or a harness commit does not promote AC or test statuses.
+
+The first implementation slice will support current-source identity, warehouse, product, stock, reservation, transfer, inbound-review, FX, ledger and audit data where those tables and fields exist. The harness must explicitly report unsupported fixture namespaces rather than silently omit or emulate them.
+
+
+### 10.1 First current-source harness slice
+
+The first implementation slice provides reusable isolated SQLite creation and cleanup, ordered migration evidence with SHA-256 checksums derived from the migration definitions, foreign-key/integrity assertions, fixed fixture clock and stable ID generator, deterministic synthetic current-source fixture loading, secret-safe full-table snapshots, fixture-file hashing and an evidence writer for manifest, before/after database state, request/response log, assertions and reviewer status. It deliberately does not implement target-only commercial/import/document entities or unresolved finance policy. Its smoke test is not a NEXORA-AT-127 acceptance run.
+
+
+### 10.2 HTTP, independent connection and file fixture harness slice
+
+The second implementation slice adds a reusable HTTP client with an isolated cookie jar, same-origin restriction, configurable Origin/Referer/Fetch Metadata, and sanitized request/response records containing body hashes rather than credentials or raw payloads. It also adds an independent SQLite connection factory, a reusable async barrier, and a root-confined regular-file fixture loader with byte length and SHA-256. These helpers are infrastructure-tested against synthetic local resources only; they do not constitute NEXORA-AT-127 acceptance evidence.
+
+
+### 10.3 Fault-injection and independent decimal oracle slice
+
+The harness now supports named test-only fault points inside the synthetic fixture seeding transaction. A forced failure after a named phase must roll back all fixture writes; these hooks are not imported by application code and do not alter production transaction behavior. A separate BigInt-based decimal oracle supports explicit scale and caller-selected DOWN, UP, HALF_UP or HALF_EVEN rounding for parsing, formatting, multiplication, division and percentage calculations. It does not choose tax, FX, currency or commercial policy; expected values for those policies remain TBD until owner approval.

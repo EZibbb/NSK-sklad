@@ -65,11 +65,16 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
   const [page, setPage] = useState(1);
 
   const [actors, setActors] = useState<LedgerActorOption[]>([]);
+  const [actorsLoading, setActorsLoading] = useState(false);
+  const [actorsError, setActorsError] = useState<string | null>(null);
+  const [actorsReloadKey, setActorsReloadKey] = useState(0);
+  const [ledgerReloadKey, setLedgerReloadKey] = useState(0);
   const [expandedDiffIds, setExpandedDiffIds] = useState<Record<string, boolean>>({});
   const [exporting, setExporting] = useState(false);
 
   const [pageData, setPageData] = useState<PaginatedResult<LedgerEntry> | null>(null);
   const [loading, setLoading] = useState(false);
+  const [ledgerLoadError, setLedgerLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -97,21 +102,28 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
   useEffect(() => {
     if (!isDirector) return;
     let cancelled = false;
+    setActorsLoading(true);
+    setActorsError(null);
     api
       .getLedgerActors()
       .then((list) => {
         if (!cancelled) setActors(list);
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (!cancelled) setActorsError(err instanceof Error ? err.message : 'Не удалось загрузить список сотрудников');
+      })
+      .finally(() => {
+        if (!cancelled) setActorsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [isDirector, snapshotRefreshKey]);
+  }, [isDirector, snapshotRefreshKey, actorsReloadKey]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setLedgerLoadError(null);
     api
       .getLedgerPage({
         page,
@@ -134,7 +146,7 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Не удалось загрузить журнал аудита');
+          setLedgerLoadError(err instanceof Error ? err.message : 'Не удалось загрузить журнал аудита');
         }
       })
       .finally(() => {
@@ -155,6 +167,7 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
     debouncedSearch,
     isDirector,
     snapshotRefreshKey,
+    ledgerReloadKey,
   ]);
 
   const availableActionKeys = useMemo(() => {
@@ -337,9 +350,10 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
                     setPage(1);
                   }}
                   aria-label="Фильтр по сотруднику"
-                  className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
+                  disabled={actorsLoading || Boolean(actorsError)}
+                  className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20 disabled:opacity-50"
                 >
-                  <option value="all">Все сотрудники</option>
+                  <option value="all">{actorsLoading ? 'Загрузка сотрудников...' : 'Все сотрудники'}</option>
                   {actors.map((a) => {
                     const value = a.id ?? a.name;
                     const roleTitle = a.role ? ROLE_DEFINITIONS[a.role].title : null;
@@ -400,8 +414,24 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
         </div>
       </div>
 
+      {actorsError && isDirector && (
+        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-xs text-red-700 font-medium flex items-center justify-between gap-3" role="alert">
+          <span>Список сотрудников недоступен: {actorsError}</span>
+          <button type="button" onClick={() => setActorsReloadKey((key) => key + 1)} disabled={actorsLoading} className="underline font-semibold whitespace-nowrap">
+            Повторить загрузку
+          </button>
+        </div>
+      )}
+      {ledgerLoadError && (
+        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-xs text-red-700 font-medium flex items-center justify-between gap-3" role="alert">
+          <span>{ledgerLoadError}</span>
+          <button type="button" onClick={() => setLedgerReloadKey((key) => key + 1)} disabled={loading} className="underline font-semibold whitespace-nowrap">
+            Повторить загрузку
+          </button>
+        </div>
+      )}
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-xs text-red-700 font-medium">
+        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-xs text-red-700 font-medium" role="alert">
           {error}
         </div>
       )}

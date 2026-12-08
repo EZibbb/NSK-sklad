@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { NEXORA_AT_127_UI_FIXTURE, at127ErrorEnvelope } from './fixtures/nexora-at-127-ui.ts';
 
 const accounts = [
   { id: 'actor-a', name: 'Actor A' },
@@ -582,4 +583,158 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('Synthetic stale snapshot failure')).toHaveCount(0);
   });
 
+});
+
+
+test('AT-127 bounded UI resource states expose loading, safe errors, empty and retry', async ({ page }) => {
+  const mocks = await installSessionMocks(page, 200);
+  const keys = ['company', 'products', 'fxHistory', 'transit', 'actors', 'ledger'] as const;
+  type ResourceKey = typeof keys[number];
+  const attempts: Record<ResourceKey, number> = {
+    company: 0, products: 0, fxHistory: 0, transit: 0, actors: 0, ledger: 0,
+  };
+  const gates = Object.fromEntries(keys.map((key) => {
+    let markStarted!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    return [key, { started, markStarted, waiting, release }];
+  })) as Record<ResourceKey, {
+    started: Promise<void>; markStarted: () => void; waiting: Promise<void>; release: () => void;
+  }>;
+  const failOnce = async (route: Route, key: ResourceKey) => {
+    attempts[key] += 1;
+    if (attempts[key] === 1) {
+      gates[key].markStarted();
+      await gates[key].waiting;
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify(at127ErrorEnvelope(503, 'INTERNAL_ERROR', 'stack trace secret token=fixture', `at127-${key}-1`)),
+      });
+      return true;
+    }
+    return false;
+  };
+
+  await page.route('**/api/company-profile', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    if (await failOnce(route, 'company')) return;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: 'Synthetic Demo LLC', inn: '0000000000' }) });
+  });
+  await page.route('**/api/products*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    if (await failOnce(route, 'products')) return;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(NEXORA_AT_127_UI_FIXTURE.emptyPage) });
+  });
+  await page.route('**/api/fx-rate/history*', async (route) => {
+    if (await failOnce(route, 'fxHistory')) return;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+  await page.route('**/api/inbound-transit/review', async (route) => {
+    if (await failOnce(route, 'transit')) return;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+  await page.route('**/api/ledger/actors', async (route) => {
+    if (await failOnce(route, 'actors')) return;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+  await page.route('**/api/ledger?*', async (route) => {
+    if (await failOnce(route, 'ledger')) return;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(NEXORA_AT_127_UI_FIXTURE.emptyPage) });
+  });
+
+  await page.goto('/');
+  await loginAs(page, 'a');
+  await mocks.delayedStarted;
+  mocks.releaseDelayed();
+  await mocks.delayedFinished;
+
+  await page.getByRole('button', { name: 'Настройки управления' }).click();
+
+  await gates.company.started;
+  await expect(page.getByText('Загрузка профиля компании...')).toBeVisible();
+  gates.company.release();
+  await expect(page.getByRole('alert').filter({ has: page.getByText('Внутренняя ошибка сервера', { exact: true }) })).toBeVisible();
+  await expect(page.locator('#company-name')).toBeDisabled();
+  await page.getByRole('button', { name: 'Повторить загрузку' }).click();
+  await expect(page.locator('#company-name')).toHaveValue('Synthetic Demo LLC');
+  await expect(page.locator('#company-inn')).toHaveValue('0000000000');
+
+  await page.getByRole('button', { name: /Позиции, цены и мин\. остатки/ }).click();
+  await gates.products.started;
+  await expect(page.getByText('Загрузка позиций каталога...')).toBeVisible();
+  gates.products.release();
+  await expect(page.getByText('Внутренняя ошибка сервера').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Повторить загрузку' }).click();
+  await expect(page.getByText('По заданным фильтрам позиции не найдены.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Курс, CSV и права' }).click();
+  await Promise.all([gates.fxHistory.started, gates.transit.started]);
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка истории курса...' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Загрузка реестра транзита...' })).toBeVisible();
+  gates.fxHistory.release();
+  gates.transit.release();
+  await expect(page.getByText('История курса недоступна.')).toBeVisible();
+  await expect(page.getByText('Не удалось загрузить записи.')).toBeVisible();
+  const fxRetries = page.getByRole('button', { name: 'Повторить загрузку' });
+  await fxRetries.nth(0).click();
+  await fxRetries.nth(0).click();
+  await expect(page.getByText('Записей об изменениях курса пока нет.')).toBeVisible();
+  await expect(page.getByText('Записей пока нет.')).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Разделы склада' }).getByRole('button', { name: /^Движение и аудит/ }).click();
+  await Promise.all([gates.actors.started, gates.ledger.started]);
+  await expect(page.getByRole('option', { name: 'Загрузка сотрудников...' })).toBeAttached();
+  await expect(page.getByText('Загрузка записей журнала...')).toBeVisible();
+  gates.actors.release();
+  gates.ledger.release();
+  await expect(page.getByText(/Список сотрудников недоступен/)).toBeVisible();
+  await expect(page.getByRole('alert').filter({ has: page.getByText('Внутренняя ошибка сервера', { exact: true }) })).toBeVisible();
+  const auditRetries = page.getByRole('button', { name: 'Повторить загрузку' });
+  await auditRetries.nth(0).click();
+  await auditRetries.nth(0).click();
+  await expect(page.getByRole('combobox', { name: 'Фильтр по сотруднику' })).toBeEnabled();
+  await expect(page.getByText('Записей в журнале по заданным фильтрам нет.')).toBeVisible();
+
+  expect(attempts).toEqual({ company: 2, products: 2, fxHistory: 2, transit: 2, actors: 2, ledger: 2 });
+  await expect(page.getByText(/stack trace|token=fixture/i)).toHaveCount(0);
+});
+
+test('AT-127 API transport errors are classified without exposing low-level details', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const moduleUrl = new URL('/src/api.ts', window.location.origin).href;
+    const client = await import(/* @vite-ignore */ moduleUrl);
+    const offline = client.classifyApiTransportError(new TypeError('fetch failed'), undefined, false);
+    const network = client.classifyApiTransportError(new TypeError('fetch failed'), undefined, true);
+    const timeout = client.classifyApiTransportError(
+      new TypeError('aborted'),
+      AbortSignal.abort(new DOMException('deadline exceeded', 'TimeoutError')),
+      true,
+    );
+    const aborted = client.classifyApiTransportError(
+      new DOMException('caller cancelled', 'AbortError'),
+      AbortSignal.abort(),
+      true,
+    );
+    const malformed = client.classifyApiTransportError(new SyntaxError('token=secret stack trace'), undefined, true);
+    const unknownCode = await client.parseApiErrorResponse(new Response(JSON.stringify({
+      code: 'UNRECOGNIZED_SECRET_CODE',
+      error: 'internal stack trace token=secret',
+    }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+    return {
+      errors: [offline, network, timeout, aborted, malformed].map((error) => ({
+        kind: error.kind,
+        message: error.message,
+      })),
+      unknownCode: unknownCode.code,
+      unknownMessage: unknownCode.message,
+    };
+  });
+  expect(result.errors.map((error) => error.kind)).toEqual(['offline', 'network', 'timeout', 'aborted', 'invalid_response']);
+  expect(result.errors.every((error) => !/token=|stack trace|secret/i.test(error.message))).toBe(true);
+  expect(result.errors.every((error) => error.message.length > 0)).toBe(true);
+  expect(result.unknownCode).toBe('VALIDATION_ERROR');
+  expect(result.unknownMessage).toBe('Не удалось выполнить запрос');
 });
