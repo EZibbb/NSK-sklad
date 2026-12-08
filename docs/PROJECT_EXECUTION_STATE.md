@@ -3084,3 +3084,51 @@ server.ts; server/store.ts; server/db.ts; server/csvParser.ts; shared/types.ts; 
 - Протокол commit `3b7ecd0525fa24af350067058d8378a95f090d09` автоматически инициировал обычный CI push; ручной dispatch/re-run не выполнялся. Результат CI будет записан после проверки существующего запуска.
 
 **Следующий разрешённый шаг:** закончить read-only crosswalk Wave 1 и закрепить итоговую очередь пакетов в этом журнале; после этого сразу начать первый безопасный пакет по плану без согласования каждого внутреннего действия.
+
+
+## 5.92. Консолидированный Wave 1 crosswalk — точный объём и пять крупных пакетов — 2026-12-08
+
+**Task:** `W1-CONSOLIDATION-01`  
+**Статус:** IN_PROGRESS — первичная трассировка AC → AT → fixtures → текущие evidence выполнена; остаётся уточнить межпакетные зависимости и финальный порядок.
+
+### Точный объём Wave 1 по каноническим источникам
+
+- Wave 1 содержит **41 критерия**: ACL 12, SEC 10, SYNC 13, AUDIT 3 и общие OPS prerequisites 3 (AC-CR-OPS-006, OPS-008, OPS-011). Это ровно scope unified roadmap Wave 1; другие OPS критерии (backup/restore/topology/recovery) не добавляются сюда автоматически.
+- В SPEC-015 этим критериям соответствуют 41 test row:
+  - ACL: NEXORA-AT-084–095 (12);
+  - OPS: NEXORA-AT-113, AT-115, AT-118 (3);
+  - SYNC: NEXORA-AT-120–131 и AT-146 (13);
+  - SEC: NEXORA-AT-132–141 (10);
+  - AUDIT: NEXORA-AT-142–144 (3).
+- В audit baseline CSV эти 41 строки сейчас классифицированы как 18 GAP и 23 PARTIAL. Это статическая классификация baseline, не runtime conformance. В SPEC-015: AT-127 = PASS только для bounded AC-CR-SYNC-008 evidence; AT-130 = READY, не PASS; остальные перечисленные строки = DESIGN_COMPLETE_BLOCKED. Ни один из этих статусов сам по себе не закрывает полный AC.
+- В рамках Wave 1 остаются обязательными все 41 AC; закрытые bounded slices повторно не реализуются. AT-145 (AC-CR-PRD-011) относится к Wave 2 и исключён. AT-108–112/114/116/117/119 относятся к другим OPS criteria и не расширяют Wave 1 scope.
+
+### Пять крупных execution bundles вместо 41 отдельных задач
+
+| Пакет | Включённые AC / AT | Смысл и границы |
+|---|---|---|
+| **W1-P1 PLATFORM / RUNTIME GATE** | OPS-006 / AT-113; OPS-008 / AT-115; OPS-011 / AT-118 | Единый runtime/build/release + безопасные миграции + ingress/bootstrap/abuse controls. Production topology, TLS ingress и эксплуатационные измерения не выдумывать; связанные части остаются gated внешними decisions и Wave 8. |
+| **W1-P2 ACL / DATA ACCESS MATRIX** | ACL-001–012 / AT-084–095 | Единая сквозная матрица role × action × field × tenant × ownership × warehouse для API, list/detail/search/count/facets/export/download и mutations. Уже закрытые bounded warehouse-grant/projection/CSV/FX slices повторно использовать как evidence. |
+| **W1-P3 API COMMANDS + CLIENT SYNCHRONIZATION** | SYNC-001–013 / AT-120–131, AT-146 | Один интегрированный контракт mutation/refresh, freshness, request/session generations, submitting, unknown outcome, conflict reconciliation, API errors, screen states и bounded bootstrap. Внутри пакета разделять server command и browser client tracks, но не превращать каждый AT в отдельный owner-facing этап. AT-127 evidence переиспользовать без повторного прогона; AT-130 READY не повышать до PASS без отдельного reviewer evidence; AT-122/129 bounded evidence не выдавать за полный AC. |
+| **W1-P4 SECURITY / SESSION LIFECYCLE** | SEC-001–010 / AT-132–141; связанные session/impersonation/offboarding условия ACL-004/009/011 координировать с P2 | Единый browser/server security gate: untrusted content, browser storage, session/CSRF, state reset, headers/CSP, URL, file/export security, dependency scanning и production-like acceptance. NS-233/NS-473 не додумывать; коммерческие/file artifact fixtures, которых нет в current source, не фабриковать; production-like части требуют утверждённой среды. |
+| **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** | AUDIT-001–003 / AT-142–144; actor attribution ACL-008 координировать с P2 | Сквозной actor-attributed append-only audit, independent integrity verification, retention/legal hold и complete export. NS-025/NS-048 и custodian/key/retention decisions являются реальными блокерами; нельзя заявлять tamper-evidence по обычному ledger. |
+
+- Пять пакетов — укрупнённые execution bundles, а не обещание ровно пяти PR. PR дробится только если независимые зависимости, архитектурные границы или обязательные внешние approval gates требуют отдельного выпуска. Внутри каждого пакета все AT остаются тестовыми подпунктами.
+- Существующие W1-A…W1-F из §5.2 не переименовываются и не удаляются. Эти пять bundles — способ выполнить остаток их scope крупными результатами; W1-ID-FOUNDATION-01 и W1-TENANT-DATA-01 остаются DONE_VERIFIED в bounded scope.
+
+### Зависимости и правила недопущения искусственных блокировок
+
+1. W1-P1 проверяется первым как общий runtime/migration/release prerequisite; выполнять только безопасные current-source изменения, production ingress/deploy не входит в scope.
+2. W1-P2 использует уже закрытую identity/tenant основу и предшествует полному command/security acceptance там, где нужны ownership/tenant predicates.
+3. W1-P3 использует общий API/ACL contract; AT-127/130/122/129 доказательства переиспользуются в точном bounded scope, без повторения пройденных тестов.
+4. W1-P4 и W1-P5 могут иметь технически независимые части, но security/session policy и audit trust/retention gates не обходятся. Они не блокируют безопасную работу над несвязанными подпунктами, если контрактная граница доказана.
+5. AC, зависящие от ещё не существующих Wave 5/6 коммерческих сущностей или production topology Wave 8, остаются явно dependency-blocked на соответствующем уровне. Не создавать фиктивные persisted records, не менять нормативные AC и не маркировать такие критерии PASS преждевременно.
+
+### Результат crosswalk и следующий шаг
+
+- Сверены канонический список Wave 1 в roadmap, 41 строки audit baseline, соответствующие 41 строки SPEC-015 и их текущие статусы; fixture boundaries сверены с SPEC-016 v0.2. Master Specification §7/§8 и ACL/security/audit sections остаются нормативными источниками.
+- План больше не содержит 41 отдельных owner-facing задач: **41 AC/AT сгруппированы в 5 крупных execution bundles**. Это точный объём Wave 1 по указанным критериям; число PR заранее не фиксируется.
+- Ни один AC не закрыт этим crosswalk; AC statuses не повышались. Full Wave 1 exit gate остаётся прежним: role/action/field/tenant matrix, cross-tenant IDOR/search/facet/export/download denials, replay/conflict/version, session/impersonation lifecycle, append-only audit, browser stale-request/concurrency; UI visibility не заменяет серверную авторизацию.
+- Никакой production/deployment/Vercel/real data scope не добавлен.
+
+**Следующий шаг:** начать W1-P1 PLATFORM / RUNTIME GATE: точечно сверить AT-113/115/118 с текущими scripts, workflow, migration runner, server ingress/bootstrap и существующими тестами; затем выполнить единый безопасный пакет без отдельных согласований на каждый внутренний тест или исправление.
