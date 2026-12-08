@@ -3298,3 +3298,37 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 
 ### Next step
 Open/retain a Draft PR for this isolated P3 slice, inspect only its automatically-created CI run on the exact PR head, correct any failures without weakening assertions, then update this section with exact CI/job results and final HEAD. Do not merge. Continue the remaining P3 crosswalk only after this bounded slice is verified.
+
+
+## 5.105. W1-P3 client freshness slice — exact-head CI verification — 2026-12-08
+
+**Task:** `W1-P3-CLIENT-FRESHNESS-01`  
+**PR:** #37 — OPEN / DRAFT / NOT MERGED  
+**Status:** `READY_FOR_REVIEW` for this bounded implementation slice only. W1-P3 remains `IN_PROGRESS`; Wave 1 remains incomplete.
+
+### Exact Git and CI reconciliation
+- Canonical `main` remains `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- PR #36 / W1-P2 head: `6b6059371cec50c63310edb35e839833ca59ef8a`; CI #1401 / run `48141144540`: **SUCCESS**. TypeScript, server tests, browser acceptance tests, build, production startup smoke and evidence upload steps completed successfully.
+- PR #37 / W1-P3 head: `4b00370a183b0062dbeed288d459d2fcbabad3ea`; CI #1402 / run `48142537866`: **SUCCESS** on this exact SHA. All workflow steps succeeded: dependency install, Chromium install, TypeScript, server tests, browser acceptance tests, build, production startup smoke, browser/SPEC-016/AT-127/W1-P1 evidence uploads and cleanup.
+- PR #36 and #37 remain open Drafts, no merge and no reviewer approvals. CI success is not independent acceptance.
+- PR #37 is based on `main`, while PR #36 remains unmerged. Both branches touch shared application/browser-test surfaces; before any future merge, reconcile/rebase and rerun the normal PR CI against the resulting exact head. No merge performed.
+
+### Evidence artifacts from CI #1402
+- `w1-f-client-session-isolation-playwright`: artifact `16205912348`, SHA-256 `ab5bce865a0c5a732fb7b2d63eef79f1e1ed0820b0c4603fcc34aa395d28cf18`.
+- `nexora-spec016-harness-evidence`: artifact `16205857290`, SHA-256 `a093391aac8cf88c3bdcf3c327277827a1cad9db6af249904e9f03fb43668208`.
+- `w1-p1-platform-runtime-migration-evidence`: artifact `16205652502`, SHA-256 `599f6b036691fb0bc522dbd80facf53beffdde65f676679ba2a49392cee8692f`.
+- `nexora-at127-acceptance-evidence`: artifact `16205532559`, SHA-256 `4e9df26af0a4734ed7d883baf111c5d18df514738ec85ffdb3d67323cae4ff18`.
+- Artifacts are retained until 2026-12-22. AT-127 artifact is a reused workflow artifact, not a rerun or status promotion.
+
+### Acceptance boundary
+- Bounded client freshness/mutation-refresh implementation and its new browser regression passed the PR CI.
+- AC-CR-SYNC-001–002 remain `NOT_VERIFIED`; AT-120–121 remain `DESIGN_COMPLETE_BLOCKED` pending criterion-level evidence manifest and independent reviewer disposition. Do not promote them to PASS based on the general CI.
+- Existing bounded evidence for AT-122, AT-127, AT-129 and AT-130 is reused, not repeated.
+- No server API/schema, idempotency/version contract, ACL, security policy, production configuration or real data changed.
+
+### Process/source note
+- The canonical `main` version of `PROJECT_WORK_PROTOCOL.md` currently ends at §10 and does not yet contain the §11 continuation trigger; that addition exists on the separate P2 PR #36 branch and is not yet canonical on `main`. This does not block execution of the owner's explicit protocol message in this conversation.
+- `PROJECT_EXECUTION_STATE.md` §5.104 records the pre-CI state and an earlier intermediate head; this §5.105 supersedes its CI/status/HEAD fields for the bounded P3 slice. Historical commit chain is retained.
+
+### Next action
+Continue the single integrated W1-P3 crosswalk for remaining SYNC criteria (AC-CR-SYNC-003–013 and bootstrap) against Master Spec, SPEC-015, SPEC-016 and current code/tests. Keep completed AT evidence; do not repeat AT-122/127/129/130. Identify the next non-duplicative implementation bundle and external dependencies before editing. No merge without separate owner approval.
