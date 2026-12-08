@@ -28,6 +28,10 @@ const requestRecords: Array<Record<string, unknown>> = [];
     assertion();
     assertions.push({ name, passed: true });
   }
+  async function checkAsync(name: string, assertion: () => Promise<void>): Promise<void> {
+    await assertion();
+    assertions.push({ name, passed: true });
+  }
   check('migrations are applied and checksummed', () => {
     assert.ok(isolated.migrations.length >= 12);
     assert.ok(isolated.migrations.every((entry) => entry.applied && /^[a-f0-9]{64}$/.test(entry.checksum)));
@@ -73,7 +77,7 @@ const requestRecords: Array<Record<string, unknown>> = [];
     assert.equal(result.sha256, loaded.sha256);
     assert.match(result.sha256, /^[a-f0-9]{64}$/);
   });
-  check('independent database connections and concurrency barrier are reusable', async () => {
+  await checkAsync('independent database connections and concurrency barrier are reusable', async () => {
     const peer = openIndependentSpec016Connection(isolated.dbPath);
     try {
       assert.equal(peer.pragma('foreign_keys', { simple: true }), 1);
@@ -134,6 +138,7 @@ const requestRecords: Array<Record<string, unknown>> = [];
     assert.equal(client.getRecords().length, 2);
     assert.ok(!JSON.stringify(client.getRecords()).includes('synthetic-secret-value'));
     assert.ok(!JSON.stringify(client.getRecords()).includes('synthetic-cookie-value'));
+    await assert.rejects(() => client.request('https://outside.invalid/'), /cannot leave its configured origin/);
     requestRecords.push(...client.getRecords());
     assertions.push({ name: 'reusable HTTP client isolates cookies, controls request metadata and redacts secrets', passed: true });
   } finally {

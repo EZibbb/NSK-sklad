@@ -243,9 +243,9 @@ A single deterministic decimal-safe reference calculator is required for tests. 
 - Stable synthetic actor, warehouse, product, quantity and lifecycle identifiers defined.
 - Current-source aliases documented separately from target-only entities.
 - Exact legal identifiers, operational thresholds, finance rounding/tax policy and retention periods remain TBD where not already approved.
-- Harness implementation: PARTIAL at source baseline (ad hoc temporary DB and HTTP helpers exist); reusable SPEC-016 harness: NOT_IMPLEMENTED at the time of this revision.
-- Canonical SPEC-016 fixture execution: NOT_RUN at the time of this revision.
-- No application code was changed by this specification at the time of drafting.
+- Harness implementation: PARTIAL — reusable isolated SQLite lifecycle, migration checksums, current-source fixture loader, fixed clock/IDs, independent DB connection, concurrency barrier, HTTP test client, root-confined file loader/hash, safe DB snapshots and evidence writer are implemented. Test-only transaction fault injection and independent decimal oracle remain outstanding.
+- Canonical NEXORA-AT-127 execution: NOT_RUN; harness smoke tests validate infrastructure only and are not an acceptance pass.
+- No application business behavior or production data was changed by the harness implementation.
 
 
 ## 8. SPEC-015 v0.2 execution overlays and fixture assignment
