@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  ApiMutationOutcomeUnknownError,
   ApiTransportError,
   classifyApiTransportError,
   parseApiErrorResponse,
@@ -115,6 +116,38 @@ try {
     'apiRequest aborted fetch',
     new DOMException('aborted by caller', 'AbortError'),
     'aborted',
+  );
+
+  let mutationFetchCount = 0;
+  globalThis.fetch = (async () => {
+    mutationFetchCount += 1;
+    throw new DOMException('server may have received the mutation', 'AbortError');
+  }) as typeof fetch;
+  await assert.rejects(
+    api.updateCompanyProfile({ name: 'Synthetic Company', inn: 'AT127-TEST' }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiMutationOutcomeUnknownError);
+      assert.equal(error.method, 'PATCH');
+      assert.equal(error.requestMayHaveBeenProcessed, true);
+      assert.match(error.message, /Обновите данные перед повтором/);
+      assert.doesNotMatch(error.message, /server may have received|stack|token=|secret/i);
+      return true;
+    },
+  );
+  assert.equal(mutationFetchCount, 1, 'an uncertain mutation is never automatically replayed');
+
+  globalThis.fetch = (async () => new Response('{malformed successful mutation response', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })) as typeof fetch;
+  await assert.rejects(
+    api.updateCompanyProfile({ name: 'Synthetic Company', inn: 'AT127-TEST' }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiMutationOutcomeUnknownError);
+      assert.equal(error.method, 'PATCH');
+      assert.equal(error.requestMayHaveBeenProcessed, true);
+      return true;
+    },
   );
   await assertApiClientTransportFailure(
     'apiRequest timeout fetch',
