@@ -3553,3 +3553,33 @@ Allow the automatic PR CI to validate the current code head. If green, complete 
 - Не повторять W1-P2 implementation, bounded diff review, crosswalk или уже выполненные тесты. PR #36 остаётся отдельным Draft PR с независимой приёмкой и criterion-level evidence/domain blockers; CI success не закрывает AC-CR-ACL-001–012 и AT-084–095.
 - Ранее заявленный переход непосредственно к «P3» не считается утверждённым изменением очереди. Перед новой реализацией требуется завершить сверку активной очереди по каноническому unified roadmap и точным остаткам W1-C…W1-F / пакетов §5.92, не дублируя закрытые bounded slices. Выбрать следующий независимый пакет по критическому пути и зависимостям.
 - Следующий шаг: сверить полную очередь Wave 1 и точные статусы SYNC/SEC/AUDIT/OPS в roadmap, SPEC-002, SPEC-015, SPEC-016 и коде; затем начать один недублирующий пакет с чётким DoD. Не объявлять W1-P2 или Wave 1 завершёнными.
+
+
+## 5.104. YCR continuation — canonical W1-P2 gate and exact CI reconciliation — 2026-12-08
+
+**Task:** `YCR-W1-P2-CANONICAL-STATE-RECONCILIATION-03`  
+**Status:** `BLOCKED` for further implementation/acceptance; read-only Git, specification and evidence reconciliation completed. No source code, tests, schema, or normative policy changed.
+
+### Exact repository state
+- `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- W1-P2 branch `work/w1-p2-acl-data-access-matrix`: `6b6059371cec50c63310edb35e839833ca59ef8a`.
+- PR #36: OPEN / DRAFT / NOT MERGED; base is exact `main` SHA above; PR head matches the branch head.
+- Existing CI #1401 / run `48141144540`: SUCCESS on exact PR head `6b6059371cec50c63310edb35e839833ca59ef8a`. This confirms the PR's combined TypeScript/tests/build workflow only; it does not produce the missing dedicated AT-084–095 criterion bundle or independent review.
+- W1-P3 branch and PR #37: OPEN / DRAFT / NOT MERGED; head `c44240423dc112f21be98222ae8b0f1a68f01c75`; CI #1409 / run `48144849721`: SUCCESS on that exact head. This is documentary reconciliation CI; P3's bounded freshness and AT-124 work must not be repeated.
+- No PR reviews are submitted for #36 or #37. No PR merge occurred. No CI was manually dispatched or rerun.
+
+### Canonical source reconciliation
+- The required process file is `docs/PROJECT_WORK_PROTOCOL.md` (not repository-root `PROJECT_WORK_PROTOCOL.md`); it exists on `main`. The current `main` journal remains at §5.95 because active W1-P2/P3 execution records are in their unmerged PR branches. This branch journal is therefore the latest detailed P2 record, not evidence that its contents are already in `main`.
+- Master Specification file `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` explicitly records owner approval of normative content SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`. However, G10 remains `IN PROGRESS`, §162 retains pre-approval checklist language, §221 says implementation is prohibited until v1.0 approval, and §309 retains a separate implementation-authorization gate. The recorded approval and the remaining normative gate language are inconsistent; no executor may silently resolve that contradiction.
+- Unified Wave 1 roadmap §5.92/§5.95 keeps the five owner-facing packages in order: P1, P2, P3, P4, P5. P1's bounded package is merged and must not be repeated. P2 is the active canonical package; a P3 branch existing does not reorder the roadmap.
+- SPEC-002 AC-CR-ACL-001–012 and SPEC-015 NEXORA-AT-084–095 remain criterion-level NOT_VERIFIED / DESIGN_COMPLETE_BLOCKED. SPEC-016 ACL/QTE/DOC overlays define deterministic fixture contracts but do not create the absent quote/seller/counterparty/document application domains.
+- P2's completed bounded legacy work and integrated diff review are recorded in §5.97–5.103. Do not repeat creator-attribution migration, Manager field/ledger redaction, Warehousekeeper assigned-warehouse projection, Manager fail-closed reservation handling, their existing regressions, or completed CI checks.
+- Remaining P2 blockers remain: quote creator/current-assignee/reassignment and release reason workflow; seller allowlist; counterparty field-minimized domain; revision-bound artifacts; atomic offboarding portfolio reassignment; NS-473 impersonation safe exit/return-grant/re-auth/expiry/replay decision; complete criterion-level route/field matrix and dedicated evidence/reviewer disposition.
+
+### Execution decision
+- The bounded P2 implementation-side diff review is already complete (§5.101); exact current PR-head CI #1401 is green. There is no new code defect or independent implementation slice identified in the current-source domains that can close the outstanding cross-domain requirements without inventing missing product policy/domain models.
+- The remaining P2 work is not another round of legacy ACL code: it requires the missing owner/domain decisions and dependent commercial/document aggregates, plus independent review and dedicated criterion-level evidence. These cannot be manufactured by rerunning existing tests or treating generic CI artifacts as acceptance.
+- P3 remains an existing bounded branch, not the next canonical package. P4/P5 must not be started as new owner-facing packages while P2 remains unresolved. No test rows, AC statuses, roadmap, or normative requirements are changed by this reconciliation.
+
+### Next permitted step
+Obtain and record the outstanding owner/domain decisions and independent review for the existing W1-P2 package; reconcile Master Specification G10/implementation-authorization wording through the established owner approval process. After those blockers are resolved, complete only the newly enabled P2 scope and its dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
