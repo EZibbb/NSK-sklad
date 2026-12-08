@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   BookmarkPlus,
@@ -122,7 +122,14 @@ export function CatalogView({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<{ productId: string; status: 'success' | 'failure' } | null>(null);
+  const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyRequestIdRef = useRef(0);
+
+  useEffect(() => () => {
+    copyRequestIdRef.current += 1;
+    if (copyFeedbackTimerRef.current !== null) clearTimeout(copyFeedbackTimerRef.current);
+  }, []);
 
   // Track collapsed group keys. By default, collapse large zero-stock categories so the view starts crisp like the Excel screenshot.
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => {
@@ -318,10 +325,34 @@ export function CatalogView({
     setCollapsedKeys(next);
   };
 
-  const handleCopySku = (product: Product) => {
-    navigator.clipboard?.writeText(product.sku).catch(() => undefined);
-    setCopiedId(product.id);
-    setTimeout(() => setCopiedId((prev) => (prev === product.id ? null : prev)), 1500);
+  const handleCopySku = async (product: Product) => {
+    const requestId = ++copyRequestIdRef.current;
+    if (copyFeedbackTimerRef.current !== null) clearTimeout(copyFeedbackTimerRef.current);
+    copyFeedbackTimerRef.current = null;
+    setCopyFeedback(null);
+
+    let status: 'success' | 'failure';
+    try {
+      const clipboard = navigator.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        throw new Error('Clipboard API is unavailable');
+      }
+      await clipboard.writeText(product.sku);
+      status = 'success';
+    } catch {
+      status = 'failure';
+    }
+
+    if (requestId !== copyRequestIdRef.current) return;
+    setCopyFeedback({ productId: product.id, status });
+    copyFeedbackTimerRef.current = setTimeout(() => {
+      if (requestId === copyRequestIdRef.current) {
+        setCopyFeedback((current) =>
+          current?.productId === product.id && current.status === status ? null : current,
+        );
+      }
+      copyFeedbackTimerRef.current = null;
+    }, status === 'success' ? 3200 : 8000);
   };
 
   const renderPriceCell = (usdVal: number | null, accent = false) => {
@@ -364,14 +395,32 @@ export function CatalogView({
               type="button"
               onClick={() => handleCopySku(p)}
               title="Скопировать артикул"
+              aria-label={`Скопировать артикул ${p.sku}`}
               className="p-0.5 text-slate-300 hover:text-slate-700 rounded transition-colors"
             >
-              {copiedId === p.id ? (
+              {copyFeedback?.productId === p.id && copyFeedback.status === 'success' ? (
                 <Check className="w-3 h-3 text-emerald-600" />
               ) : (
                 <Copy className="w-3 h-3" />
               )}
             </button>
+            {copyFeedback?.productId === p.id && copyFeedback.status === 'success' && (
+              <span role="status" className="text-[11px] text-emerald-700">Артикул скопирован.</span>
+            )}
+            {copyFeedback?.productId === p.id && copyFeedback.status === 'failure' && (
+              <div className="flex flex-col items-start gap-1">
+                <span role="alert" className="text-[11px] text-red-700">
+                  Не удалось автоматически скопировать артикул. Скопируйте его вручную.
+                </span>
+                <input
+                  aria-label="Артикул для ручного копирования"
+                  readOnly
+                  value={p.sku}
+                  onClick={(event) => event.currentTarget.select()}
+                  className="w-36 rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] text-slate-800"
+                />
+              </div>
+            )}
           </div>
         </td>
 

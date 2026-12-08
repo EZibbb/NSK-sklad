@@ -35,8 +35,8 @@ function session(actor: 'a' | 'b', impersonatedBy: string | null = null) {
 function snapshot(label: string) {
   return {
     products: [{
-      id: `product-${label}`,
-      sku: `SKU-${label}`,
+      id: `product-${label.toLowerCase()}`,
+      sku: label === 'A' ? 'NX-DEMO-001' : 'NX-DEMO-002',
       name: `${label} private inventory`,
       category: 'Synthetic',
       subgroup: '',
@@ -50,7 +50,7 @@ function snapshot(label: string) {
     reservations: label.startsWith('A') ? ['old', 'new'].map((suffix) => ({
       id: `reserve-${suffix}`,
       number: `RSV-${suffix.toUpperCase()}`,
-      productId: `product-${label}`,
+      productId: `product-${label.toLowerCase()}`,
       sku: `SKU-${label}`,
       productName: `${label} private inventory`,
       warehouseId: 'fixture',
@@ -784,5 +784,97 @@ test.describe('NEXORA-AT-129 bounded ModalShell keyboard lifecycle', () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('body')).toBeFocused();
     expect(await trigger.count()).toBe(0);
+  });
+});
+
+
+test.describe('NEXORA-AT-130 bounded clipboard and notification lifecycle', () => {
+  async function openCatalog(page: Page) {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+  }
+
+  test('AT-130: clipboard success is announced only after the browser promise resolves', async ({ page }) => {
+    await openCatalog(page);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (value: string) => { window.name = `copied:${value}`; } },
+      });
+    });
+
+    await page.getByRole('button', { name: 'Скопировать артикул NX-DEMO-001' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Артикул скопирован.' })).toBeVisible();
+    expect(await page.evaluate(() => window.name)).toBe('copied:NX-DEMO-001');
+    await expect(page.getByRole('alert').filter({ hasText: 'Скопируйте его вручную' })).toHaveCount(0);
+  });
+
+  test('AT-130: rejected clipboard operation shows a safe manual-copy fallback, never success', async ({ page }) => {
+    await openCatalog(page);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async () => { throw new DOMException('NotAllowedError', 'NotAllowedError'); } },
+      });
+    });
+
+    await page.getByRole('button', { name: 'Скопировать артикул NX-DEMO-001' }).click();
+    await expect(page.getByRole('alert').filter({
+      hasText: 'Не удалось автоматически скопировать артикул. Скопируйте его вручную.',
+    })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Артикул для ручного копирования' })).toHaveValue('NX-DEMO-001');
+    await expect(page.getByRole('status').filter({ hasText: 'Артикул скопирован.' })).toHaveCount(0);
+    await expect(page.getByRole('alert')).not.toContainText('NX-DEMO-001');
+  });
+
+  test('AT-130: unavailable Clipboard API is treated as failure with manual fallback', async ({ page }) => {
+    await openCatalog(page);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    });
+
+    await page.getByRole('button', { name: 'Скопировать артикул NX-DEMO-001' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Скопируйте его вручную.' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Артикул для ручного копирования' })).toHaveValue('NX-DEMO-001');
+    await expect(page.getByRole('status').filter({ hasText: 'Артикул скопирован.' })).toHaveCount(0);
+  });
+
+  test('AT-130: a previous identical toast timer cannot dismiss the newer notification', async ({ page }) => {
+    await page.clock.install();
+    await openCatalog(page);
+    const exportCsv = page.getByRole('button', { name: 'Выгрузить CSV' });
+    const downloadOnce = async () => {
+      const download = page.waitForEvent('download');
+      await exportCsv.click();
+      await download;
+      await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
+    };
+
+    await downloadOnce();
+    await page.clock.fastForward(2000);
+    await downloadOnce();
+    await page.clock.fastForward(1200);
+    await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
+    await page.clock.fastForward(2100);
+    await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toHaveCount(0);
+  });
+
+  test('AT-130: session reset clears the active notification timer', async ({ page }) => {
+    await page.clock.install();
+    await openCatalog(page);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Выгрузить CSV' }).click();
+    await download;
+    await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Выйти' }).click();
+    await expect(page.getByRole('button', { name: /Actor A/ })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toHaveCount(0);
+    await page.clock.fastForward(4000);
+    await expect(page.getByRole('status').filter({ hasText: 'Выгрузка CSV сформирована' })).toHaveCount(0);
   });
 });
