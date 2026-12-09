@@ -26,8 +26,8 @@
   - [x] W1-P1 PLATFORM / RUNTIME + MIGRATION GATE — DONE_VERIFIED (PR #35)
   - [/] **W1-P2 ACL / DATA ACCESS MATRIX** — bounded legacy/warehouse/manager ACL slice смержен (PR #36, `1163e77`); коммерческие домены (КП/seller/counterparty/revisions) заблокированы до Wave 5–6 и решений §25
   - [/] **W1-P3 API COMMANDS + CLIENT SYNC** — freshness + `AT-124` (PR #37, `62d3741`), `AT-125`/`AT-126` (PR #38, `7a49d72`), `AT-131` (PR #39, `3a3330f`) смержены; остался `AT-146` (bounded bootstrap)
-  - [/] **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — HTTP headers/CSP/no-store + `AT-132/133/136` смержены (PR #40, `0d98068`); следующий срез: `AT-138` (безопасная политика URL) + `AT-140` (`npm audit` в CI); prod-часть ждёт `NS-210`/`NS-218`
-  - [ ] **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** — `AUDIT-001–003` (`AT-142–144`)
+  - [/] **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — HTTP headers/CSP/no-store + `AT-132/133/136` (PR #40, `0d98068`) и `AT-138/140` URL safety + CI `npm audit` (PR #41, `0d2c4cb`) смержены; prod-часть ждёт `NS-210`/`NS-218`
+  - [ ] **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** — `AUDIT-001–003` (`AT-142–144`); техсрез append-only hash-chain можно делать сейчас, retention/custodian ждёт `NS-025`/`NS-048`
 - [ ] Wave 2 — product identity, taxonomy, catalogue, safe CSV
 - [ ] Wave 3 — stock core, reservations, transfers, inventory, ledger
 - [ ] Wave 4 — supplier inbound and transit
@@ -45,3 +45,4 @@
 | M-001 | `package.json` name = `react-example` → переименовать (при касании) |
 | M-002 | Корневой `README.md` проекта (как запустить, куда смотреть) |
 | M-003 | Master Spec и 15 спецификаций в статусе DRAFT — утвердить у владельца |
+| M-004 | Редкий `SQLITE_BUSY` в `issueSession` внутри многопроцессного теста `runMultiprocessInitialSetupRace` (`auth.integration.test.ts`) — проверить `busy_timeout` / retry |

@@ -9,15 +9,15 @@
 | Параметр | Значение |
 |---|---|
 | Этап | **Реализация, Wave 1** — shared platform, identity, ACL, sync, audit (roadmap Wave 0–8, см. `.agents/concept/05_roadmap.md`) |
-| Активный пакет | **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — следующий срез: безопасная политика URL (`AT-138`) + dependency vulnerability scan в CI (`AT-140`) |
-| Последний закрытый пакет | PR #40 (`W1-P4` HTTP security headers, CSP, API `no-store`, `AT-132/133/136`, `0d98068`) смержен в `main` с зелёным CI |
+| Активный пакет | **Wave 1 closeout** — незаблокированные технические срезы: `W1-P3` `AT-146` (bounded `/api/state`) + `W1-P5` (append-only audit hash-chain foundation); остальное ждёт owner-решений |
+| Последний закрытый пакет | PR #41 (`W1-P4` `AT-138` URL safety policy + `AT-140` CI `npm audit`, `0d2c4cb`) смержен в `main` с зелёным CI |
 | Рабочее имя | **NEXORA** (OpticStock / NSK-sklad) |
 | Что за продукт | Складской учёт оптических трансиверов + коммерческие предложения (Москва / СПб / Ростов) |
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
 | Закрытые решения | D000 (шаблон), D001 (миграция документов), D002 (адаптация под Antigravity) |
-| Следующий шаг | `W1-P4` второй безопасный срез: `shared/urlSafety.ts` + проверка `noopener noreferrer` (`AT-138`) и `npm audit` gate в CI (`AT-140`) |
-| Последняя сессия | Сессия 2 — среда, чистка 35 веток, merge PR #36 (`W1-P2`), PR #37–#39 (`W1-P3`), PR #40 (`W1-P4`) |
+| Следующий шаг | Выбрать с владельцем: (A) `W1-P5` append-only audit hash-chain & export verification foundation (`AT-142/143/144`), (B) `W1-P3` `AT-146` bounded `/api/state` bootstrap, или (C) закрыть owner-решения (`NS-210`, `NS-218`, `NS-025/048`) |
+| Последняя сессия | Сессия 2 — среда, чистка 35 веток, 6 зелёных PR подряд (PR #36–#41) |
 
 > Полная хронология прежних шагов (`§5.1–§5.104+`): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
 
@@ -25,7 +25,7 @@
 
 ## @last
 Дата: 2026-12-09
-Сессия: 2 — **среда, чистка веток и 5 смерженных PR подряд (PR #36 `W1-P2`, PR #37–#39 `W1-P3`, PR #40 `W1-P4`)**.
+Сессия: 2 — **среда, чистка 35 веток и 6 смерженных PR подряд (PR #36 `W1-P2`, PR #37–#39 `W1-P3`, PR #40–#41 `W1-P4`)**.
 
 Что сделано:
   - Настроен GitHub SSH (`ssh.github.com:443`), `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild`, удалены 35 смерженных веток с `origin`.
@@ -34,11 +34,12 @@
     - PR #37 (`W1-P3` freshness + `AT-124`, `62d3741`);
     - PR #38 (`W1-P3` `AT-125/126` unknown outcome + 409 conflict reconciliation, `7a49d72`);
     - PR #39 (`W1-P3` `AT-131` `ScreenStatePanel` + E2E, `3a3330f`);
-    - PR #40 (`W1-P4` HTTP security headers/CSP/no-store + `AT-132/133/136` тесты, `0d98068`).
+    - PR #40 (`W1-P4` HTTP security headers/CSP/no-store + `AT-132/133/136`, `0d98068`);
+    - PR #41 (`W1-P4` `AT-138` `shared/urlSafety.ts` + `AT-140` CI `npm audit`, `0d2c4cb`).
 
 Открытые / следующие шаги:
-  - `W1-P4` следующий безопасный срез: `AT-138` (безопасная политика URL + `noopener noreferrer`) и `AT-140` (`npm audit` vulnerability gate в CI).
-  - Далее: `W1-P3` `AT-146` (bounded `/api/state` bootstrap) и разбор owner-блокеров для закрытия Wave 1 (`W1-P5` audit tamper-evidence / retention, `NS-210`, `NS-218`, §25).
+  - Незаблокированные техсрезы Wave 1: `W1-P5` (append-only audit hash-chain & verify/export) и `W1-P3` `AT-146` (bounded `/api/state` bootstrap).
+  - Owner-блокеры для полного sign-off Wave 1: `NS-210` (rate/payload budgets), `NS-218` (prod TLS/proxy), `NS-025/048` (audit retention & custodian), §25 (коммерческие ACL решения для Wave 5–6).
 
 ---
 
@@ -65,6 +66,7 @@
 - [2026-12-09 12:01] PR #38 (`W1-P3` `AT-125` unknown outcome + `AT-126` 409 conflict reconciliation) прошёл CI (включая Playwright E2E `AT-125` и `AT-126`) и squash-merged в `main` (`7a49d72`); ветка `work/w1-p3-unknown-outcome-conflict` удалена.
 - [2026-12-09 12:15] PR #39 (`W1-P3` `AT-131` единый контракт экранных состояний `ScreenStatePanel` + E2E) прошёл CI за 1m35s и squash-merged в `main` (`3a3330f`); ветка `work/w1-p3-screen-states-at131` удалена.
 - [2026-12-09 12:38] PR #40 (`W1-P4` HTTP security headers, CSP, API `no-store`, `AT-132/133/136`) прошёл CI за 1m58s и squash-merged в `main` (`0d98068`); ветка `work/w1-p4-security-headers-csp` удалена.
+- [2026-12-09 12:45] PR #41 (`W1-P4` `AT-138` политика URL + `AT-140` CI `npm audit`) прошёл CI за 1m34s и squash-merged в `main` (`0d2c4cb`); ветка `work/w1-p4-url-policy-and-dep-audit` удалена.
 
 ---
 
