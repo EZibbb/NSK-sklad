@@ -177,15 +177,35 @@ export function classifyApiTransportError(
   return new ApiTransportError('network');
 }
 
+function createClientOperationRef(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return `op-${globalThis.crypto.randomUUID().slice(0, 12)}`;
+  }
+  return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export class ApiMutationOutcomeUnknownError extends Error {
   readonly method: string;
+  readonly operationRef: string;
   readonly requestMayHaveBeenProcessed = true;
 
-  constructor(method: string) {
+  constructor(method: string, operationRef: string = createClientOperationRef()) {
     super('Не удалось подтвердить результат операции. Обновите данные перед повтором.');
     this.name = 'ApiMutationOutcomeUnknownError';
     this.method = method;
+    this.operationRef = operationRef;
   }
+}
+
+export function isMutationOutcomeUnknownError(error: unknown): error is ApiMutationOutcomeUnknownError {
+  return error instanceof ApiMutationOutcomeUnknownError;
+}
+
+export function isStateConflictApiError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    (error.status === 409 || error.code === 'STATE_CONFLICT' || error.code === 'INSUFFICIENT_STOCK')
+  );
 }
 
 export class StaleSessionRequestError extends Error {

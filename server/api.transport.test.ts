@@ -3,6 +3,8 @@ import {
   ApiMutationOutcomeUnknownError,
   ApiTransportError,
   classifyApiTransportError,
+  isMutationOutcomeUnknownError,
+  isStateConflictApiError,
   parseApiErrorResponse,
 } from '../src/api.ts';
 
@@ -62,6 +64,7 @@ const unknownCodeError = await parseApiErrorResponse(new Response(JSON.stringify
 assert.equal(unknownCodeError.code, 'VALIDATION_ERROR');
 assert.equal(unknownCodeError.message, 'Не удалось выполнить запрос');
 assert.doesNotMatch(unknownCodeError.message, /stack|token=|secret/i);
+assert.equal(isStateConflictApiError(unknownCodeError), false);
 
 const knownBusinessError = await parseApiErrorResponse(new Response(JSON.stringify({
   code: 'TRANSFER_RETURN_WORKFLOW_REQUIRED',
@@ -69,6 +72,7 @@ const knownBusinessError = await parseApiErrorResponse(new Response(JSON.stringi
 }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
 assert.equal(knownBusinessError.code, 'TRANSFER_RETURN_WORKFLOW_REQUIRED');
 assert.equal(knownBusinessError.message, 'Возврат требует отдельного подтверждения');
+assert.equal(isStateConflictApiError(knownBusinessError), true);
 
 console.log('API transport classification and unknown-code fallback tests passed.');
 
@@ -127,7 +131,9 @@ try {
     api.updateCompanyProfile({ name: 'Synthetic Company', inn: 'AT127-TEST' }),
     (error: unknown) => {
       assert.ok(error instanceof ApiMutationOutcomeUnknownError);
+      assert.equal(isMutationOutcomeUnknownError(error), true);
       assert.equal(error.method, 'PATCH');
+      assert.match(error.operationRef, /^op-[a-z0-9-]+$/i);
       assert.equal(error.requestMayHaveBeenProcessed, true);
       assert.match(error.message, /Обновите данные перед повтором/);
       assert.doesNotMatch(error.message, /server may have received|stack|token=|secret/i);

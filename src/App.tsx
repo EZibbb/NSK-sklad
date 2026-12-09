@@ -24,8 +24,10 @@ import {
   advanceSessionGeneration,
   api,
   getSessionGeneration,
+  isMutationOutcomeUnknownError,
   isSessionGenerationCurrent,
   isStaleSessionRequestError,
+  isStateConflictApiError,
   setSessionToken,
   setUnauthorizedHandler,
 } from './api.ts';
@@ -287,6 +289,21 @@ export default function App() {
       return true;
     }
   }, [loadSnapshot, showToast]);
+
+  const handleMutationFailure = useCallback(async (err: unknown, generation: number) => {
+    if (isStaleSessionRequestError(err) || !isSessionGenerationCurrent(generation)) return;
+    if (isMutationOutcomeUnknownError(err)) {
+      setSnapshotFreshness((current) => ({
+        status: current.lastSuccessfulSyncAt ? 'stale' : 'error',
+        lastSuccessfulSyncAt: current.lastSuccessfulSyncAt,
+        message: `Результат операции не подтверждён (${err.operationRef}). Проверьте состояние на сервере перед повтором.`,
+      }));
+      return;
+    }
+    if (isStateConflictApiError(err)) {
+      await reloadSnapshotForGeneration(generation);
+    }
+  }, [reloadSnapshotForGeneration]);
 
   const bootstrap = useCallback(async () => {
     let generation = getSessionGeneration();
@@ -716,7 +733,12 @@ export default function App() {
                       showToast('Перемещение принято на склад');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
-                      showToast(err instanceof Error ? err.message : 'Не удалось принять перемещение');
+                      await handleMutationFailure(err, generation);
+                      showToast(
+                        isMutationOutcomeUnknownError(err)
+                          ? `Результат операции не подтверждён (${err.operationRef}). Обновите данные перед повтором.`
+                          : err instanceof Error ? err.message : 'Не удалось принять перемещение',
+                      );
                     }
                   }}
                   onCancelTransfer={async (id) => {
@@ -728,7 +750,12 @@ export default function App() {
                       showToast('Перемещение отменено, остаток возвращён');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
-                      showToast(err instanceof Error ? err.message : 'Не удалось отменить перемещение');
+                      await handleMutationFailure(err, generation);
+                      showToast(
+                        isMutationOutcomeUnknownError(err)
+                          ? `Результат операции не подтверждён (${err.operationRef}). Обновите данные перед повтором.`
+                          : err instanceof Error ? err.message : 'Не удалось отменить перемещение',
+                      );
                     }
                   }}
                   showActorDetails={role !== 'storekeeper'}
@@ -753,7 +780,12 @@ export default function App() {
                       showToast('Резерв снят, товар возвращён в свободный остаток');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
-                      showToast(err instanceof Error ? err.message : 'Не удалось снять резерв');
+                      await handleMutationFailure(err, generation);
+                      showToast(
+                        isMutationOutcomeUnknownError(err)
+                          ? `Результат операции не подтверждён (${err.operationRef}). Обновите данные перед повтором.`
+                          : err instanceof Error ? err.message : 'Не удалось снять резерв',
+                      );
                     }
                   }}
                   onFulfillReserve={async (id) => {
@@ -765,7 +797,12 @@ export default function App() {
                       showToast('Резерв отгружен со склада');
                     } catch (err) {
                       if (isStaleSessionRequestError(err)) return;
-                      showToast(err instanceof Error ? err.message : 'Не удалось отгрузить резерв');
+                      await handleMutationFailure(err, generation);
+                      showToast(
+                        isMutationOutcomeUnknownError(err)
+                          ? `Результат операции не подтверждён (${err.operationRef}). Обновите данные перед повтором.`
+                          : err instanceof Error ? err.message : 'Не удалось отгрузить резерв',
+                      );
                     }
                   }}
                   showCommercialFields={role === 'admin'}
@@ -907,9 +944,15 @@ export default function App() {
           initialWarehouse={reserveModal.warehouse}
           fx={snapshot.fx}
           onClose={() => setReserveModal(null)}
+          onRefreshSnapshot={() => reloadSnapshotForGeneration(getSessionGeneration())}
           onSubmit={async (payload) => {
             const generation = getSessionGeneration();
-            await api.createReserve(payload);
+            try {
+              await api.createReserve(payload);
+            } catch (err) {
+              await handleMutationFailure(err, generation);
+              throw err;
+            }
             if (!isSessionGenerationCurrent(generation)) return;
             if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Позиция поставлена в резерв');
@@ -924,9 +967,15 @@ export default function App() {
           initialProduct={transferModal.product}
           initialFromWarehouse={transferModal.fromWarehouse}
           onClose={() => setTransferModal(null)}
+          onRefreshSnapshot={() => reloadSnapshotForGeneration(getSessionGeneration())}
           onSubmit={async (payload) => {
             const generation = getSessionGeneration();
-            await api.createTransfer(payload);
+            try {
+              await api.createTransfer(payload);
+            } catch (err) {
+              await handleMutationFailure(err, generation);
+              throw err;
+            }
             if (!isSessionGenerationCurrent(generation)) return;
             if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast(
@@ -940,13 +989,19 @@ export default function App() {
 
       {snapshot && adjustModal && (
         <StockAdjustModal
-          product={adjustModal.product}
+          product={snapshot.products.find((p) => p.id === adjustModal.product.id) ?? adjustModal.product}
           warehouses={activeWarehouses}
           initialWarehouse={adjustModal.warehouse}
           onClose={() => setAdjustModal(null)}
+          onRefreshSnapshot={() => reloadSnapshotForGeneration(getSessionGeneration())}
           onSubmit={async (payload) => {
             const generation = getSessionGeneration();
-            await api.adjustStock(payload);
+            try {
+              await api.adjustStock(payload);
+            } catch (err) {
+              await handleMutationFailure(err, generation);
+              throw err;
+            }
             if (!isSessionGenerationCurrent(generation)) return;
             if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Остаток на складе обновлён');
@@ -956,21 +1011,35 @@ export default function App() {
 
       {snapshot && editProductModal && (
         <ProductEditModal
-          product={editProductModal.product}
+          product={
+            editProductModal.product
+              ? (snapshot.products.find((p) => p.id === editProductModal.product!.id) ?? editProductModal.product)
+              : null
+          }
           warehouses={activeWarehouses}
           fx={snapshot.fx}
           categories={categories}
           onClose={() => setEditProductModal(null)}
           onSaveExisting={async (productId, payload) => {
             const generation = getSessionGeneration();
-            await api.updateProduct(productId, payload);
+            try {
+              await api.updateProduct(productId, payload);
+            } catch (err) {
+              await handleMutationFailure(err, generation);
+              throw err;
+            }
             if (!isSessionGenerationCurrent(generation)) return;
             if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Карточка товара и цены обновлены');
           }}
           onCreateNew={async (payload) => {
             const generation = getSessionGeneration();
-            await api.createProduct(payload);
+            try {
+              await api.createProduct(payload);
+            } catch (err) {
+              await handleMutationFailure(err, generation);
+              throw err;
+            }
             if (!isSessionGenerationCurrent(generation)) return;
             if (!(await reloadSnapshotForGeneration(generation))) return;
             showToast('Новая позиция добавлена в каталог');
