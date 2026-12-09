@@ -743,6 +743,44 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     expect(ledgerCalls).toBe(2);
   });
 
+  test('AT-132 + AT-133: untrusted XSS payloads render inert and browser storage holds no session secrets', async ({ page }) => {
+    const xssPayload = '<img src=x onerror="window.__at132Xss=true"><script>window.__at132Xss=true</script>';
+    await page.route('**/api/auth/bootstrap', async (route: Route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          authenticated: false,
+          needsInitialSetup: false,
+          session: null,
+          accounts,
+          setupAccounts: [],
+        }),
+      });
+    });
+    await page.route('**/api/auth/login', async (route: Route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(session('a')) });
+    });
+    await page.route('**/api/state', async (route: Route) => {
+      const data = snapshot('A');
+      data.products[0].name = xssPayload;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+    });
+
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await expect(page.getByText(xssPayload, { exact: true })).toBeVisible();
+
+    const securityCheck = await page.evaluate(() => ({
+      xssExecuted: Boolean((window as unknown as Record<string, unknown>).__at132Xss),
+      localStorageKeys: Object.keys(window.localStorage),
+      sessionStorageKeys: Object.keys(window.sessionStorage),
+    }));
+    expect(securityCheck.xssExecuted).toBe(false);
+    expect(securityCheck.localStorageKeys).toEqual([]);
+    expect(securityCheck.sessionStorageKeys).toEqual([]);
+  });
+
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
     const mocks = await installSessionMocks(page, 200);
     await page.goto('/');

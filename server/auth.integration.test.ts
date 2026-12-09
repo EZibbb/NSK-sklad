@@ -1753,6 +1753,23 @@ async function run(): Promise<void> {
   });
   assert.equal(ipWideBlockedAttempt.status, 429, 'the 51st failed attempt from one IP is rate-limited across account identifiers');
 
+  // W1-P4 (AT-136): verify HTTP security headers, strict API CSP, no-store, and x-powered-by suppression.
+  const secRes = await request('/api/auth/bootstrap');
+  assert.equal(secRes.status, 200);
+  assert.equal(secRes.headers.get('x-powered-by'), null, 'X-Powered-By must be suppressed');
+  assert.equal(secRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(secRes.headers.get('x-frame-options'), 'DENY');
+  assert.equal(secRes.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(secRes.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+  assert.equal(secRes.headers.get('cross-origin-opener-policy'), 'same-origin');
+  assert.equal(secRes.headers.get('cross-origin-resource-policy'), 'same-origin');
+  assert.equal(
+    secRes.headers.get('content-security-policy'),
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  );
+  assert.equal(secRes.headers.get('cache-control'), 'no-store');
+  assert.equal(secRes.headers.get('pragma'), 'no-cache');
+
   await runMultiprocessLoginRateLimitTest();
 
   console.log('HTTP auth integration tests passed.');
