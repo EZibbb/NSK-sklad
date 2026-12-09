@@ -25,8 +25,8 @@
   - [x] W1-ID-FOUNDATION-01, W1-TENANT-DATA-01, W1-WH-GRANTS-01 — DONE_VERIFIED (bounded)
   - [x] W1-P1 PLATFORM / RUNTIME + MIGRATION GATE — DONE_VERIFIED (PR #35)
   - [/] **W1-P2 ACL / DATA ACCESS MATRIX** — bounded legacy/warehouse/manager ACL slice смержен (PR #36, `1163e77`); коммерческие домены (КП/seller/counterparty/revisions) заблокированы до Wave 5–6 и решений §25
-  - [/] **W1-P3 API COMMANDS + CLIENT SYNC** — freshness + `AT-124` (PR #37, `62d3741`) и `AT-125`/`AT-126` (PR #38, `7a49d72`) смержены; осталось: `AT-131` (единый контракт экранных состояний), `AT-146` (bounded bootstrap)
-  - [ ] **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — `SEC-001–010` + `OPS-011` (`AT-132–141`, `AT-118`)
+  - [/] **W1-P3 API COMMANDS + CLIENT SYNC** — freshness + `AT-124` (PR #37, `62d3741`), `AT-125`/`AT-126` (PR #38, `7a49d72`), `AT-131` (PR #39, `3a3330f`) смержены; остался `AT-146` (bounded bootstrap)
+  - [/] **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — `SEC-001–010` + `OPS-011` (`AT-132–141`, `AT-118`); следующий срез: HTTP security headers/CSP + `no-store` на `/api/*` + storage/XSS checks
   - [ ] **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** — `AUDIT-001–003` (`AT-142–144`)
 - [ ] Wave 2 — product identity, taxonomy, catalogue, safe CSV
 - [ ] Wave 3 — stock core, reservations, transfers, inventory, ledger

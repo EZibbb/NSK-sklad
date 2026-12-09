@@ -9,15 +9,15 @@
 | Параметр | Значение |
 |---|---|
 | Этап | **Реализация, Wave 1** — shared platform, identity, ACL, sync, audit (roadmap Wave 0–8, см. `.agents/concept/05_roadmap.md`) |
-| Активный пакет | **W1-P3 API COMMANDS + CLIENT SYNCHRONIZATION** — `AT-131` (единый контракт экранных состояний), затем `AT-146` (bounded bootstrap) |
-| Последний закрытый пакет | PR #38 (`W1-P3` `AT-125` unknown outcome + `AT-126` 409 conflict reconciliation, `7a49d72`) смержен в `main` с зелёным CI |
+| Активный пакет | **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — первый безопасный срез: HTTP security headers/CSP, `Cache-Control: no-store` на `/api/*`, проверка storage/XSS/URL/export (`AT-132, 133, 136, 137`) |
+| Последний закрытый пакет | PR #39 (`W1-P3` `AT-131` единый контракт экранных состояний, `3a3330f`) смержен в `main` с зелёным CI |
 | Рабочее имя | **NEXORA** (OpticStock / NSK-sklad) |
 | Что за продукт | Складской учёт оптических трансиверов + коммерческие предложения (Москва / СПб / Ростов) |
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
 | Закрытые решения | D000 (шаблон), D001 (миграция документов), D002 (адаптация под Antigravity) |
-| Следующий шаг | `W1-P3` следующий срез: `AT-131` (`AC-CR-SYNC-012` — единый контракт экранных состояний: loading/populated/empty/filtered no-results/recoverable error/retry/stale) |
-| Последняя сессия | Сессия 2 — среда, чистка 35 веток, merge PR #36 (`W1-P2`), PR #37 (`W1-P3`), PR #38 (`W1-P3` `AT-125/126`) |
+| Следующий шаг | `W1-P4` первый срез: HTTP security headers/CSP + `no-store` на `/api/*` + `x-powered-by` off + автоматические тесты (`AT-132/133/136`) |
+| Последняя сессия | Сессия 2 — среда, чистка 35 веток, merge PR #36 (`W1-P2`), PR #37–#39 (`W1-P3`) |
 
 > Полная хронология прежних шагов (`§5.1–§5.104+`): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
 
@@ -25,15 +25,15 @@
 
 ## @last
 Дата: 2026-12-09
-Сессия: 2 — **среда, чистка веток и слияние PR #36 (`W1-P2`), PR #37 (`W1-P3`), PR #38 (`W1-P3` `AT-125/126`)**.
+Сессия: 2 — **среда, чистка веток и слияние PR #36 (`W1-P2`) + PR #37, #38, #39 (`W1-P3`)**.
 
 Что сделано:
   - Настроен GitHub SSH (`ssh.github.com:443`), `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild`, удалены 35 смерженных веток с `origin`.
-  - PR #36 (`W1-P2` bounded ACL slice, `1163e77`) и PR #37 (`W1-P3` freshness + `AT-124`, `62d3741`) смержены в `main`.
-  - Реализован, проверен в CI (Playwright E2E `AT-125` + `AT-126` PASS) и смержен **PR #38** (`7a49d72`): `operationRef` + recovery-баннер при неизвестном результате мутации (`AT-125`) и authoritative refresh + явное переподтверждение при `409 Conflict` (`AT-126`).
+  - Смержены в `main` с зелёным CI: PR #36 (`W1-P2` bounded ACL slice, `1163e77`), PR #37 (`W1-P3` freshness + `AT-124`, `62d3741`), PR #38 (`W1-P3` `AT-125/126`, `7a49d72`), PR #39 (`W1-P3` `AT-131` `ScreenStatePanel` + E2E, `3a3330f`).
 
 Открытые / следующие шаги:
-  - Следующий срез `W1-P3`: `AT-131` (`AC-CR-SYNC-012` — единый контракт экранных состояний) и `AT-146` (`AC-CR-SYNC-013` — bounded `/api/state` bootstrap).
+  - `W1-P4` (Security / Session / Network Boundary): первый безопасный срез — HTTP security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` на `/api/*`, отключение `X-Powered-By`) + регрессионные тесты `AT-132/133/136`.
+  - Остаток `W1-P3`: `AT-146` (bounded `/api/state` bootstrap).
 
 ---
 
@@ -58,6 +58,7 @@
 - [2026-12-09 11:42] В PR #37 (`work/w1-p3-client-freshness`) влит `main` (включая PR #36), конфликт в `docs/archive/PROJECT_EXECUTION_STATE_FULL.md` решён хронологически; локально пройдены `npm run lint`, `npm test` и `npm run build`.
 - [2026-12-09 11:46] PR #37 (`W1-P3` snapshot freshness + AT-124) переведён из Draft и squash-merged в `main` (`62d3741`) после зелёного CI; ветка `work/w1-p3-client-freshness` удалена. На `origin` осталась только `main`.
 - [2026-12-09 12:01] PR #38 (`W1-P3` `AT-125` unknown outcome + `AT-126` 409 conflict reconciliation) прошёл CI (включая Playwright E2E `AT-125` и `AT-126`) и squash-merged в `main` (`7a49d72`); ветка `work/w1-p3-unknown-outcome-conflict` удалена.
+- [2026-12-09 12:15] PR #39 (`W1-P3` `AT-131` единый контракт экранных состояний `ScreenStatePanel` + E2E) прошёл CI за 1m35s и squash-merged в `main` (`3a3330f`); ветка `work/w1-p3-screen-states-at131` удалена.
 
 ---
 
