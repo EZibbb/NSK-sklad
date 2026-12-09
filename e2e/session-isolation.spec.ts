@@ -753,9 +753,7 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
           authenticated: false,
           needsInitialSetup: false,
           session: null,
-          accounts: [
-            { memberId: 'actor-a', login: 'actor-a', name: 'Actor A', role: 'admin', roleTitle: 'Руководитель' },
-          ],
+          accounts,
           setupAccounts: [],
         }),
       });
