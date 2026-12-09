@@ -44,6 +44,7 @@ interface CatalogViewProps {
   onOpenEditProduct: (product: Product) => void;
   onOpenCreateProduct: () => void;
   showCommercialFields: boolean;
+  showStockFields: boolean;
 }
 
 interface TreeStats {
@@ -118,6 +119,7 @@ export function CatalogView({
   onOpenEditProduct,
   onOpenCreateProduct,
   showCommercialFields,
+  showStockFields,
 }: CatalogViewProps) {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -185,7 +187,7 @@ export function CatalogView({
   };
 
   const isFiltering =
-    search.trim().length > 0 || selectedCategory !== 'all' || stockFilter !== 'all';
+    search.trim().length > 0 || selectedCategory !== 'all' || (showStockFields && stockFilter !== 'all');
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -197,14 +199,16 @@ export function CatalogView({
         if (!hay.includes(q)) return false;
       }
 
-      const nums = getStockNumbers(p);
-      if (stockFilter === 'in_stock' && nums.available <= 0) return false;
-      if (stockFilter === 'reserved' && nums.reserve <= 0) return false;
-      if (stockFilter === 'in_transit' && nums.transit <= 0) return false;
+      if (showStockFields) {
+        const nums = getStockNumbers(p);
+        if (stockFilter === 'in_stock' && nums.available <= 0) return false;
+        if (stockFilter === 'reserved' && nums.reserve <= 0) return false;
+        if (stockFilter === 'in_transit' && nums.transit <= 0) return false;
+      }
 
       return true;
     });
-  }, [products, selectedCategory, search, stockFilter, warehouseFilter]);
+  }, [products, selectedCategory, search, stockFilter, warehouseFilter, showStockFields]);
 
   // Build Excel-like 3-level hierarchy preserving CSV order
   const tree = useMemo<CategoryNode[]>(() => {
@@ -378,8 +382,9 @@ export function CatalogView({
     );
   };
 
-  // 7 базовых колонок + N складов (+ итог) + транзит/резерв/действия
-  const totalColumnsCount = 2 + (showCommercialFields ? 5 : 0) + (warehouseFilter === 'all' ? warehouses.length + 1 : 1) + 3;
+  // SKU/name + optional commercial/stock projections + actions.
+  const totalColumnsCount = 2 + (showCommercialFields ? 5 : 0) +
+    (showStockFields ? ((warehouseFilter === 'all' ? warehouses.length + 1 : 1) + 2) : 0) + 1;
 
   const renderProductRow = (p: Product, indentLevel: number) => {
     const nums = getStockNumbers(p);
@@ -450,46 +455,23 @@ export function CatalogView({
           </>
         )}
 
-        {warehouseFilter === 'all' ? (
+        {showStockFields && (
           <>
-            {warehouses.map((w) => {
-              const stockVal = p.warehouses[w.id]?.stock ?? 0;
-              return (
-                <td
-                  key={w.id}
-                  className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap"
-                >
-                  <span className={stockVal > 0 ? 'text-slate-900' : 'text-slate-300'}>
-                    {stockVal || ''}
-                  </span>
-                </td>
-              );
-            })}
-            <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap bg-slate-50/60">
-              <span className={nums.stock > 0 ? 'text-emerald-700' : 'text-slate-300'}>
-                {nums.stock > 0 ? nums.stock : ''}
-              </span>
-            </td>
+            {warehouseFilter === 'all' ? (
+              <>
+                {warehouses.map((w) => {
+                  const stockVal = p.warehouses[w.id]?.stock ?? 0;
+                  return <td key={w.id} className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap"><span className={stockVal > 0 ? 'text-slate-900' : 'text-slate-300'}>{stockVal || ''}</span></td>;
+                })}
+                <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap bg-slate-50/60"><span className={nums.stock > 0 ? 'text-emerald-700' : 'text-slate-300'}>{nums.stock > 0 ? nums.stock : ''}</span></td>
+              </>
+            ) : (
+              <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap bg-slate-50/60"><span className={nums.stock > 0 ? 'text-emerald-700' : 'text-slate-300'}>{nums.stock > 0 ? nums.stock : ''}</span></td>
+            )}
+            <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap"><span className={nums.transit > 0 ? 'text-slate-900 font-medium' : 'text-slate-300'}>{nums.transit > 0 ? nums.transit : ''}</span></td>
+            <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap"><span className={nums.reserve > 0 ? 'text-red-600 font-semibold' : 'text-slate-300'}>{nums.reserve > 0 ? nums.reserve : ''}</span></td>
           </>
-        ) : (
-          <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums whitespace-nowrap bg-slate-50/60">
-            <span className={nums.stock > 0 ? 'text-emerald-700' : 'text-slate-300'}>
-              {nums.stock > 0 ? nums.stock : ''}
-            </span>
-          </td>
         )}
-
-        <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
-          <span className={nums.transit > 0 ? 'text-slate-900 font-medium' : 'text-slate-300'}>
-            {nums.transit > 0 ? nums.transit : ''}
-          </span>
-        </td>
-
-        <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums whitespace-nowrap">
-          <span className={nums.reserve > 0 ? 'text-red-600 font-semibold' : 'text-slate-300'}>
-            {nums.reserve > 0 ? nums.reserve : ''}
-          </span>
-        </td>
 
         <td className="py-1 px-2 text-right whitespace-nowrap">
           <div className="inline-flex items-center justify-end gap-1">
@@ -592,36 +574,23 @@ export function CatalogView({
           <span>{params.label}</span>
         </td>
 
-        {warehouseFilter === 'all' ? (
+        {showStockFields && (
           <>
-            {warehouses.map((w) => {
-              const val = params.stats.byWarehouse[w.id] ?? 0;
-              return (
-                <td
-                  key={w.id}
-                  className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700"
-                >
-                  {val > 0 ? val : ''}
-                </td>
-              );
-            })}
-            <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums text-slate-900">
-              {params.stats.stock > 0 ? params.stats.stock : ''}
-            </td>
+            {warehouseFilter === 'all' ? (
+              <>
+                {warehouses.map((w) => {
+                  const val = params.stats.byWarehouse[w.id] ?? 0;
+                  return <td key={w.id} className="py-1.5 px-2 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700">{val > 0 ? val : ''}</td>;
+                })}
+                <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums text-slate-900">{params.stats.stock > 0 ? params.stats.stock : ''}</td>
+              </>
+            ) : (
+              <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums text-slate-900">{params.stats.stock > 0 ? params.stats.stock : ''}</td>
+            )}
+            <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums text-slate-800">{params.stats.transit > 0 ? params.stats.transit : ''}</td>
+            <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums text-red-700">{params.stats.reserve > 0 ? params.stats.reserve : ''}</td>
           </>
-        ) : (
-          <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono font-semibold tabular-nums text-slate-900">
-            {params.stats.stock > 0 ? params.stats.stock : ''}
-          </td>
         )}
-
-        <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums text-slate-800">
-          {params.stats.transit > 0 ? params.stats.transit : ''}
-        </td>
-
-        <td className="py-1.5 px-2.5 border-r border-slate-200 text-right font-mono tabular-nums text-red-700">
-          {params.stats.reserve > 0 ? params.stats.reserve : ''}
-        </td>
 
         <td className="py-1.5 px-2 text-right text-[11px] text-slate-400">
           {params.collapsed ? 'Развернуть' : 'Свернуть'}
@@ -633,19 +602,18 @@ export function CatalogView({
   return (
     <div className="space-y-4">
       {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className={`grid ${showStockFields ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1'} gap-3`}>
         <div className="bg-white border border-slate-200 rounded-lg p-3.5">
           <div className="text-xs text-slate-500">Позиций в прайсе</div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-xl font-semibold text-slate-900 font-mono tabular-nums">
               {summary.totalSkus}
             </span>
-            <span className="text-xs text-slate-500">
-              с остатком: <span className="font-mono tabular-nums text-slate-700">{summary.totalSkusInStock}</span>
-            </span>
+            {showStockFields && <span className="text-xs text-slate-500">с остатком: <span className="font-mono tabular-nums text-slate-700">{summary.totalSkusInStock}</span></span>}
           </div>
         </div>
 
+        {showStockFields && <>
         <div className="bg-white border border-slate-200 rounded-lg p-3.5">
           <div className="text-xs text-slate-500">Свободно на складах</div>
           <div className="mt-1 flex items-baseline gap-2">
@@ -675,12 +643,13 @@ export function CatalogView({
             <span className="text-xs text-slate-500">шт.</span>
           </div>
         </div>
+        </>}
       </div>
 
       {/* Toolbar */}
       <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+          {showStockFields && <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-slate-500">Склад:</span>
             <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
               {[
@@ -701,7 +670,7 @@ export function CatalogView({
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div className="flex flex-wrap items-center gap-3">
             {showCommercialFields && (
@@ -802,7 +771,7 @@ export function CatalogView({
             </select>
           </div>
 
-          <div className="md:col-span-3">
+          {showStockFields && <div className="md:col-span-3">
             <select
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value as StockFilter)}
@@ -814,7 +783,7 @@ export function CatalogView({
               <option value="reserved">Есть резерв</option>
               <option value="in_transit">В транзите</option>
             </select>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -903,32 +872,24 @@ export function CatalogView({
                     </th>
                   </>
                 )}
-                {warehouseFilter === 'all' ? (
-                  <>
-                    {warehouses.map((w) => (
-                      <th
-                        key={w.id}
-                        className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap"
-                        title={w.city}
-                      >
-                        {w.code}
-                      </th>
-                    ))}
-                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                      Склад
-                    </th>
-                  </>
-                ) : (
-                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                    Склад
-                  </th>
+                {showStockFields && (
+                  warehouseFilter === 'all' ? (
+                    <>
+                      {warehouses.map((w) => (
+                        <th key={w.id} className="py-2 px-2 border-r border-slate-200 text-right whitespace-nowrap" title={w.city}>
+                          {w.code}
+                        </th>
+                      ))}
+                      <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">Склад</th>
+                    </>
+                  ) : (
+                    <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">Склад</th>
+                  )
                 )}
-                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">
-                  Транзит
-                </th>
-                <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap text-red-600">
-                  Резерв
-                </th>
+                {showStockFields && <>
+                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap">Транзит</th>
+                  <th className="py-2 px-2.5 border-r border-slate-200 text-right whitespace-nowrap text-red-600">Резерв</th>
+                </>}
                 <th className="py-2 px-2.5 text-right whitespace-nowrap">
                   Действия
                 </th>

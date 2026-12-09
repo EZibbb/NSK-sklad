@@ -999,6 +999,84 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_export_audit_job ON export_audit(tenant_id, job_id, created_at);
     `,
   },
+  {
+    id: '0013_resource_creator_membership_attribution',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        ALTER TABLE reservations ADD COLUMN creator_membership_id TEXT REFERENCES memberships(membership_id);
+        ALTER TABLE transfers ADD COLUMN creator_membership_id TEXT REFERENCES memberships(membership_id);
+
+        UPDATE reservations
+        SET creator_membership_id = (
+          SELECT MIN(m.membership_id)
+          FROM memberships m
+          WHERE m.tenant_id = reservations.tenant_id
+            AND lower(trim(m.display_name)) = lower(trim(reservations.created_by))
+            AND m.role = reservations.created_by_role
+          GROUP BY m.tenant_id
+          HAVING COUNT(*) = 1
+        )
+        WHERE creator_membership_id IS NULL;
+
+        UPDATE transfers
+        SET creator_membership_id = (
+          SELECT MIN(m.membership_id)
+          FROM memberships m
+          WHERE m.tenant_id = transfers.tenant_id
+            AND lower(trim(m.display_name)) = lower(trim(transfers.created_by))
+            AND m.role = transfers.created_by_role
+          GROUP BY m.tenant_id
+          HAVING COUNT(*) = 1
+        )
+        WHERE creator_membership_id IS NULL;
+
+        CREATE INDEX idx_reservations_creator_membership
+          ON reservations(tenant_id, creator_membership_id, created_at DESC);
+        CREATE INDEX idx_transfers_creator_membership
+          ON transfers(tenant_id, creator_membership_id, created_at DESC);
+
+        CREATE TRIGGER reservations_creator_membership_tenant_insert
+        BEFORE INSERT ON reservations
+        WHEN NEW.creator_membership_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM memberships
+          WHERE membership_id = NEW.creator_membership_id AND tenant_id = NEW.tenant_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'reservation creator membership tenant mismatch'); END;
+
+        CREATE TRIGGER reservations_creator_membership_tenant_update
+        BEFORE UPDATE OF creator_membership_id, tenant_id ON reservations
+        WHEN NEW.creator_membership_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM memberships
+          WHERE membership_id = NEW.creator_membership_id AND tenant_id = NEW.tenant_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'reservation creator membership tenant mismatch'); END;
+
+        CREATE TRIGGER transfers_creator_membership_tenant_insert
+        BEFORE INSERT ON transfers
+        WHEN NEW.creator_membership_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM memberships
+          WHERE membership_id = NEW.creator_membership_id AND tenant_id = NEW.tenant_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'transfer creator membership tenant mismatch'); END;
+
+        CREATE TRIGGER transfers_creator_membership_tenant_update
+        BEFORE UPDATE OF creator_membership_id, tenant_id ON transfers
+        WHEN NEW.creator_membership_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM memberships
+          WHERE membership_id = NEW.creator_membership_id AND tenant_id = NEW.tenant_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'transfer creator membership tenant mismatch'); END;
+      `);
+
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0013 resource creator attribution foreign_key_check failed');
+      }
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0013 resource creator attribution integrity_check failed');
+      }
+    },
+  },
 ]; 
 
 export function openDatabase(dbPath?: string): SqliteDb {

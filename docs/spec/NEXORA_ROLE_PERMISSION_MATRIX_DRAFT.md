@@ -63,7 +63,7 @@ Legend: **A** = allowed within tenant and ownership scope; **L** = limited to ex
 - Endpoint/command × role × ownership × tenant × field × export matrix (NS-160, NS-266).
 - Counterparty subject-type and personal/contact/bank field matrix (NS-344, NS-391, NS-430, NS-435).
 - Product create/edit/archive/restore and per-field matrix (NS-368).
-- Warehousekeeper's precise adjustment, reservation and transfer physical-operation grants.
+- Remaining Warehousekeeper physical-operation refinements: count execution/approval separation and any additional receipt/put-away reason-code controls. Physical reservation fulfilment is permitted only for an active membership with a current grant to the reservation warehouse; policy release/extension and free-form stock adjustment remain denied.
 - Artifact access/retention by revision, role and legal hold (NS-462).
 - Impersonation return grant/re-auth, expiry and replay protection (NS-473).
 - Manager reservation extension and expiry authority (NS-385).
