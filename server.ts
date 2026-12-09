@@ -155,6 +155,37 @@ function isCookieCsrfBlocked(req: Request, source: 'bearer' | 'cookie' | 'none')
   return false;
 }
 
+// D004 (NS-210): per-session sliding-window API rate limit (120 req/min default).
+const SESSION_API_RATE_WINDOW_MS = 60_000;
+const sessionApiRateBuckets = new Map<string, number[]>();
+
+function getSessionApiRateLimitMax(): number {
+  const raw = Number(process.env.OPTICSTOCK_SESSION_RATE_LIMIT_MAX);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 120;
+}
+
+function checkSessionApiRateLimit(token: string): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const limit = getSessionApiRateLimitMax();
+  const now = Date.now();
+  const cutoff = now - SESSION_API_RATE_WINDOW_MS;
+  const recent = (sessionApiRateBuckets.get(token) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= limit) {
+    sessionApiRateBuckets.set(token, recent);
+    const oldest = recent[0] ?? now;
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + SESSION_API_RATE_WINDOW_MS - now) / 1000));
+    return { allowed: false, retryAfterSeconds };
+  }
+  recent.push(now);
+  sessionApiRateBuckets.set(token, recent);
+  // Bound map memory if many sessions rotate over long uptime.
+  if (sessionApiRateBuckets.size > 5_000) {
+    for (const [key, timestamps] of sessionApiRateBuckets.entries()) {
+      if (timestamps.every((ts) => ts <= cutoff)) sessionApiRateBuckets.delete(key);
+    }
+  }
+  return { allowed: true };
+}
+
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   const { token, source } = extractTokenAndSource(req);
   if (isCookieCsrfBlocked(req, source)) {
@@ -165,6 +196,16 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
   const session = warehouseStore.verifySessionToken(token);
   if (!session || !token || source === 'none') {
     res.status(401).json({ error: 'Требуется авторизация сессии' });
+    return;
+  }
+  const rateCheck = checkSessionApiRateLimit(token);
+  if (!rateCheck.allowed) {
+    res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+    res.status(429).json({
+      code: 'RATE_LIMITED',
+      error: 'Превышен лимит запросов для текущей сессии. Повторите позже.',
+      retryAfterSeconds: rateCheck.retryAfterSeconds,
+    });
     return;
   }
   req.auth = {
@@ -563,7 +604,16 @@ async function startServer(): Promise<void> {
     }) as Response['json'];
     next();
   });
-  app.use(express.json({ limit: '5mb' }));
+  // D004 (NS-210): 2 MB default JSON payload budget; 10 MB for CSV / inbound-transit import routes.
+  const defaultJsonParser = express.json({ limit: '2mb' });
+  const csvImportJsonParser = express.json({ limit: '10mb' });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api/csv/') || req.path.startsWith('/api/inbound-transit/')) {
+      csvImportJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   startCatalogExportWorkers();
 
@@ -1198,7 +1248,60 @@ async function startServer(): Promise<void> {
       res.setHeader('X-Audit-Export-Id', bundle.exportId);
       res.setHeader('X-Audit-Export-Status', bundle.status);
       res.setHeader('X-Audit-Export-Sha256', bundle.contentSha256);
+      res.setHeader('X-Audit-Tamper-Verified', String(bundle.tamperVerified));
       res.json(bundle);
+    },
+  );
+
+  // W1-P5 (D006 / AT-143): 5-year retention policy, legal hold management, and guarded purge endpoint.
+  app.get(
+    '/api/audit/retention',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json(warehouseStore.getAuditRetentionPolicy());
+    },
+  );
+
+  app.post(
+    '/api/audit/legal-holds',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as { reason?: unknown };
+      const reason = typeof body?.reason === 'string' ? body.reason : '';
+      const hold = warehouseStore.createAuditLegalHold({
+        reason,
+        ...actorCtx(req),
+      });
+      res.status(201).json(hold);
+    },
+  );
+
+  app.post(
+    '/api/audit/legal-holds/:id/release',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const result = warehouseStore.releaseAuditLegalHold({
+        holdId: req.params.id,
+        ...actorCtx(req),
+      });
+      res.json(result);
+    },
+  );
+
+  app.post(
+    '/api/audit/purge',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (req: AuthenticatedRequest, _res: Response) => {
+      const body = req.body as { beforeIso?: unknown };
+      const beforeIso = typeof body?.beforeIso === 'string' ? body.beforeIso : '';
+      warehouseStore.attemptAuditPurge({
+        beforeIso,
+        ...actorCtx(req),
+      });
     },
   );
 
@@ -1818,6 +1921,21 @@ async function startServer(): Promise<void> {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message });
+      return;
+    }
+    const bodyErr = err as { type?: string; status?: number } | null;
+    if (bodyErr?.type === 'entity.too.large' || bodyErr?.status === 413) {
+      res.status(413).json({
+        code: 'PAYLOAD_TOO_LARGE',
+        error: 'Размер тела запроса превышает допустимый лимит',
+      });
+      return;
+    }
+    if (bodyErr?.type === 'entity.parse.failed') {
+      res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        error: 'Некорректный формат JSON в теле запроса',
+      });
       return;
     }
     console.error('Unhandled API error:', err);

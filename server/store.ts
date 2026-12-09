@@ -3,9 +3,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AUDIT_DEFAULT_RETENTION_DAYS,
   AUDIT_GENESIS_HASH,
   computeAuditEntryHash,
   computeAuditEventsDigest,
+  computeAuditExportHmac,
+  normalizeAuditHmacSecret,
   verifyAuditChain,
   type AuditChainEvent,
   type AuditChainVerificationResult,
@@ -731,27 +734,204 @@ export class WarehouseStore {
     }));
   }
 
-  verifyAuditIntegrity(): AuditChainVerificationResult {
+  verifyAuditIntegrity(rawHmacSecret: string | null | undefined = process.env.AUDIT_HMAC_SECRET): AuditChainVerificationResult {
     const events = this.listTenantAuditChainEvents();
-    return verifyAuditChain(events, this.tenantId);
+    return verifyAuditChain(events, this.tenantId, rawHmacSecret);
   }
 
-  exportAuditBundle(): AuditExportBundle {
+  exportAuditBundle(rawHmacSecret: string | null | undefined = process.env.AUDIT_HMAC_SECRET): AuditExportBundle {
     const events = this.listTenantAuditChainEvents();
     const headHash = events.length > 0 ? events[events.length - 1].entryHash : AUDIT_GENESIS_HASH;
-    return {
+    const secret = normalizeAuditHmacSecret(rawHmacSecret);
+    const baseBundle = {
       exportId: uid('audexp'),
       tenantId: this.tenantId,
       exportedAt: new Date().toISOString(),
-      status: 'COMPLETE',
+      status: 'COMPLETE' as const,
       count: events.length,
       expectedTotalCount: events.length,
       firstSeq: events[0]?.chainSeq ?? null,
       lastSeq: events.length > 0 ? events[events.length - 1].chainSeq : null,
       headHash,
       contentSha256: computeAuditEventsDigest(events),
+    };
+    const hmacSha256 = secret ? computeAuditExportHmac(baseBundle, secret) : null;
+    return {
+      ...baseBundle,
+      signingKeyConfigured: Boolean(secret),
+      tamperVerified: Boolean(secret),
+      hmacSha256,
       events,
     };
+  }
+
+  getAuditRetentionPolicy(): {
+    tenantId: string;
+    retentionDays: number;
+    activeLegalHoldsCount: number;
+    legalHolds: Array<{
+      id: string;
+      reason: string;
+      active: boolean;
+      createdByMembershipId: string;
+      createdAt: string;
+      releasedByMembershipId: string | null;
+      releasedAt: string | null;
+    }>;
+  } {
+    const policy = this.db
+      .prepare('SELECT retention_days FROM audit_retention_policy WHERE tenant_id = ?')
+      .get(this.tenantId) as { retention_days: number } | undefined;
+    const retentionDays = Math.max(AUDIT_DEFAULT_RETENTION_DAYS, policy?.retention_days ?? AUDIT_DEFAULT_RETENTION_DAYS);
+    const holdRows = this.db
+      .prepare(`
+        SELECT id, reason, active, created_by_membership_id, created_at, released_by_membership_id, released_at
+        FROM audit_legal_holds
+        WHERE tenant_id = ?
+        ORDER BY created_at DESC
+      `)
+      .all(this.tenantId) as Array<{
+        id: string;
+        reason: string;
+        active: number;
+        created_by_membership_id: string;
+        created_at: string;
+        released_by_membership_id: string | null;
+        released_at: string | null;
+      }>;
+    const legalHolds = holdRows.map((row) => ({
+      id: row.id,
+      reason: row.reason,
+      active: row.active === 1,
+      createdByMembershipId: row.created_by_membership_id,
+      createdAt: row.created_at,
+      releasedByMembershipId: row.released_by_membership_id,
+      releasedAt: row.released_at,
+    }));
+    return {
+      tenantId: this.tenantId,
+      retentionDays,
+      activeLegalHoldsCount: legalHolds.filter((h) => h.active).length,
+      legalHolds,
+    };
+  }
+
+  createAuditLegalHold(params: {
+    reason: string;
+    actorId: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }) {
+    const reason = params.reason.trim();
+    if (!reason) throw new HttpError(400, 'Укажите основание для legal hold');
+    const id = uid('hold');
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(`
+          INSERT INTO audit_legal_holds (id, tenant_id, reason, active, created_by_membership_id, created_at)
+          VALUES (?, ?, ?, 1, ?, ?)
+        `)
+        .run(id, this.tenantId, reason, params.actorId, now);
+      this.addLedger({
+        action: 'audit_legal_hold_create' as LedgerActionType,
+        actorId: params.actorId,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Активирован legal hold (${id}): ${reason}`,
+      });
+    });
+    tx();
+    return { id, tenantId: this.tenantId, reason, active: true, createdByMembershipId: params.actorId, createdAt: now };
+  }
+
+  releaseAuditLegalHold(params: {
+    holdId: string;
+    actorId: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }) {
+    const existing = this.db
+      .prepare('SELECT id, active FROM audit_legal_holds WHERE tenant_id = ? AND id = ?')
+      .get(this.tenantId, params.holdId) as { id: string; active: number } | undefined;
+    if (!existing) throw new HttpError(404, 'Legal hold не найден');
+    if (existing.active === 0) throw new HttpError(409, 'Legal hold уже снят');
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(`
+          UPDATE audit_legal_holds
+          SET active = 0, released_by_membership_id = ?, released_at = ?
+          WHERE tenant_id = ? AND id = ?
+        `)
+        .run(params.actorId, now, this.tenantId, params.holdId);
+      this.addLedger({
+        action: 'audit_legal_hold_release' as LedgerActionType,
+        actorId: params.actorId,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Снят legal hold (${params.holdId})`,
+      });
+    });
+    tx();
+    return { id: params.holdId, active: false, releasedByMembershipId: params.actorId, releasedAt: now };
+  }
+
+  // AT-143: purge/delete guard enforcing 5-year retention + active legal hold + append-only audit log of blocked attempts.
+  attemptAuditPurge(params: {
+    beforeIso: string;
+    nowIso?: string;
+    actorId: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): never {
+    const cutoffMs = Date.parse(params.beforeIso);
+    if (!Number.isFinite(cutoffMs)) {
+      throw new HttpError(400, 'Некорректная дата beforeIso');
+    }
+    const nowMs = params.nowIso ? Date.parse(params.nowIso) : Date.now();
+    const policy = this.getAuditRetentionPolicy();
+    const retentionBoundaryMs = nowMs - policy.retentionDays * 24 * 60 * 60 * 1000;
+
+    let denyCode = 'AUDIT_APPEND_ONLY_ARCHIVE_REQUIRED';
+    let denyReason = 'Прямое удаление записей из append-only audit_events запрещено; требуется верифицированное архивирование';
+    if (policy.activeLegalHoldsCount > 0) {
+      denyCode = 'AUDIT_LEGAL_HOLD_ACTIVE';
+      denyReason = `Удаление заблокировано активным legal hold (${policy.activeLegalHoldsCount})`;
+    } else if (cutoffMs > retentionBoundaryMs) {
+      denyCode = 'AUDIT_RETENTION_ACTIVE';
+      denyReason = `Удаление запрещено до истечения срока хранения (${policy.retentionDays} дн.)`;
+    }
+
+    this.addLedger({
+      action: 'audit_purge_blocked' as LedgerActionType,
+      actorId: params.actorId,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      impersonatedBy: params.impersonatedBy ?? null,
+      warehouseId: null,
+      targetWarehouseId: null,
+      productId: null,
+      sku: null,
+      quantityDelta: null,
+      details: `[${denyCode}] Попытка удаления до ${params.beforeIso} отклонена: ${denyReason}`,
+    });
+    throw new HttpError(409, denyReason);
   }
 
   private rowToWarehouse(r: WarehouseRow): WarehouseInfo {
