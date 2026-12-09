@@ -21,6 +21,7 @@ import type {
   WarehouseInfo,
 } from '../../shared/types.ts';
 import { formatPriceByMode } from '../api.ts';
+import { ScreenStatePanel } from './ScreenStatePanel.tsx';
 
 export type WarehouseFilter = 'all' | WarehouseId;
 export type StockFilter = 'all' | 'in_stock' | 'reserved' | 'in_transit';
@@ -898,8 +899,23 @@ export function CatalogView({
             <tbody>
               {tree.length === 0 ? (
                 <tr>
-                  <td colSpan={totalColumnsCount} className="py-12 px-4 text-center text-sm text-slate-500">
-                    По выбранным фильтрам позиции не найдены.
+                  <td colSpan={totalColumnsCount}>
+                    {products.length === 0 ? (
+                      <ScreenStatePanel
+                        state="empty"
+                        title="Каталог позиций пока пуст"
+                      />
+                    ) : (
+                      <ScreenStatePanel
+                        state="no-results"
+                        title="По выбранным фильтрам позиции не найдены"
+                        onResetFilters={() => {
+                          setSearch('');
+                          setSelectedCategory('all');
+                          setStockFilter('all');
+                        }}
+                      />
+                    )}
                   </td>
                 </tr>
               ) : (

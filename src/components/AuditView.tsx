@@ -12,6 +12,7 @@ import {
   type WarehouseInfo,
 } from '../../shared/types.ts';
 import { api, formatDateTime, warehouseLabel } from '../api.ts';
+import { ScreenStatePanel } from './ScreenStatePanel.tsx';
 
 interface AuditViewProps {
   ledgerCount: number;
@@ -422,7 +423,7 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
           </button>
         </div>
       )}
-      {ledgerLoadError && (
+      {ledgerLoadError && items.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-xs text-red-700 font-medium flex items-center justify-between gap-3" role="alert">
           <span>{ledgerLoadError}</span>
           <button type="button" onClick={() => setLedgerReloadKey((key) => key + 1)} disabled={loading} className="underline font-semibold whitespace-nowrap">
@@ -453,8 +454,29 @@ export function AuditView({ ledgerCount, warehouses, currentRole }: AuditViewPro
             <tbody className={`divide-y divide-slate-100 text-sm ${loading ? 'opacity-60' : ''}`}>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-slate-500 text-xs">
-                    {loading ? 'Загрузка записей журнала...' : 'Записей в журнале по заданным фильтрам нет.'}
+                  <td colSpan={7}>
+                    {loading ? (
+                      <ScreenStatePanel state="loading" title="Загрузка записей журнала..." />
+                    ) : ledgerLoadError ? (
+                      <ScreenStatePanel
+                        state="error"
+                        title="Не удалось загрузить журнал аудита"
+                        description={ledgerLoadError}
+                        onRetry={() => setLedgerReloadKey((key) => key + 1)}
+                        retrying={loading}
+                      />
+                    ) : hasActiveFilters ? (
+                      <ScreenStatePanel
+                        state="no-results"
+                        title="Записи по заданным фильтрам не найдены"
+                        onResetFilters={handleResetFilters}
+                      />
+                    ) : (
+                      <ScreenStatePanel
+                        state="empty"
+                        title="Записей в журнале пока нет"
+                      />
+                    )}
                   </td>
                 </tr>
               ) : (

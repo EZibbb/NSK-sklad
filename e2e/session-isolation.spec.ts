@@ -691,6 +691,58 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     expect(mocks.reserveMutationRequestCount).toBe(2);
   });
 
+  test('AT-131: unified screen states separate empty, filtered no-results, and partial resource error with retry', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.route('**/api/ledger/actors', async (route: Route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+    });
+    let ledgerCalls = 0;
+    await page.route(/\/api\/ledger(\?.*)?$/, async (route: Route) => {
+      ledgerCalls += 1;
+      if (ledgerCalls === 1) {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Synthetic ledger outage' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], total: 0, page: 1, limit: 50, totalPages: 1 }),
+      });
+    });
+
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    // 1. Filtered no-results + reset in Catalog
+    const catalogSearch = page.getByPlaceholder('Быстрый поиск по артикулу или номенклатуре...');
+    await catalogSearch.fill('NO-SUCH-SKU-AT131');
+    await expect(page.locator('[data-screen-state="no-results"]')).toContainText('По выбранным фильтрам позиции не найдены');
+    await page.getByRole('button', { name: 'Сбросить фильтры' }).click();
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    // 2. Truly empty state in Transfers
+    await page.getByRole('button', { name: /Перемещения/ }).click();
+    await expect(page.locator('[data-screen-state="empty"]')).toContainText('Перемещений между складами пока нет');
+
+    // 3. Partial resource failure in Audit does NOT mask error as empty list, and recovers on retry
+    await page.getByRole('button', { name: /Движение и аудит/ }).click();
+    await expect(page.locator('[data-screen-state="error"]')).toContainText('Не удалось загрузить журнал аудита');
+    await expect(page.locator('[data-screen-state="empty"]')).toHaveCount(0);
+    await expect(page.locator('[data-screen-state="no-results"]')).toHaveCount(0);
+
+    await page.locator('[data-screen-state="error"]').getByRole('button', { name: 'Повторить загрузку' }).click();
+    await expect(page.locator('[data-screen-state="empty"]')).toContainText('Записей в журнале пока нет');
+    expect(ledgerCalls).toBe(2);
+  });
+
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
     const mocks = await installSessionMocks(page, 200);
     await page.goto('/');
@@ -861,7 +913,7 @@ test('AT-127 bounded UI resource states expose loading, safe errors, empty and r
   await auditRetries.nth(0).click();
   await auditRetries.nth(0).click();
   await expect(page.getByRole('combobox', { name: 'Фильтр по сотруднику' })).toBeEnabled();
-  await expect(page.getByText('Записей в журнале по заданным фильтрам нет.')).toBeVisible();
+  await expect(page.getByText('Записей в журнале пока нет')).toBeVisible();
 
   expect(attempts).toEqual({ company: 2, products: 2, fxHistory: 2, transit: 2, actors: 2, ledger: 2 });
   await expect(page.getByText(/stack trace|token=fixture/i)).toHaveCount(0);

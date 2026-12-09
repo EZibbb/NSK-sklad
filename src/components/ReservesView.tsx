@@ -21,6 +21,7 @@ import {
   formatPriceByMode,
   warehouseLabel,
 } from '../api.ts';
+import { ScreenStatePanel } from './ScreenStatePanel.tsx';
 
 interface ReservesViewProps {
   reservations: Reservation[];
@@ -165,8 +166,22 @@ export function ReservesView({
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={showCommercialFields ? 8 : 6} className="py-12 px-4 text-center text-slate-500">
-                    Резервов по выбранным фильтрам нет.
+                  <td colSpan={showCommercialFields ? 8 : 6}>
+                    {reservations.length === 0 ? (
+                      <ScreenStatePanel
+                        state="empty"
+                        title="Резервов пока нет"
+                      />
+                    ) : (
+                      <ScreenStatePanel
+                        state="no-results"
+                        title="Резервы по выбранным фильтрам не найдены"
+                        onResetFilters={() => {
+                          setStatusFilter('all');
+                          setWhFilter('all');
+                        }}
+                      />
+                    )}
                   </td>
                 </tr>
               ) : (

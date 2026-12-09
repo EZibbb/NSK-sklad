@@ -13,6 +13,7 @@ import {
   type WarehouseInfo,
 } from '../../shared/types.ts';
 import { formatDateTime, warehouseLabel } from '../api.ts';
+import { ScreenStatePanel } from './ScreenStatePanel.tsx';
 
 interface TransfersViewProps {
   transfers: TransferOrder[];
@@ -146,8 +147,22 @@ export function TransfersView({
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-slate-500">
-                    Перемещений между складами пока нет.
+                  <td colSpan={7}>
+                    {transfers.length === 0 ? (
+                      <ScreenStatePanel
+                        state="empty"
+                        title="Перемещений между складами пока нет"
+                      />
+                    ) : (
+                      <ScreenStatePanel
+                        state="no-results"
+                        title="Перемещения по выбранным фильтрам не найдены"
+                        onResetFilters={() => {
+                          setStatusFilter('all');
+                          setCityFilter('all');
+                        }}
+                      />
+                    )}
                   </td>
                 </tr>
               ) : (
