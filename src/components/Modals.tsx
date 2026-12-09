@@ -11,7 +11,144 @@ import {
   type WarehouseId,
   type WarehouseInfo,
 } from '../../shared/types.ts';
-import { PRICE_TIER_LABELS, formatRub, formatUsd } from '../api.ts';
+import {
+  PRICE_TIER_LABELS,
+  formatRub,
+  formatUsd,
+  isMutationOutcomeUnknownError,
+  isStateConflictApiError,
+} from '../api.ts';
+
+type MutationRecoveryState =
+  | { kind: 'none' }
+  | { kind: 'unknown'; operationRef: string; checked: boolean }
+  | { kind: 'conflict'; reason: string; confirmed: boolean };
+
+function useMutationRecovery(onRefreshSnapshot?: () => Promise<boolean | void>) {
+  const [recovery, setRecovery] = useState<MutationRecoveryState>({ kind: 'none' });
+  const [checkingServer, setCheckingServer] = useState(false);
+
+  const isSubmitBlocked =
+    (recovery.kind === 'unknown' && !recovery.checked) ||
+    (recovery.kind === 'conflict' && !recovery.confirmed);
+
+  const captureError = (err: unknown, fallback: string, setError: (msg: string | null) => void) => {
+    if (isMutationOutcomeUnknownError(err)) {
+      setRecovery({ kind: 'unknown', operationRef: err.operationRef, checked: false });
+      setError(null);
+      return;
+    }
+    if (isStateConflictApiError(err)) {
+      setRecovery({ kind: 'conflict', reason: err.message, confirmed: false });
+      setError(null);
+      return;
+    }
+    setRecovery({ kind: 'none' });
+    setError(err instanceof Error ? err.message : fallback);
+  };
+
+  const checkServerState = async () => {
+    if (!onRefreshSnapshot || checkingServer) return;
+    setCheckingServer(true);
+    try {
+      await onRefreshSnapshot();
+      setRecovery((prev) =>
+        prev.kind === 'unknown' ? { ...prev, checked: true } : prev,
+      );
+    } finally {
+      setCheckingServer(false);
+    }
+  };
+
+  const setConflictConfirmed = (confirmed: boolean) => {
+    setRecovery((prev) =>
+      prev.kind === 'conflict' ? { ...prev, confirmed } : prev,
+    );
+  };
+
+  const resetRecovery = () => setRecovery({ kind: 'none' });
+
+  return {
+    recovery,
+    checkingServer,
+    isSubmitBlocked,
+    captureError,
+    checkServerState,
+    setConflictConfirmed,
+    resetRecovery,
+  };
+}
+
+function MutationRecoveryBanner({
+  recovery,
+  checkingServer,
+  onCheckServerState,
+  onToggleConflictConfirm,
+}: {
+  recovery: MutationRecoveryState;
+  checkingServer: boolean;
+  onCheckServerState: () => void;
+  onToggleConflictConfirm: (confirmed: boolean) => void;
+}) {
+  if (recovery.kind === 'unknown') {
+    return (
+      <div
+        role="alert"
+        className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-xs text-amber-950"
+      >
+        <div className="font-semibold">Результат операции не подтверждён</div>
+        <div>
+          Запрос мог быть обработан сервером. Не повторяйте отправку до проверки актуального состояния.
+        </div>
+        <div className="font-mono text-[11px] text-amber-900">
+          Ссылка операции: {recovery.operationRef}
+        </div>
+        {recovery.checked ? (
+          <div className="font-medium text-emerald-800">
+            Состояние сервера обновлено. Проверьте остатки перед повторным действием или закройте окно.
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={checkingServer}
+            onClick={onCheckServerState}
+            className="px-3 py-1.5 rounded-md bg-amber-700 text-white font-medium hover:bg-amber-800 disabled:opacity-50 transition-colors"
+          >
+            {checkingServer ? 'Проверка состояния...' : 'Проверить состояние на сервере'}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (recovery.kind === 'conflict') {
+    return (
+      <div
+        role="alert"
+        className="rounded-lg border border-red-300 bg-red-50 p-3 space-y-2 text-xs text-red-950"
+      >
+        <div className="font-semibold">Конфликт состояния на сервере</div>
+        <div>{recovery.reason}</div>
+        <div>
+          Остатки обновлены с сервера. Проверьте актуальные данные и подтвердите операцию повторно.
+        </div>
+        <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={recovery.confirmed}
+            onChange={(e) => onToggleConflictConfirm(e.target.checked)}
+            className="mt-0.5 rounded border-red-400"
+          />
+          <span className="font-medium">
+            Подтверждаю операцию с учётом обновлённых остатков
+          </span>
+        </label>
+      </div>
+    );
+  }
+
+  return null;
+}
 
 function totalAvailable(p: Product): number {
   let total = 0;
@@ -155,6 +292,7 @@ export function ReserveModal({
   initialWarehouse,
   fx,
   onClose,
+  onRefreshSnapshot,
   onSubmit,
 }: {
   products: Product[];
@@ -163,6 +301,7 @@ export function ReserveModal({
   initialWarehouse?: WarehouseId;
   fx: FxRateInfo;
   onClose: () => void;
+  onRefreshSnapshot?: () => Promise<boolean | void>;
   onSubmit: (payload: {
     productId: string;
     warehouseId: WarehouseId;
@@ -196,6 +335,15 @@ export function ReserveModal({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const {
+    recovery,
+    checkingServer,
+    isSubmitBlocked,
+    captureError,
+    checkServerState,
+    setConflictConfirmed,
+    resetRecovery,
+  } = useMutationRecovery(onRefreshSnapshot);
 
   const maxAvail = selectedProduct
     ? Math.max(
@@ -211,7 +359,7 @@ export function ReserveModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || isSubmitBlocked) return;
     if (!selectedProduct) {
       setError('Выберите позицию');
       return;
@@ -232,9 +380,10 @@ export function ReserveModal({
         priceTier,
         comment,
       });
+      resetRecovery();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка постановки в резерв');
+      captureError(err, 'Ошибка постановки в резерв', setError);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -363,6 +512,13 @@ export function ReserveModal({
           />
         </div>
 
+        <MutationRecoveryBanner
+          recovery={recovery}
+          checkingServer={checkingServer}
+          onCheckServerState={() => void checkServerState()}
+          onToggleConflictConfirm={setConflictConfirmed}
+        />
+
         {error && <div className="text-xs font-medium text-red-700">{error}</div>}
 
         <div className="pt-2 flex items-center justify-end gap-2">
@@ -375,7 +531,7 @@ export function ReserveModal({
           </button>
           <button
             type="submit"
-            disabled={submitting || maxAvail <= 0}
+            disabled={submitting || maxAvail <= 0 || isSubmitBlocked}
             className="px-4 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-medium hover:bg-[#0c3f6b] disabled:opacity-50 transition-colors"
           >
             {submitting ? 'Сохранение...' : 'Поставить в резерв'}
@@ -393,6 +549,7 @@ export function TransferModal({
   initialProduct,
   initialFromWarehouse,
   onClose,
+  onRefreshSnapshot,
   onSubmit,
 }: {
   products: Product[];
@@ -400,6 +557,7 @@ export function TransferModal({
   initialProduct: Product | null;
   initialFromWarehouse?: WarehouseId;
   onClose: () => void;
+  onRefreshSnapshot?: () => Promise<boolean | void>;
   onSubmit: (payload: {
     productId: string;
     fromWarehouse: WarehouseId;
@@ -433,6 +591,15 @@ export function TransferModal({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const {
+    recovery,
+    checkingServer,
+    isSubmitBlocked,
+    captureError,
+    checkServerState,
+    setConflictConfirmed,
+    resetRecovery,
+  } = useMutationRecovery(onRefreshSnapshot);
 
   const maxAvail = selectedProduct
     ? Math.max(
@@ -444,7 +611,7 @@ export function TransferModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || isSubmitBlocked) return;
     if (!selectedProduct) {
       setError('Выберите позицию');
       return;
@@ -471,9 +638,10 @@ export function TransferModal({
         comment,
         instantReceive,
       });
+      resetRecovery();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка создания перемещения');
+      captureError(err, 'Ошибка создания перемещения', setError);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -594,6 +762,13 @@ export function TransferModal({
           <span>Зачислить на склад назначения сразу (минуя статус «В пути / Транзит»)</span>
         </label>
 
+        <MutationRecoveryBanner
+          recovery={recovery}
+          checkingServer={checkingServer}
+          onCheckServerState={() => void checkServerState()}
+          onToggleConflictConfirm={setConflictConfirmed}
+        />
+
         {error && <div className="text-xs font-medium text-red-700">{error}</div>}
 
         <div className="pt-2 flex items-center justify-end gap-2">
@@ -606,7 +781,7 @@ export function TransferModal({
           </button>
           <button
             type="submit"
-            disabled={submitting || maxAvail <= 0}
+            disabled={submitting || maxAvail <= 0 || isSubmitBlocked}
             className="px-4 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-medium hover:bg-[#0c3f6b] disabled:opacity-50 transition-colors"
           >
             {submitting
@@ -627,12 +802,14 @@ export function StockAdjustModal({
   warehouses,
   initialWarehouse,
   onClose,
+  onRefreshSnapshot,
   onSubmit,
 }: {
   product: Product;
   warehouses: WarehouseInfo[];
   initialWarehouse?: WarehouseId;
   onClose: () => void;
+  onRefreshSnapshot?: () => Promise<boolean | void>;
   onSubmit: (payload: {
     productId: string;
     warehouseId: WarehouseId;
@@ -650,13 +827,22 @@ export function StockAdjustModal({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const {
+    recovery,
+    checkingServer,
+    isSubmitBlocked,
+    captureError,
+    checkServerState,
+    setConflictConfirmed,
+    resetRecovery,
+  } = useMutationRecovery(onRefreshSnapshot);
 
   const bucket = product.warehouses[warehouseId] ?? { stock: 0, transit: 0, reserve: 0 };
   const free = Math.max(0, bucket.stock - bucket.reserve);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || isSubmitBlocked) return;
     const qtyNum = Math.round(Number(quantity) || 0);
     if (qtyNum <= 0) {
       setError('Количество должно быть больше нуля');
@@ -678,9 +864,10 @@ export function StockAdjustModal({
         quantity: qtyNum,
         comment,
       });
+      resetRecovery();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка корректировки остатка');
+      captureError(err, 'Ошибка корректировки остатка', setError);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -759,6 +946,13 @@ export function StockAdjustModal({
           />
         </div>
 
+        <MutationRecoveryBanner
+          recovery={recovery}
+          checkingServer={checkingServer}
+          onCheckServerState={() => void checkServerState()}
+          onToggleConflictConfirm={setConflictConfirmed}
+        />
+
         {error && <div className="text-xs font-medium text-red-700">{error}</div>}
 
         <div className="pt-2 flex items-center justify-end gap-2">
@@ -771,7 +965,7 @@ export function StockAdjustModal({
           </button>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || isSubmitBlocked}
             className="px-4 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-medium hover:bg-[#0c3f6b] disabled:opacity-50 transition-colors"
           >
             {submitting ? 'Проведение...' : mode === 'in' ? 'Оприходовать' : 'Списать'}

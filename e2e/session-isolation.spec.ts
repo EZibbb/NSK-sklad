@@ -32,7 +32,7 @@ function session(actor: 'a' | 'b', impersonatedBy: string | null = null) {
   };
 }
 
-function snapshot(label: string) {
+function snapshot(label: string, stockOverride = 1) {
   return {
     products: [{
       id: `product-${label.toLowerCase()}`,
@@ -43,7 +43,7 @@ function snapshot(label: string) {
       subcategory: 'Test',
       minStock: 0,
       pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
-      warehouses: { fixture: { stock: 1, transit: 0, reserve: 0 } },
+      warehouses: { fixture: { stock: stockOverride, transit: 0, reserve: 0 } },
       updatedAt: '2026-01-15T10:00:00.000Z',
     }],
     transfers: [],
@@ -160,9 +160,41 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'released', status: 'released' }) });
   });
 
+  let actorAStockOverride: number | undefined;
+
   await page.route('**/api/reserves', async (route: Route) => {
     reserveMutationRequests += 1;
     const payload = route.request().postDataJSON() as { clientName?: string };
+    if (
+      route.request().headers().authorization === 'Bearer synthetic-token-a' &&
+      payload.clientName === 'AT-125 unknown outcome'
+    ) {
+      await route.abort('failed');
+      return;
+    }
+    if (
+      route.request().headers().authorization === 'Bearer synthetic-token-a' &&
+      payload.clientName === 'AT-126 stock conflict'
+    ) {
+      if (reserveMutationRequests === 1) {
+        actorAStockOverride = 2;
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'STATE_CONFLICT',
+            error: 'Свободный остаток изменился: доступно 2 шт.',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'reserve-at126', status: 'active' }),
+      });
+      return;
+    }
     if (
       route.request().headers().authorization === 'Bearer synthetic-token-a' &&
       payload.clientName === 'Expire session A'
@@ -276,7 +308,7 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify(snapshot('A')),
+          body: JSON.stringify(snapshot('A', actorAStockOverride ?? 1)),
         });
       }
       markDelayedFinished();
@@ -297,6 +329,8 @@ async function installSessionMocks(page: Page, delayedStatus: 200 | 401 | 'abort
     releaseDelayed, delayedStarted, delayedFinished, releaseExport, exportStarted, exportFinished,
     releaseMutation, mutationStarted, mutationFinished,
     get reserveMutationRequestCount() { return reserveMutationRequests; },
+    get actorAStateRequestCount() { return actorAStateRequests; },
+    setActorAStock: (stock: number) => { actorAStockOverride = stock; },
     holdNextFollowupSnapshot: () => { holdFollowupSnapshot = true; },
     failNextFollowupSnapshot: () => { holdFollowupSnapshot = true; failNextFollowupSnapshot = true; },
     releaseFollowupSnapshot, followupSnapshotStarted, followupSnapshotFinished,
@@ -594,6 +628,67 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await mocks.mutationFinished;
     await expect(page.getByText('Позиция поставлена в резерв')).toBeVisible();
     expect(mocks.reserveMutationRequestCount).toBe(1);
+  });
+
+  test('AT-125: mutation network failure shows unknown outcome with operationRef and blocks blind resubmit until server state check', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('AT-125 unknown outcome');
+    const submitBtn = page.getByRole('button', { name: 'Поставить в резерв' });
+    await submitBtn.click();
+
+    await expect(page.getByRole('alert')).toContainText('Результат операции не подтверждён');
+    await expect(page.getByRole('alert')).toContainText(/Ссылка операции: op-/);
+    await expect(page.getByText('Позиция поставлена в резерв')).toHaveCount(0);
+    await expect(submitBtn).toBeDisabled();
+    expect(mocks.reserveMutationRequestCount).toBe(1);
+
+    const stateCountBeforeCheck = mocks.actorAStateRequestCount;
+    await page.getByRole('button', { name: 'Проверить состояние на сервере' }).click();
+    await expect(page.getByRole('alert')).toContainText('Состояние сервера обновлено');
+    expect(mocks.actorAStateRequestCount).toBeGreaterThan(stateCountBeforeCheck);
+    await expect(submitBtn).toBeEnabled();
+  });
+
+  test('AT-126: 409 conflict triggers authoritative refresh and requires explicit re-confirmation before retry', async ({ page }) => {
+    const mocks = await installSessionMocks(page, 200);
+    mocks.setActorAStock(5);
+    await page.goto('/');
+    await loginAs(page, 'a');
+    await mocks.delayedStarted;
+    mocks.releaseDelayed();
+    await mocks.delayedFinished;
+    await expect(page.getByText('A private inventory', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Резерв', exact: true }).click();
+    await page.getByPlaceholder('Например: ООО «Телеком-Юг» / Счёт №412').fill('AT-126 stock conflict');
+    const qtyInput = page.locator('input[type="number"]').first();
+    await qtyInput.fill('4');
+    const submitBtn = page.getByRole('button', { name: 'Поставить в резерв' });
+    await submitBtn.click();
+
+    await expect(page.getByRole('alert')).toContainText('Конфликт состояния на сервере');
+    await expect(page.getByRole('alert')).toContainText('Свободный остаток изменился: доступно 2 шт.');
+    await expect(page.getByRole('alert')).toContainText('Остатки обновлены с сервера');
+    expect(mocks.reserveMutationRequestCount).toBe(1);
+    expect(mocks.actorAStateRequestCount).toBeGreaterThanOrEqual(2);
+    await expect(submitBtn).toBeDisabled();
+
+    await qtyInput.fill('2');
+    await expect(submitBtn).toBeDisabled();
+    await page.getByLabel('Подтверждаю операцию с учётом обновлённых остатков').check();
+    await expect(submitBtn).toBeEnabled();
+
+    await submitBtn.click();
+    await expect(page.getByText('Позиция поставлена в резерв')).toBeVisible();
+    expect(mocks.reserveMutationRequestCount).toBe(2);
   });
 
   test('AT-122: newer same-session snapshot response wins when requests finish out of order', async ({ page }) => {
