@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { AUDIT_GENESIS_HASH, computeAuditEntryHash } from './auditIntegrity.ts';
 
 /**
  * Слой подключения к SQLite и версионные миграции схемы.
@@ -1077,7 +1078,141 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
-]; 
+  {
+    id: '0014_audit_append_only_hash_chain',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        CREATE TABLE audit_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tenant_id TEXT NOT NULL REFERENCES tenants(tenant_id),
+          chain_seq INTEGER NOT NULL,
+          entry_uid TEXT NOT NULL UNIQUE,
+          ledger_entry_uid TEXT,
+          ts TEXT NOT NULL,
+          action TEXT NOT NULL,
+          actor_id TEXT,
+          actor_name TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          impersonated_by TEXT,
+          warehouse_id TEXT,
+          target_warehouse_id TEXT,
+          product_id TEXT,
+          sku TEXT,
+          quantity_delta INTEGER,
+          details TEXT NOT NULL DEFAULT '',
+          details_json TEXT,
+          prev_hash TEXT NOT NULL,
+          entry_hash TEXT NOT NULL,
+          UNIQUE(tenant_id, chain_seq)
+        );
+
+        CREATE INDEX idx_audit_events_tenant_seq
+          ON audit_events(tenant_id, chain_seq ASC);
+      `);
+
+      const existingRows = db.prepare(`
+        SELECT tenant_id, entry_uid, ts, action, actor_id, actor_name, actor_role,
+               impersonated_by, warehouse_id, target_warehouse_id, product_id, sku,
+               quantity_delta, details, details_json
+        FROM ledger
+        ORDER BY tenant_id ASC, id ASC
+      `).all() as Array<{
+        tenant_id: string;
+        entry_uid: string;
+        ts: string;
+        action: string;
+        actor_id: string | null;
+        actor_name: string;
+        actor_role: string;
+        impersonated_by: string | null;
+        warehouse_id: string | null;
+        target_warehouse_id: string | null;
+        product_id: string | null;
+        sku: string | null;
+        quantity_delta: number | null;
+        details: string;
+        details_json: string | null;
+      }>;
+
+      const insertAudit = db.prepare(`
+        INSERT INTO audit_events (
+          tenant_id, chain_seq, entry_uid, ledger_entry_uid, ts, action,
+          actor_id, actor_name, actor_role, impersonated_by, warehouse_id,
+          target_warehouse_id, product_id, sku, quantity_delta, details,
+          details_json, prev_hash, entry_hash
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      const chainStateByTenant = new Map<string, { seq: number; hash: string }>();
+      for (const row of existingRows) {
+        const prev = chainStateByTenant.get(row.tenant_id) ?? { seq: 0, hash: AUDIT_GENESIS_HASH };
+        const chainSeq = prev.seq + 1;
+        const auditUid = `aud-${row.entry_uid}`;
+        const entryHash = computeAuditEntryHash({
+          tenantId: row.tenant_id,
+          chainSeq,
+          entryUid: auditUid,
+          ledgerEntryUid: row.entry_uid,
+          ts: row.ts,
+          action: row.action,
+          actorId: row.actor_id,
+          actorName: row.actor_name,
+          actorRole: row.actor_role,
+          impersonatedBy: row.impersonated_by,
+          warehouseId: row.warehouse_id,
+          targetWarehouseId: row.target_warehouse_id,
+          productId: row.product_id,
+          sku: row.sku,
+          quantityDelta: row.quantity_delta,
+          details: row.details ?? '',
+          detailsJson: row.details_json,
+          prevHash: prev.hash,
+        });
+        insertAudit.run(
+          row.tenant_id,
+          chainSeq,
+          auditUid,
+          row.entry_uid,
+          row.ts,
+          row.action,
+          row.actor_id,
+          row.actor_name,
+          row.actor_role,
+          row.impersonated_by,
+          row.warehouse_id,
+          row.target_warehouse_id,
+          row.product_id,
+          row.sku,
+          row.quantity_delta,
+          row.details ?? '',
+          row.details_json,
+          prev.hash,
+          entryHash,
+        );
+        chainStateByTenant.set(row.tenant_id, { seq: chainSeq, hash: entryHash });
+      }
+
+      db.exec(`
+        CREATE TRIGGER audit_events_append_only_no_update
+        BEFORE UPDATE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit_events is append-only: UPDATE forbidden'); END;
+
+        CREATE TRIGGER audit_events_append_only_no_delete
+        BEFORE DELETE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit_events is append-only: DELETE forbidden'); END;
+      `);
+
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0014 audit_events foreign_key_check failed');
+      }
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0014 audit_events integrity_check failed');
+      }
+    },
+  },
+];
 
 export function openDatabase(dbPath?: string): SqliteDb {
   const resolved = resolveDbPath(dbPath);
