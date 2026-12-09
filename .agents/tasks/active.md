@@ -24,9 +24,10 @@
 - [/] **Wave 1 — shared platform, identity, ACL, sync, audit**
   - [x] W1-ID-FOUNDATION-01, W1-TENANT-DATA-01, W1-WH-GRANTS-01 — DONE_VERIFIED (bounded)
   - [x] W1-P1 PLATFORM / RUNTIME + MIGRATION GATE — DONE_VERIFIED (PR #35)
-  - [/] **W1-P2 ACL / DATA ACCESS MATRIX** — AC-CR-ACL-001–012 / AT-084–095
-  - [ ] W1-P3 — (включает внутренний тест AT-131; AC-CR-SYNC-011 остаётся NOT_VERIFIED)
-  - [ ] Остальные пакеты Wave 1 (W1-P4, W1-P5) — см. `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`, «пять execution bundles»
+  - [/] **W1-P2 ACL / DATA ACCESS MATRIX** — bounded legacy/warehouse/manager ACL slice смержен (PR #36, `1163e77`); коммерческие домены (КП/seller/counterparty/revisions) заблокированы до Wave 5–6 и решений §25
+  - [/] **W1-P3 API COMMANDS + CLIENT SYNC** — freshness + AT-124 смержены (PR #37, `62d3741`); осталось: `AT-125` (unknown outcome), `AT-126` (409 conflict reconciliation), `AT-131` (screen states), `AT-146` (bounded bootstrap)
+  - [ ] **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — `SEC-001–010` + `OPS-011` (`AT-132–141`, `AT-118`)
+  - [ ] **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** — `AUDIT-001–003` (`AT-142–144`)
 - [ ] Wave 2 — product identity, taxonomy, catalogue, safe CSV
 - [ ] Wave 3 — stock core, reservations, transfers, inventory, ledger
 - [ ] Wave 4 — supplier inbound and transit
