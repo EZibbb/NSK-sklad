@@ -2221,7 +2221,7 @@ export class WarehouseStore {
         params.impersonatedBy ?? null,
       );
     });
-    tx();
+    tx.immediate();
 
     return token;
   }
@@ -2353,6 +2353,207 @@ export class WarehouseStore {
       accountOptions: this.getPublicAccountHints(),
       teamMembers: includeTeamMembers ? this.getTeamMembers() : [],
     };
+  }
+
+  // W1-P3 (AT-146): strictly bounded bootstrap payload without full product/transfer/reservation/ledger collections.
+  getBoundedBootstrapState(viewerRole: RoleId, viewerMembershipId: string) {
+    if (viewerRole === 'storekeeper') {
+      const grantedWarehouseIds = this.getWarehousekeeperWarehouseIds(viewerMembershipId);
+      const warehouses = this.listWarehousekeeperWarehouses(viewerMembershipId);
+      if (grantedWarehouseIds.length === 0) {
+        return {
+          bounded: true as const,
+          role: viewerRole,
+          warehouses: [],
+          fx: null,
+          counts: { products: 0, activeReserves: 0, inTransitTransfers: 0, ledger: 0 },
+          accountOptions: [],
+          teamMembers: [],
+        };
+      }
+      const placeholders = grantedWarehouseIds.map(() => '?').join(',');
+      const productsCount = (this.db.prepare(`
+        SELECT COUNT(DISTINCT product_id) AS c FROM stock_levels
+        WHERE tenant_id = ? AND warehouse_id IN (${placeholders})
+          AND (stock > 0 OR transit > 0 OR reserve > 0)
+      `).get(this.tenantId, ...grantedWarehouseIds) as { c: number }).c;
+      const activeReserves = (this.db.prepare(`
+        SELECT COUNT(*) AS c FROM reservations
+        WHERE tenant_id = ? AND status = 'active' AND warehouse_id IN (${placeholders})
+      `).get(this.tenantId, ...grantedWarehouseIds) as { c: number }).c;
+      const inTransitTransfers = (this.db.prepare(`
+        SELECT COUNT(*) AS c FROM transfers
+        WHERE tenant_id = ? AND status = 'in_transit'
+          AND from_warehouse IN (${placeholders}) AND to_warehouse IN (${placeholders})
+      `).get(this.tenantId, ...grantedWarehouseIds, ...grantedWarehouseIds) as { c: number }).c;
+      return {
+        bounded: true as const,
+        role: viewerRole,
+        warehouses,
+        fx: null,
+        counts: { products: productsCount, activeReserves, inTransitTransfers, ledger: 0 },
+        accountOptions: [],
+        teamMembers: [],
+      };
+    }
+
+    const isAdmin = viewerRole === 'admin';
+    const productsCount = (this.db.prepare(
+      'SELECT COUNT(*) AS c FROM products WHERE tenant_id = ? AND is_archived = 0',
+    ).get(this.tenantId) as { c: number }).c;
+    const activeReserves = isAdmin
+      ? (this.db.prepare("SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = ? AND status = 'active'").get(this.tenantId) as { c: number }).c
+      : (this.db.prepare("SELECT COUNT(*) AS c FROM reservations WHERE tenant_id = ? AND status = 'active' AND creator_membership_id = ?").get(this.tenantId, viewerMembershipId) as { c: number }).c;
+    const inTransitTransfers = isAdmin
+      ? (this.db.prepare("SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = ? AND status = 'in_transit'").get(this.tenantId) as { c: number }).c
+      : (this.db.prepare("SELECT COUNT(*) AS c FROM transfers WHERE tenant_id = ? AND status = 'in_transit' AND creator_membership_id = ?").get(this.tenantId, viewerMembershipId) as { c: number }).c;
+    const ledgerCount = isAdmin
+      ? (this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }).c
+      : (this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ? AND actor_id = ?').get(this.tenantId, viewerMembershipId) as { c: number }).c;
+
+    return {
+      bounded: true as const,
+      role: viewerRole,
+      warehouses: isAdmin ? this.getWarehouses() : this.listManagerWarehouses(viewerMembershipId),
+      fx: isAdmin ? this.readFx() : REDACTED_MANAGER_FX,
+      counts: {
+        products: productsCount,
+        activeReserves,
+        inTransitTransfers,
+        ledger: ledgerCount,
+      },
+      accountOptions: this.getPublicAccountHints(),
+      teamMembers: isAdmin ? this.getTeamMembers() : [],
+    };
+  }
+
+  queryTransfersPaginated(
+    params: { page?: number; limit?: number; status?: string; warehouseId?: string },
+    viewerRole: RoleId,
+    viewerMembershipId: string,
+  ): PaginatedResult<TransferOrder | WarehousekeeperTransfer> {
+    const limit = Math.min(100, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+    const where: string[] = ['tenant_id = ?'];
+    const sqlParams: unknown[] = [this.tenantId];
+
+    if (viewerRole === 'storekeeper') {
+      const granted = this.getWarehousekeeperWarehouseIds(viewerMembershipId);
+      if (granted.length === 0) {
+        return { items: [], total: 0, page: 1, limit, totalPages: 1 };
+      }
+      const ph = granted.map(() => '?').join(',');
+      where.push(`from_warehouse IN (${ph}) AND to_warehouse IN (${ph})`);
+      sqlParams.push(...granted, ...granted);
+    } else if (viewerRole === 'manager') {
+      where.push('creator_membership_id = ?');
+      sqlParams.push(viewerMembershipId);
+    }
+
+    if (params.status && params.status !== 'all') {
+      where.push('status = ?');
+      sqlParams.push(params.status);
+    }
+    if (params.warehouseId && params.warehouseId !== 'all') {
+      where.push('(from_warehouse = ? OR to_warehouse = ?)');
+      sqlParams.push(params.warehouseId, params.warehouseId);
+    }
+
+    const whereClause = where.join(' AND ');
+    const total = (this.db.prepare(`SELECT COUNT(*) AS c FROM transfers WHERE ${whereClause}`).get(...sqlParams) as { c: number }).c;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+
+    const rows = this.db
+      .prepare(`SELECT * FROM transfers WHERE ${whereClause} ORDER BY rowid DESC LIMIT ? OFFSET ?`)
+      .all(...sqlParams, limit, offset) as TransferRow[];
+
+    const items = rows.map((row) => {
+      const full = rowToTransfer(row);
+      if (viewerRole === 'storekeeper') {
+        return {
+          id: full.id,
+          number: full.number,
+          productId: full.productId,
+          sku: full.sku,
+          productName: full.productName,
+          fromWarehouse: full.fromWarehouse,
+          toWarehouse: full.toWarehouse,
+          quantity: full.quantity,
+          status: full.status,
+          createdAt: full.createdAt,
+          completedAt: full.completedAt,
+        } satisfies WarehousekeeperTransfer;
+      }
+      return full;
+    });
+
+    return { items, total, page, limit, totalPages };
+  }
+
+  queryReservationsPaginated(
+    params: { page?: number; limit?: number; status?: string; warehouseId?: string },
+    viewerRole: RoleId,
+    viewerMembershipId: string,
+  ): PaginatedResult<Reservation | WarehousekeeperReservation> {
+    const limit = Math.min(100, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+    const where: string[] = ['tenant_id = ?'];
+    const sqlParams: unknown[] = [this.tenantId];
+
+    if (viewerRole === 'storekeeper') {
+      const granted = this.getWarehousekeeperWarehouseIds(viewerMembershipId);
+      if (granted.length === 0) {
+        return { items: [], total: 0, page: 1, limit, totalPages: 1 };
+      }
+      const ph = granted.map(() => '?').join(',');
+      where.push(`warehouse_id IN (${ph})`);
+      sqlParams.push(...granted);
+    } else if (viewerRole === 'manager') {
+      where.push('creator_membership_id = ?');
+      sqlParams.push(viewerMembershipId);
+    }
+
+    if (params.status && params.status !== 'all') {
+      where.push('status = ?');
+      sqlParams.push(params.status);
+    }
+    if (params.warehouseId && params.warehouseId !== 'all') {
+      where.push('warehouse_id = ?');
+      sqlParams.push(params.warehouseId);
+    }
+
+    const whereClause = where.join(' AND ');
+    const total = (this.db.prepare(`SELECT COUNT(*) AS c FROM reservations WHERE ${whereClause}`).get(...sqlParams) as { c: number }).c;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+
+    const rows = this.db
+      .prepare(`SELECT * FROM reservations WHERE ${whereClause} ORDER BY rowid DESC LIMIT ? OFFSET ?`)
+      .all(...sqlParams, limit, offset) as ReservationRow[];
+
+    const items = rows.map((row) => {
+      const full = rowToReservation(row);
+      if (viewerRole === 'storekeeper') {
+        return {
+          id: full.id,
+          number: full.number,
+          productId: full.productId,
+          sku: full.sku,
+          productName: full.productName,
+          warehouseId: full.warehouseId,
+          quantity: full.quantity,
+          status: full.status,
+          createdAt: full.createdAt,
+          updatedAt: full.updatedAt,
+        } satisfies WarehousekeeperReservation;
+      }
+      return full;
+    });
+
+    return { items, total, page, limit, totalPages };
   }
 
   private getWarehousekeeperWarehouseIds(membershipId: string): string[] {

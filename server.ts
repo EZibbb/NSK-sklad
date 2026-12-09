@@ -868,8 +868,31 @@ async function startServer(): Promise<void> {
     },
   );
 
-  // Read state snapshot
+  // W1-P3 (AT-146): strictly bounded bootstrap endpoint (never returns unbounded collections)
+  app.get('/api/bootstrap', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (req.query.includeAll !== undefined || req.query.unbounded !== undefined) {
+      res.status(400).json({ error: 'Bootstrap endpoint не поддерживает выгрузку неограниченных коллекций' });
+      return;
+    }
+    if (req.auth!.role === 'admin') {
+      await warehouseStore.syncFxRate(false);
+    }
+    res.json(warehouseStore.getBoundedBootstrapState(req.auth!.role, req.auth!.membershipId));
+  });
+
+  // Read state snapshot (supports ?mode=bootstrap for bounded AT-146 payload)
   app.get('/api/state', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (req.query.mode === 'bootstrap') {
+      if (req.query.includeAll !== undefined || req.query.unbounded !== undefined) {
+        res.status(400).json({ error: 'Bootstrap endpoint не поддерживает выгрузку неограниченных коллекций' });
+        return;
+      }
+      if (req.auth!.role === 'admin') {
+        await warehouseStore.syncFxRate(false);
+      }
+      res.json(warehouseStore.getBoundedBootstrapState(req.auth!.role, req.auth!.membershipId));
+      return;
+    }
     if (req.auth!.role === 'storekeeper') {
       res.json(warehouseStore.getWarehousekeeperSnapshot(req.auth!.membershipId));
       return;
@@ -881,6 +904,45 @@ async function startServer(): Promise<void> {
     await warehouseStore.syncFxRate(false);
     const snapshot = warehouseStore.getSnapshot(req.auth!.permissions.canManageTeam, req.auth!.membershipId, req.auth!.role);
     res.json(snapshot);
+  });
+
+  // W1-P3 (AT-146): paginated role-scoped transfers and reservations resources
+  app.get('/api/transfers', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 50);
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const warehouseId = typeof req.query.warehouseId === 'string' ? req.query.warehouseId : undefined;
+    res.json(
+      warehouseStore.queryTransfersPaginated(
+        {
+          page: Number.isFinite(page) ? page : 1,
+          limit: Number.isFinite(limit) ? limit : 50,
+          status,
+          warehouseId,
+        },
+        req.auth!.role,
+        req.auth!.membershipId,
+      ),
+    );
+  });
+
+  app.get('/api/reserves', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 50);
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const warehouseId = typeof req.query.warehouseId === 'string' ? req.query.warehouseId : undefined;
+    res.json(
+      warehouseStore.queryReservationsPaginated(
+        {
+          page: Number.isFinite(page) ? page : 1,
+          limit: Number.isFinite(limit) ? limit : 50,
+          status,
+          warehouseId,
+        },
+        req.auth!.role,
+        req.auth!.membershipId,
+      ),
+    );
   });
 
   // Warehouses directory (dynamic since stage 2)
