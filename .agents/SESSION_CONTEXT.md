@@ -56,6 +56,8 @@
 - [2026-12-09 11:25] Настроен GitHub SSH (`ssh.github.com:443`), проверен `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild` под `npm 12`, `lint`/`test` зелёные.
 - [2026-12-09 11:35] По подтверждению владельца удалены 35 уже смерженных веток с `origin` (PR #1–#35). На `origin` остались `main`, PR #36 (`work/w1-p2-acl-data-access-matrix`) и PR #37 (`work/w1-p3-client-freshness`).
 - [2026-12-09 11:36] В PR #36 (`work/w1-p2-acl-data-access-matrix`) влит `main`, решён единственный конфликт в `docs/archive/PROJECT_WORK_PROTOCOL_OLD.md`; локально пройдены `npm run lint`, `npm test` (140 store + integration + migrations) и `npm run build`.
+- [2026-12-09 11:41] PR #36 (`W1-P2` bounded ACL slice) переведён из Draft и squash-merged в `main` (`1163e77`) по подтверждению владельца после зелёного CI; ветка `work/w1-p2-acl-data-access-matrix` удалена.
+- [2026-12-09 11:42] В PR #37 (`work/w1-p3-client-freshness`) влит `main` (включая PR #36), конфликт в `docs/archive/PROJECT_EXECUTION_STATE_FULL.md` решён хронологически; локально пройдены `npm run lint`, `npm test` и `npm run build`.
 
 ---
 

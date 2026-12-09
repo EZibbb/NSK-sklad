@@ -3635,3 +3635,191 @@ Obtain and record the outstanding owner/domain decisions, reconcile the Master S
 
 ### Next permitted step
 Obtain and record the outstanding owner/domain decisions, reconcile the Master Specification G10 and implementation-authorization wording through the established owner process, and obtain independent review for the existing W1-P2 package. Then implement only newly authorized P2 scope and produce dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
+
+
+## 5.104. W1-P3 — snapshot freshness and mutation/refresh separation — 2026-12-08
+
+**Task:** `W1-P3-CLIENT-FRESHNESS-01`  
+**Package:** W1-P3 API COMMANDS + CLIENT SYNCHRONIZATION  
+**Bounded scope:** AC-CR-SYNC-001–002 / NEXORA-AT-120–121.  
+**Status:** IN_PROGRESS — implementation and regression scenario committed; exact-head CI and full verification pending.
+
+### Anti-duplicate and dependency check
+- Canonical Wave 1 crosswalk §5.92 groups SYNC-001–013 plus SYNC-013 bootstrap into one W1-P3 package. Existing bounded evidence for AT-122, AT-127, AT-129 and AT-130 is retained and is not repeated.
+- P2 PR #36 remains OPEN / DRAFT / unmerged. This P3 client freshness slice does not modify authorization policy, server ACL, schema or domain mutation semantics; it is isolated to client snapshot lifecycle and a browser regression. Full P2 ACL acceptance remains dependency-blocked as recorded in §§5.99–5.103.
+- Main baseline: `e78c0ac8af7f92cc30b51112e89553915b673883`. No existing branch named `work/w1-p3-client-freshness` existed when created.
+
+### Implemented
+1. `src/App.tsx` now records snapshot freshness as `fresh/loading/stale/error` and stores `lastSuccessfulSyncAt` after a successful snapshot read.
+2. A failed refresh preserves the last known snapshot, marks it stale, exposes the safe error and last successful timestamp, and offers an explicit refresh action.
+3. Mutation success is no longer conflated with the subsequent snapshot refresh. If the mutation succeeded but its follow-up GET fails, the caller still completes its success path; the UI separately marks the displayed snapshot stale. This prevents a successful mutation from being presented as failed or inviting an accidental duplicate submit.
+4. `e2e/session-isolation.spec.ts` adds a controlled browser scenario: reservation POST succeeds, follow-up state GET returns synthetic 503, the prior snapshot remains visible and stale, the mutation success notification remains, and a manual refresh restores the fresh state.
+
+### Validation boundary
+- Post-write GitHub fetch verified the changed App and E2E files and the expected freshness, stale-preservation, mutation-success and recovery assertions.
+- No local test/build execution is claimed. Exact-head CI has not yet been observed for this branch.
+- AC-CR-SYNC-001–002 remain `NOT_VERIFIED`; AT-120–121 remain `DESIGN_COMPLETE_BLOCKED` until exact acceptance evidence and reviewer disposition exist. This bounded regression is not a full AT pass.
+- No server API, DB schema, operationId/idempotency, expectedVersion, ACL, security policy or production configuration changed.
+
+### Git
+- Branch: `work/w1-p3-client-freshness`.
+- App commit: `39c3e817b53d504b6475a7cc743a7b2ce10d3e32`; final App correction commit: `d2d81cf40019eada00cb90f65a54ff74c409db24`.
+- E2E commits: `3e0ca3f8d4676b07d4581965745c7e8da01cd185`, `1438511e77a230fc68503d6b2f0a31d0ab81f732`, `65d0c7d2bacd5ae0c63803cb4256cabf8e8505b0`, `ee5ee38134bc27c5c73034db0c22de8896a4b3ee`.
+- App blob SHA: `95c14a18a4312cbffd4c18bdd0356560cbef1c09`; E2E blob SHA: `078bda2d68117e5de92e82e80b437fe2579f6918`.
+- Current branch HEAD at journal entry: `ee5ee38134bc27c5c73034db0c22de8896a4b3ee`.
+
+### Next step
+Open/retain a Draft PR for this isolated P3 slice, inspect only its automatically-created CI run on the exact PR head, correct any failures without weakening assertions, then update this section with exact CI/job results and final HEAD. Do not merge. Continue the remaining P3 crosswalk only after this bounded slice is verified.
+
+
+## 5.105. W1-P3 client freshness slice — exact-head CI verification — 2026-12-08
+
+**Task:** `W1-P3-CLIENT-FRESHNESS-01`  
+**PR:** #37 — OPEN / DRAFT / NOT MERGED  
+**Status:** `READY_FOR_REVIEW` for this bounded implementation slice only. W1-P3 remains `IN_PROGRESS`; Wave 1 remains incomplete.
+
+### Exact Git and CI reconciliation
+- Canonical `main` remains `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- PR #36 / W1-P2 head: `6b6059371cec50c63310edb35e839833ca59ef8a`; CI #1401 / run `48141144540`: **SUCCESS**. TypeScript, server tests, browser acceptance tests, build, production startup smoke and evidence upload steps completed successfully.
+- PR #37 / W1-P3 head: `4b00370a183b0062dbeed288d459d2fcbabad3ea`; CI #1402 / run `48142537866`: **SUCCESS** on this exact SHA. All workflow steps succeeded: dependency install, Chromium install, TypeScript, server tests, browser acceptance tests, build, production startup smoke, browser/SPEC-016/AT-127/W1-P1 evidence uploads and cleanup.
+- PR #36 and #37 remain open Drafts, no merge and no reviewer approvals. CI success is not independent acceptance.
+- PR #37 is based on `main`, while PR #36 remains unmerged. Both branches touch shared application/browser-test surfaces; before any future merge, reconcile/rebase and rerun the normal PR CI against the resulting exact head. No merge performed.
+
+### Evidence artifacts from CI #1402
+- `w1-f-client-session-isolation-playwright`: artifact `16205912348`, SHA-256 `ab5bce865a0c5a732fb7b2d63eef79f1e1ed0820b0c4603fcc34aa395d28cf18`.
+- `nexora-spec016-harness-evidence`: artifact `16205857290`, SHA-256 `a093391aac8cf88c3bdcf3c327277827a1cad9db6af249904e9f03fb43668208`.
+- `w1-p1-platform-runtime-migration-evidence`: artifact `16205652502`, SHA-256 `599f6b036691fb0bc522dbd80facf53beffdde65f676679ba2a49392cee8692f`.
+- `nexora-at127-acceptance-evidence`: artifact `16205532559`, SHA-256 `4e9df26af0a4734ed7d883baf111c5d18df514738ec85ffdb3d67323cae4ff18`.
+- Artifacts are retained until 2026-12-22. AT-127 artifact is a reused workflow artifact, not a rerun or status promotion.
+
+### Acceptance boundary
+- Bounded client freshness/mutation-refresh implementation and its new browser regression passed the PR CI.
+- AC-CR-SYNC-001–002 remain `NOT_VERIFIED`; AT-120–121 remain `DESIGN_COMPLETE_BLOCKED` pending criterion-level evidence manifest and independent reviewer disposition. Do not promote them to PASS based on the general CI.
+- Existing bounded evidence for AT-122, AT-127, AT-129 and AT-130 is reused, not repeated.
+- No server API/schema, idempotency/version contract, ACL, security policy, production configuration or real data changed.
+
+### Process/source note
+- The canonical `main` version of `PROJECT_WORK_PROTOCOL.md` currently ends at §10 and does not yet contain the §11 continuation trigger; that addition exists on the separate P2 PR #36 branch and is not yet canonical on `main`. This does not block execution of the owner's explicit protocol message in this conversation.
+- `PROJECT_EXECUTION_STATE.md` §5.104 records the pre-CI state and an earlier intermediate head; this §5.105 supersedes its CI/status/HEAD fields for the bounded P3 slice. Historical commit chain is retained.
+
+### Next action
+Continue the single integrated W1-P3 crosswalk for remaining SYNC criteria (AC-CR-SYNC-003–013 and bootstrap) against Master Spec, SPEC-015, SPEC-016 and current code/tests. Keep completed AT evidence; do not repeat AT-122/127/129/130. Identify the next non-duplicative implementation bundle and external dependencies before editing. No merge without separate owner approval.
+
+
+## 5.106. W1-P3 — synchronous duplicate-submit guard across modal forms — 2026-12-08
+
+**Task:** `W1-P3-SUBMIT-GUARD-01`  
+**Traceability:** Wave 1 / W1-P3 → Master Specification CR-SYNC → AC-CR-SYNC-005 → NEXORA-AT-124 → SPEC-016 F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION.  
+**Status:** `IN_PROGRESS` — implementation and deterministic browser test committed; exact-head CI pending.
+
+### Anti-duplicate check
+- Existing modal forms already had visual `submitting` state and disabled submit buttons, but their handlers only used asynchronous React state. No synchronous in-flight guard prevented two submit events from entering the handler before the disabled render was applied.
+- Existing AT-122 tests deliberately dispatch two independent release commands and exercise snapshot concurrency; that is not a duplicate-submit test for one form. AT-127, AT-129 and AT-130 remain reused and untouched.
+- This change closes only the modal form double-dispatch gap; it does not claim the full AC-CR-SYNC-005 unified policy across every page-level/admin action, close/Escape policy or every keyboard/browser combination.
+
+### Implemented
+- Added a synchronous `useRef` in-flight lock to all five stateful modal submit handlers in `src/components/Modals.tsx`: reservation, transfer, stock adjustment, product create/edit and account switch.
+- Each handler checks the ref before validation/dispatch, locks before invoking the async operation, and unlocks in `finally`; existing disabled UI state and error handling remain intact.
+- Added an AT-124 Playwright regression in `e2e/session-isolation.spec.ts`: after opening the reservation form, the harness synchronously invokes `requestSubmit()` twice while the first command is pending and asserts exactly one POST reaches the mocked API and one success path completes.
+- No server routes, DB/schema, business command semantics, ACL, session policy or production data changed.
+
+### Verification boundary
+- Post-write fetch verified five refs, five guards, five lock assignments and five finally unlocks in the modal file; browser test and exact one-request assertion were present in the E2E file.
+- No local test execution is claimed. CI on the new final PR head is pending; AT-124 is not promoted to PASS until its exact-head browser run and evidence are inspected.
+- AC-CR-SYNC-005 remains `NOT_VERIFIED`; this is a bounded implementation slice, not full criterion acceptance.
+
+### Git
+- Branch: `work/w1-p3-client-freshness`; PR #37 remains OPEN / DRAFT / not merged.
+- Modal commit: `bdc35ee07de366c829ba641ab63b19f990e08c06`; blob `f2aca2c2b7427bc676ce80ce5300e8108b2b4360`.
+- E2E commit: `f0ec10e92bc9dfc6905280ab70500609eb87365e`; blob `f45e8b39afc1144543e02872a1335a947d2a4a2e`.
+- HEAD before this journal update: `f0ec10e92bc9dfc6905280ab70500609eb87365e`.
+
+### Next step
+Inspect the automatically triggered CI on the exact final commit after this journal update. If the AT-124 test fails, fix the actual race without weakening the one-command assertion. If it passes, record exact CI/evidence and continue the integrated W1-P3 crosswalk; do not merge PR #37.
+
+
+## 5.107. W1-P3 — AT-124 synchronous duplicate-submit guard — exact-head CI verification — 2026-12-08
+
+**Task:** `W1-P3-SUBMIT-GUARD-01`  
+**Traceability:** Wave 1 / W1-P3 → Master Specification CR-SYNC → AC-CR-SYNC-005 → NEXORA-AT-124 → SPEC-016 F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION.  
+**Status:** `READY_FOR_REVIEW` for the bounded duplicate-submit implementation and its CI regression only. AC-CR-SYNC-005 remains `NOT_VERIFIED`; W1-P3 and Wave 1 remain `IN_PROGRESS`.
+
+### Exact Git and CI
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- PR #36 / W1-P2: OPEN / DRAFT / NOT MERGED; head `6b6059371cec50c63310edb35e839833ca59ef8a`; CI #1401 / run `48141144540`: SUCCESS on exact head.
+- PR #37 / W1-P3: OPEN / DRAFT / NOT MERGED; head `30b95b071aa9705d201b73c3d8f26b48fb83e1bd`.
+- CI #1406 / run `48143376621`: **SUCCESS** on exact PR #37 head `30b95b071aa9705d201b73c3d8f26b48fb83e1bd`.
+- TypeScript, server tests, browser acceptance tests, build, production startup smoke and all configured evidence upload/cleanup steps succeeded. The browser acceptance job includes the AT-124 synchronous double-`requestSubmit()` regression and its exactly-one-reservation-POST assertion.
+- No manual CI run was started. Runs #1403–1405 were automatically superseded/cancelled; they are not acceptance evidence.
+
+### CI artifacts
+- `w1-f-client-session-isolation-playwright`: artifact `16206227477`, SHA-256 `0d2ff08eb3025e06527488d0ebf19165e806f3815a5b31e018e4c14fb5ffffc0`.
+- `w1-p1-platform-runtime-migration-evidence`: artifact `16206222521`, SHA-256 `9d2453719137126edb1a6b1c7fd08768f37a38a4601027b7deaa070bd0b016bd`.
+- `nexora-spec016-harness-evidence`: artifact `16205817919`, SHA-256 `2e5051a2ec020b7eecfc59170e120d9f3c26b25d395ffc3fc080398aae77b5c2`.
+- `nexora-at127-acceptance-evidence`: artifact `16205677871`, SHA-256 `44275b28ec02653cdfeac84db13d3b96c0586012662bcbb1ab35899862bd0ed8`. This is the workflow's retained/reused AT-127 acceptance evidence; this run does not rerun or re-promote AT-127.
+- Artifacts were non-expired at verification time.
+
+### Acceptance boundary
+- The exact-head CI validates the newly added AT-124 browser regression and the configured general workflow.
+- This does not prove every AC-CR-SYNC-005 form/action path or all keyboard/browser permutations. AC-CR-SYNC-005 stays `NOT_VERIFIED`; AT-124 evidence is a passing CI regression, not independent reviewer sign-off.
+- Existing AT-122, AT-127, AT-129 and AT-130 evidence was not repeated or status-promoted.
+- No PR merged.
+
+### Next action
+Continue W1-P3 with the next non-duplicative SYNC bundle after the AT-124 guard: inspect and implement the client-visible unknown mutation outcome (AC-CR-SYNC-006 / AT-125) and business-conflict reconciliation (AC-CR-SYNC-007 / AT-126) only to the extent permitted by the existing API/operation contracts. Preserve no-automatic-POST-retry semantics, operation reference, authoritative refresh and explicit user reconfirmation; add deterministic tests and evidence. Do not start the bounded-bootstrap/pagination scope (AT-146/AC-CR-SYNC-013) as a substitute or overlap it with Wave 2 AT-145.
+
+
+## 5.108. W1-P3 — next SYNC bundle crosswalk and normative implementation gate — 2026-12-08
+
+**Task:** `W1-P3-UNKNOWN-OUTCOME-CONFLICT-01`  
+**Traceability:** Wave 1 / W1-P3 → Master Specification CR-SYNC → AC-CR-SYNC-006 / AC-CR-SYNC-007 → NEXORA-AT-125 / NEXORA-AT-126 → SPEC-016 SYNC overlay (F-IDENTITY, F-COMMERCIAL, F-STOCK, F-TRANSFER, F-RESERVATION).  
+**Status:** `BLOCKED` — read-only crosswalk completed; implementation is gated by the Master Specification v1.0 approval prerequisite. No code or test files changed in this step.
+
+### Reconciled source findings
+- AC-CR-SYNC-006 remains `NOT_VERIFIED`. Positive/negative criteria require client-visible unknown outcome after a dispatched write, an operation reference, a check/reconciliation path before any retry, and no automatic POST replay.
+- Current `src/api.ts` contains `ApiMutationOutcomeUnknownError` with method and `requestMayHaveBeenProcessed`; transport tests distinguish a dispatched mutation with unknown outcome and assert no automatic replay. This is bounded transport classification only.
+- SPEC-015's AT-127 note explicitly says durable idempotency, operation reconciliation and manual replay are not implemented by that bounded package. Current inspected client methods do not carry a client operationId for the applicable stock/reservation/transfer mutation calls, and no operation-status reconciliation path was identified. Do not promote AT-125 or claim its operation-reference criterion is met.
+- AC-CR-SYNC-007 remains `NOT_VERIFIED`. API client preserves HTTP status/code in `ApiError`; API contract defines 409 `STATE_CONFLICT` / `VERSION_CONFLICT` behavior as refresh state and require an explicit user decision. Existing inspected App mutation handlers generally display the error message but do not perform a dedicated post-conflict authoritative snapshot reconciliation. This is a concrete client gap, not evidence that the server returns a current snapshot in its error DTO.
+- SPEC-015 rows NEXORA-AT-125 and NEXORA-AT-126 remain `DESIGN_COMPLETE_BLOCKED`; SPEC-016 SYNC fixture contract calls for a controlled response barrier, session generation, request order, mutation operation ID, version and expected client state. Existing AT-122/124/127 evidence is not a substitute and was not rerun.
+- Master Specification v1.0 states that implementation work remains prohibited until explicit Master Specification v1.0 approval (see its API/implementation gate and G10 approval status). The inspected canonical specification records G10 as `IN PROGRESS`, and this repository crosswalk did not identify an exact approved Master Specification v1.0 commit/owner approval. A general request to continue the project does not waive that explicit normative gate.
+
+### Decision and scope boundary
+- Do not change `src/api.ts`, `src/App.tsx`, server routes, persistence, operation/idempotency behavior or AT-125/126 tests until the required Master Specification v1.0 approval is recorded.
+- AT-125 additionally depends on an approved operation identity/status contract and server-side idempotency/reconciliation support; do not invent an endpoint, response DTO or retention policy.
+- AT-126's client-side 409 reconciliation is a valid bounded implementation candidate once the normative implementation gate is cleared. Expected behavior: preserve the original conflict, perform only an authoritative read refresh, show the conflict reason, keep the failed mutation un-replayed, and require a new explicit user action based on refreshed state.
+- Do not start AC-CR-SYNC-013 / AT-146 here; it is a separate bounded-bootstrap/resource-separation scope and must not be conflated with Wave 2 AT-145.
+- PR #37 remains OPEN / DRAFT / NOT MERGED. No CI was triggered by this read-only crosswalk. No merge performed.
+
+### Next action
+Resolve and record the formal Master Specification v1.0 approval gate and, for AT-125, the approved operation identity/status contract. Until then, keep the implementation blocked; continue only read-only traceability work that does not change normative requirements or code.
+
+
+## 5.109. YCR continuation reconciliation — exact CI #1408 and Master Spec approval correction — 2026-12-08
+
+**Task:** `YCR-CONTINUATION-RECONCILIATION-02`  
+**Purpose:** reconcile the latest P3 journal entry against GitHub, correct the Master Specification approval statement in §5.108, and preserve the canonical Wave 1 package order.  
+**Status:** `BLOCKED` for new P3 implementation; read-only reconciliation and CI verification completed. No application code or test files changed.
+
+### Exact GitHub and CI state
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- Canonical `main` journal blob: `4b0acf8c757836425b695c2f61d754f2059307d3`; its active package header and §5.95 designate W1-P2 as the current owner-facing package.
+- W1-P2 PR #36: OPEN / DRAFT / NOT MERGED; exact head `6b6059371cec50c63310edb35e839833ca59ef8a`; CI #1401 / run `48141144540`: SUCCESS on that exact head. No submitted review was found. The PR description and §5.99–5.103 retain unresolved cross-domain ACL/domain and owner-decision blockers; W1-P2 is not DONE_VERIFIED.
+- W1-P3 PR #37: OPEN / DRAFT / NOT MERGED; exact head `776e717895c3537676e8111049742662b6b13bbd`; CI #1408 / run `48144121381`: SUCCESS on that exact head. Its single job passed TypeScript, server tests, browser acceptance, build, production-start smoke, evidence uploads and cleanup.
+- CI #1407 was CANCELLED after superseding push and is not a failure or final-head evidence. No CI was manually dispatched or rerun.
+- No PR was merged.
+
+### Correction to §5.108 — Master Specification approval record
+- The previous statement that no exact Master Specification v1.0 owner approval could be identified was inaccurate.
+- The canonical Master Specification file `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` explicitly records **OWNER APPROVED** for normative content SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`. The current Git blob is `4a89e8af32b919902ea67c3c7735d86506bdcd3c`.
+- However, the same document is internally inconsistent about the remaining gate: §11 lists G10 — Final consistency and approval as `IN PROGRESS`; §162 still lists items before formal v1.0 approval; §221 says implementation remains prohibited until v1.0 approval; §309 says implementation remains subject to separate implementation authorization.
+- Correct disposition: an explicit owner approval of the normative specification baseline **is recorded**, but the document's G10/final-approval and implementation-authorization language is not reconciled. Do not claim that the implementation gate is unambiguously cleared from the header alone. §5.108's “no approval record identified” claim is superseded by this correction.
+- SPEC-015 (`docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md`) records owner approval for NEXORA-AT-127 only; AT-125 and AT-126 remain `DESIGN_COMPLETE_BLOCKED`. SPEC-016 (`docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md`) approval covers reusable harness/fixture implementation, not blanket application behavior changes or all 148 test rows.
+
+### Canonical package order and anti-duplicate decision
+- The canonical `main` execution state and §5.92/§5.95 retain W1-P2 ACL / DATA ACCESS MATRIX as the active owner-facing package. The separate P3 branch/PR does not change the canonical package order.
+- P1 bounded scope is already merged and must not be repeated. P2 implementation and bounded review already exist on PR #36; do not repeat those changes or their completed CI. The remaining P2 gaps are the documented quote/current-assignee and reassignment flows, seller/counterparty/artifact domains, offboarding reassignment, impersonation exit and criterion-level AT-084–095 evidence/review.
+- P3 freshness and AT-124 duplicate-submit slices already exist on PR #37 and have successful exact-head CI. Do not repeat them. AT-125/126 have only a read-only crosswalk; no operation-status/idempotency contract is approved for AT-125, and the 409 reconciliation contract for AT-126 is not yet evidenced by a dedicated authoritative-refresh path.
+- Do not start AT-125/126 implementation or jump to P4/P5 while the canonical W1-P2 package remains unresolved and the Master Spec's G10/implementation-authorization contradiction remains open. No new AC, test ID, roadmap or tracker is created.
+
+### Next permitted step
+Continue the existing W1-P2 closeout through its already documented independent review and owner/domain blockers; separately reconcile the Master Specification G10/final-approval wording against its explicit owner-approval record before authorizing additional implementation. Keep PR #36 and #37 open Drafts; no merge without separate owner approval.

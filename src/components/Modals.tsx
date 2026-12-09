@@ -194,6 +194,7 @@ export function ReserveModal({
   const [clientName, setClientName] = useState<string>('');
   const [comment, setComment] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const maxAvail = selectedProduct
@@ -210,6 +211,7 @@ export function ReserveModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!selectedProduct) {
       setError('Выберите позицию');
       return;
@@ -218,6 +220,7 @@ export function ReserveModal({
       setError(`Укажите количество от 1 до ${maxAvail}`);
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -233,6 +236,7 @@ export function ReserveModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка постановки в резерв');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -427,6 +431,7 @@ export function TransferModal({
   const [comment, setComment] = useState<string>('');
   const [instantReceive, setInstantReceive] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const maxAvail = selectedProduct
@@ -439,6 +444,7 @@ export function TransferModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!selectedProduct) {
       setError('Выберите позицию');
       return;
@@ -453,6 +459,7 @@ export function TransferModal({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -468,6 +475,7 @@ export function TransferModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка создания перемещения');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -640,6 +648,7 @@ export function StockAdjustModal({
   const [quantity, setQuantity] = useState<string>('10');
   const [comment, setComment] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const bucket = product.warehouses[warehouseId] ?? { stock: 0, transit: 0, reserve: 0 };
@@ -647,6 +656,7 @@ export function StockAdjustModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     const qtyNum = Math.round(Number(quantity) || 0);
     if (qtyNum <= 0) {
       setError('Количество должно быть больше нуля');
@@ -657,6 +667,7 @@ export function StockAdjustModal({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -671,6 +682,7 @@ export function StockAdjustModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка корректировки остатка');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -824,6 +836,7 @@ export function ProductEditModal({
   );
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const parseOrNull = (val: string): number | null => {
@@ -835,6 +848,7 @@ export function ProductEditModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!sku.trim() || !name.trim()) {
       setError('Укажите артикул и наименование');
       return;
@@ -849,6 +863,7 @@ export function ProductEditModal({
     };
 
     const parsedMinStock = Math.max(0, Math.round(Number(minStock) || 0));
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -880,6 +895,7 @@ export function ProductEditModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -1069,12 +1085,14 @@ export function AccountSwitchModal({
   const [manualLogin, setManualLogin] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const selectedMember = accountOptions.find((m) => m.id === selectedMemberId) ?? null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
     if (!password) {
       setError('Введите пароль учётной записи');
@@ -1089,6 +1107,7 @@ export function AccountSwitchModal({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await onSwitchAccount(
@@ -1100,6 +1119,7 @@ export function AccountSwitchModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось выполнить вход');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
