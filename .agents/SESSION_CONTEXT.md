@@ -8,16 +8,16 @@
 
 | Параметр | Значение |
 |---|---|
-| Этап | **Реализация, Wave 1** — shared platform, identity, ACL, sync, audit (roadmap Wave 0–8, см. `.agents/concept/05_roadmap.md`) |
-| Активный пакет | **Wave 1 closeout** — закрыты все основные технические срезы W1-P1..P5 (PR #35–#42); остался `W1-P3` `AT-146` (bounded `/api/state`) + owner-решения для sign-off |
-| Последний закрытый пакет | PR #42 (`W1-P5` append-only `audit_events` hash-chain, миграция `0014`, независимый верификатор и экспорт `AT-142/144`, `c0e8055`) смержен в `main` с зелёным CI |
+| Этап | **Реализация, переход Wave 1 → Wave 2** — все незаблокированные техсрезы Wave 1 (`W1-P1..P5`, PR #35–#43) смержены в `main`; стартуем **Wave 2** (идентичность товара, таксономия, каталог, безопасный CSV) |
+| Активный пакет | **Wave 2 — `W2-P1` Product Identity & Tenant-Scoped SKU Uniqueness + Archive/Restore** (`AC-CR-PRD-001–003`) |
+| Последний закрытый пакет | PR #43 (`W1-P3` `AT-146` bounded bootstrap + paginated transfers/reserves + фикс `M-004`, `e6b97c7`) смержен в `main` с зелёным CI |
 | Рабочее имя | **NEXORA** (OpticStock / NSK-sklad) |
 | Что за продукт | Складской учёт оптических трансиверов + коммерческие предложения (Москва / СПб / Ростов) |
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
 | Закрытые решения | D000 (шаблон), D001 (миграция документов), D002 (адаптация под Antigravity) |
-| Следующий шаг | Закрыть `W1-P3` `AT-146` (bounded `/api/state` bootstrap) либо утвердить owner-решения (`NS-210`, `NS-218`, `NS-025/048`, §25) и перейти к **Wave 2** |
-| Последняя сессия | Сессия 2 — среда, чистка 35 веток, 7 зелёных PR подряд (PR #36–#42) |
+| Следующий шаг | Аудит и чеклист **`W2-P1`** (стабильная идентичность товара, уникальность SKU в tenant включая архивные, archive/restore и защита исторических ссылок) |
+| Последняя сессия | Сессия 2 — среда, чистка 35 веток, 8 зелёных PR подряд (PR #36–#43), закрыты все техсрезы Wave 1 |
 
 > Полная хронология прежних шагов (`§5.1–§5.104+`): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
 
@@ -25,23 +25,23 @@
 
 ## @last
 Дата: 2026-12-09
-Сессия: 2 — **среда, чистка 35 веток и 7 смерженных PR подряд (PR #36 `W1-P2`, PR #37–#39 `W1-P3`, PR #40–#41 `W1-P4`, PR #42 `W1-P5`)**.
+Сессия: 2 — **среда, чистка 35 веток и 8 смерженных PR подряд (PR #36–#43): закрыты все незаблокированные техсрезы Wave 1 (`W1-P1..P5`) + фикс `M-004`**.
 
 Что сделано:
   - Настроен GitHub SSH (`ssh.github.com:443`), `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild`, удалены 35 смерженных веток с `origin`.
-  - Смержены в `main` с зелёным CI:
+  - Смержены в `main` с зелёным CI (8 PR подряд):
     - PR #36 (`W1-P2` bounded ACL slice, миграция `0013`, `1163e77`);
     - PR #37 (`W1-P3` freshness + `AT-124`, `62d3741`);
     - PR #38 (`W1-P3` `AT-125/126` unknown outcome + 409 conflict reconciliation, `7a49d72`);
     - PR #39 (`W1-P3` `AT-131` `ScreenStatePanel` + E2E, `3a3330f`);
     - PR #40 (`W1-P4` HTTP security headers/CSP/no-store + `AT-132/133/136`, `0d98068`);
     - PR #41 (`W1-P4` `AT-138` `shared/urlSafety.ts` + `AT-140` CI `npm audit`, `0d2c4cb`);
-    - PR #42 (`W1-P5` append-only `audit_events` hash-chain, миграция `0014`, независимый верификатор и экспорт `AT-142/144`, `c0e8055`).
+    - PR #42 (`W1-P5` append-only `audit_events` hash-chain, миграция `0014`, независимый верификатор и экспорт `AT-142/144`, `c0e8055`);
+    - PR #43 (`W1-P3` `AT-146` bounded `/api/bootstrap`, пагинация `/api/transfers` и `/api/reserves`, фикс `M-004` `tx.immediate()` в `issueSession`, `e6b97c7`).
 
 Открытые / следующие шаги:
-  - Последний незаблокированный техсрез Wave 1: `W1-P3` `AT-146` (bounded `/api/state` bootstrap).
-  - Owner-блокеры для полного sign-off Wave 1: `NS-210` (rate/payload budgets), `NS-218` (prod TLS/proxy), `NS-025/048` (audit retention & custodian), §25 (коммерческие ACL решения для Wave 5–6).
-  - Далее: старт **Wave 2** (идентичность товара, таксономия, каталог, безопасный CSV).
+  - Старт **Wave 2** (`AC-CR-PRD-001–012`, `AC-CR-CSV-001–010`): первый пакет **`W2-P1`** — идентичность товара, tenant-scoped уникальность SKU (активные + архивные), archive/restore и защита исторических ссылок.
+  - Owner-блокеры полного sign-off Wave 1 (`NS-210`, `NS-218`, `NS-025/048`, §25) зафиксированы и не мешают разработке Wave 2.
 
 ---
 
@@ -70,6 +70,7 @@
 - [2026-12-09 12:38] PR #40 (`W1-P4` HTTP security headers, CSP, API `no-store`, `AT-132/133/136`) прошёл CI за 1m58s и squash-merged в `main` (`0d98068`); ветка `work/w1-p4-security-headers-csp` удалена.
 - [2026-12-09 12:45] PR #41 (`W1-P4` `AT-138` политика URL + `AT-140` CI `npm audit`) прошёл CI за 1m34s и squash-merged в `main` (`0d2c4cb`); ветка `work/w1-p4-url-policy-and-dep-audit` удалена.
 - [2026-12-09 12:52] PR #42 (`W1-P5` append-only `audit_events` hash-chain, миграция `0014`, независимый верификатор и экспорт `AT-142/144`) прошёл CI за 1m24s и squash-merged в `main` (`c0e8055`); ветка `work/w1-p5-audit-hash-chain` удалена.
+- [2026-12-09 13:00] PR #43 (`W1-P3` `AT-146` bounded bootstrap + пагинация transfers/reserves + фикс `M-004` `tx.immediate()`) прошёл CI за 1m32s и squash-merged в `main` (`e6b97c7`); ветка `work/w1-p3-bounded-bootstrap-at146` удалена. Все незаблокированные техсрезы Wave 1 закрыты; переход к Wave 2.
 
 ---
 
