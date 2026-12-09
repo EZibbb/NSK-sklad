@@ -1,22 +1,20 @@
 # TASKS — Активные задачи проекта NEXORA (OpticStock / NSK-sklad)
 # @file: tasks_active
 
-> Иерархия: этап → пакет → атомарная задача. Методология: `_claude/tasks/README.md`.
+> Иерархия: этап → пакет → атомарная задача. Методология: `.agents/tasks/README.md`.
 > Статусы: `[ ]` не начата · `[/]` в работе · `[x]` выполнена → done.md · `[?]` заблокирована · `[-]` отменена
 > Источник волн: `docs/spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md` §2. Критерии: `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md`. Тесты: `docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md`.
 
 ---
 
-## 🧭 ЭТАП 0 — МИГРАЦИЯ ДОКУМЕНТАЦИИ НА ШАБЛОН
+## 🧭 ЭТАП 0 — МИГРАЦИЯ ДОКУМЕНТАЦИИ ПОД ANTIGRAVITY
 
-- [/] 0.1 Перевод проекта на структуру CLAUDE_TEMPLATE (ветка `restructure/claude-template`)
-  - [x] 0.1.1 Развернуть структуру шаблона в корне, заменить placeholders
-  - [x] 0.1.2 Архивировать старые журналы/аудиты в `docs/archive/` (git mv)
-  - [x] 0.1.3 Собрать рабочие документы в `docs/spec/`
-  - [x] 0.1.4 Исправить относительные ссылки
+- [/] 0.1 Перевод проекта на структуру `.agents/` + `AGENTS.md` (ветка `restructure/claude-template`)
+  - [x] 0.1.1 Развернуть нативную структуру Antigravity (`AGENTS.md`, `.agents/rules/discipline.md`, `.agents/*`)
+  - [x] 0.1.2 Архивировать старые журналы, аудиты и Claude-Code-файлы в `docs/archive/` (`git mv`, без удаления)
+  - [x] 0.1.3 Собрать рабочие спецификации в `docs/spec/`
+  - [x] 0.1.4 Убрать жёсткие пути VM и обновить внутренние ссылки
   - [ ] 0.1.5 Владелец проверяет и мерджит ветку в `main`
-  - [ ] 0.1.6 Перенести 9 правил из `memory/MEMORY_TEMPLATE.md` в auto-memory Claude Code
-  - [ ] 0.1.7 Обновить CI/README при необходимости (CI не зависит от docs/)
 
 ---
 

@@ -1,7 +1,7 @@
 # 05 — Roadmap (Wave 0–8)
 # @file: concept_roadmap
 
-Полный текст с зависимостями и exit gates: `docs/spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md` §2–§6. Текущий прогресс — `_claude/tasks/active.md`.
+Полный текст с зависимостями и exit gates: `docs/spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md` §2–§6. Текущий прогресс — `.agents/tasks/active.md`.
 
 | Wave | Содержание |
 |---|---|
