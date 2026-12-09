@@ -56,6 +56,23 @@
 | `_claude/concept/08_ui_wireframes.md` | UI/UX концепт |
 | `_claude/concept/clients/[name].md` | Кейсы пилотных клиентов |
 
+### Проектная документация NEXORA (`docs/`)
+
+| Документ | Цель |
+|---|---|
+| `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` | Нормативное ТЗ — что система обязана делать |
+| `docs/spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md` | Roadmap Wave 0–8 и трассировка волна → ТЗ → AC → тесты |
+| `docs/spec/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv` | Построчный статус 148 AC |
+| `docs/spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md` | Критерии приёмки (AC-ID) |
+| `docs/spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md` | Контракт тестов (AT-ID) |
+| `docs/spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md` | Фикстуры и тестовые данные |
+| `docs/spec/NEXORA_{API_CONTRACT,DATA_MODEL,ROLE_PERMISSION_MATRIX,SECURITY_SESSION_ARCHITECTURE,DOMAIN_STATE_MACHINES,SERVER_AUTHORIZATION_AUDIT}_DRAFT.md` | Технические спецификации |
+| `docs/spec/*_SOURCE_RECONCILIATION_DRAFT.md`, `*_QUALITY_AUDIT_*`, `*_HARNESS_GAP_*` | Вспомогательные сверки (читать по необходимости) |
+| `docs/spec/2026-12-02_NSCom_STOCK_FLOW_RULES.md`, `..._MVP_STATUS.md` | Правила остатков/резервов/транзита и состав MVP |
+| `docs/archive/` | **Только история:** полный журнал исполнения, старый регламент, аудитные чекпойнты, фазы сбора требований, выгрузка чата, шаблон-bootstrap. Не читать без нужды, искать через Grep |
+
+> **Правило:** новые трекеры и журналы статуса вне `_claude/` не создавать. Статус — `SESSION_CONTEXT.md` + `tasks/`; решения — `research/decisions.md`.
+
 ### Knowledge graph
 
 | Документ | Цель |

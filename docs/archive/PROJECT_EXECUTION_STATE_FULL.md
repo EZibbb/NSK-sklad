@@ -3,9 +3,9 @@
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
 **Последний закрытый пакет:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE`; bounded scope DONE_VERIFIED по §5.95, PR #35 merged commit `b2a694b58f5b654c79c715e55e09c1c4f6f2339d`, post-merge CI #1363 SUCCESS. **Текущий пакет:** `W1-P2 ACL / DATA ACCESS MATRIX` — AC-CR-ACL-001–012 / AT-084–095; статус IN_PROGRESS.  
-**Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
-**Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
-**Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
+**Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL_OLD.md) — обязателен перед каждым действием  
+**Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](../spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
+**Нормативное ТЗ:** [Master Technical Specification v1.0](../spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
 
 > Этот файл — единственный источник текущего состояния работ. Не создавать параллельные execution tracker или статусные документы. История ниже дополняется после каждого шага; текущая задача всегда одна.
 
@@ -26,11 +26,11 @@
 | Объект | Состояние / ссылка |
 |---|---|
 | Master Technical Specification v1.0 | Утверждена владельцем как нормативное ТЗ; утверждение не доказывает реализацию |
-| Acceptance criteria | 148 основных AC в [SPEC-002](spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md) |
-| Implementation baseline | [CSV, 148 строк](history/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv) |
-| Detailed audit and roadmap | [Audit report + Wave 0–8 + direct traceability](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) |
-| Test design | [SPEC-015](spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md) |
-| Fixture blueprint | [SPEC-016](spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md) |
+| Acceptance criteria | 148 основных AC в [SPEC-002](../spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md) |
+| Implementation baseline | [CSV, 148 строк](../spec/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv) |
+| Detailed audit and roadmap | [Audit report + Wave 0–8 + direct traceability](../spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) |
+| Test design | [SPEC-015](../spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md) |
+| Fixture blueprint | [SPEC-016](../spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md) |
 | Baseline statuses | GAP 97; PARTIAL 50; NOT_VERIFIED 0; BLOCKED 1; IMPLEMENTED_VERIFIED 0 |
 
 Статусы baseline относятся к оценке реализации на дату аудита. Их нельзя трактовать как процент готовности документации или как подтверждение завершённой реализации.

@@ -8,7 +8,7 @@
 
 Регламент предотвращает потерю контекста, повторное выполнение завершённых действий, создание дублирующих документов, произвольное изменение объёма работ и неподтверждённые заявления о прогрессе.
 
-Перед каждым действием исполнитель обязан открыть этот регламент и [текущий журнал исполнения](PROJECT_EXECUTION_STATE.md), затем сверить активную задачу с Master Specification, roadmap, acceptance criteria и тестовым дизайном.
+Перед каждым действием исполнитель обязан открыть этот регламент и [текущий журнал исполнения](PROJECT_EXECUTION_STATE_FULL.md), затем сверить активную задачу с Master Specification, roadmap, acceptance criteria и тестовым дизайном.
 
 Если сведения расходятся, нельзя выбирать удобную версию или продолжать на догадках. Нужно остановиться, установить канонический источник и зафиксировать расхождение в журнале исполнения.
 
@@ -18,15 +18,15 @@
 
 | Приоритет / роль | Документ | Для чего обращаться |
 |---|---|---|
-| 1. Рабочий регламент | [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) | Обязательный порядок каждого действия; правила изменения и фиксации |
-| 2. Текущее состояние | [PROJECT_EXECUTION_STATE.md](PROJECT_EXECUTION_STATE.md) | Единственная актуальная задача, статус, доказательства, следующий разрешённый шаг и журнал завершения |
-| 3. Нормативное ТЗ | [NEXORA Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md) | Что система обязана делать; нормативные разделы и ограничения MVP |
-| 4. План реализации | [Implementation audit report и unified roadmap](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) | Очерёдность Wave 0–8, зависимости, прямые ссылки из волн в ТЗ, AC и тесты |
-| 5. Критерии приёмки | [Acceptance Criteria Catalogue — SPEC-002](spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md) | Точные обязательные условия каждого AC-ID, включая положительные и отрицательные сценарии |
-| 6. Тестовый контракт | [Executable Test Inventory — SPEC-015](spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md) | Идентификаторы тестов, assertions, привязка к AC и доказательствам |
-| 7. Тестовые данные | [Test Data Fixture Blueprint — SPEC-016](spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md) | Фикстуры, роли, tenants, исходные данные и сценарные наборы |
-| 8. Реестр фактического статуса | [Implementation audit baseline CSV](history/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv) | Построчный статус 148 AC и доказательная привязка к исходникам |
-| 9. История выводов | [Implementation audit report](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) | Уже выполненные аудиторские проходы, доказательства и consolidated roadmap |
+| 1. Рабочий регламент | [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL_OLD.md) | Обязательный порядок каждого действия; правила изменения и фиксации |
+| 2. Текущее состояние | [PROJECT_EXECUTION_STATE.md](PROJECT_EXECUTION_STATE_FULL.md) | Единственная актуальная задача, статус, доказательства, следующий разрешённый шаг и журнал завершения |
+| 3. Нормативное ТЗ | [NEXORA Master Technical Specification v1.0](../spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md) | Что система обязана делать; нормативные разделы и ограничения MVP |
+| 4. План реализации | [Implementation audit report и unified roadmap](../spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) | Очерёдность Wave 0–8, зависимости, прямые ссылки из волн в ТЗ, AC и тесты |
+| 5. Критерии приёмки | [Acceptance Criteria Catalogue — SPEC-002](../spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md) | Точные обязательные условия каждого AC-ID, включая положительные и отрицательные сценарии |
+| 6. Тестовый контракт | [Executable Test Inventory — SPEC-015](../spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md) | Идентификаторы тестов, assertions, привязка к AC и доказательствам |
+| 7. Тестовые данные | [Test Data Fixture Blueprint — SPEC-016](../spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md) | Фикстуры, роли, tenants, исходные данные и сценарные наборы |
+| 8. Реестр фактического статуса | [Implementation audit baseline CSV](../spec/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv) | Построчный статус 148 AC и доказательная привязка к исходникам |
+| 9. История выводов | [Implementation audit report](../spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) | Уже выполненные аудиторские проходы, доказательства и consolidated roadmap |
 
 ### Правило приоритета источников
 
@@ -159,4 +159,4 @@
 
 ## 10. Стартовая точка
 
-Единственный источник актуального шага — [PROJECT_EXECUTION_STATE.md](PROJECT_EXECUTION_STATE.md). При новом сеансе начинать с него, затем открывать ссылки, относящиеся к активной задаче. Если журнал недоступен или его состояние противоречит GitHub, остановиться и восстановить состояние по подтверждённым commit/file SHA; не угадывать.
+Единственный источник актуального шага — [PROJECT_EXECUTION_STATE.md](PROJECT_EXECUTION_STATE_FULL.md). При новом сеансе начинать с него, затем открывать ссылки, относящиеся к активной задаче. Если журнал недоступен или его состояние противоречит GitHub, остановиться и восстановить состояние по подтверждённым commit/file SHA; не угадывать.

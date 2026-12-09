@@ -1,7 +1,7 @@
 # NAV_INDEX — Где какой файл лежит
 # @file: NAV_INDEX
 
-> Индекс проекта [ИМЯ_ПРОЕКТА]. Обновляется по ходу — каждый раз когда добавляется новый файл уровня каркаса.
+> Индекс проекта NEXORA (OpticStock / NSK-sklad). Обновляется по ходу — каждый раз когда добавляется новый файл уровня каркаса.
 
 ---
 
@@ -38,21 +38,28 @@
 
 ## `concept/` — концепция продукта
 
-> Будет заполнено в Этапе 1. Шаблон по практике УЛЕЯ:
->
-> | Файл | Что |
-> |---|---|
-> | `01_overview.md` | Что за продукт, целевая аудитория, value proposition |
-> | `02_architecture.md` | Системная архитектура (C4 / слои / data flow) |
-> | `03_features/` | Каталог фич (по доменам — platform / smm / crm / admin / team / analytics) |
-> | `04_monetization.md` | Тарифы, биллинг, активация |
-> | `05_roadmap.md` | Этапы развития |
-> | `06_agents_spec.md` | ТЗ AI-агентов (если применимо) |
-> | `07_tech_stack.md` | Технологический стек |
-> | `07_data_models.md` | Модели данных (SQL DDL / API) |
-> | `08_ui_wireframes.md` | UI/UX концепт |
-> | `09_integration_plan.md` | План интеграции дизайна → код |
-> | `clients/[name].md` | Кейсы пилотных клиентов |
+| Файл | Что |
+|---|---|
+| `01_overview.md` | Что за продукт, источники истины |
+| `05_roadmap.md` | Wave 0–8 |
+| `07_tech_stack.md` | Стек и команды |
+
+---
+
+## `docs/` — проектная документация
+
+| Путь | Что |
+|---|---|
+| `docs/spec/` | Рабочие спецификации (Master Spec, AC, тесты, API, модель данных, роли) — карта в `DOCS_MAP.md` |
+| `docs/archive/` | Архив: `history/`, `PROJECT_EXECUTION_STATE_FULL.md`, `PROJECT_WORK_PROTOCOL_OLD.md`, `template/` |
+
+## Код
+
+| Путь | Что |
+|---|---|
+| `server.ts`, `server/` | HTTP/API, store, БД, тесты |
+| `src/`, `shared/` | UI, общие типы |
+| `e2e/`, `.github/workflows/ci.yml` | e2e и CI |
 
 ---
 
