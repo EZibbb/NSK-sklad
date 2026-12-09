@@ -16,7 +16,7 @@
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
 | Закрытые решения | D000 (шаблон), D001 (миграция документов), D002 (адаптация под Antigravity) |
-| Следующий шаг | Владелец проверяет и мерджит ветку в `main`, далее продолжаем W1-P2 по `.agents/tasks/active.md` |
+| Следующий шаг | Продолжить `W1-P2` (ACL / data access matrix) по `.agents/tasks/active.md` |
 | Последняя сессия | Сессия 1 — миграция и адаптация структуры проекта под Antigravity |
 
 > Полная хронология прежних шагов (3265 строк, §5.1–§5.95): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
@@ -35,7 +35,6 @@
   - Рабочие спецификации собраны в `docs/spec/` (Master Spec, audit report, baseline CSV, правила остатков NSCom, MVP status + 15 спецификаций).
 
 Открытые / следующие шаги:
-  - Владелец проверяет ветку `restructure/claude-template` и мерджит в `main`.
   - Продолжить `W1-P2` (ACL / data access matrix — AC-CR-ACL-001–012 / AT-084–095).
 
 ---
@@ -50,6 +49,7 @@
 - [2026-12-09 11:02] Решения владельца: архив вместо удаления; структура в корень; журналы сократить, полный — в архив. → D001.
 - [2026-12-09 11:03] Создана ветка `restructure/claude-template`, развёрнута структура, архивированы старые документы (`docs/archive/`).
 - [2026-12-09 11:12] Решение владельца: адаптировать структуру сразу нативно под Antigravity (`AGENTS.md`, `.agents/rules/discipline.md`, перенос `_claude/` → `.agents/`, без жёстких путей). → D002.
+- [2026-12-09 11:15] Ветка `restructure/claude-template` смержена в `main` по подтверждению владельца.
 
 ---
 
