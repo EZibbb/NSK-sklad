@@ -39,6 +39,11 @@ import {
   type VerifiedTenantScope,
 } from '../shared/types.ts';
 
+const REDACTED_MANAGER_FX: FxRateInfo = {
+  usdToRub: 0, cbrRate: 0, markupPercent: 0, manualOverride: null,
+  source: 'restricted', updatedAt: '', cbrDate: '',
+};
+
 const DEFAULT_WAREHOUSES: Array<{
   id: string;
   code: string;
@@ -2144,20 +2149,57 @@ export class WarehouseStore {
 
   // --- Снимки и справочники ---
 
-  getSnapshot(includeTeamMembers = true): WarehouseStateSnapshot {
+  private redactManagerProducts(products: Product[]): Product[] {
+    return products.map((product) => ({
+      ...product,
+      minStock: 0,
+      pricesUsd: { stop: null, partner: null, wholesale: null, retail: null, site: null },
+      warehouses: {} as Product['warehouses'],
+    }));
+  }
+
+  listManagerWarehouses(membershipId: string): WarehouseInfo[] {
+    const reservationRows = this.db.prepare(
+      'SELECT warehouse_id FROM reservations WHERE tenant_id = ? AND creator_membership_id = ?',
+    ).all(this.tenantId, membershipId) as Array<{ warehouse_id: string }>;
+    const transferRows = this.db.prepare(
+      'SELECT from_warehouse_id, to_warehouse_id FROM transfers WHERE tenant_id = ? AND creator_membership_id = ?',
+    ).all(this.tenantId, membershipId) as Array<{ from_warehouse_id: string; to_warehouse_id: string }>;
+    const visibleIds = new Set<string>([
+      ...reservationRows.map((row) => row.warehouse_id),
+      ...transferRows.flatMap((row) => [row.from_warehouse_id, row.to_warehouse_id]),
+    ]);
+    return this.getWarehouses().filter((warehouse) => visibleIds.has(warehouse.id));
+  }
+
+  getSnapshot(includeTeamMembers = true, viewerMembershipId?: string, viewerRole?: RoleId): WarehouseStateSnapshot {
+    const transferRows = includeTeamMembers
+      ? this.db.prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
+        .all(this.tenantId) as TransferRow[]
+      : viewerMembershipId
+        ? this.db.prepare('SELECT * FROM transfers WHERE tenant_id = ? AND creator_membership_id = ? ORDER BY rowid DESC')
+          .all(this.tenantId, viewerMembershipId) as TransferRow[]
+        : [];
+    const reservationRows = includeTeamMembers
+      ? this.db.prepare('SELECT * FROM reservations WHERE tenant_id = ? ORDER BY rowid DESC')
+        .all(this.tenantId) as ReservationRow[]
+      : viewerMembershipId
+        ? this.db.prepare('SELECT * FROM reservations WHERE tenant_id = ? AND creator_membership_id = ? ORDER BY rowid DESC')
+          .all(this.tenantId, viewerMembershipId) as ReservationRow[]
+        : [];
+    const ledgerCount = includeTeamMembers
+      ? (this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }).c
+      : viewerMembershipId
+        ? (this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ? AND actor_id = ?')
+          .get(this.tenantId, viewerMembershipId) as { c: number }).c
+        : 0;
     return {
-      products: this.assembleProducts(),
-      transfers: (this.db
-        .prepare('SELECT * FROM transfers WHERE tenant_id = ? ORDER BY rowid DESC')
-        .all(this.tenantId) as TransferRow[]).map(rowToTransfer),
-      reservations: (this.db
-        .prepare('SELECT * FROM reservations WHERE tenant_id = ? ORDER BY rowid DESC')
-        .all(this.tenantId) as ReservationRow[]).map(rowToReservation),
-      ledgerCount: (
-        this.db.prepare('SELECT COUNT(*) AS c FROM ledger WHERE tenant_id = ?').get(this.tenantId) as { c: number }
-      ).c,
-      fx: this.readFx(),
-      warehouses: this.getWarehouses(),
+      products: viewerRole === 'manager' ? this.redactManagerProducts(this.assembleProducts()) : this.assembleProducts(),
+      transfers: transferRows.map(rowToTransfer),
+      reservations: reservationRows.map(rowToReservation),
+      ledgerCount,
+      fx: viewerRole === 'manager' ? REDACTED_MANAGER_FX : this.readFx(),
+      warehouses: viewerRole === 'manager' ? this.listManagerWarehouses(viewerMembershipId ?? '') : this.getWarehouses(),
       accountOptions: this.getPublicAccountHints(),
       teamMembers: includeTeamMembers ? this.getTeamMembers() : [],
     };
@@ -2738,7 +2780,7 @@ export class WarehouseStore {
     search?: string;
     category?: string;
     deficitOnly?: boolean;
-  }): PaginatedResult<Product> {
+  }, projection: 'full' | 'manager' = 'full'): PaginatedResult<Product> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
     const where: string[] = ['p.tenant_id = ?', 'p.is_archived = 0'];
@@ -2829,7 +2871,7 @@ export class WarehouseStore {
       };
     });
 
-    return { items, total, page, limit, totalPages };
+    return { items: projection === 'manager' ? this.redactManagerProducts(items) : items, total, page, limit, totalPages };
   }
 
   private buildLedgerWhere(params: {
@@ -2840,9 +2882,15 @@ export class WarehouseStore {
     dateFrom?: string;
     dateTo?: string;
     search?: string;
+    visibility?: { actorMembershipId?: string; redactSensitive?: boolean };
   }): { whereSql: string; sqlParams: unknown[] } {
     const where: string[] = ['tenant_id = ?'];
     const sqlParams: unknown[] = [this.tenantId];
+
+    if (params.visibility?.actorMembershipId) {
+      where.push('actor_id = ?');
+      sqlParams.push(params.visibility.actorMembershipId);
+    }
 
     if (params.group && params.group !== 'all') {
       const groupActions = LEDGER_ACTION_GROUPS[params.group];
@@ -2894,10 +2942,15 @@ export class WarehouseStore {
     const q = (params.search ?? '').trim().toLowerCase();
     if (q) {
       const pattern = `%${q}%`;
-      where.push(
-        "(LOWER(COALESCE(sku, '')) LIKE ? OR LOWER(details) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(COALESCE(impersonated_by, '')) LIKE ?)",
-      );
-      sqlParams.push(pattern, pattern, pattern, pattern);
+      if (params.visibility?.redactSensitive) {
+        where.push("LOWER(COALESCE(sku, '')) LIKE ?");
+        sqlParams.push(pattern);
+      } else {
+        where.push(
+          "(LOWER(COALESCE(sku, '')) LIKE ? OR LOWER(details) LIKE ? OR LOWER(actor_name) LIKE ? OR LOWER(COALESCE(impersonated_by, '')) LIKE ?)",
+        );
+        sqlParams.push(pattern, pattern, pattern, pattern);
+      }
     }
 
     return {
@@ -2917,6 +2970,7 @@ export class WarehouseStore {
     dateTo?: string;
     search?: string;
     includeImpersonatedBy?: boolean;
+    visibility?: { actorMembershipId?: string; redactSensitive?: boolean };
   }): PaginatedResult<LedgerEntry> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
@@ -2938,10 +2992,96 @@ export class WarehouseStore {
 
     const items: LedgerEntry[] = rows.map((r) => {
       const entry = rowToLedgerEntry(r);
-      if (params.includeImpersonatedBy === false) {
+      if (params.includeImpersonatedBy === false || params.visibility?.redactSensitive) {
         delete entry.impersonatedBy;
       }
+      if (params.visibility?.redactSensitive) {
+        entry.details = 'Ваше действие в доступном контуре';
+        delete entry.changes;
+      }
       return entry;
+    });
+
+    return { items, total, page, limit, totalPages };
+  }
+
+  queryWarehousekeeperLedgerPaginated(params: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    warehouseId?: string;
+    search?: string;
+  }, membershipId: string): PaginatedResult<LedgerEntry> {
+    const grantedWarehouseIds = this.getWarehousekeeperWarehouseIds(membershipId);
+    const requestedWarehouseId = params.warehouseId && params.warehouseId !== 'all'
+      ? params.warehouseId
+      : undefined;
+    if (requestedWarehouseId && !grantedWarehouseIds.includes(requestedWarehouseId)) {
+      throw new HttpError(403, 'Запрошен склад вне разрешённой области доступа');
+    }
+    const warehouseIds = requestedWarehouseId ? [requestedWarehouseId] : grantedWarehouseIds;
+    const allowedActions: LedgerActionType[] = [
+      'stock_in',
+      'stock_out',
+      'reserve_fulfill',
+      'transfer_send',
+      'transfer_receive',
+    ];
+    const emptyPage = (): PaginatedResult<LedgerEntry> => ({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: Math.min(200, Math.max(1, Math.round(params.limit ?? 50))),
+      totalPages: 1,
+    });
+    if (!warehouseIds.length) return emptyPage();
+    if (params.action && params.action !== 'all' && !allowedActions.includes(params.action as LedgerActionType)) {
+      return emptyPage();
+    }
+
+    const actions = params.action && params.action !== 'all'
+      ? [params.action as LedgerActionType]
+      : allowedActions;
+    const where = [
+      'tenant_id = ?',
+      `action IN (${actions.map(() => '?').join(', ')})`,
+      `(warehouse_id IN (${warehouseIds.map(() => '?').join(', ')}) OR target_warehouse_id IN (${warehouseIds.map(() => '?').join(', ')}))`,
+    ];
+    const sqlParams: unknown[] = [this.tenantId, ...actions, ...warehouseIds, ...warehouseIds];
+    const search = (params.search ?? '').trim().toLowerCase();
+    if (search) {
+      where.push("LOWER(COALESCE(sku, '')) LIKE ?");
+      sqlParams.push(`%${search}%`);
+    }
+
+    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+    const total = (this.db.prepare(`SELECT COUNT(*) AS c FROM ledger ${whereSql}`).get(...sqlParams) as { c: number }).c;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+    const rows = this.db.prepare(`SELECT * FROM ledger ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .all(...sqlParams, limit, offset) as LedgerRow[];
+
+    const granted = new Set(warehouseIds);
+    const items: LedgerEntry[] = rows.map((row) => {
+      const entry = rowToLedgerEntry(row);
+      return {
+        id: entry.id,
+        timestamp: entry.timestamp,
+        action: entry.action,
+        actorName: entry.actorName,
+        actorRole: entry.actorRole,
+        warehouseId: entry.warehouseId && granted.has(entry.warehouseId) ? entry.warehouseId : null,
+        targetWarehouseId: entry.targetWarehouseId && granted.has(entry.targetWarehouseId)
+          ? entry.targetWarehouseId
+          : null,
+        productId: entry.productId,
+        sku: entry.sku,
+        quantityDelta: entry.quantityDelta,
+        details: 'Операция на назначенном складе',
+      };
     });
 
     return { items, total, page, limit, totalPages };
@@ -3071,11 +3211,15 @@ export class WarehouseStore {
     priceTier: PriceTierKey;
     comment: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
-    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
+    if (params.actorRole === 'manager') {
+      throw new HttpError(403, 'Самостоятельное резервирование Менеджером отключено: требуется собственный или назначенный quote-linked workflow');
+    }
+    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции создания и снятия резервов для Кладовщика запрещены');
     const qty = Math.round(params.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new HttpError(400, 'Количество должно быть больше нуля');
@@ -3120,14 +3264,15 @@ export class WarehouseStore {
       this.db
         .prepare(`
           INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
-            client_name, price_tier, comment, status, created_by, created_by_role, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            client_name, price_tier, comment, status, created_by, created_by_role, creator_membership_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
         `)
         .run(
           reservation.id, this.tenantId, reservation.number, reservation.productId, reservation.sku,
           reservation.productName, reservation.warehouseId, reservation.quantity,
           reservation.clientName, reservation.priceTier, reservation.comment,
-          reservation.createdBy, reservation.createdByRole, reservation.createdAt, reservation.updatedAt,
+          reservation.createdBy, reservation.createdByRole, params.membershipId ?? params.actorId ?? null,
+          reservation.createdAt, reservation.updatedAt,
         );
 
       this.addLedger({
@@ -3153,11 +3298,14 @@ export class WarehouseStore {
   releaseReserve(params: {
     reservationId: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
-    if (params.actorRole === 'storekeeper') throw new HttpError(403, 'Операции с резервами для Кладовщика временно отключены до назначения складских прав');
+    if (params.actorRole !== 'admin') {
+      throw new HttpError(403, 'Снятие резерва доступно только Руководителю; Менеджеру нужен quote-linked workflow');
+    }
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
       if (res.status !== 'active') {
@@ -3200,13 +3348,22 @@ export class WarehouseStore {
   fulfillReserve(params: {
     reservationId: string;
     actorId?: string;
+    membershipId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Reservation {
-    if (params.actorRole !== 'admin') throw new HttpError(403, 'Отгрузка резервов временно доступна только Руководителю');
+    if (params.actorRole !== 'admin' && params.actorRole !== 'storekeeper') {
+      throw new HttpError(403, 'Физическая отгрузка резерва доступна только назначенному Кладовщику или Руководителю');
+    }
     const tx = this.db.transaction((): Reservation => {
       const res = this.requireReservation(params.reservationId);
+      if (params.actorRole === 'storekeeper') {
+        const membershipId = params.membershipId ?? params.actorId;
+        if (!membershipId || !this.getWarehousekeeperWarehouseIds(membershipId).includes(res.warehouse_id)) {
+          throw new HttpError(404, 'Резерв не найден');
+        }
+      }
       if (res.status !== 'active') {
         throw new HttpError(409, 'Резерв уже закрыт');
       }
@@ -3336,13 +3493,14 @@ export class WarehouseStore {
       this.db
         .prepare(`
           INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
-            quantity, status, comment, created_by, created_by_role, created_at, completed_at, completed_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            quantity, status, comment, created_by, created_by_role, creator_membership_id, created_at, completed_at, completed_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           order.id, this.tenantId, order.number, order.productId, order.sku, order.productName,
           order.fromWarehouse, order.toWarehouse, order.quantity, order.status, order.comment,
-          order.createdBy, order.createdByRole, order.createdAt, order.completedAt, order.completedBy,
+          order.createdBy, order.createdByRole, params.membershipId ?? params.actorId ?? null,
+          order.createdAt, order.completedAt, order.completedBy,
         );
 
       this.addLedger({
@@ -4300,6 +4458,7 @@ interface ReservationRow {
   status: string;
   created_by: string;
   created_by_role: string;
+  creator_membership_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -4317,6 +4476,7 @@ interface TransferRow {
   comment: string;
   created_by: string;
   created_by_role: string;
+  creator_membership_id: string | null;
   created_at: string;
   completed_at: string | null;
   completed_by: string | null;

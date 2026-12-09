@@ -3,9 +3,9 @@
 **Репозиторий:** `EZibbb/NSK-sklad`  
 **Основная ветка:** `main`  
 **Последний закрытый пакет:** `W1-P1 PLATFORM / RUNTIME + MIGRATION GATE`; bounded scope DONE_VERIFIED по §5.95, PR #35 merged commit `b2a694b58f5b654c79c715e55e09c1c4f6f2339d`, post-merge CI #1363 SUCCESS. **Текущий пакет:** `W1-P2 ACL / DATA ACCESS MATRIX` — AC-CR-ACL-001–012 / AT-084–095; статус IN_PROGRESS.  
-**Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL.md) — обязателен перед каждым действием  
-**Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
-**Нормативное ТЗ:** [Master Technical Specification v1.0](history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
+**Регламент:** [PROJECT_WORK_PROTOCOL.md](PROJECT_WORK_PROTOCOL_OLD.md) — обязателен перед каждым действием  
+**Roadmap и прямые ссылки на ТЗ:** [Implementation audit report, разделы 5–6](../spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md)  
+**Нормативное ТЗ:** [Master Technical Specification v1.0](../spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md)
 
 > Этот файл — единственный источник текущего состояния работ. Не создавать параллельные execution tracker или статусные документы. История ниже дополняется после каждого шага; текущая задача всегда одна.
 
@@ -26,11 +26,11 @@
 | Объект | Состояние / ссылка |
 |---|---|
 | Master Technical Specification v1.0 | Утверждена владельцем как нормативное ТЗ; утверждение не доказывает реализацию |
-| Acceptance criteria | 148 основных AC в [SPEC-002](spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md) |
-| Implementation baseline | [CSV, 148 строк](history/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv) |
-| Detailed audit and roadmap | [Audit report + Wave 0–8 + direct traceability](history/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) |
-| Test design | [SPEC-015](spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md) |
-| Fixture blueprint | [SPEC-016](spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md) |
+| Acceptance criteria | 148 основных AC в [SPEC-002](../spec/NEXORA_ACCEPTANCE_CRITERIA_CATALOGUE_DRAFT.md) |
+| Implementation baseline | [CSV, 148 строк](../spec/NEXORA_IMPLEMENTATION_AUDIT_BASELINE_2026-12-05.csv) |
+| Detailed audit and roadmap | [Audit report + Wave 0–8 + direct traceability](../spec/NEXORA_IMPLEMENTATION_AUDIT_REPORT_2026-12-05.md) |
+| Test design | [SPEC-015](../spec/NEXORA_EXECUTABLE_TEST_INVENTORY_DRAFT.md) |
+| Fixture blueprint | [SPEC-016](../spec/NEXORA_TEST_DATA_FIXTURE_BLUEPRINT_DRAFT.md) |
 | Baseline statuses | GAP 97; PARTIAL 50; NOT_VERIFIED 0; BLOCKED 1; IMPLEMENTED_VERIFIED 0 |
 
 Статусы baseline относятся к оценке реализации на дату аудита. Их нельзя трактовать как процент готовности документации или как подтверждение завершённой реализации.
@@ -3263,6 +3263,378 @@ PR #35 `W1-P1: platform runtime and migration safety`, branch `work/w1-platform-
 - **Правило выполнения:** единый крупный функциональный пакет и один интегрированный PR, если зависимости и риск позволяют; AT — внутренний checklist/evidence, не отдельные пользовательские согласования. Разделять пакет только при установленной технической причине.
 - **Out of scope:** ослабление Master Specification, production deployment/data, изменение утверждённой role/permission policy без решения владельца, и merge без отдельного разрешения владельца.
 - **Статус:** `IN_PROGRESS` — подготовка и реализация W1-P2 начинается после этой фиксации.
+
+## 5.96. W1-P2 — первая реализационная дельта ACL для существующих складских маршрутов — 2026-12-08
+
+**Пакет W1-P2 остаётся IN_PROGRESS.** Этот раздел фиксирует первую интегрированную реализационную дельту на legacy operational routes. Он не объявляет AC-CR-ACL-001–012 или Wave 1 завершёнными.
+
+### Branch и commits
+- Branch: work/w1-p2-acl-data-access-matrix, создан от main после успешного CI #1365.
+- Commit 74b2c95c0ed627932449543235984ec3021bd7ed: additive migration 0013, stable creator-membership attribution for reservations/transfers, Manager resource/ledger scoping, ownership and warehouse-grant checks, unit tests.
+- Commit 279eb9f604f5eea16d866587ac337bb9fe494b42: enabled the normative Warehousekeeper physical reservation-fulfilment capability and added direct HTTP coverage.
+- Commit 0445ed23d7b4be0153129805806bfffa36192bcb: updated the integration assertion for the grant-backed capability.
+- Commit d13337ccf097bb3212473380e3f783aa92b20d43: added direct HTTP Manager owner and audit isolation checks.
+- Commit f1bbb3a3194f95b7940eedd52abf81157efd3809: aligned the previous store-level test with the grant-backed physical fulfilment policy.
+- Commit 9320c4614a23f8a4b65c438fb5d18f305aaf2806: created a fresh Manager A identity for HTTP isolation tests after the original test session was intentionally revoked/role-changed.
+- Commit ad8550ef0499d34e6722dc658cf29f1d5b4ebbb1: corrected the Manager A snapshot request to use its active session.
+- Текущий branch head: ad8550ef0499d34e6722dc658cf29f1d5b4ebbb1.
+- PR #36 is OPEN / DRAFT, not merged; mergeable=true. No deployment or production operation was performed.
+
+### Реализованная дельта
+1. Migration 0013_resource_creator_membership_attribution добавляет nullable creator_membership_id к reservations/transfers, индексы и tenant-consistency triggers. Legacy attribution backfill выполняется только при ровно одном совпадении по tenant + display name + role; неоднозначные/неопределимые записи остаются без owner ID и не раскрываются Manager.
+2. Manager snapshot теперь фильтрует reservations/transfers по стабильному creator membership ID; ledgerCount и GET /api/ledger ограничены server-derived actor membership. Client filters могут только сузить этот scope.
+3. Manager release проверяет активное членство и совпадение creator membership с вызывающим Manager; чужой или неатрибутированный legacy reservation возвращает безопасный 404 до изменения stock/status/ledger.
+4. Warehousekeeper получил нормативную capability физического fulfilment резерва, но store layer разрешает её только для активного Warehousekeeper membership с действующим grant на warehouse самого reservation. Policy release/extension и stock adjustment не открываются.
+5. Transfer creator membership сохраняется для дальнейшего object-scope filtering. Уже существующая проверка transfer dispatch/receive требует оба warehouse grants.
+6. Добавлены unit и direct HTTP regression checks для owner IDOR, отсутствия side effects при denial и fulfilment только на назначенном складе.
+
+### CI history и artifacts
+- CI #1366 / run 48068665716: FAIL — старый store-level test всё ещё ожидал запрет любого Warehousekeeper fulfilment; тест исправлен под нормативный grant-backed physical fulfilment, без изменения security checks.
+- CI #1367 / run 48069048050: FAIL — HTTP Manager isolation test использовал уже отозванную сессию после предыдущего logout/role-change test; исправлено созданием отдельной активной Manager A identity.
+- CI #1368 / run 48069527471: CANCELLED следующим push на PR branch; не используется как evidence.
+- **CI #1369 / run 48069600979: SUCCESS на точном head ad8550ef0499d34e6722dc658cf29f1d5b4ebbb1.** TypeScript, server tests, browser acceptance, build, production-start smoke, все workflow upload steps и cleanup завершились успешно. Manual dispatch/re-run не выполнялся.
+- Standard workflow artifacts (не являются самостоятельным criterion-level W1-P2 evidence): browser/session isolation ID 16172595644, 224292 bytes, SHA-256 8ca342ab427d035769f10669042ccc13283f018d4f7027636b442b9937d86bee, expires 2026-12-22T13:25:26Z; SPEC-016 harness ID 16170988219, 7100 bytes, SHA-256 4180560ab2533a1dedca08cd871166d93985e761e222decca321f5e7712ab778, expires 2026-12-22T13:25:28Z; AT-127 ID 16171526924, 7202 bytes, SHA-256 7d02ba87edcc84cd09d7e777cb2a3383d67bcc51f67e701faa65bc67af6ec5af, expires 2026-12-22T13:25:30Z; W1-P1 runtime/migration ID 16170449758, 3800 bytes, SHA-256 25c56c6f96ce32c60373f735db863cdc2e6e2effddeab8577c98be13ee2246d8, expires 2026-12-22T13:25:31Z.
+- Dedicated W1-P2 criterion evidence manifest/artifact has not yet been created. AT-084–095 remain DESIGN_COMPLETE_BLOCKED.
+
+### Ограничения и непокрытые критерии
+- Это legacy operational slice, не полная реализация quote ACL. Manager reservation сейчас не связан с quote/current assignee; manager release остаётся whole-reservation и не принимает отдельные quantity/reason. Поэтому AC-CR-ACL-001/003 и AT-084/086 не могут считаться PASS.
+- AC-CR-ACL-004: Director oversight доступен в существующей tenant scope, но quote reassignment/delegation отсутствует вместе с quote domain.
+- AC-CR-ACL-005/006: seller allowlist и counterparty minimization заблокированы отсутствующими seller/counterparty routes и моделями.
+- AC-CR-ACL-007: Warehousekeeper field projection и warehouse grants уже есть; physical reservation fulfilment теперь добавлен. Warehousekeeper audit-ledger read остаётся denied, а не scoped operational projection; полное acceptance criterion не закрыто.
+- AC-CR-ACL-008: ledger actor attribution уже использует server-derived membership и impersonatedBy; эта дельта сужает Manager visibility, но не закрывает полный audit/impersonation evidence.
+- AC-CR-ACL-009: impersonation entry остаётся Director-only и действует под effective employee role; безопасный exit/return grant, expiry и replay controls заблокированы owner decision NS-473.
+- AC-CR-ACL-010: revision/artifact routes отсутствуют; нельзя подтвердить их ACL до реализации соответствующего домена.
+- AC-CR-ACL-011: offboarding уже отзывает sessions и warehouse grants; атомарная передача quote/document portfolio отсутствует вместе с quote/document domain.
+- AC-CR-ACL-012: полная role × tenant × owner/current assignee × warehouse × field × state × export/artifact matrix ещё не выполнена.
+- SPEC-015 AT-084–095 остаются DESIGN_COMPLETE_BLOCKED; новые unit/HTTP checks являются реализационной регрессией, а не criterion-level evidence package или reviewer PASS.
+- Не менялись production DB, реальные данные, внешнее deployment, Vercel, owner policy или утверждённые запреты.
+
+### Следующий шаг
+Проверить branch diff и автоматически созданный PR CI. При ошибках исправлять реализацию без ослабления спецификации; после зелёного CI собрать недостающие доказательства/решения и только затем просить отдельное разрешение на merge. W1-P2 не переводить в DONE_VERIFIED, пока все применимые критерии и явно зависимые блокеры не получили документированный disposition.
+
+## 5.97. W1-P2 — current ACL boundary after Warehousekeeper ledger projection and Manager fail-closed — 2026-12-08
+
+**Этот раздел supersedes §5.96 для текущего состояния branch. W1-P2 остаётся IN_PROGRESS; PR #36 остаётся DRAFT и не объединён.**
+
+### Current branch and implementation
+- Branch: work/w1-p2-acl-data-access-matrix; base main SHA e78c0ac8af7f92cc30b51112e89553915b673883.
+- Current code head before this journal update: 81017f2ae4f55d02f405508e9da26b1f96f2e14f.
+- Основные commits: 74b2c95 (migration 0013 + creator membership IDs + Manager owner scope); 279eb9f (Warehousekeeper assigned physical fulfilment); cf55d2f/201b7df/cf62e93/833e2df (Warehousekeeper safe operational ledger projection and route); f140b42/41cee59/ed541a6/7cb7659 (Manager standalone reservation fail-closed, store/API/browser tests); fcc28fe/81017f2 (legacy Manager fixture corrections). Полная commit history остаётся в PR #36.
+- Migration 0013 adds nullable creator_membership_id to reservations/transfers, indexes and tenant-consistency triggers. Legacy backfill occurs only for a unique tenant + display name + role match; ambiguous rows remain unowned.
+- Manager snapshot is restricted to records with the same stable creator membership; Manager ledger is actor-scoped and redacts free-form details, changes and impersonation metadata.
+- Manager standalone reservation create/release is now fail-closed at both permission and store boundaries. canReserve=false for Manager until a quote-linked workflow exists; no unlinked legacy route may substitute for that workflow. Existing owner-attributed records remain visible only within creator scope.
+- Warehousekeeper physical fulfilment is allowed only with an active membership and current warehouse grant. Create/release and stock adjustment remain denied.
+- Warehousekeeper ledger now uses a dedicated allowlist (stock_in, stock_out, reserve_fulfill, transfer_send, transfer_receive), filters to currently assigned warehouse endpoints, rejects an explicit unassigned warehouse, searches SKU only, redacts actor ID/impersonation metadata/change payloads/free-form details, and redacts unassigned transfer endpoints.
+- Director tenant-wide oversight and existing two-warehouse grant checks for transfer dispatch/receipt remain intact.
+
+### CI history and validation status
+- CI #1369 / run 48069600979: SUCCESS on earlier code head ad8550e; validated Manager owner/ledger scoping and assigned fulfilment before Warehousekeeper ledger projection and Manager quote-linked fail-closed changes.
+- CI #1370 / run 48070210308: SUCCESS on documentation/role-summary head b15e888; TypeScript, server tests, browser acceptance, build and production-start smoke passed.
+- CI #1371: CANCELLED by subsequent branch update.
+- CI #1372: FAIL — TypeScript narrowing caused by an obsolete explicit Warehousekeeper ledger deny; deny removed and dedicated projection route retained.
+- CI #1373: FAIL — old integration assertion still expected blanket Warehousekeeper ledger denial; assertion updated to require the safe scoped projection.
+- CI #1374 / run 48071549961: SUCCESS on code head 833e2df; validated Warehousekeeper assigned-warehouse ledger projection, redaction, server/browser tests and production-start smoke. This predates the Manager standalone reservation fail-closed change.
+- CI #1375–#1377: CANCELLED by subsequent branch updates.
+- CI #1378: FAIL — integration fixture referenced a display-name property absent from the narrow test type; replaced with a stable fixture label.
+- CI #1379: FAIL — legacy impersonation fixture wrote a membership ID where the ledger stores the display label; corrected in commit 81017f2.
+- Current code head 81017f2 has not yet produced a recorded CI run. No manual dispatch or rerun was performed; next validation must be the automatic PR check on the current head.
+- Artifacts from #1374 are historical workflow artifacts only, not dedicated W1-P2 criterion evidence. No W1-P2 criterion evidence manifest/artifact exists yet.
+
+### Remaining criteria and blockers
+- AC-CR-ACL-001/003 remain NOT_VERIFIED: creator identity is stable and legacy Manager visibility is creator-scoped, but current-assignee/quote linkage, quote reassignment and quantity/reason-based release do not exist. Standalone Manager create/release is disabled rather than bypassing the quote policy.
+- AC-CR-ACL-004: Director tenant oversight exists; quote reassignment/delegation is unavailable until quote domain exists.
+- AC-CR-ACL-005/006: seller allowlist and counterparty minimization remain blocked by absent seller/counterparty routes and models.
+- AC-CR-ACL-007: Warehousekeeper field projection, grants, assigned fulfilment and safe assigned-warehouse operational ledger are implemented on current routes; full criterion-level matrix/evidence/reviewer disposition remains open.
+- AC-CR-ACL-008: server-derived actor attribution, Manager actor scope/redaction and Warehousekeeper operational projection exist; full impersonation/audit acceptance evidence remains open.
+- AC-CR-ACL-009: impersonation entry remains Director-only and uses the effective employee role; safe exit/return grant, expiry and replay controls remain blocked by owner decision NS-473.
+- AC-CR-ACL-010: revision/artifact routes do not exist; ACL cannot be verified until that domain is implemented.
+- AC-CR-ACL-011: offboarding revokes sessions and warehouse grants; atomic quote/document portfolio reassignment remains blocked by absent domains.
+- AC-CR-ACL-012: complete role × tenant × owner/current assignee × warehouse × field × state × export/artifact matrix and criterion-level evidence package remain incomplete.
+- SPEC-015 AT-084–095 remain DESIGN_COMPLETE_BLOCKED; regression tests in PR #36 do not convert them to PASS.
+- No production DB, real business data, Vercel, external deployment, secret rotation or owner-policy change was performed.
+
+### Next step
+Allow the automatic PR CI to validate the current code head. If green, complete the bounded W1-P2 evidence/review pass, update this journal with the exact CI/artifact digests, then request separate owner approval before any merge. Do not mark the 12 ACs or Wave 1 complete from this bounded slice.
+## 5.98. W1-P2 — CI #1381 на актуальном PR head — 2026-12-08
+
+- **CI #1381 / run 48073936064: SUCCESS на точном PR head 8b4a93ed66ceff56dd030241a29fa0ed90009958.** Этот commit включает кодовый head 81017f2 и superseding journal section §5.97.
+- TypeScript check: SUCCESS.
+- Server tests: SUCCESS, включая миграцию 0013, stable creator membership, Manager standalone reservation denial, Manager owner-scoped legacy snapshot, actor-scoped/redacted Manager ledger, Warehousekeeper assigned physical fulfilment и safe assigned-warehouse ledger projection.
+- Browser acceptance tests: SUCCESS, включая role-permission fixture с canReserve=false для Manager.
+- Build: SUCCESS.
+- Production startup smoke: SUCCESS.
+- Workflow cleanup and all upload steps: SUCCESS. Manual dispatch/re-run: NOT USED.
+- Browser/session isolation artifact: ID 16174685667, 230972 bytes, SHA-256 465d4de353df52e98009d00919ea5ffb7706b50db45c1c797f7f594e8e5d5807, expires 2026-12-22T13:49:09Z.
+- SPEC-016 harness artifact: ID 16173623714, 7102 bytes, SHA-256 2341dedb0b14df3b7ebba4b53a7fa5ce5b7d7ca97287cb1ae5d0b074c2eb9ac9, expires 2026-12-22T13:49:10Z.
+- AT-127 artifact: ID 16174640250, 7208 bytes, SHA-256 57b77acc8e8ccccc8082649c7e1e56bb242c71080a1964256208cf4992b47fb8, expires 2026-12-22T13:49:11Z.
+- W1-P1 runtime/migration artifact: ID 16174510584, 3803 bytes, SHA-256 99a31d00087f741de5c7136b014449a562a78dc470e3c0584b2390004a6e3146, expires 2026-12-22T13:49:12Z.
+- Эти standard workflow artifacts не являются самостоятельным W1-P2 criterion evidence manifest. AT-084–095 остаются DESIGN_COMPLETE_BLOCKED; AC-CR-ACL-001–012 не переводились в PASS.
+- PR #36 остаётся OPEN / DRAFT / not merged. Merge approval is still a separate owner gate. No production DB, production deployment, Vercel or real business data was used.
+
+### Immediate next step
+Выполнить итоговый diff/review PR #36 и подготовить criterion-level disposition/evidence для текущего bounded ACL slice. После этого запросить отдельное разрешение владельца на merge; не считать PR merge или Wave 1 completion implied by CI success.
+
+## 5.99. W1-P2 — consolidated ACL crosswalk and package disposition — 2026-12-08
+
+**Read-only crosswalk completed before further implementation.** This section supersedes earlier provisional next-step wording in §5.97–5.98. W1-P2 remains `IN_PROGRESS`; PR #36 remains OPEN / DRAFT and is not merged.
+
+### Source baseline and validation
+- Re-read `PROJECT_WORK_PROTOCOL.md` and this journal; followed §4.1: one integrated package, internal AT are not separate owner-facing tasks.
+- Normative sources inspected: Master Specification §§3, 4.6–4.8, 5.2–5.3, 12–17, 19–21; SPEC-002 AC-CR-ACL-001–012; SPEC-004 role/field matrix; SPEC-006 API contract; SPEC-007 logical data model; SPEC-015 AT-084–095; SPEC-016 canonical fixtures; unified Wave 1 roadmap.
+- Current PR head: `285def8fea75622b04337ef18eb7cb31550cae9e`; code head represented by the PR branch: `81017f2ae4f55d02f405508e9da26b1f96f2e14f`; base `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`. PR branch is 21 commits ahead and 0 behind main.
+- CI #1382 / run `48074424216`: SUCCESS on exact PR head `285def8fea75622b04337ef18eb7cb31550cae9e`; the workflow's combined TypeScript/tests/build job completed successfully. Existing workflow artifacts: browser/session isolation `16175075158`, SPEC-016 harness `16174505728`, W1-P1 runtime/migration `16174196238`, AT-127 `16174086560`. These are generic workflow artifacts, not a dedicated ACL criterion evidence bundle. No manual dispatch or rerun.
+- PR #36 has no submitted reviews or inline review threads. No production DB/data, deployment, Vercel, or owner-policy change was made.
+
+### AC → implementation → test → fixture disposition
+
+| AC / AT | Current verified implementation boundary | Missing acceptance surface / disposition |
+|---|---|---|
+| ACL-001 / AT-084 | Migration 0013 stores stable creator membership IDs for legacy reservations/transfers; unique-only backfill; ambiguous rows stay unowned. | Quote creator + current assignee and immutable creator across reassignment do not exist because quote domain/routes are absent. **Partial bounded legacy evidence only; full AC/AT NOT_VERIFIED.** |
+| ACL-002 / AT-085 | Server-side session, tenant, membership and warehouse-grant checks exist on touched legacy reservation/transfer/ledger routes; PR adds direct HTTP denial/side-effect regression tests. | No exhaustive method × role × tenant × object × owner × warehouse × field × state × export/artifact route matrix across all present/future endpoints. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-003 / AT-086 | Manager snapshot/reservation visibility is creator-membership scoped; Manager ledger is actor scoped and redacted; standalone Manager reservation create/release fails closed without quote linkage. | No quote list/detail/history/amount/status/attachment/search/facets/aggregate/export scope because quote/registry domain is absent. Creator is not a substitute for current-assignee access. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-004 / AT-087 | Director retains tenant-wide oversight of existing tenant resources; actor context is server-derived. | No quote reassignment/current-assignee workflow, assignment history, or explicit delegated exception model. Do not invent generic delegation. Depends on commercial quote aggregate. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-005 / AT-088 | SPEC-004 defines Director-managed seller allowlist and deny-by-default Manager seller selection. | Seller Organization, Seller Assignment, quote seller selection and issue-time enforcement are absent from current application schema/routes. Implement with commercial domain; no client-supplied seller scope. **Blocked by absent domain implementation; no permissive fallback.** |
+| ACL-006 / AT-089 | Existing adjacent account/team projections are minimized; no counterparty-domain access is exposed by this legacy slice. | Counterparty entity, typed search/autocomplete/history and field-specific projections are absent. Must apply the SPEC-004 distinction between shared legal master, quote-local contact data and sensitive bank requisites; do not expose general directory/history. **Blocked by absent domain and field-level implementation; fail closed.** |
+| ACL-007 / AT-090 | Active Warehousekeeper membership + current warehouse grant gates physical reservation fulfilment; operational ledger projection uses action allowlist and assigned warehouse endpoints with field redaction. | Full route/query/export and all physical workflow field matrix still requires criterion-level direct HTTP evidence; unrelated generic catalogue exports do not prove reservation DTO minimization. **Strong bounded implementation; full AC/AT NOT_VERIFIED.** |
+| ACL-008 / AT-091 | Authenticated context supplies server-derived membership actor; migration adds stable creator attribution; Manager/Warehousekeeper projections redact sensitive actor/impersonation details. | Complete immutable role snapshot + dual real/represented actor proof for every relevant event and full audit acceptance are not established by this PR. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-009 / AT-092 | Impersonation entry is Director-only and uses represented employee scope; existing actor attribution is retained. | Secure exit/return, re-authentication, expiry and replay protection are explicit NS-473 release gate. **BLOCKED; no implementation guess until owner disposition.** |
+| ACL-010 / AT-093 | No quote revision/artifact endpoint is introduced by this legacy ACL slice. | Quote revision and revision-bound PDF/artifact domain/routes are absent; download-time ACL, short-lived grants, retention/legal-hold and immutable revision linkage depend on commercial/document work (Wave 4/6 roadmap). **BLOCKED by domain prerequisites.** |
+| ACL-011 / AT-094 | Existing employee deactivation/session revocation and warehouse-grant revocation are retained; author attribution for legacy reservations/transfers is preserved where uniquely resolvable. | No commercial/document portfolio or atomic reassignment workflow; physical deletion/history semantics and pending-task disposition cannot be fully evidenced without those aggregates. **Partial; full AC/AT NOT_VERIFIED.** |
+| ACL-012 / AT-095 | PR includes targeted store, direct HTTP and browser regressions for touched Manager/Warehousekeeper legacy routes. | Full matrix explicitly depends on seller, counterparty, quote, revision/artifact, reassignment, offboarding and impersonation exit cases. **Blocked until dependent domains/gates are available; no blanket PASS.** |
+
+### Canonical fixture and evidence mapping
+- AT-084–095 all reference deterministic overlays over SPEC-016 `F-IDENTITY`, `F-WAREHOUSE`, `F-PRODUCT`, `F-STOCK`, `F-RESERVATION`, `F-TRANSFER`, `F-COMMERCIAL`, and `F-DOCUMENT`. These canonical fixture groups exist, including synthetic SELL-A/SELL-B, counterparty, quote and revision-bound artifact examples; fixture definitions do not mean the corresponding application domain exists.
+- Current PR regression tests are bounded implementation tests, not complete AT-084–095 executions. SPEC-015 statuses remain `DESIGN_COMPLETE_BLOCKED`; no AT or AC baseline status is promoted.
+- A criterion evidence bundle must be generated from actual complete scenarios: manifest, request/response log, before/after DB assertions and reviewer disposition. Generic CI uploads are not substitutes.
+
+### Consolidated execution plan and boundaries
+1. **Finish the existing legacy ACL slice as one integrated deliverable:** perform final source/diff review; confirm current route list and all positive/negative direct HTTP checks for creator scoping, Manager fail-closed behavior, Warehousekeeper assigned-warehouse fulfilment and ledger projection; produce a dedicated W1-P2 evidence manifest with exact code/test/fixture/CI references. Fix any defects found without weakening SPEC-004.
+2. **Do not fabricate missing commercial/document domains inside this legacy PR.** Seller allowlist, counterparty field minimization, quote creator/current-assignee/reassignment, revision/artifact ACL and atomic portfolio transfer must be implemented with their owning domain aggregates and state machines in their roadmap packages, then consumed by the full ACL matrix. Keep all unimplemented routes denied.
+3. **Keep NS-473 blocked** until the owner selects/approves the secure impersonation exit/return policy. Keep reservation expiry/extension disabled under NS-385; this PR does not add policy release or extension.
+4. **Complete cross-domain AT-084–095 only after those dependencies exist.** Do not promote AC-CR-ACL-001–012 or Wave 1 from this bounded legacy slice.
+5. **Review/merge gate:** PR #36 remains Draft until evidence and code review are complete. Merge still requires separate explicit owner approval.
+
+### Result
+- Read-only crosswalk: COMPLETE.
+- Existing PR code validation: CI #1382 SUCCESS.
+- W1-P2 package: `IN_PROGRESS`, not DONE_VERIFIED.
+- No new owner decision was made; unresolved NS-473 remains a hard gate. No production or deployment operation.
+- Next permitted action: complete the integrated bounded legacy ACL evidence/review pass for PR #36; do not create separate user-facing tasks for individual ATs.
+
+
+## 5.100. W1-P2 — Manager catalogue/stock/FX field projection and ledger-search hardening — 2026-12-08
+
+**This section records the next integrated legacy ACL correction after the §5.99 crosswalk.** W1-P2 remains `IN_PROGRESS`; PR #36 remains OPEN / DRAFT / not merged.
+
+### Finding and normative basis
+- Final route review found that Manager `GET /api/state` and `GET /api/products` still exposed company-wide stock/transit/reserve buckets and min-stock thresholds; product projections also included all price tiers. `GET /api/fx-rate` exposed current company FX. The catalogue UI rendered those fields for Manager.
+- This contradicted Master Specification §12 and SPEC-004: Manager may read physical quantities only within an authorized quote/operation scope, and commercial price tiers only within an own/currently assigned quote. No quote-linked workflow exists in this legacy application slice. Therefore the correct current behavior is fail-closed, not a global catalogue/stock/FX fallback.
+- A second search-side-channel review found that Manager ledger search still matched free-form details and impersonation metadata even though those fields were redacted in the returned DTO. That allowed inference through result counts and was inconsistent with field-level ACL before search.
+
+### Implemented correction
+1. Manager state and paginated product projections now retain only operational product identity (SKU/name/category/taxonomy); stock/transit/reserve buckets, min-stock thresholds and all price tiers are redacted. The API does not serialize company-wide stock values.
+2. Manager state carries a non-sensitive restricted FX placeholder; Manager `GET /api/fx-rate` is denied, and the Manager state route no longer triggers an FX refresh.
+3. Manager warehouse directory/snapshot is limited to warehouses referenced by that Manager's own legacy reservations/transfers. Company-wide directory is not exposed.
+4. Manager stock/deficit filtering is denied at the API boundary. Product search/category filtering remains over permitted product identity fields.
+5. Manager UI no longer renders price tiers, FX controls, stock/transit/reserve columns, warehouse selectors, stock filters or CSV controls. Manager reservation view also hides commercial fields. Warehousekeeper's assigned warehouse operational projection remains separate and unchanged.
+6. Manager ledger search is limited to visible SKU. Search over redacted details, actor/impersonation metadata cannot be used to infer hidden values.
+7. No owner policy was expanded; no quote workflow, seller/counterparty domain, impersonation exit or reservation policy release was invented.
+
+### Code and regression commits
+- `9bd04cfd54769e4660f3e297772a4f0438d755bf`: Manager product/stock/FX redaction in store.
+- `bbf48554b2352c26c47f1762ae3a43d033996e0b`: Manager state, warehouse directory, FX and deficit-filter HTTP enforcement.
+- `606ae4346c0453300d944963fed2082f410a6454`: Manager catalogue UI field suppression.
+- `cd4e82881f73fc54676aaf4f0afab018b30efb58`: App role-specific UI projection; this intermediate commit was subsequently covered by corrected browser expectations.
+- `4c2a313ec0c29f92a9ea7905b956a1ed0cfcbdb2`, `715682d9e2e94af27b4d28f07de8f8ca547eaca2`, `45f45722b3e0d2302530fa0fedaac2052ac13e5a`, `f21c08068de330c4cd22e2cacca6ada6ee4434ee`, `7adee56efc23874da09858dce4fdd222cdf77638`: store/HTTP/browser regression coverage and corrected Manager UI expectations.
+- `1a7fa318c8a7a00c11c11dafaeb192fdeef51d47`: sensitive Manager ledger search restricted to SKU.
+- `1699a410e9cc9e65e898ba849c1c64ee5a29922d`, `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`: store and direct HTTP regression checks for hidden-detail/impersonation search side channels.
+- Current PR head: `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`; base main remains `e78c0ac8af7f92cc30b51112e89553915b673883`.
+
+### CI and evidence
+- CI #1391 failed on intermediate head `cd4e828` because an existing browser test still expected Manager currency controls after role switch. Server tests passed; the browser expectation was corrected to assert that Manager has no currency/FX, CSV, price or stock controls.
+- CI #1393 / run `48080013525`: SUCCESS on `f21c08068de330c4cd22e2cacca6ada6ee4434ee`; TypeScript, server tests, browser acceptance (19 passed), build, production-start smoke and all upload/cleanup steps succeeded.
+- **CI #1396 / run `48080742333`: SUCCESS on the exact current PR head `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`.** TypeScript check, server tests (including direct HTTP Manager ledger-search boundary), browser acceptance (19 passed), build, production-start smoke, all evidence upload steps and cleanup succeeded. No manual dispatch or rerun.
+- Browser/session isolation artifact: ID `16175988276`, 240215 bytes, SHA-256 `b84c466615d47425bc237f3e06641e9c021aea0dc4a457596cc0750a11787511`.
+- SPEC-016 harness artifact: ID `16177795527`, 7122 bytes, SHA-256 `3a24fe1781275a843d14be0d22f5307052738cd0219fa06176d6356a657b326a`.
+- AT-127 artifact: ID `16177156575`, 7218 bytes, SHA-256 `dda5f920fb536e9a7e2d96bc62523ee8071bb88dc5480ef077fc45e35b47c8ca`.
+- W1-P1 runtime/migration artifact: ID `16177546834`, 3807 bytes, SHA-256 `9851d388cfe1b760ebc4e0f31e639dd3b50a178d775a0f3079113a26eb986f6c`.
+- These are standard workflow artifacts, not dedicated criterion-level evidence for AT-084–095. No AC or AT status is promoted by this CI.
+
+### Current disposition
+- Implemented and CI-verified: Manager legacy creator scope, Manager catalogue/stock/FX field minimization, Manager ledger search minimization, Warehousekeeper assigned-warehouse physical fulfilment and operational ledger projection.
+- AC-CR-ACL-001–003, 007–008 remain PARTIAL / NOT_VERIFIED at criterion level; the current legacy slice is safer but does not implement quote/current-assignee scope or the full route/field matrix.
+- AC-CR-ACL-004–006, 010–012 retain the domain prerequisites recorded in §5.99. AC-CR-ACL-009 remains blocked by owner decision NS-473. AT-084–095 remain `DESIGN_COMPLETE_BLOCKED`.
+- W1-P2 remains `IN_PROGRESS`; no DONE_VERIFIED claim. PR #36 remains Draft and unmerged. Separate explicit owner approval is still required for merge.
+- Next action: final review of the complete PR diff and bounded evidence/disposition pass. Keep absent quote, seller, counterparty and document routes fail-closed; do not broaden the package by inventing missing domain policy.
+
+
+## 5.101. W1-P2 — integrated PR #36 diff review and bounded evidence index — 2026-12-08
+
+**Review result:** bounded legacy ACL implementation is internally consistent with the approved deny-by-default rules in Master Specification §12 and SPEC-004 v0.3 for the touched current-source routes. No merge or policy expansion is performed. W1-P2 remains `IN_PROGRESS`.
+
+### Final PR diff inventory
+- PR #36 head: `5f7dfe8663d7b2bc6420bfb0e099b28373f2f3d2`; base main: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- Compare: 36 commits ahead, 0 behind; 11 changed files; no unexpected paths.
+- Files: `server/db.ts`, `server/store.ts`, `server/store.test.ts`, `server.ts`, `server/auth.integration.test.ts`, `shared/types.ts`, `src/App.tsx`, `src/components/CatalogView.tsx`, `e2e/session-isolation.spec.ts`, `docs/spec/NEXORA_ROLE_PERMISSION_MATRIX_DRAFT.md`, `docs/PROJECT_EXECUTION_STATE.md`.
+- No submitted PR reviews or inline review threads exist. This is an implementation-side review, not independent reviewer approval.
+
+### Code-to-test evidence index
+| Boundary | Implementation reference | Regression reference / assertion |
+|---|---|---|
+| Stable creator attribution and unique-only historical backfill | `server/db.ts:1003–1080`, migration `0013_resource_creator_membership_attribution` | `server/store.test.ts:160–307`; migration/tenant integrity, creator ownership, ambiguous ownership remains unassigned |
+| Manager owner-scoped legacy snapshot, redacted catalogue, restricted FX and warehouse directory | `server/store.ts:2152–2205`; `server.ts:843–873`, `server.ts:1275+` | `server/store.test.ts:160–307`; `server/auth.integration.test.ts:1125–1150` plus state checks around 950–975 |
+| Manager standalone reservation fail-closed and no side effects | `shared/types.ts` Manager capability; `server.ts:1113+` permission-gated command | `server/store.test.ts:160–260`; `server/auth.integration.test.ts:1390–1475`; denied stock writes also compared before/after at 1500–1540 |
+| Manager ledger actor scope, field redaction and no hidden-field search side channel | `server.ts:979–1040`; `server/store.ts:2877–2995` | `server/store.test.ts:230–307`; `server/auth.integration.test.ts:1435–1480` |
+| Warehousekeeper assigned-warehouse physical fulfilment and operational ledger projection | `server/store.ts:3008+`; `server.ts` reservation/ledger routes | `server/store.test.ts:309+`; `server/auth.integration.test.ts:980–1125`, including denied unassigned warehouse, minimized DTO, search/count, and no-write checks |
+| Manager browser projection after role/session switch | `src/App.tsx:668–669`; `src/components/CatalogView.tsx:46–47` | `e2e/session-isolation.spec.ts:422–465`, verifies no FX, CSV, price, stock/transit/reserve controls after switch |
+
+### Evidence artifacts and validation boundary
+- Exact code head `3abbe472a84daf961b5a6c68d3fec9bd2ff2619a`: CI #1396 / run `48080742333` SUCCESS. It includes TypeScript, server tests, browser acceptance (19 passed), build, production-start smoke and all evidence upload/cleanup steps.
+- CI #1396 browser/session artifact ID `16175988276`, 240215 bytes, SHA-256 `b84c466615d47425bc237f3e06641e9c021aea0dc4a457596cc0750a11787511`.
+- CI #1396 SPEC-016 harness artifact ID `16177795527`, 7122 bytes, SHA-256 `3a24fe1781275a843d14be0d22f5307052738cd0219fa06176d6356a657b326a`.
+- CI #1396 AT-127 artifact ID `16177156575`, 7218 bytes, SHA-256 `dda5f920fb536e9a7e2d96bc62523ee8071bb88dc5480ef077fc45e35b47c8ca`.
+- CI #1396 W1-P1 runtime/migration artifact ID `16177546834`, 3807 bytes, SHA-256 `9851d388cfe1b760ebc4e0f31e639dd3b50a178d775a0f3079113a26eb986f6c`.
+- Documentation/matrix head `5f7dfe8663d7b2bc6420bfb0e099b28373f2f3d2` triggers CI #1397 / run `48081370649`. At review time GitHub reports `in_progress`; Chromium installation is still running and TypeScript/server/browser/build steps have not started. It is not evidence yet. No manual dispatch/re-run.
+- The standard artifacts above are workflow evidence only. They are not dedicated AT-084–095 criterion artifacts and do not promote AC/AT statuses. The code-to-test index above is the bounded legacy slice evidence map; a complete criterion-level manifest/request-response/before-after/reviewer bundle remains outstanding for AT-084–095.
+
+### Review findings and residual boundaries
+- No direct evidence found in this diff of cross-tenant client-controlled scope: the touched routes use authenticated tenant/store context; the tests attempt tenant/warehouse query overrides and assert they do not widen the Warehousekeeper projection.
+- Manager product and ledger projections are restricted before serialization; Manager ledger search predicates are restricted to SKU, preventing count inference from redacted details/impersonation metadata.
+- Manager standalone reservation create/release is denied at the capability/store boundary until quote/current-assignee workflow exists; no legacy global fallback is introduced.
+- Warehousekeeper physical fulfilment is restricted by active membership and current warehouse grant; operational ledger is assigned-warehouse/action allowlisted and field-minimized.
+- This review does not certify untouched endpoints, full export/download ACL, full quote/seller/counterparty/document domains, impersonation exit or offboarding portfolio reassignment. Those remain the explicit cross-domain gaps in §5.99–5.100.
+- No new source-code defect was identified in the bounded paths reviewed. No source code or test assertion was weakened during this review.
+
+### Disposition
+- Bounded implementation-side diff review: COMPLETE.
+- Exact code head CI #1396: SUCCESS.
+- Documentation/matrix head CI #1397: IN_PROGRESS at time of record; must be checked before PR lifecycle transition.
+- PR #36: OPEN / DRAFT / not merged. No independent review submitted. Keep Draft until CI #1397 completes and evidence/reviewer disposition is addressed.
+- W1-P2: IN_PROGRESS; not DONE_VERIFIED. AC-CR-ACL-001–012 and AT-084–095 remain at their previously recorded partial/blocked/not-verified statuses.
+- Next action: check existing CI #1397 only (do not dispatch a new run); if green, perform the final documentation/head consistency check and prepare the bounded package for independent review. Merge still requires separate explicit owner approval.
+
+
+## 5.102. W1-P2 — CI #1398 completion and PR head consistency — 2026-12-08
+
+**Purpose:** reconcile the stale CI/head references in §5.101 with the final GitHub state after the documentation commit. This is a status/evidence correction only; no source, test, policy, scope, or AC/AT disposition changes.
+
+### Verified GitHub state
+- CI #1397 / run `48081370649`, head `5f7dfe8663d7b2bc6420bfb0e099b28373f2f3d2`: `CANCELLED`. It was superseded by a subsequent push; it is not a failing result and is not the final-head validation.
+- CI #1398 / run `48082574967`, head `76f07aabb08204299b3f244fb7607be71037d93b`: `SUCCESS`.
+- CI #1398 contains one job, `Typecheck, tests and build`; all steps completed successfully: dependency install, Chromium install, TypeScript, server tests, browser acceptance, application build, production startup smoke, four evidence uploads, and cleanup.
+- The successful check-run is attached to exact PR head `76f07aabb08204299b3f244fb7607be71037d93b`; the run's PR association also reports that exact head and base `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- PR #36 remains OPEN / DRAFT / not merged; GitHub reports `mergeable_state=clean`. No submitted PR reviews or inline review comments were present at verification.
+- CI #1398 was inspected read-only. No manual dispatch or rerun was performed.
+
+### Corrected disposition
+- The stale statements in §5.101 that CI #1397 was still in progress and that the previous head was the current head are superseded by this section.
+- Current verified PR head: `76f07aabb08204299b3f244fb7607be71037d93b`.
+- Latest exact-head CI: #1398 / `48082574967` — SUCCESS.
+- CI #1397 / `48081370649` — CANCELLED after superseding push, not a red failure.
+- W1-P2 remains `IN_PROGRESS`; PR #36 remains Draft and unmerged. AC-CR-ACL-001–012 and AT-084–095 retain their existing partial / blocked / not-verified dispositions. CI success does not close cross-domain requirements or establish criterion-level acceptance.
+- Next step: retain the bounded package for independent review and resolve the documented domain/owner blockers through the existing roadmap. Merge still requires separate explicit owner approval.
+
+## 5.103. YCR continuation protocol and reconciliation of PR #36 head — 2026-12-08
+
+### Owner instruction and durable continuation trigger
+- Владелец потребовал перед каждым продолжением обязательно проверять, что предполагаемые действия не дублируют уже выполненную работу, и закрепить короткую команду для запуска полного цикла сверки документов и исполнения.
+- В `docs/PROJECT_WORK_PROTOCOL.md` добавлен §11: команда **«Продолжай по протоколу YCR»** запускает повторную сверку Git/веток/PR/точных CI SHA, чтение актуального журнала и нормативных источников, anti-duplicate check по коммитам/исходникам/тестам/артефактам, выполнение следующего разрешённого пакета, пост-проверку и запись доказательств.
+- Тот же регламент применяется по умолчанию к сообщениям «Далее» и «Продолжай»; триггер — удобный явный сигнал, а не условие для соблюдения правил. CI проверяется read-only; ручной запуск запрещён. Merge PR требует отдельного разрешения.
+- Commit регламента: `a4564fe0958e347df3b29a54ccc433d919eb0ba3`; новый blob SHA: `213aa5e4d136d8c594a78e7f94b15a87ee09106c`.
+
+### Проверка противоречия в §5.102
+- GitHub PR #36 подтверждает текущий head `52369348c239a1796be1a88cf4d97fe05b468335`, base `e78c0ac8af7f92cc30b51112e89553915b673883`; PR остаётся OPEN / DRAFT / не слит.
+- Для точного head `52369348c239a1796be1a88cf4d97fe05b468335` существующий CI #1399 / run `48084942272` завершён с conclusion `success`. Проверка была read-only; новый CI вручную не запускался.
+- Следовательно, §5.102 содержит устаревшие сведения о head `76f07aabb08204299b3f244fb7607be71037d93b` и CI #1398. Они были верны для предыдущего коммита, но не описывают текущий PR head. Этот раздел фиксирует актуальное состояние, не переписывая историю предыдущего запуска.
+- Последующая фиксация этого раздела и следующая фиксация протокола вызовут обычный CI через push; после фиксаций проверить существующие runs на точном новом HEAD, не dispatch/re-run.
+
+### Anti-duplicate gate и следующий шаг
+- Не повторять W1-P1: он завершён и влит в `main`.
+- Не повторять W1-P2 implementation, bounded diff review, crosswalk или уже выполненные тесты. PR #36 остаётся отдельным Draft PR с независимой приёмкой и criterion-level evidence/domain blockers; CI success не закрывает AC-CR-ACL-001–012 и AT-084–095.
+- Ранее заявленный переход непосредственно к «P3» не считается утверждённым изменением очереди. Перед новой реализацией требуется завершить сверку активной очереди по каноническому unified roadmap и точным остаткам W1-C…W1-F / пакетов §5.92, не дублируя закрытые bounded slices. Выбрать следующий независимый пакет по критическому пути и зависимостям.
+- Следующий шаг: сверить полную очередь Wave 1 и точные статусы SYNC/SEC/AUDIT/OPS в roadmap, SPEC-002, SPEC-015, SPEC-016 и коде; затем начать один недублирующий пакет с чётким DoD. Не объявлять W1-P2 или Wave 1 завершёнными.
+
+
+## 5.104. YCR continuation — canonical W1-P2 gate and exact CI reconciliation — 2026-12-08
+
+**Task:** `YCR-W1-P2-CANONICAL-STATE-RECONCILIATION-03`  
+**Status:** `BLOCKED` for further implementation/acceptance; read-only Git, specification and evidence reconciliation completed. No source code, tests, schema, or normative policy changed.
+
+### Exact repository state
+- `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- W1-P2 branch `work/w1-p2-acl-data-access-matrix`: `6b6059371cec50c63310edb35e839833ca59ef8a`.
+- PR #36: OPEN / DRAFT / NOT MERGED; base is exact `main` SHA above; PR head matches the branch head.
+- Existing CI #1401 / run `48141144540`: SUCCESS on exact PR head `6b6059371cec50c63310edb35e839833ca59ef8a`. This confirms the PR's combined TypeScript/tests/build workflow only; it does not produce the missing dedicated AT-084–095 criterion bundle or independent review.
+- W1-P3 branch and PR #37: OPEN / DRAFT / NOT MERGED; head `c44240423dc112f21be98222ae8b0f1a68f01c75`; CI #1409 / run `48144849721`: SUCCESS on that exact head. This is documentary reconciliation CI; P3's bounded freshness and AT-124 work must not be repeated.
+- No PR reviews are submitted for #36 or #37. No PR merge occurred. No CI was manually dispatched or rerun.
+
+### Canonical source reconciliation
+- The required process file is `docs/PROJECT_WORK_PROTOCOL.md` (not repository-root `PROJECT_WORK_PROTOCOL.md`); it exists on `main`. The current `main` journal remains at §5.95 because active W1-P2/P3 execution records are in their unmerged PR branches. This branch journal is therefore the latest detailed P2 record, not evidence that its contents are already in `main`.
+- Master Specification file `docs/history/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` explicitly records owner approval of normative content SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`. However, G10 remains `IN PROGRESS`, §162 retains pre-approval checklist language, §221 says implementation is prohibited until v1.0 approval, and §309 retains a separate implementation-authorization gate. The recorded approval and the remaining normative gate language are inconsistent; no executor may silently resolve that contradiction.
+- Unified Wave 1 roadmap §5.92/§5.95 keeps the five owner-facing packages in order: P1, P2, P3, P4, P5. P1's bounded package is merged and must not be repeated. P2 is the active canonical package; a P3 branch existing does not reorder the roadmap.
+- SPEC-002 AC-CR-ACL-001–012 and SPEC-015 NEXORA-AT-084–095 remain criterion-level NOT_VERIFIED / DESIGN_COMPLETE_BLOCKED. SPEC-016 ACL/QTE/DOC overlays define deterministic fixture contracts but do not create the absent quote/seller/counterparty/document application domains.
+- P2's completed bounded legacy work and integrated diff review are recorded in §5.97–5.103. Do not repeat creator-attribution migration, Manager field/ledger redaction, Warehousekeeper assigned-warehouse projection, Manager fail-closed reservation handling, their existing regressions, or completed CI checks.
+- Remaining P2 blockers remain: quote creator/current-assignee/reassignment and release reason workflow; seller allowlist; counterparty field-minimized domain; revision-bound artifacts; atomic offboarding portfolio reassignment; NS-473 impersonation safe exit/return-grant/re-auth/expiry/replay decision; complete criterion-level route/field matrix and dedicated evidence/reviewer disposition.
+
+### Execution decision
+- The bounded P2 implementation-side diff review is already complete (§5.101); exact current PR-head CI #1401 is green. There is no new code defect or independent implementation slice identified in the current-source domains that can close the outstanding cross-domain requirements without inventing missing product policy/domain models.
+- The remaining P2 work is not another round of legacy ACL code: it requires the missing owner/domain decisions and dependent commercial/document aggregates, plus independent review and dedicated criterion-level evidence. These cannot be manufactured by rerunning existing tests or treating generic CI artifacts as acceptance.
+- P3 remains an existing bounded branch, not the next canonical package. P4/P5 must not be started as new owner-facing packages while P2 remains unresolved. No test rows, AC statuses, roadmap, or normative requirements are changed by this reconciliation.
+
+### Next permitted step
+Obtain and record the outstanding owner/domain decisions and independent review for the existing W1-P2 package; reconcile Master Specification G10/implementation-authorization wording through the established owner approval process. After those blockers are resolved, complete only the newly enabled P2 scope and its dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
+
+
+## 5.105. W1-P2 — exact-head CI #1410 completion and continuation gate — 2026-12-08
+
+**Task:** `YCR-W1-P2-EXACT-HEAD-CI-RECONCILIATION-04`  
+**Status:** `BLOCKED` for further implementation/acceptance; exact-head CI verification and journal reconciliation completed. No application code, tests, schema, fixture definitions, or normative requirements changed.
+
+### Exact GitHub state
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- W1-P2 branch `work/w1-p2-acl-data-access-matrix`: `59158f0289c4dfe42ef32940a63b3f25e5f20f45`.
+- PR #36: OPEN / DRAFT / NOT MERGED; base `main` is the exact SHA above; PR head matches the branch head.
+- CI #1410 / run `48145340229`: **SUCCESS** on exact head `59158f0289c4dfe42ef32940a63b3f25e5f20f45`. The single job, `Typecheck, tests and build`, completed successfully.
+- CI #1410 was inspected read-only. No manual dispatch or rerun was performed.
+- PR #37 / W1-P3 remains OPEN / DRAFT / NOT MERGED at `c44240423dc112f21be98222ae8b0f1a68f01c75`; its existing CI #1409 / run `48144849721` is SUCCESS on that exact head. This does not reorder the canonical Wave 1 package sequence.
+- No submitted PR reviews were found for #36. No PR was merged.
+
+### Anti-duplicate and acceptance boundary
+- This verification supersedes the pending-CI statement in §5.104; it does not supersede its source, scope, owner/domain, or acceptance findings.
+- The existing W1-P2 bounded implementation and implementation-side diff review are already recorded in §5.97–5.103. No repeat implementation, regression suite, or broad audit was performed.
+- CI #1410 verifies the configured combined workflow only. It does not supply the dedicated criterion-level evidence bundle or independent reviewer disposition for NEXORA-AT-084–095; AC-CR-ACL-001–012 and AT-084–095 are not promoted to PASS.
+- The remaining W1-P2 blockers are unchanged: quote creator/current-assignee/reassignment and release-reason workflow; seller allowlist; field-minimized counterparty domain; revision-bound artifacts; atomic offboarding portfolio reassignment; NS-473 impersonation safe exit/return-grant/re-auth/expiry/replay decision; complete route/field matrix, dedicated evidence, and independent review.
+- The Master Specification records owner approval of normative baseline SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`, while G10 remains IN PROGRESS and §§162, 221 and 309 retain unresolved final-approval / implementation-authorization language. This contradiction remains an owner-level gate and is not resolved by CI.
+
+### Next permitted step
+Obtain and record the outstanding owner/domain decisions, reconcile the Master Specification G10 and implementation-authorization wording through the established owner process, and obtain independent review for the existing W1-P2 package. Then implement only newly authorized P2 scope and produce its dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
+
+
+
+## 5.106. W1-P2 — exact-head CI #1411 completion and current-head reconciliation — 2026-12-08
+
+**Task:** `YCR-W1-P2-EXACT-HEAD-CI-RECONCILIATION-05`  
+**Status:** `BLOCKED` for further implementation/acceptance; exact-head CI verification completed. This entry records the new documentation-only head and its automatic CI. No application code, tests, schema, fixture definitions, or normative requirements changed.
+
+### Exact GitHub state
+- Canonical `main`: `e78c0ac8af7f92cc30b51112e89553915b673883`.
+- W1-P2 branch `work/w1-p2-acl-data-access-matrix`: `de1877b146b8480bdd55f4c1ec08bb4f0273f225`.
+- PR #36: OPEN / DRAFT / NOT MERGED; base remains the exact `main` SHA above; PR head matches the branch head.
+- CI #1411 / run `48146181153`: **SUCCESS** on exact head `de1877b146b8480bdd55f4c1ec08bb4f0273f225`.
+- The single job, `Typecheck, tests and build`, completed successfully. TypeScript, server tests, browser acceptance, application build, production startup smoke, browser/SPEC-016/AT-127/W1-P1 evidence uploads, and cleanup all succeeded.
+- CI #1411 was inspected read-only. No manual dispatch or rerun was performed.
+- PR #37 remains OPEN / DRAFT / NOT MERGED at `c44240423dc112f21be98222ae8b0f1a68f01c75`; its previously verified CI #1409 remains historical evidence for that exact P3 head. No PR was merged.
+
+### Anti-duplicate and acceptance boundary
+- This entry supersedes the pending-CI statement from the previous continuation check; it does not change the canonical Wave 1 order or the P2 acceptance disposition.
+- W1-P1 bounded scope remains merged and must not be repeated. W1-P2 bounded legacy implementation and implementation-side diff review remain completed as recorded in §§5.97–5.105. No repeat implementation, regression suite, or broad audit was performed here.
+- CI #1411 validates the configured workflow on the exact current P2 head. It does not provide the dedicated criterion-level evidence bundle or independent reviewer disposition for NEXORA-AT-084–095. AC-CR-ACL-001–012 and AT-084–095 are not promoted to PASS.
+- PR #36 has no submitted independent review at this check and remains Draft. No merge was performed.
+- Remaining P2 blockers are unchanged: quote creator/current-assignee/reassignment and release-reason workflow; seller allowlist; field-minimized counterparty domain; revision-bound artifacts; atomic offboarding portfolio reassignment; NS-473 impersonation safe exit/return-grant/re-auth/expiry/replay decision; complete route/field matrix, dedicated evidence, and independent review.
+- The Master Specification records owner approval of normative baseline SHA-1 `75e2847947d9ec588c7e03269d10161bef052024`, while G10 remains IN PROGRESS and §§162, 221 and 309 retain unresolved final-approval / implementation-authorization language. CI success does not resolve this owner-level contradiction or authorize the missing domain behavior.
+
+### Next permitted step
+Obtain and record the outstanding owner/domain decisions, reconcile the Master Specification G10 and implementation-authorization wording through the established owner process, and obtain independent review for the existing W1-P2 package. Then implement only newly authorized P2 scope and produce dedicated AT-084–095 evidence. Keep PR #36 and #37 Draft and unmerged; merge requires separate explicit owner approval.
 
 
 ## 5.104. W1-P3 — snapshot freshness and mutation/refresh separation — 2026-12-08

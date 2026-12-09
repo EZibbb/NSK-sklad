@@ -559,7 +559,7 @@ export default function App() {
           </div>
 
           {/* Zone 2: Concise single-line warehouse navigation links */}
-          <nav
+          {role !== 'manager' && <nav
             className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
             aria-label="Быстрый выбор склада"
           >
@@ -583,7 +583,7 @@ export default function App() {
                 {wh.label}
               </button>
             ))}
-          </nav>
+          </nav>}
 
           {/* Zone 3: Single primary action button */}
           <div className="flex items-center gap-3 shrink-0">
@@ -696,7 +696,8 @@ export default function App() {
                   }
                   onOpenEditProduct={(product) => setEditProductModal({ product })}
                   onOpenCreateProduct={() => setEditProductModal({ product: null })}
-                  showCommercialFields={role !== 'storekeeper'}
+                  showCommercialFields={role === 'admin'}
+                  showStockFields={role !== 'manager'}
                 />
               )}
 
@@ -767,7 +768,7 @@ export default function App() {
                       showToast(err instanceof Error ? err.message : 'Не удалось отгрузить резерв');
                     }
                   }}
-                  showCommercialFields={role !== 'storekeeper'}
+                  showCommercialFields={role === 'admin'}
                 />
               )}
 

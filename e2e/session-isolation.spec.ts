@@ -13,7 +13,7 @@ const rolePermissions = {
     canImportCsv: true, canExportCsv: true, canManageWarehouses: true, canManageTeam: true,
   },
   manager: {
-    canViewCatalog: true, canReserve: true, canFulfillReserve: false, canTransfer: false,
+    canViewCatalog: true, canReserve: false, canFulfillReserve: false, canTransfer: false,
     canAdjustStock: false, canEditPrices: false, canEditProducts: false, canManageFx: false,
     canImportCsv: false, canExportCsv: false, canManageWarehouses: false, canManageTeam: false,
   },
@@ -453,8 +453,13 @@ test.describe('W1-F-CLIENT-01 — session generation isolation', () => {
     await expect(page.getByText('B private inventory', { exact: true })).toBeVisible();
     await expect(page.getByText(/инициатор:/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Настройки управления' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'USD ($)' })).toHaveClass(/text-white/);
-    await expect(page.getByRole('button', { name: 'RUB (₽)' })).not.toHaveClass(/text-white/);
+    await expect(page.getByRole('button', { name: 'USD ($)' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'RUB (₽)' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Выгрузить CSV' })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: /Стоп/ })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: 'Склад' })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: 'Транзит' })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: 'Резерв' })).toHaveCount(0);
 
     mocks.releaseExport();
     await mocks.exportFinished;

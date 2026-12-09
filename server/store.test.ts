@@ -156,6 +156,213 @@ console.log('Тесты склада (SQLite):');
   cleanup();
 }
 
+
+/* W1-P2 current-source ACL regression: stable creator scope and fail-closed quote-linked commands. */
+{
+  const { store, cleanup, dbPath } = makeStore();
+  try {
+    const p = seedProduct(store, 'ACL-OWNER-001', { msk: 10, spb: 5, rov: 0 });
+    const managerB = store.addTeamMember({
+      name: 'Manager B', login: 'acl_manager_b', role: 'manager', title: 'Менеджер',
+      password: 'ACL-Manager-B-2026!', actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const reserveA = store.createReserve({
+      productId: p.id, warehouseId: 'msk', quantity: 2, clientName: 'A', priceTier: 'wholesale',
+      comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const db = new Database(dbPath);
+    const reserveAEvent = db.prepare(
+      "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
+    ).get('tenant-legacy-default', p.id) as { id: number };
+    db.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+      .run('usr-manager-1', 'Менеджер 1', 'manager', reserveA.id);
+    db.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
+      .run('usr-manager-1', 'Менеджер 1', 'manager', reserveAEvent.id);
+
+    const reserveB = store.createReserve({
+      productId: p.id, warehouseId: 'spb', quantity: 3, clientName: 'B', priceTier: 'wholesale',
+      comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const reserveBEvent = db.prepare(
+      "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
+    ).get('tenant-legacy-default', p.id) as { id: number };
+    db.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+      .run(managerB.id, managerB.name, 'manager', reserveB.id);
+    db.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ? WHERE id = ?')
+      .run(managerB.id, managerB.name, 'manager', reserveBEvent.id);
+    db.close();
+
+    const beforeDenied = store.getSnapshot();
+    assert.throws(
+      () => store.createReserve({
+        productId: p.id, warehouseId: 'msk', quantity: 1, clientName: 'Standalone', priceTier: 'wholesale',
+        comment: '', actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
+        actorName: 'Менеджер 1', actorRole: 'manager',
+      }),
+      (error) => error instanceof HttpError && error.status === 403,
+    );
+    assert.throws(
+      () => store.releaseReserve({
+        reservationId: reserveB.id, actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
+        actorName: 'Менеджер 1', actorRole: 'manager',
+      }),
+      (error) => error instanceof HttpError && error.status === 403,
+    );
+    assert.throws(
+      () => store.releaseReserve({
+        reservationId: reserveA.id, actorId: 'usr-manager-1', membershipId: 'usr-manager-1',
+        actorName: 'Менеджер 1', actorRole: 'manager',
+      }),
+      (error) => error instanceof HttpError && error.status === 403,
+    );
+    const afterDenied = store.getSnapshot();
+    test('Manager cannot create or release standalone reservations without quote-linked workflow; denials have no side effects', () => {
+      assert.equal(afterDenied.ledgerCount, beforeDenied.ledgerCount);
+      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.spb.reserve, 3);
+      assert.equal(afterDenied.reservations.find((item) => item.id === reserveB.id)!.status, 'active');
+      assert.equal(afterDenied.reservations.find((item) => item.id === reserveA.id)!.status, 'active');
+    });
+    test('Manager snapshot contains only legacy reservations attributed to that stable membership', () => {
+      const managerASnapshot = store.getSnapshot(false, 'usr-manager-1', 'manager');
+      const managerBSnapshot = store.getSnapshot(false, managerB.id, 'manager');
+      assert.deepEqual(managerASnapshot.reservations.map((item) => item.id), [reserveA.id]);
+      assert.deepEqual(managerBSnapshot.reservations.map((item) => item.id), [reserveB.id]);
+      assert.ok(managerASnapshot.products.every((item) =>
+        item.pricesUsd.stop === null && item.pricesUsd.partner === null &&
+        item.pricesUsd.wholesale === null && Object.keys(item.warehouses).length === 0 &&
+        item.minStock === 0));
+      assert.equal(managerASnapshot.fx.source, 'restricted');
+      assert.equal(managerASnapshot.fx.usdToRub, 0);
+      assert.deepEqual(managerASnapshot.warehouses.map((warehouse) => warehouse.id), ['msk']);
+      const managerProducts = store.queryProductsPaginated({ search: p.sku }, 'manager');
+      assert.ok(managerProducts.items.every((item) =>
+        item.pricesUsd.stop === null && Object.keys(item.warehouses).length === 0 && item.minStock === 0));
+    });
+    test('Manager ledger query is constrained by server-derived actor membership and redacts sensitive details', () => {
+      const db = new Database(dbPath);
+      db.prepare('UPDATE ledger SET details = ?, impersonated_by = ? WHERE tenant_id = ? AND actor_id = ?')
+        .run('PRIVATE-LEDGER-DETAIL-MARKER', 'PRIVATE-IMPERSONATOR-MARKER', 'tenant-legacy-default', 'usr-manager-1');
+      db.close();
+
+      const hiddenDetailSearch = store.queryLedgerPaginated({
+        search: 'PRIVATE-LEDGER-DETAIL-MARKER',
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+      });
+      const hiddenImpersonationSearch = store.queryLedgerPaginated({
+        search: 'PRIVATE-IMPERSONATOR-MARKER',
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+      });
+      const visibleSkuSearch = store.queryLedgerPaginated({
+        search: p.sku,
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+      });
+      assert.equal(hiddenDetailSearch.total, 0, 'redacted details cannot be inferred through search');
+      assert.equal(hiddenImpersonationSearch.total, 0, 'redacted impersonation metadata cannot be inferred through search');
+      assert.equal(visibleSkuSearch.total, 1, 'Manager search remains available on the visible SKU field');
+
+      const own = store.queryLedgerPaginated({
+        visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
+        includeImpersonatedBy: false,
+      });
+      assert.equal(own.items.length, 1);
+      assert.ok(own.items.every((entry) => entry.actorId === 'usr-manager-1'));
+      assert.equal(own.items[0].details, 'Ваше действие в доступном контуре');
+      assert.equal(own.items[0].changes, undefined);
+      assert.equal(own.items[0].impersonatedBy, undefined);
+      assert.ok(!own.items.some((entry) => entry.actorId === managerB.id));
+    });
+  } finally {
+    store.close();
+    cleanup();
+  }
+}
+
+{
+  const { store, cleanup } = makeStore();
+  try {
+    const p = seedProduct(store, 'ACL-WH-FULFILL-001', { msk: 8, spb: 5, rov: 5 });
+    store.grantWarehouseAccess({
+      membershipId: 'usr-storekeeper', warehouseId: 'msk', reason: 'W1-P2 assigned physical fulfilment test',
+      actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const assigned = store.createReserve({
+      productId: p.id, warehouseId: 'msk', quantity: 2, clientName: 'Assigned', priceTier: 'wholesale',
+      comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const unassigned = store.createReserve({
+      productId: p.id, warehouseId: 'rov', quantity: 2, clientName: 'Unassigned', priceTier: 'wholesale',
+      comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const beforeDenied = store.getSnapshot();
+    assert.throws(
+      () => store.fulfillReserve({
+        reservationId: unassigned.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+        actorName: 'Кладовщик', actorRole: 'storekeeper',
+      }),
+      (error) => error instanceof HttpError && error.status === 404,
+    );
+    const afterDenied = store.getSnapshot();
+    test('Warehousekeeper cannot fulfil reservation allocated to an unassigned warehouse', () => {
+      assert.equal(afterDenied.ledgerCount, beforeDenied.ledgerCount);
+      assert.equal(afterDenied.reservations.find((item) => item.id === unassigned.id)!.status, 'active');
+      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.rov.stock, 5);
+      assert.equal(afterDenied.products.find((item) => item.id === p.id)!.warehouses.rov.reserve, 2);
+    });
+    const fulfilled = store.fulfillReserve({
+      reservationId: assigned.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+      actorName: 'Кладовщик', actorRole: 'storekeeper',
+    });
+    test('Warehousekeeper can fulfil only the reservation in an assigned warehouse', () => {
+      assert.equal(fulfilled.status, 'fulfilled');
+      assert.equal(store.getSnapshot().products.find((item) => item.id === p.id)!.warehouses.msk.stock, 6);
+      assert.equal(store.getSnapshot().products.find((item) => item.id === p.id)!.warehouses.msk.reserve, 0);
+    });
+
+    store.grantWarehouseAccess({
+      membershipId: 'usr-storekeeper', warehouseId: 'spb', reason: 'W1-P2 assigned transfer endpoint',
+      actorId: 'usr-director', actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const transfer = store.createTransfer({
+      productId: p.id, fromWarehouse: 'msk', toWarehouse: 'spb', quantity: 1, comment: 'private transfer detail',
+      actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper', actorName: 'Кладовщик', actorRole: 'storekeeper',
+    });
+    store.receiveTransfer({
+      transferId: transfer.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+      actorName: 'Кладовщик', actorRole: 'storekeeper',
+    });
+    store.fulfillReserve({
+      reservationId: unassigned.id, actorId: 'usr-director', membershipId: 'usr-director',
+      actorName: 'Руководитель', actorRole: 'admin',
+    });
+    const warehousekeeperLedger = store.queryWarehousekeeperLedgerPaginated({ limit: 200 }, 'usr-storekeeper');
+    test('Warehousekeeper ledger includes only operational events touching assigned warehouses and redacts private fields', () => {
+      assert.equal(warehousekeeperLedger.total, 3);
+      assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'reserve_fulfill' && item.warehouseId === 'msk'));
+      assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'transfer_send' &&
+        item.warehouseId === 'msk' && item.targetWarehouseId === 'spb'));
+      assert.ok(warehousekeeperLedger.items.some((item) => item.action === 'transfer_receive' &&
+        item.warehouseId === 'msk' && item.targetWarehouseId === 'spb'));
+      assert.ok(warehousekeeperLedger.items.every((item) =>
+        item.details === 'Операция на назначенном складе' &&
+        !('actorId' in item) && !('changes' in item) && !('impersonatedBy' in item)));
+      assert.ok(!warehousekeeperLedger.items.some((item) =>
+        item.warehouseId === 'rov' || item.targetWarehouseId === 'rov'));
+    });
+    test('Warehousekeeper cannot query an unassigned warehouse or commercial/admin ledger action', () => {
+      assert.throws(() => store.queryWarehousekeeperLedgerPaginated({ warehouseId: 'rov' }, 'usr-storekeeper'),
+        (error) => error instanceof HttpError && error.status === 403);
+      assert.equal(store.queryWarehousekeeperLedgerPaginated({ action: 'price_update' }, 'usr-storekeeper').total, 0);
+    });
+  } finally {
+    store.close();
+    cleanup();
+  }
+}
+
 // 4. Перемещения: транзит, приёмка, отмена, нумерация
 {
   const { store, cleanup } = makeStore();
@@ -1289,7 +1496,7 @@ console.log('Тесты склада (SQLite):');
 
 // 17. История изменений руководителя: детали Было -> Стало, просмотр профиля, фильтры и экспорт CSV
 {
-  const { store, cleanup } = makeStore();
+  const { store, cleanup, dbPath } = makeStore();
   const prod = store.createProduct({
     sku: 'AUD-DIFF-1',
     name: 'Трансивер для аудита',
@@ -1327,19 +1534,29 @@ console.log('Тесты склада (SQLite):');
     assert.equal(changes[2].after, '$25.00');
   });
 
-  // Создаём резерв от имени Менеджера 1 в режиме просмотра профиля Руководителем
-  store.createReserve({
+  // Legacy audit fixture: Director-created reserve event is attributed to the effective Manager actor.
+  const legacyReserve = store.createReserve({
     productId: prod.id,
     warehouseId: 'msk',
     quantity: 2,
     clientName: '=HYPERLINK("http://evil")',
     priceTier: 'wholesale',
     comment: '+тест-формула',
-    actorId: 'usr-manager-1',
-    actorName: 'Менеджер 1',
-    actorRole: 'manager',
+    actorId: 'usr-director',
+    membershipId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
     impersonatedBy: 'usr-director',
   });
+  const auditDb = new Database(dbPath);
+  const legacyEvent = auditDb.prepare(
+    "SELECT id FROM ledger WHERE tenant_id = ? AND action = 'reserve_create' AND product_id = ? ORDER BY id DESC LIMIT 1",
+  ).get('tenant-legacy-default', prod.id) as { id: number };
+  auditDb.prepare('UPDATE ledger SET actor_id = ?, actor_name = ?, actor_role = ?, impersonated_by = ? WHERE id = ?')
+    .run('usr-manager-1', 'Менеджер 1', 'manager', 'Руководитель', legacyEvent.id);
+  auditDb.prepare('UPDATE reservations SET creator_membership_id = ?, created_by = ?, created_by_role = ? WHERE id = ?')
+    .run('usr-manager-1', 'Менеджер 1', 'manager', legacyReserve.id);
+  auditDb.close();
 
   test('impersonatedBy сохраняется как имя инициатора и скрывается при includeImpersonatedBy = false', () => {
     const adminView = store.queryLedgerPaginated({
@@ -1354,9 +1571,12 @@ console.log('Тесты склада (SQLite):');
     const managerView = store.queryLedgerPaginated({
       action: 'reserve_create',
       includeImpersonatedBy: false,
+      visibility: { actorMembershipId: 'usr-manager-1', redactSensitive: true },
     });
     assert.equal(managerView.total, 1);
     assert.equal(managerView.items[0].impersonatedBy, undefined);
+    assert.equal(managerView.items[0].details, 'Ваше действие в доступном контуре');
+    assert.equal(managerView.items[0].changes, undefined);
   });
 
   test('queryLedgerPaginated фильтрует по группам событий, сотруднику и диапазону дат', () => {
@@ -2554,6 +2774,7 @@ console.log('Тесты склада (SQLite):');
     try {
       test('migration 0011 creates tenant-bound warehouse grants and partial active uniqueness', () => {
         assert.ok(db.prepare("SELECT id FROM _migrations WHERE id = '0011_warehouse_grants'").get());
+        assert.ok(db.prepare("SELECT id FROM _migrations WHERE id = '0013_resource_creator_membership_attribution'").get());
         assert.deepEqual(db.pragma('foreign_key_check'), []);
         const fks = db.pragma('foreign_key_list(warehouse_grants)') as Array<{ table: string; from: string; to: string }>;
         assert.ok(fks.some((fk) => fk.table === 'memberships' && fk.from === 'membership_id'));
@@ -2647,14 +2868,21 @@ console.log('Тесты склада (SQLite):');
           actorName: 'Руководитель', actorRole: 'admin' });
         assert.equal(store.listWarehouseGrants('usr-storekeeper').filter((g) => g.revokedAt === null).length, 0);
       });
-      test('Warehousekeeper reserve create/release/fulfil are denied at store boundary', () => {
+      const reservationWithoutGrant = store.createReserve({
+        productId: product.id, warehouseId: 'msk', quantity: 1, clientName: 'Grant-required fulfilment',
+        priceTier: 'wholesale', comment: '', actorId: 'usr-director', membershipId: 'usr-director',
+        actorName: 'Руководитель', actorRole: 'admin',
+      });
+      test('Warehousekeeper cannot create or policy-release reservations; physical fulfilment requires an active warehouse grant', () => {
         assert.throws(() => store.createReserve({ productId: product.id, warehouseId: 'msk', quantity: 1,
           clientName: 'X', priceTier: 'wholesale', comment: '', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
           (error) => error instanceof HttpError && error.status === 403);
         assert.throws(() => store.releaseReserve({ reservationId: 'missing', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
           (error) => error instanceof HttpError && error.status === 403);
-        assert.throws(() => store.fulfillReserve({ reservationId: 'missing', actorName: 'Кладовщик', actorRole: 'storekeeper' }),
-          (error) => error instanceof HttpError && error.status === 403);
+        assert.throws(() => store.fulfillReserve({
+          reservationId: reservationWithoutGrant.id, actorId: 'usr-storekeeper', membershipId: 'usr-storekeeper',
+          actorName: 'Кладовщик', actorRole: 'storekeeper',
+        }), (error) => error instanceof HttpError && error.status === 404);
       });
       test('grant and revoke events remain attributed in ledger', () => {
         const history = store.listWarehouseGrants('usr-storekeeper');
