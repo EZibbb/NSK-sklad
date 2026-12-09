@@ -3,6 +3,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AUDIT_GENESIS_HASH,
+  computeAuditEntryHash,
+  computeAuditEventsDigest,
+  verifyAuditChain,
+  type AuditChainEvent,
+  type AuditChainVerificationResult,
+  type AuditExportBundle,
+} from './auditIntegrity.ts';
+import {
   LEDGER_ACTION_GROUPS,
   ROLE_DEFINITIONS,
   type AuditFieldDiff,
@@ -578,6 +587,9 @@ export class WarehouseStore {
     const impersonatedLabel = this.resolveImpersonatedByLabel(entry.impersonatedBy);
     const changesJson =
       entry.changes && entry.changes.length > 0 ? JSON.stringify(entry.changes) : null;
+    const entryUid = uid('ldg');
+    const ts = new Date().toISOString();
+    const details = entry.details ?? '';
 
     this.db
       .prepare(`
@@ -587,8 +599,8 @@ export class WarehouseStore {
       `)
       .run(
         this.tenantId,
-        uid('ldg'),
-        new Date().toISOString(),
+        entryUid,
+        ts,
         entry.action,
         entry.actorId ?? null,
         entry.actorName,
@@ -599,9 +611,147 @@ export class WarehouseStore {
         entry.productId,
         entry.sku,
         entry.quantityDelta,
-        entry.details,
+        details,
         changesJson,
       );
+
+    const lastAudit = this.db
+      .prepare('SELECT chain_seq, entry_hash FROM audit_events WHERE tenant_id = ? ORDER BY chain_seq DESC LIMIT 1')
+      .get(this.tenantId) as { chain_seq: number; entry_hash: string } | undefined;
+    const chainSeq = (lastAudit?.chain_seq ?? 0) + 1;
+    const prevHash = lastAudit?.entry_hash ?? AUDIT_GENESIS_HASH;
+    const auditUid = `aud-${entryUid}`;
+    const entryHash = computeAuditEntryHash({
+      tenantId: this.tenantId,
+      chainSeq,
+      entryUid: auditUid,
+      ledgerEntryUid: entryUid,
+      ts,
+      action: entry.action,
+      actorId: entry.actorId ?? null,
+      actorName: entry.actorName,
+      actorRole: entry.actorRole,
+      impersonatedBy: impersonatedLabel,
+      warehouseId: entry.warehouseId ?? null,
+      targetWarehouseId: entry.targetWarehouseId ?? null,
+      productId: entry.productId ?? null,
+      sku: entry.sku ?? null,
+      quantityDelta: entry.quantityDelta ?? null,
+      details,
+      detailsJson: changesJson,
+      prevHash,
+    });
+
+    this.db
+      .prepare(`
+        INSERT INTO audit_events (
+          tenant_id, chain_seq, entry_uid, ledger_entry_uid, ts, action,
+          actor_id, actor_name, actor_role, impersonated_by, warehouse_id,
+          target_warehouse_id, product_id, sku, quantity_delta, details,
+          details_json, prev_hash, entry_hash
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        this.tenantId,
+        chainSeq,
+        auditUid,
+        entryUid,
+        ts,
+        entry.action,
+        entry.actorId ?? null,
+        entry.actorName,
+        entry.actorRole,
+        impersonatedLabel,
+        entry.warehouseId ?? null,
+        entry.targetWarehouseId ?? null,
+        entry.productId ?? null,
+        entry.sku ?? null,
+        entry.quantityDelta ?? null,
+        details,
+        changesJson,
+        prevHash,
+        entryHash,
+      );
+  }
+
+  private listTenantAuditChainEvents(): AuditChainEvent[] {
+    const rows = this.db
+      .prepare(`
+        SELECT tenant_id, chain_seq, entry_uid, ledger_entry_uid, ts, action,
+               actor_id, actor_name, actor_role, impersonated_by, warehouse_id,
+               target_warehouse_id, product_id, sku, quantity_delta, details,
+               details_json, prev_hash, entry_hash
+        FROM audit_events
+        WHERE tenant_id = ?
+        ORDER BY chain_seq ASC, id ASC
+      `)
+      .all(this.tenantId) as Array<{
+        tenant_id: string;
+        chain_seq: number;
+        entry_uid: string;
+        ledger_entry_uid: string | null;
+        ts: string;
+        action: string;
+        actor_id: string | null;
+        actor_name: string;
+        actor_role: string;
+        impersonated_by: string | null;
+        warehouse_id: string | null;
+        target_warehouse_id: string | null;
+        product_id: string | null;
+        sku: string | null;
+        quantity_delta: number | null;
+        details: string;
+        details_json: string | null;
+        prev_hash: string;
+        entry_hash: string;
+      }>;
+
+    return rows.map((row) => ({
+      tenantId: row.tenant_id,
+      chainSeq: row.chain_seq,
+      entryUid: row.entry_uid,
+      ledgerEntryUid: row.ledger_entry_uid,
+      ts: row.ts,
+      action: row.action,
+      actorId: row.actor_id,
+      actorName: row.actor_name,
+      actorRole: row.actor_role,
+      impersonatedBy: row.impersonated_by,
+      warehouseId: row.warehouse_id,
+      targetWarehouseId: row.target_warehouse_id,
+      productId: row.product_id,
+      sku: row.sku,
+      quantityDelta: row.quantity_delta,
+      details: row.details,
+      detailsJson: row.details_json,
+      prevHash: row.prev_hash,
+      entryHash: row.entry_hash,
+    }));
+  }
+
+  verifyAuditIntegrity(): AuditChainVerificationResult {
+    const events = this.listTenantAuditChainEvents();
+    return verifyAuditChain(events, this.tenantId);
+  }
+
+  exportAuditBundle(): AuditExportBundle {
+    const events = this.listTenantAuditChainEvents();
+    const headHash = events.length > 0 ? events[events.length - 1].entryHash : AUDIT_GENESIS_HASH;
+    return {
+      exportId: uid('audexp'),
+      tenantId: this.tenantId,
+      exportedAt: new Date().toISOString(),
+      status: 'COMPLETE',
+      count: events.length,
+      expectedTotalCount: events.length,
+      firstSeq: events[0]?.chainSeq ?? null,
+      lastSeq: events.length > 0 ? events[events.length - 1].chainSeq : null,
+      headHash,
+      contentSha256: computeAuditEventsDigest(events),
+      events,
+    };
   }
 
   private rowToWarehouse(r: WarehouseRow): WarehouseInfo {

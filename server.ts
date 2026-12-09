@@ -1117,6 +1117,29 @@ async function startServer(): Promise<void> {
     },
   );
 
+  // W1-P5 (AT-142 / AT-144): Director-only append-only audit chain verification and verifiable export bundle.
+  app.get(
+    '/api/audit/verify',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      res.json(warehouseStore.verifyAuditIntegrity());
+    },
+  );
+
+  app.get(
+    '/api/audit/export',
+    requireAuth,
+    requirePermission('canManageTeam'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      const bundle = warehouseStore.exportAuditBundle();
+      res.setHeader('X-Audit-Export-Id', bundle.exportId);
+      res.setHeader('X-Audit-Export-Status', bundle.status);
+      res.setHeader('X-Audit-Export-Sha256', bundle.contentSha256);
+      res.json(bundle);
+    },
+  );
+
   // Director-only warehouse assignment lifecycle.
   app.get('/api/warehouse-grants', requireAuth, requirePermission('canManageWarehouseGrants'), (req: AuthenticatedRequest, res: Response) => {
     const membershipId = String(req.query.membershipId ?? '').trim();
