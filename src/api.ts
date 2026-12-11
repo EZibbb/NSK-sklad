@@ -16,7 +16,9 @@ import {
   type PaginatedResult,
   type PriceTierKey,
   type Product,
+  type ProductLifecycleFilter,
   type ProductPricesUsd,
+  type ProductSaleState,
   type Reservation,
   type RoleId,
   type TeamMember,
@@ -544,6 +546,8 @@ export const api = {
     search?: string;
     category?: string;
     deficitOnly?: boolean;
+    status?: ProductLifecycleFilter;
+    saleState?: ProductSaleState | 'all';
   }): Promise<PaginatedResult<Product>> {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
@@ -551,7 +555,13 @@ export const api = {
     if (params.search?.trim()) qs.set('search', params.search.trim());
     if (params.category && params.category !== 'all') qs.set('category', params.category);
     if (params.deficitOnly) qs.set('deficitOnly', '1');
+    if (params.status && params.status !== 'active') qs.set('status', params.status);
+    if (params.saleState && params.saleState !== 'all') qs.set('saleState', params.saleState);
     return apiRequest<PaginatedResult<Product>>(`/api/products?${qs.toString()}`);
+  },
+
+  getProductById(productId: string): Promise<Product | WarehousekeeperProduct> {
+    return apiRequest<Product | WarehousekeeperProduct>(`/api/products/${encodeURIComponent(productId)}`);
   },
 
   getWarehousekeeperProductsPage(params: {
@@ -695,6 +705,7 @@ export const api = {
     subgroup?: string;
     subcategory: string;
     minStock?: number;
+    saleState?: ProductSaleState;
     pricesUsd: ProductPricesUsd;
     initialStock: Record<WarehouseId, number>;
   }): Promise<Product> {
@@ -713,6 +724,8 @@ export const api = {
       subgroup?: string;
       subcategory?: string;
       minStock?: number;
+      saleState?: ProductSaleState;
+      expectedVersion?: number;
       pricesUsd?: ProductPricesUsd;
     },
   ): Promise<Product> {
@@ -722,9 +735,33 @@ export const api = {
     });
   },
 
-  deleteProduct(productId: string): Promise<{ ok: boolean }> {
-    return apiRequest<{ ok: boolean }>(`/api/products/${encodeURIComponent(productId)}`, {
+  archiveProduct(
+    productId: string,
+    payload?: { reason?: string; expectedVersion?: number },
+  ): Promise<Product> {
+    return apiRequest<Product>(`/api/products/${encodeURIComponent(productId)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  restoreProduct(
+    productId: string,
+    payload?: { reason?: string; expectedVersion?: number },
+  ): Promise<Product> {
+    return apiRequest<Product>(`/api/products/${encodeURIComponent(productId)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  deleteProduct(
+    productId: string,
+    payload?: { reason?: string; expectedVersion?: number },
+  ): Promise<{ ok: boolean; product?: Product }> {
+    return apiRequest<{ ok: boolean; product?: Product }>(`/api/products/${encodeURIComponent(productId)}`, {
       method: 'DELETE',
+      body: payload ? JSON.stringify(payload) : undefined,
     });
   },
 

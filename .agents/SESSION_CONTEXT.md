@@ -8,16 +8,16 @@
 
 | Параметр | Значение |
 |---|---|
-| Этап | **Реализация, Wave 2** — кодовая часть **Wave 1** (`W1-P1..P5`, PR #35–#44, решения `D003–D006`) полностью закрыта в `main` |
-| Активный пакет | **Wave 2 — `W2-P1` Product Identity, Tenant-Scoped SKU Uniqueness & Archive/Restore** (`AC-CR-PRD-001–003`) |
-| Последний закрытый пакет | PR #44 (финал Wave 1: `D004` payload/rate limits `AT-118` + `D006` HMAC signing & 5-yr retention/legal hold `AT-142/143`, `0cc9348`) смержен в `main` с зелёным CI |
+| Этап | **Реализация, Wave 2** — `W2-P1` реализован и проверен (`work/w2-p1-product-identity-lifecycle`) |
+| Активный пакет | **Wave 2 — `W2-P2` Controlled Taxonomy & Preserve/Clear Edit Semantics** (`AC-CR-PRD-012`) |
+| Последний закрытый пакет | `W2-P1` (миграция `0016`, `D007`, `AT-040..042`, `server/productLifecycle.test.ts`, локальные `lint` + `test` + `build` + `prod-smoke` зелёные) |
 | Рабочее имя | **NEXORA** (OpticStock / NSK-sklad) |
 | Что за продукт | Складской учёт оптических трансиверов + коммерческие предложения (Москва / СПб / Ростов) |
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
-| Закрытые решения | D000 (шаблон), D001 (миграция), D002 (Antigravity), **D003 (`NS-473`)**, **D004 (`NS-210`)**, **D005 (`NS-218`)**, **D006 (`NS-025/048`)** |
-| Следующий шаг | Аудит и чеклист **`W2-P1`** (стабильная идентичность товара, уникальность SKU в tenant включая архивные, archive/restore и защита исторических ссылок) |
-| Последняя сессия | Сессия 2 — среда, чистка 35 веток, 9 зелёных PR подряд (PR #36–#44), закрыта кодовая часть Wave 1 |
+| Закрытые решения | D000–D002, D003 (`NS-473`), D004 (`NS-210`), D005 (`NS-218`), D006 (`NS-025/048`), **D007 (`CR-PRD §13`)** |
+| Следующий шаг | Дождаться зелёного CI / мержа PR `W2-P1`, затем аудит и чеклист **`W2-P2`** (контролируемая таксономия `category → subcategory → subgroup`, parent-child валидация, preserve/clear) |
+| Последняя сессия | Сессия 3 — реализация `W2-P1` (`D007`, миграция `0016`, `AT-040..042`) |
 
 > Полная хронология прежних шагов (`§5.1–§5.104+`): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
 
@@ -25,19 +25,17 @@
 
 ## @last
 Дата: 2026-12-11
-Сессия: 2 — **закрытие всей кодовой части Wave 1 (9 зелёных PR подряд: PR #36–#44, `D003–D006`) и переход к Wave 2**.
+Сессия: 3 — **реализация пакета Wave 2 `W2-P1` (Product Identity, Tenant-Scoped SKU Uniqueness, `saleState` по `D007`, Archive/Restore & Hard-Delete Protection)**.
 
 Что сделано:
-  - Настроен GitHub SSH (`ssh.github.com:443`), `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild`, удалены 35 смерженных веток с `origin`.
-  - Смержены в `main` с зелёным CI **9 PR подряд** (PR #36–#44):
-    - `W1-P2`: PR #36 (bounded ACL slice, миграция `0013`), `D003` (`NS-473` re-auth);
-    - `W1-P3`: PR #37 (`AT-124` + freshness), PR #38 (`AT-125/126` unknown outcome + 409 conflict), PR #39 (`AT-131` `ScreenStatePanel`), PR #43 (`AT-146` bounded `/api/bootstrap`, пагинация transfers/reserves + фикс `M-004`);
-    - `W1-P4`: PR #40 (HTTP headers/CSP/no-store, `AT-132/133/136`), PR #41 (`AT-138` URL safety + `AT-140` CI `npm audit`), PR #44 (`D004` JSON `2mb`/CSV `10mb`, `413 PAYLOAD_TOO_LARGE`, `120 req/min` session limiter);
-    - `W1-P5`: PR #42 (append-only `audit_events` hash-chain, миграция `0014`, верификатор & экспорт `AT-142/144`), PR #44 (`D006` `AUDIT_HMAC_SECRET`, миграция `0015` retention 5 лет + legal hold `AT-143`).
-  - Утверждены и записаны `D003–D006` (и отложенный `D-005` по PostgreSQL) в `.agents/research/decisions.md`. На `origin` только чистый `main`.
+  - Утверждено и записано решение **`D007`** (`.agents/research/decisions.md`): `isArchived` + отдельный `saleState: 'sellable' | 'not_for_sale'` + жёсткий запрет архивирования (`409`) при любых ненулевых `stock`/`transit`/`reserve`, активных резервах, перемещениях `in_transit` или открытых `inbound_transit_review_items`.
+  - Добавлена миграция **`0016_product_identity_and_lifecycle`** (`server/db.ts`): fail-closed preflight на дубликаты `sku_normalized`, `UNIQUE INDEX uq_products_tenant_sku_norm` (active + archived), `sale_state`, метаданные архивации/восстановления, триггеры запрета hard delete и мутации `id`/`tenant_id`.
+  - Переведена генерация `product.id` на opaque `prd-${randomUUID()}` (`server/store.ts`, `server/csvParser.ts`); добавлены `getProductById`, `archiveProduct`, `restoreProduct`, фильтрация `status=active|archived|all` и `saleState`, блокировка новых резервов для `not_for_sale`.
+  - Добавлены роуты `GET /api/products/:id`, `POST /api/products/:id/archive`, `POST /api/products/:id/restore`, UI-управление архивом и `saleState` в `AdminControlView` и метка `product_restore` в `AuditView`.
+  - Добавлен набор тестов `server/productLifecycle.test.ts` (`AT-040`, `AT-041`, `AT-042`, `D007`) и обновлены 2 legacy-теста в `server/store.test.ts`; локально пройдены `npm run lint`, `npm test` (все 10 наборов, включая 141 store + productLifecycle + integration + migrations), `npm run build` и `npm run test:production-start`.
 
 Открытые / следующие шаги:
-  - Старт **Wave 2** (`AC-CR-PRD-001–012`, `AC-CR-CSV-001–010`): первый пакет **`W2-P1`** — стабильная идентичность товара, tenant-scoped уникальность SKU (активные + архивные), archive/restore и защита исторических ссылок.
+  - Смержить PR **`W2-P1`** после зелёного CI и перейти к **`W2-P2`** (контролируемая таксономия `category → subcategory → subgroup`, parent-child валидация, семантика preserve/clear).
 
 ---
 
@@ -70,8 +68,14 @@
 - [2026-12-09 13:04] Владелец утвердил 4 ключевых решения Wave 1: `NS-473` (re-auth), `NS-210` (JSON 2MB / CSV 10MB / 120 rpm), `NS-218` (VPS + Nginx/Caddy + Let's Encrypt), `NS-025/048` (5 лет + legal hold + HMAC-SHA256). → `D003–D006` в `.agents/research/decisions.md`.
 - [2026-12-11 09:20] PR #44 (финал Wave 1 по `D004` + `D006`: payload `2mb`/`10mb`, `413`, `120 rpm`, HMAC-SHA256, миграция `0015` 5-yr retention + legal hold `AT-143`, `D-005` PostgreSQL) прошёл CI за 1m41s и squash-merged в `main` (`0cc9348`). Кодовая часть Wave 1 полностью закрыта; переход к Wave 2.
 
+### Сессия 3 — 2026-12-11 · Wave 2 (`W2-P1`)
+
+- [2026-12-11 10:50] Владелец утвердил `D007` (CR-PRD §13: `isArchived` + отдельный `saleState: 'sellable' | 'not_for_sale'` + жёсткий запрет архивирования при ненулевых buckets / открытых документах) и чеклист `W2-P1` → `.agents/research/decisions.md` (`D007`), ветка `work/w2-p1-product-identity-lifecycle`.
+- [2026-12-11 11:05] Реализован пакет `W2-P1` (миграция `0016`, `sku_normalized`, opaque UUID IDs, `saleState`, `archiveProduct`/`restoreProduct`, `BEFORE DELETE` триггер, HTTP API + Admin UI + `server/productLifecycle.test.ts`); `lint`, все тесты, `build` и `test:production-start` зелёные → `.agents/tasks/done.md`.
+
 ---
 
 ## АРХИВ ПРЕДЫДУЩИХ @last
 
-> При начале новой сессии — переименовать `## @last` в `## @prev_last_YYYY-MM-DD` и записать новый `## @last` сверху.
+### @prev_last_2026-12-11_session2
+Сессия 2 — закрытие всей кодовой части Wave 1 (9 зелёных PR подряд: PR #36–#44, `D003–D006`) и переход к Wave 2 (`c7dafce`).

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { SqliteDb } from './db.ts';
+import { normalizeSku, type SqliteDb } from './db.ts';
 import type {
   FxRateInfo,
   LedgerEntry,
@@ -92,12 +92,12 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
     }
 
     const insertProduct = db.prepare(`
-      INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+      INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
         price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
         min_stock, is_archived, version, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
       ON CONFLICT(id) DO UPDATE SET
-        sku = excluded.sku, name = excluded.name, category = excluded.category,
+        sku = excluded.sku, sku_normalized = excluded.sku_normalized, name = excluded.name, category = excluded.category,
         subgroup = excluded.subgroup, subcategory = excluded.subcategory,
         price_stop_usd = excluded.price_stop_usd, price_partner_usd = excluded.price_partner_usd,
         price_wholesale_usd = excluded.price_wholesale_usd, price_retail_usd = excluded.price_retail_usd,
@@ -111,7 +111,7 @@ export function importLegacyJsonIfPresent(db: SqliteDb, jsonPath: string, tenant
 
     for (const p of legacy.products ?? []) {
       insertProduct.run(
-        p.id, tenantId, p.sku, p.name, p.category ?? '', p.subgroup ?? '', p.subcategory ?? '',
+        p.id, tenantId, p.sku, normalizeSku(p.sku), p.name, p.category ?? '', p.subgroup ?? '', p.subcategory ?? '',
         p.pricesUsd?.stop ?? null, p.pricesUsd?.partner ?? null, p.pricesUsd?.wholesale ?? null,
         p.pricesUsd?.retail ?? null, p.pricesUsd?.site ?? null, Math.max(0, Math.round(p.minStock ?? 0)),
         p.updatedAt ?? new Date().toISOString(),

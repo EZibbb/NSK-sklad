@@ -155,6 +155,10 @@ export interface ProductPricesUsd {
   site: number | null;
 }
 
+export type ProductSaleState = 'sellable' | 'not_for_sale';
+
+export type ProductLifecycleFilter = 'active' | 'archived' | 'all';
+
 export interface Product {
   id: string;
   sku: string;
@@ -166,6 +170,14 @@ export interface Product {
   pricesUsd: ProductPricesUsd;
   warehouses: Record<WarehouseId, WarehouseStockBucket>;
   updatedAt: string;
+  version?: number;
+  isArchived?: boolean;
+  saleState?: ProductSaleState;
+  archivedAt?: string | null;
+  archivedByMembershipId?: string | null;
+  archiveReason?: string | null;
+  restoredAt?: string | null;
+  restoredByMembershipId?: string | null;
 }
 
 export interface TeamMember {
@@ -237,6 +249,7 @@ export type LedgerActionType =
   | 'bulk_price_update'
   | 'product_create'
   | 'product_archive'
+  | 'product_restore'
   | 'csv_import'
   | 'warehouse_create'
   | 'warehouse_update'
@@ -258,6 +271,7 @@ export const LEDGER_ACTION_GROUPS: Record<
     'bulk_price_update',
     'product_create',
     'product_archive',
+    'product_restore',
     'csv_import',
     'fx_update',
   ],
@@ -404,6 +418,8 @@ export interface WarehousekeeperProduct {
   minStock: number;
   warehouses: Partial<Record<WarehouseId, WarehouseStockBucket>>;
   updatedAt: string;
+  isArchived?: boolean;
+  saleState?: ProductSaleState;
 }
 
 export interface WarehousekeeperWarehouse {

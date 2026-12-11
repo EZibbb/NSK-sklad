@@ -28,7 +28,7 @@
   - [x] W1-P4 Security / Session / Network — headers/CSP/no-store `AT-132/133/136` (PR #40), URL safety + CI `npm audit` `AT-138/140` (PR #41), `D004` payload `2mb`/`10mb` + `413` + `120 rpm` (PR #44); prod Nginx/TLS acceptance → Wave 8 (`D005`)
   - [x] W1-P5 Audit Integrity / Retention / Export — append-only `audit_events` hash-chain + миграция `0014` (`AT-142/144`, PR #42), `D006` `AUDIT_HMAC_SECRET` + миграция `0015` 5-yr retention & legal hold (`AT-143`, PR #44)
 - [/] **Wave 2 — product identity, taxonomy, catalogue, safe CSV** (`AC-CR-PRD-001–012`, `AC-CR-CSV-001–010`)
-  - [ ] `W2-P1` — стабильная идентичность товара, tenant-scoped уникальность SKU (активные + архивные), archive/restore и защита исторических ссылок
+  - [x] `W2-P1` — стабильная идентичность товара, tenant-scoped уникальность SKU (активные + архивные), `saleState` (`D007`), archive/restore и защита исторических ссылок (ветка `work/w2-p1-product-identity-lifecycle`, перенесено в `done.md`)
   - [ ] `W2-P2` — контролируемая таксономия (category → subcategory → subgroup), валидация parent-child, семантика preserve/clear
   - [ ] `W2-P3` — история версий товара и immutable snapshots + детерминированный каталог
   - [ ] `W2-P4` — безопасный CSV (единый версионированный шаблон, preview/validate/confirm token + digest, запрет обычного `replace_all`, защита от формул)
@@ -48,3 +48,4 @@
 | M-001 | `package.json` name = `react-example` → переименовать (при касании) |
 | M-002 | Корневой `README.md` проекта (как запустить, куда смотреть) |
 | M-003 | Master Spec и 15 спецификаций в статусе DRAFT — утвердить у владельца |
+| M-005 | `CatalogView.tsx`: добавить бейдж «Не продаётся» и блокировку кнопки «В резерв» в основном каталоге для `saleState === 'not_for_sale'` (серверная блокировка 409 уже работает) |
