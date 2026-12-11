@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   CsvDistributionStrategy,
   Product,
@@ -458,7 +459,7 @@ export function inspectAndParseCatalogCsv(
     );
 
     const safeSku = sku || `ITEM-${idx + 1}`;
-    const id = `prd-${idx + 1}-${safeSku.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}`;
+    const id = `prd-${randomUUID()}`;
 
     const warehouseBuckets: Product['warehouses'] = {};
     for (const whId of warehouseIds) {

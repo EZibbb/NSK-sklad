@@ -24,6 +24,14 @@ export function resolveDbPath(explicitPath?: string): string {
   return path.join(DEFAULT_DATA_DIR, 'warehouse.sqlite');
 }
 
+/**
+ * Canonical SKU normalization for tenant-scoped uniqueness across active and archived products:
+ * trim edges, collapse internal whitespace runs, and case-fold (ASCII + Unicode/Cyrillic).
+ */
+export function normalizeSku(sku: string): string {
+  return sku.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 interface Migration {
   id: string;
   sql?: string;
@@ -1247,6 +1255,147 @@ const MIGRATIONS: Migration[] = [
       const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
       if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
         throw new Error('0015 audit_retention_and_legal_hold integrity_check failed');
+      }
+    },
+  },
+  {
+    id: '0016_product_identity_and_lifecycle',
+    run: (db: SqliteDb) => {
+      const existingProducts = db
+        .prepare('SELECT id, tenant_id, sku, is_archived, updated_at FROM products ORDER BY rowid')
+        .all() as Array<{
+          id: string;
+          tenant_id: string;
+          sku: string;
+          is_archived: number;
+          updated_at: string;
+        }>;
+
+      const seenByTenantSku = new Map<string, string[]>();
+      for (const row of existingProducts) {
+        const norm = normalizeSku(row.sku ?? '');
+        if (!norm) {
+          throw new Error(
+            `0016 preflight failed: product ${row.id} in tenant ${row.tenant_id} has a blank SKU`,
+          );
+        }
+        const key = `${row.tenant_id}\0${norm}`;
+        const ids = seenByTenantSku.get(key) ?? [];
+        ids.push(row.id);
+        seenByTenantSku.set(key, ids);
+      }
+
+      const duplicateGroups = [...seenByTenantSku.entries()]
+        .filter(([, ids]) => ids.length > 1)
+        .map(([key, ids]) => {
+          const [tenantId, normSku] = key.split('\0');
+          return `${tenantId}:${normSku} (${ids.join(', ')})`;
+        });
+      if (duplicateGroups.length > 0) {
+        throw new Error(
+          `0016 preflight failed: duplicate normalized SKU(s) detected across active/archived products: ${duplicateGroups.join('; ')}`,
+        );
+      }
+
+      db.exec(`
+        ALTER TABLE products ADD COLUMN sku_normalized TEXT NOT NULL DEFAULT '';
+        ALTER TABLE products ADD COLUMN sale_state TEXT NOT NULL DEFAULT 'sellable'
+          CHECK (sale_state IN ('sellable', 'not_for_sale'));
+        ALTER TABLE products ADD COLUMN archived_at TEXT;
+        ALTER TABLE products ADD COLUMN archived_by_membership_id TEXT REFERENCES memberships(membership_id);
+        ALTER TABLE products ADD COLUMN archive_reason TEXT;
+        ALTER TABLE products ADD COLUMN restored_at TEXT;
+        ALTER TABLE products ADD COLUMN restored_by_membership_id TEXT REFERENCES memberships(membership_id);
+      `);
+
+      const backfillStmt = db.prepare(`
+        UPDATE products
+        SET sku_normalized = ?,
+            archived_at = CASE WHEN is_archived = 1 AND archived_at IS NULL THEN updated_at ELSE archived_at END
+        WHERE id = ?
+      `);
+      for (const row of existingProducts) {
+        backfillStmt.run(normalizeSku(row.sku), row.id);
+      }
+
+      db.exec(`
+        DROP INDEX IF EXISTS idx_products_tenant_sku;
+        CREATE UNIQUE INDEX uq_products_tenant_sku_norm
+          ON products(
+            tenant_id,
+            CASE WHEN length(trim(sku_normalized)) > 0 THEN sku_normalized ELSE lower(trim(sku)) END
+          );
+        CREATE INDEX idx_products_tenant_archived_sale
+          ON products(tenant_id, is_archived, sale_state, category);
+
+        CREATE TRIGGER products_prevent_hard_delete
+        BEFORE DELETE ON products
+        BEGIN
+          SELECT RAISE(ABORT, 'products cannot be hard-deleted; use archive lifecycle');
+        END;
+
+        CREATE TRIGGER products_prevent_identity_mutation
+        BEFORE UPDATE OF id, tenant_id ON products
+        WHEN NEW.id != OLD.id OR NEW.tenant_id != OLD.tenant_id
+        BEGIN
+          SELECT RAISE(ABORT, 'product identity (id, tenant_id) is immutable');
+        END;
+
+        CREATE TRIGGER products_require_nonempty_sku_insert
+        BEFORE INSERT ON products
+        WHEN length(trim(NEW.sku)) = 0
+        BEGIN
+          SELECT RAISE(ABORT, 'products.sku must not be empty');
+        END;
+
+        CREATE TRIGGER products_require_nonempty_sku_update
+        BEFORE UPDATE OF sku ON products
+        WHEN length(trim(NEW.sku)) = 0
+        BEGIN
+          SELECT RAISE(ABORT, 'products.sku must not be empty');
+        END;
+
+        CREATE TRIGGER products_lifecycle_actor_tenant_insert
+        BEFORE INSERT ON products
+        WHEN (
+          NEW.archived_by_membership_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM memberships m
+            WHERE m.membership_id = NEW.archived_by_membership_id AND m.tenant_id = NEW.tenant_id
+          )
+        ) OR (
+          NEW.restored_by_membership_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM memberships m
+            WHERE m.membership_id = NEW.restored_by_membership_id AND m.tenant_id = NEW.tenant_id
+          )
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'product lifecycle actor membership must belong to product tenant');
+        END;
+
+        CREATE TRIGGER products_lifecycle_actor_tenant_update
+        BEFORE UPDATE OF archived_by_membership_id, restored_by_membership_id, tenant_id ON products
+        WHEN (
+          NEW.archived_by_membership_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM memberships m
+            WHERE m.membership_id = NEW.archived_by_membership_id AND m.tenant_id = NEW.tenant_id
+          )
+        ) OR (
+          NEW.restored_by_membership_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM memberships m
+            WHERE m.membership_id = NEW.restored_by_membership_id AND m.tenant_id = NEW.tenant_id
+          )
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'product lifecycle actor membership must belong to product tenant');
+        END;
+      `);
+
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0016 product_identity_and_lifecycle foreign_key_check failed');
+      }
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0016 product_identity_and_lifecycle integrity_check failed');
       }
     },
   },

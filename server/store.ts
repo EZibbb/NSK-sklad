@@ -33,7 +33,9 @@ import {
   type PaginatedResult,
   type PriceTierKey,
   type Product,
+  type ProductLifecycleFilter,
   type ProductPricesUsd,
+  type ProductSaleState,
   type PublicAccountHint,
   type Reservation,
   type RoleId,
@@ -67,7 +69,7 @@ const DEFAULT_WAREHOUSES: Array<{
   { id: 'spb', code: 'SPB', city: 'Санкт-Петербург', shortName: 'Питер', address: 'Московское ш., 46' },
   { id: 'rov', code: 'ROV', city: 'Ростов-на-Дону', shortName: 'Ростов', address: 'ул. Доватора, 148' },
 ];
-import { openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
+import { normalizeSku, openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
 import { inspectAndParseCatalogCsv, parseCatalogCsv, parseCsvRows, parseRuNumber, validateWarehouseStockColumns } from './csvParser.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
@@ -196,6 +198,7 @@ interface WarehouseRow {
 interface ProductRow {
   id: string;
   sku: string;
+  sku_normalized: string;
   name: string;
   category: string;
   subgroup: string;
@@ -207,6 +210,12 @@ interface ProductRow {
   price_site_usd: number | null;
   min_stock: number;
   is_archived: number;
+  sale_state: string;
+  archived_at: string | null;
+  archived_by_membership_id: string | null;
+  archive_reason: string | null;
+  restored_at: string | null;
+  restored_by_membership_id: string | null;
   version: number;
   updated_at: string;
 }
@@ -249,7 +258,8 @@ const LEDGER_ACTION_LABELS_RU: Record<LedgerActionType, string> = {
   price_update: 'Изменение цен / карточки',
   bulk_price_update: 'Массовая переоценка',
   product_create: 'Добавление позиции',
-  product_archive: 'Удаление / архивация позиции',
+  product_archive: 'Архивация позиции',
+  product_restore: 'Восстановление позиции из архива',
   csv_import: 'Импорт CSV',
   warehouse_create: 'Добавление склада',
   warehouse_update: 'Изменение склада',
@@ -493,12 +503,12 @@ export class WarehouseStore {
 
     const tx = this.db.transaction(() => {
       const insertProduct = this.db.prepare(`
-        INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+        INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
           min_stock, is_archived, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
         ON CONFLICT(id) DO UPDATE SET
-          sku = excluded.sku, name = excluded.name, category = excluded.category,
+          sku = excluded.sku, sku_normalized = excluded.sku_normalized, name = excluded.name, category = excluded.category,
           subgroup = excluded.subgroup, subcategory = excluded.subcategory,
           price_stop_usd = excluded.price_stop_usd, price_partner_usd = excluded.price_partner_usd,
           price_wholesale_usd = excluded.price_wholesale_usd, price_retail_usd = excluded.price_retail_usd,
@@ -523,7 +533,7 @@ export class WarehouseStore {
       for (const item of parsedItems) {
         const p = item.product;
         insertProduct.run(
-          p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+          p.id, this.tenantId, p.sku, normalizeSku(p.sku), p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
           sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
           sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
           sanitizePrice(p.pricesUsd.site), nowIso,
@@ -1342,13 +1352,11 @@ export class WarehouseStore {
     return tx();
   }
 
-  private assembleProducts(): Product[] {
-    const warehouses = this.getWarehouses();
-    const productRows = this.db
-      .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 ORDER BY rowid')
-      .all(this.tenantId) as ProductRow[];
-    const stockRows = this.db.prepare('SELECT * FROM stock_levels WHERE tenant_id = ?').all(this.tenantId) as StockRow[];
-
+  private assembleProductRows(
+    productRows: ProductRow[],
+    warehouses: WarehouseInfo[],
+    stockRows: StockRow[],
+  ): Product[] {
     const stockByProduct = new Map<string, StockRow[]>();
     for (const row of stockRows) {
       const list = stockByProduct.get(row.product_id) ?? [];
@@ -1364,6 +1372,7 @@ export class WarehouseStore {
       for (const s of stockByProduct.get(p.id) ?? []) {
         buckets[s.warehouse_id] = { stock: s.stock, transit: s.transit, reserve: s.reserve };
       }
+      const saleState: ProductSaleState = p.sale_state === 'not_for_sale' ? 'not_for_sale' : 'sellable';
       return {
         id: p.id,
         sku: p.sku,
@@ -1381,8 +1390,109 @@ export class WarehouseStore {
         },
         warehouses: buckets as Product['warehouses'],
         updatedAt: p.updated_at,
+        version: Number(p.version ?? 1),
+        isArchived: p.is_archived === 1,
+        saleState,
+        archivedAt: p.archived_at ?? null,
+        archivedByMembershipId: p.archived_by_membership_id ?? null,
+        archiveReason: p.archive_reason ?? null,
+        restoredAt: p.restored_at ?? null,
+        restoredByMembershipId: p.restored_by_membership_id ?? null,
       };
     });
+  }
+
+  private assembleProductById(productId: string, includeArchived = true): Product | null {
+    const row = this.db
+      .prepare(
+        includeArchived
+          ? 'SELECT * FROM products WHERE tenant_id = ? AND id = ?'
+          : 'SELECT * FROM products WHERE tenant_id = ? AND id = ? AND is_archived = 0',
+      )
+      .get(this.tenantId, productId) as ProductRow | undefined;
+    if (!row) return null;
+    const warehouses = this.getWarehouses();
+    const stockRows = this.db
+      .prepare('SELECT * FROM stock_levels WHERE tenant_id = ? AND product_id = ?')
+      .all(this.tenantId, row.id) as StockRow[];
+    return this.assembleProductRows([row], warehouses, stockRows)[0] ?? null;
+  }
+
+  getProductById(
+    productId: string,
+    options?: {
+      includeArchived?: boolean;
+      projection?: 'full' | 'manager' | 'storekeeper';
+      membershipId?: string;
+    },
+  ): Product | WarehousekeeperProduct {
+    const includeArchived = options?.includeArchived ?? true;
+    const product = this.assembleProductById(productId, includeArchived);
+    if (!product) {
+      throw new HttpError(404, 'Позиция не найдена');
+    }
+    const projection = options?.projection ?? 'full';
+    if (projection === 'manager') {
+      return this.redactManagerProducts([product])[0]!;
+    }
+    if (projection === 'storekeeper') {
+      const membershipId = options?.membershipId;
+      if (!membershipId) {
+        throw new HttpError(403, 'Не определён профиль кладовщика');
+      }
+      const warehouseIds = this.listWarehousekeeperWarehouses(membershipId).map((w) => w.id);
+      if (warehouseIds.length === 0) {
+        throw new HttpError(404, 'Позиция не найдена');
+      }
+      const placeholders = warehouseIds.map(() => '?').join(',');
+      const hasStock = this.db.prepare(`
+        SELECT 1 FROM stock_levels
+        WHERE tenant_id = ? AND product_id = ? AND warehouse_id IN (${placeholders})
+          AND (stock <> 0 OR transit <> 0 OR reserve <> 0)
+        LIMIT 1
+      `).get(this.tenantId, product.id, ...warehouseIds);
+      const hasTransfer = hasStock || this.db.prepare(`
+        SELECT 1 FROM transfers
+        WHERE tenant_id = ? AND product_id = ?
+          AND from_warehouse_id IN (${placeholders}) AND to_warehouse_id IN (${placeholders})
+        LIMIT 1
+      `).get(this.tenantId, product.id, ...warehouseIds, ...warehouseIds);
+      const hasReservation = hasTransfer || this.db.prepare(`
+        SELECT 1 FROM reservations
+        WHERE tenant_id = ? AND product_id = ? AND warehouse_id IN (${placeholders})
+        LIMIT 1
+      `).get(this.tenantId, product.id, ...warehouseIds);
+      if (!hasReservation) {
+        throw new HttpError(404, 'Позиция не найдена');
+      }
+      const buckets: WarehousekeeperProduct['warehouses'] = {};
+      for (const warehouseId of warehouseIds) {
+        buckets[warehouseId] = product.warehouses[warehouseId] ?? { stock: 0, transit: 0, reserve: 0 };
+      }
+      return {
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        category: product.category,
+        subgroup: product.subgroup,
+        subcategory: product.subcategory,
+        minStock: product.minStock,
+        warehouses: buckets,
+        updatedAt: product.updatedAt,
+        isArchived: product.isArchived,
+        saleState: product.saleState,
+      };
+    }
+    return product;
+  }
+
+  private assembleProducts(): Product[] {
+    const warehouses = this.getWarehouses();
+    const productRows = this.db
+      .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 ORDER BY rowid')
+      .all(this.tenantId) as ProductRow[];
+    const stockRows = this.db.prepare('SELECT * FROM stock_levels WHERE tenant_id = ?').all(this.tenantId) as StockRow[];
+    return this.assembleProductRows(productRows, warehouses, stockRows);
   }
 
   private getStockRow(productId: string, warehouseId: string): StockRow {
@@ -1404,6 +1514,14 @@ export class WarehouseStore {
   private requireProduct(productId: string): ProductRow {
     const row = this.db
       .prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ? AND is_archived = 0')
+      .get(this.tenantId, productId) as ProductRow | undefined;
+    if (!row) throw new HttpError(404, 'Позиция не найдена');
+    return row;
+  }
+
+  private requireProductAnyStatus(productId: string): ProductRow {
+    const row = this.db
+      .prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ?')
       .get(this.tenantId, productId) as ProductRow | undefined;
     if (!row) throw new HttpError(404, 'Позиция не найдена');
     return row;
@@ -2794,6 +2912,8 @@ export class WarehouseStore {
           minStock: product.minStock,
           warehouses: buckets,
           updatedAt: product.updatedAt,
+          isArchived: product.isArchived,
+          saleState: product.saleState,
         };
       });
 
@@ -3311,11 +3431,25 @@ export class WarehouseStore {
     search?: string;
     category?: string;
     deficitOnly?: boolean;
+    status?: ProductLifecycleFilter;
+    saleState?: ProductSaleState | 'all';
   }, projection: 'full' | 'manager' = 'full'): PaginatedResult<Product> {
     const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
     const requestedPage = Math.max(1, Math.round(params.page ?? 1));
-    const where: string[] = ['p.tenant_id = ?', 'p.is_archived = 0'];
+    const statusFilter: ProductLifecycleFilter =
+      params.status === 'archived' || params.status === 'all' ? params.status : 'active';
+    const where: string[] = ['p.tenant_id = ?'];
+    if (statusFilter === 'active') {
+      where.push('p.is_archived = 0');
+    } else if (statusFilter === 'archived') {
+      where.push('p.is_archived = 1');
+    }
     const sqlParams: unknown[] = [this.tenantId];
+
+    if (params.saleState === 'sellable' || params.saleState === 'not_for_sale') {
+      where.push('p.sale_state = ?');
+      sqlParams.push(params.saleState);
+    }
 
     if (params.category && params.category !== 'all') {
       where.push('p.category = ?');
@@ -3367,40 +3501,7 @@ export class WarehouseStore {
       .prepare(`SELECT * FROM stock_levels WHERE tenant_id = ? AND product_id IN (${placeholders})`)
       .all(this.tenantId, ...productRows.map((p) => p.id)) as StockRow[];
 
-    const stockByProduct = new Map<string, StockRow[]>();
-    for (const row of stockRows) {
-      const list = stockByProduct.get(row.product_id) ?? [];
-      list.push(row);
-      stockByProduct.set(row.product_id, list);
-    }
-
-    const items: Product[] = productRows.map((p) => {
-      const buckets: Record<string, { stock: number; transit: number; reserve: number }> = {};
-      for (const w of warehouses) {
-        buckets[w.id] = { stock: 0, transit: 0, reserve: 0 };
-      }
-      for (const s of stockByProduct.get(p.id) ?? []) {
-        buckets[s.warehouse_id] = { stock: s.stock, transit: s.transit, reserve: s.reserve };
-      }
-      return {
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        category: p.category,
-        subgroup: p.subgroup,
-        subcategory: p.subcategory,
-        minStock: Number(p.min_stock ?? 0),
-        pricesUsd: {
-          stop: p.price_stop_usd,
-          partner: p.price_partner_usd,
-          wholesale: p.price_wholesale_usd,
-          retail: p.price_retail_usd,
-          site: p.price_site_usd,
-        },
-        warehouses: buckets as Product['warehouses'],
-        updatedAt: p.updated_at,
-      };
-    });
+    const items = this.assembleProductRows(productRows, warehouses, stockRows);
 
     return { items: projection === 'manager' ? this.redactManagerProducts(items) : items, total, page, limit, totalPages };
   }
@@ -3758,6 +3859,12 @@ export class WarehouseStore {
 
     const tx = this.db.transaction((): Reservation => {
       const product = this.requireProduct(params.productId);
+      if (product.sale_state === 'not_for_sale') {
+        throw new HttpError(
+          409,
+          `Позиция «${product.sku}» выведена из продажи: постановка новых резервов запрещена`,
+        );
+      }
       this.requireWarehouse(params.warehouseId, true);
       const bucket = this.getStockRow(params.productId, params.warehouseId);
       const available = bucket.stock - bucket.reserve;
@@ -4237,6 +4344,56 @@ export class WarehouseStore {
 
   // --- Номенклатура и цены ---
 
+  private findProductByNormalizedSku(
+    skuNorm: string,
+    excludeProductId?: string,
+  ): { id: string; sku: string; is_archived: number } | undefined {
+    if (excludeProductId) {
+      return this.db
+        .prepare(`
+          SELECT id, sku, is_archived FROM products
+          WHERE tenant_id = ?
+            AND (CASE WHEN length(trim(sku_normalized)) > 0 THEN sku_normalized ELSE lower(trim(sku)) END) = ?
+            AND id != ?
+        `)
+        .get(this.tenantId, skuNorm, excludeProductId) as
+        | { id: string; sku: string; is_archived: number }
+        | undefined;
+    }
+    return this.db
+      .prepare(`
+        SELECT id, sku, is_archived FROM products
+        WHERE tenant_id = ?
+          AND (CASE WHEN length(trim(sku_normalized)) > 0 THEN sku_normalized ELSE lower(trim(sku)) END) = ?
+      `)
+      .get(this.tenantId, skuNorm) as
+      | { id: string; sku: string; is_archived: number }
+      | undefined;
+  }
+
+  private assertUniqueTenantSku(trimmedSku: string, excludeProductId?: string): string {
+    const skuNorm = normalizeSku(trimmedSku);
+    if (!skuNorm) {
+      throw new HttpError(400, 'Артикул обязателен');
+    }
+    const duplicate = this.findProductByNormalizedSku(skuNorm, excludeProductId);
+    if (duplicate) {
+      throw new HttpError(
+        409,
+        duplicate.is_archived === 1
+          ? `Артикул «${trimmedSku}» уже занят архивной позицией и не может быть переиспользован`
+          : `Позиция с артикулом «${trimmedSku}» уже существует`,
+      );
+    }
+    return skuNorm;
+  }
+
+  private parseSaleState(value: unknown, fallback: ProductSaleState): ProductSaleState {
+    if (value === undefined) return fallback;
+    if (value === 'sellable' || value === 'not_for_sale') return value;
+    throw new HttpError(400, 'Недопустимый статус продаж товара (ожидается sellable или not_for_sale)');
+  }
+
   updateProduct(params: {
     productId: string;
     name?: string;
@@ -4245,6 +4402,8 @@ export class WarehouseStore {
     subgroup?: string;
     subcategory?: string;
     minStock?: number;
+    saleState?: ProductSaleState;
+    expectedVersion?: number;
     pricesUsd?: ProductPricesUsd;
     actorId?: string;
     actorName: string;
@@ -4252,7 +4411,13 @@ export class WarehouseStore {
     impersonatedBy?: string | null;
   }): Product {
     const tx = this.db.transaction((): Product => {
-      const product = this.requireProduct(params.productId);
+      const product = this.requireProductAnyStatus(params.productId);
+      if (product.is_archived === 1) {
+        throw new HttpError(409, 'Позиция находится в архиве. Сначала восстановите её из архива');
+      }
+      if (params.expectedVersion !== undefined && params.expectedVersion !== product.version) {
+        throw new HttpError(409, 'Конфликт версий: карточка товара была изменена другим пользователем');
+      }
 
       const name = params.name !== undefined && params.name.trim() ? params.name.trim() : product.name;
       const sku = params.sku !== undefined && params.sku.trim() ? params.sku.trim() : product.sku;
@@ -4266,6 +4431,9 @@ export class WarehouseStore {
         params.minStock !== undefined && Number.isFinite(params.minStock)
           ? Math.max(0, Math.round(params.minStock))
           : prevMinStock;
+      const prevSaleState: ProductSaleState =
+        product.sale_state === 'not_for_sale' ? 'not_for_sale' : 'sellable';
+      const saleState = this.parseSaleState(params.saleState, prevSaleState);
 
       const prices = params.pricesUsd
         ? {
@@ -4283,12 +4451,7 @@ export class WarehouseStore {
             site: product.price_site_usd,
           };
 
-      const duplicate = this.db
-        .prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND name = ? AND id != ? AND is_archived = 0')
-        .get(this.tenantId, sku, name, params.productId);
-      if (duplicate) {
-        throw new HttpError(409, `Позиция «${sku} / ${name}» уже существует`);
-      }
+      const skuNorm = this.assertUniqueTenantSku(sku, params.productId);
 
       const changes: AuditFieldDiff[] = [];
       if (sku !== product.sku) {
@@ -4314,6 +4477,14 @@ export class WarehouseStore {
           label: 'Мин. остаток',
           before: `${prevMinStock} шт.`,
           after: `${minStock} шт.`,
+        });
+      }
+      if (saleState !== prevSaleState) {
+        changes.push({
+          field: 'saleState',
+          label: 'Статус продаж',
+          before: prevSaleState === 'not_for_sale' ? 'Выведен из продажи' : 'В продаже',
+          after: saleState === 'not_for_sale' ? 'Выведен из продажи' : 'В продаже',
         });
       }
 
@@ -4342,15 +4513,15 @@ export class WarehouseStore {
 
       this.db
         .prepare(`
-          UPDATE products SET sku = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
+          UPDATE products SET sku = ?, sku_normalized = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
             price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
-            min_stock = ?, updated_at = ?, version = version + 1
+            min_stock = ?, sale_state = ?, updated_at = ?, version = version + 1
           WHERE tenant_id = ? AND id = ?
         `)
         .run(
-          sku, name, category, subgroup, subcategory,
+          sku, skuNorm, name, category, subgroup, subcategory,
           prices.stop, prices.partner, prices.wholesale, prices.retail, prices.site,
-          minStock, new Date().toISOString(), this.tenantId, params.productId,
+          minStock, saleState, new Date().toISOString(), this.tenantId, params.productId,
         );
 
       const details =
@@ -4373,10 +4544,17 @@ export class WarehouseStore {
         changes,
       });
 
-      return this.assembleProducts().find((p) => p.id === params.productId)!;
+      return this.assembleProductById(params.productId, false)!;
     });
 
-    return tx();
+    try {
+      return tx.immediate();
+    } catch (err) {
+      if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
+        throw new HttpError(409, 'Конфликт уникальности артикула в каталоге компании');
+      }
+      throw err;
+    }
   }
 
   createProduct(params: {
@@ -4386,6 +4564,7 @@ export class WarehouseStore {
     subgroup?: string;
     subcategory: string;
     minStock?: number;
+    saleState?: ProductSaleState;
     pricesUsd: ProductPricesUsd;
     initialStock: Record<WarehouseId, number>;
     actorId?: string;
@@ -4393,39 +4572,36 @@ export class WarehouseStore {
     actorRole: RoleId;
     impersonatedBy?: string | null;
   }): Product {
-    if (!params.sku.trim() || !params.name.trim()) {
+    const trimmedSku = params.sku.trim();
+    const trimmedName = params.name.trim();
+    if (!trimmedSku || !trimmedName) {
       throw new HttpError(400, 'Артикул и номенклатура обязательны');
     }
+    const saleState = this.parseSaleState(params.saleState, 'sellable');
 
     const tx = this.db.transaction((): Product => {
       const nowIso = new Date().toISOString();
-      const id = `prd-${Date.now()}-${params.sku.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}`;
+      const id = `prd-${crypto.randomUUID()}`;
       const minStock =
         params.minStock !== undefined && Number.isFinite(params.minStock)
           ? Math.max(0, Math.round(params.minStock))
           : 0;
-
-      const duplicate = this.db
-        .prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND name = ? AND is_archived = 0')
-        .get(this.tenantId, params.sku.trim(), params.name.trim());
-      if (duplicate) {
-        throw new HttpError(409, `Позиция «${params.sku.trim()} / ${params.name.trim()}» уже существует`);
-      }
+      const skuNorm = this.assertUniqueTenantSku(trimmedSku);
 
       this.db
         .prepare(`
-          INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+          INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-            min_stock, is_archived, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+            min_stock, is_archived, sale_state, version, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)
         `)
         .run(
-          id, this.tenantId, params.sku.trim(), params.name.trim(),
+          id, this.tenantId, trimmedSku, skuNorm, trimmedName,
           params.category.trim() || 'Трансиверы',
           (params.subgroup ?? '').trim(), params.subcategory.trim(),
           sanitizePrice(params.pricesUsd.stop), sanitizePrice(params.pricesUsd.partner),
           sanitizePrice(params.pricesUsd.wholesale), sanitizePrice(params.pricesUsd.retail),
-          sanitizePrice(params.pricesUsd.site), minStock, nowIso,
+          sanitizePrice(params.pricesUsd.site), minStock, saleState, nowIso,
         );
 
       const warehouses = this.getWarehouses();
@@ -4448,26 +4624,41 @@ export class WarehouseStore {
         warehouseId: null,
         targetWarehouseId: null,
         productId: id,
-        sku: params.sku.trim(),
+        sku: trimmedSku,
         quantityDelta: totalStock,
-        details: `Добавлена новая позиция ${params.sku.trim()} (${params.name.trim()})`,
+        details: `Добавлена новая позиция ${trimmedSku} (${trimmedName})`,
       });
 
-      return this.assembleProducts().find((p) => p.id === id)!;
+      return this.assembleProductById(id, false)!;
     });
 
-    return tx();
+    try {
+      return tx.immediate();
+    } catch (err) {
+      if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
+        throw new HttpError(409, `Позиция с артикулом «${trimmedSku}» уже существует`);
+      }
+      throw err;
+    }
   }
 
-  deleteProduct(params: {
+  archiveProduct(params: {
     productId: string;
+    reason?: string;
+    expectedVersion?: number;
     actorId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
-  }): void {
-    const tx = this.db.transaction(() => {
-      const product = this.requireProduct(params.productId);
+  }): Product {
+    const tx = this.db.transaction((): Product => {
+      const product = this.requireProductAnyStatus(params.productId);
+      if (product.is_archived === 1) {
+        throw new HttpError(409, 'Позиция уже находится в архиве');
+      }
+      if (params.expectedVersion !== undefined && params.expectedVersion !== product.version) {
+        throw new HttpError(409, 'Конфликт версий: карточка товара была изменена другим пользователем');
+      }
 
       const activeReserves = (
         this.db
@@ -4477,7 +4668,7 @@ export class WarehouseStore {
       if (activeReserves > 0) {
         throw new HttpError(
           409,
-          `Нельзя удалить позицию: есть активные резервы (${activeReserves} шт.)`,
+          `Нельзя архивировать позицию: есть активные резервы (${activeReserves} шт.)`,
         );
       }
 
@@ -4489,13 +4680,64 @@ export class WarehouseStore {
       if (openTransfers > 0) {
         throw new HttpError(
           409,
-          `Нельзя удалить позицию: есть перемещения в пути (${openTransfers} шт.)`,
+          `Нельзя архивировать позицию: есть перемещения в пути (${openTransfers} шт.)`,
         );
       }
 
+      const bucketTotals = this.db
+        .prepare(`
+          SELECT
+            COALESCE(SUM(stock), 0) AS total_stock,
+            COALESCE(SUM(transit), 0) AS total_transit,
+            COALESCE(SUM(reserve), 0) AS total_reserve
+          FROM stock_levels
+          WHERE tenant_id = ? AND product_id = ?
+        `)
+        .get(this.tenantId, product.id) as {
+          total_stock: number;
+          total_transit: number;
+          total_reserve: number;
+        };
+      if (bucketTotals.total_stock > 0 || bucketTotals.total_transit > 0 || bucketTotals.total_reserve > 0) {
+        throw new HttpError(
+          409,
+          `Нельзя архивировать позицию с ненулевыми складскими остатками (остаток: ${bucketTotals.total_stock}, в пути: ${bucketTotals.total_transit}, в резерве: ${bucketTotals.total_reserve}). Выведите позицию из продажи и обнулите остатки перед архивацией.`,
+        );
+      }
+
+      const productSkuNorm = product.sku_normalized || normalizeSku(product.sku);
+      const openInboundRows = this.db
+        .prepare("SELECT sku FROM inbound_transit_review_items WHERE tenant_id = ? AND status = 'requires_details'")
+        .all(this.tenantId) as Array<{ sku: string }>;
+      const openInboundCount = openInboundRows.filter((row) => normalizeSku(row.sku) === productSkuNorm).length;
+      if (openInboundCount > 0) {
+        throw new HttpError(
+          409,
+          `Нельзя архивировать позицию: есть незакрытые строки входящего транзита (${openInboundCount} шт.)`,
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const reason = (params.reason ?? '').trim() || null;
       this.db
-        .prepare('UPDATE products SET is_archived = 1, updated_at = ?, version = version + 1 WHERE tenant_id = ? AND id = ?')
-        .run(new Date().toISOString(), this.tenantId, product.id);
+        .prepare(`
+          UPDATE products
+          SET is_archived = 1,
+              archived_at = ?,
+              archived_by_membership_id = ?,
+              archive_reason = ?,
+              updated_at = ?,
+              version = version + 1
+          WHERE tenant_id = ? AND id = ? AND is_archived = 0
+        `)
+        .run(nowIso, params.actorId ?? null, reason, nowIso, this.tenantId, product.id);
+
+      const changes: AuditFieldDiff[] = [
+        { field: 'isArchived', label: 'Архив', before: 'Активна', after: 'В архиве' },
+      ];
+      if (reason) {
+        changes.push({ field: 'archiveReason', label: 'Причина архивации', before: null, after: reason });
+      }
 
       this.addLedger({
         action: 'product_archive',
@@ -4508,11 +4750,106 @@ export class WarehouseStore {
         productId: product.id,
         sku: product.sku,
         quantityDelta: null,
-        details: `Позиция ${product.sku} (${product.name}) архивирована / удалена из рабочего каталога`,
+        details: reason
+          ? `Позиция ${product.sku} (${product.name}) архивирована: ${reason}`
+          : `Позиция ${product.sku} (${product.name}) архивирована из рабочего каталога`,
+        changes,
       });
+
+      return this.assembleProductById(product.id, true)!;
     });
 
-    tx();
+    return tx.immediate();
+  }
+
+  restoreProduct(params: {
+    productId: string;
+    reason?: string;
+    expectedVersion?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): Product {
+    const tx = this.db.transaction((): Product => {
+      const product = this.requireProductAnyStatus(params.productId);
+      if (product.is_archived !== 1) {
+        throw new HttpError(409, 'Позиция уже активна и не находится в архиве');
+      }
+      if (params.expectedVersion !== undefined && params.expectedVersion !== product.version) {
+        throw new HttpError(409, 'Конфликт версий: карточка товара была изменена другим пользователем');
+      }
+
+      const skuNorm = this.assertUniqueTenantSku(product.sku, product.id);
+      const nowIso = new Date().toISOString();
+      const reason = (params.reason ?? '').trim() || null;
+
+      this.db
+        .prepare(`
+          UPDATE products
+          SET is_archived = 0,
+              sku_normalized = ?,
+              archived_at = NULL,
+              archived_by_membership_id = NULL,
+              archive_reason = NULL,
+              restored_at = ?,
+              restored_by_membership_id = ?,
+              updated_at = ?,
+              version = version + 1
+          WHERE tenant_id = ? AND id = ? AND is_archived = 1
+        `)
+        .run(skuNorm, nowIso, params.actorId ?? null, nowIso, this.tenantId, product.id);
+
+      // Ensure stock_levels exist for any warehouses added while the product was archived,
+      // without touching or resetting any existing historical bucket rows.
+      const warehouses = this.getWarehouses();
+      const ensureStock = this.db.prepare(
+        'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, 0, 0, 0)',
+      );
+      for (const w of warehouses) {
+        ensureStock.run(this.tenantId, product.id, w.id);
+      }
+
+      const changes: AuditFieldDiff[] = [
+        { field: 'isArchived', label: 'Архив', before: 'В архиве', after: 'Активна' },
+      ];
+      if (reason) {
+        changes.push({ field: 'restoreReason', label: 'Причина восстановления', before: null, after: reason });
+      }
+
+      this.addLedger({
+        action: 'product_restore',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: product.id,
+        sku: product.sku,
+        quantityDelta: null,
+        details: reason
+          ? `Позиция ${product.sku} (${product.name}) восстановлена из архива: ${reason}`
+          : `Позиция ${product.sku} (${product.name}) восстановлена из архива`,
+        changes,
+      });
+
+      return this.assembleProductById(product.id, false)!;
+    });
+
+    return tx.immediate();
+  }
+
+  deleteProduct(params: {
+    productId: string;
+    reason?: string;
+    expectedVersion?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): Product {
+    return this.archiveProduct(params);
   }
 
   bulkAdjustPrices(params: {
@@ -4744,20 +5081,16 @@ export class WarehouseStore {
     }
 
     const existingRows = this.db
-      .prepare('SELECT sku, name FROM products WHERE tenant_id = ? AND is_archived = 0')
-      .all(this.tenantId) as Array<{ sku: string; name: string }>;
-    const existingBySku = new Set(existingRows.map((r) => r.sku));
-    const existingByPair = new Set(existingRows.map((r) => `${r.sku}\0${r.name}`));
+      .prepare('SELECT sku, sku_normalized, name FROM products WHERE tenant_id = ? AND is_archived = 0')
+      .all(this.tenantId) as Array<{ sku: string; sku_normalized: string; name: string }>;
+    const existingByNormSku = new Set(existingRows.map((r) => r.sku_normalized || normalizeSku(r.sku)));
 
     let matchedExisting = 0;
     let newProducts = 0;
     let totalStockUnits = 0;
     for (const item of bundle.items) {
       totalStockUnits += item.initialStockTotal;
-      if (
-        existingByPair.has(`${item.product.sku}\0${item.product.name}`) ||
-        existingBySku.has(item.product.sku)
-      ) {
+      if (existingByNormSku.has(normalizeSku(item.product.sku))) {
         matchedExisting += 1;
       } else {
         newProducts += 1;
@@ -4836,29 +5169,29 @@ export class WarehouseStore {
 
         // Keep product and stock rows because ledger/document history may reference them.
         // Replace-all archives the old catalogue and zeroes its live buckets; it never hard-deletes roots.
+        const nowIso = new Date().toISOString();
         this.db.prepare(`
-          UPDATE products SET is_archived = 1, updated_at = ?, version = version + 1
+          UPDATE products SET is_archived = 1, archived_at = ?, updated_at = ?, version = version + 1
           WHERE tenant_id = ? AND is_archived = 0
-        `).run(new Date().toISOString(), this.tenantId);
+        `).run(nowIso, nowIso, this.tenantId);
         this.db.prepare(`
           UPDATE stock_levels SET stock = 0, transit = 0, reserve = 0
           WHERE tenant_id = ?
         `).run(this.tenantId);
 
-        const nowIso = new Date().toISOString();
+        const updateExistingById = this.db.prepare(`
+          UPDATE products SET
+            sku = ?, sku_normalized = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
+            price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
+            is_archived = 0, archived_at = NULL, archived_by_membership_id = NULL, archive_reason = NULL,
+            restored_at = ?, restored_by_membership_id = ?, version = version + 1, updated_at = ?
+          WHERE tenant_id = ? AND id = ?
+        `);
         const insertProduct = this.db.prepare(`
-          INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+          INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-            min_stock, is_archived, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            sku = excluded.sku, name = excluded.name, category = excluded.category,
-            subgroup = excluded.subgroup, subcategory = excluded.subcategory,
-            price_stop_usd = excluded.price_stop_usd, price_partner_usd = excluded.price_partner_usd,
-            price_wholesale_usd = excluded.price_wholesale_usd, price_retail_usd = excluded.price_retail_usd,
-            price_site_usd = excluded.price_site_usd, is_archived = 0,
-            version = products.version + 1, updated_at = excluded.updated_at
-          WHERE products.tenant_id = excluded.tenant_id
+            min_stock, is_archived, sale_state, version, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'sellable', 1, ?)
         `);
         const insertStock = this.db.prepare(
           'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, product_id, warehouse_id) DO UPDATE SET stock = excluded.stock, transit = excluded.transit, reserve = excluded.reserve',
@@ -4867,17 +5200,30 @@ export class WarehouseStore {
 
         for (const item of parsed) {
           const p = item.product;
-          insertProduct.run(
-            p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
-            sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
-            sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
-            sanitizePrice(p.pricesUsd.site), nowIso,
-          );
+          const skuNorm = normalizeSku(p.sku);
+          const existing = this.findProductByNormalizedSku(skuNorm);
+          const targetId = existing ? existing.id : p.id;
+          if (existing) {
+            updateExistingById.run(
+              p.sku, skuNorm, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+              sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
+              sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
+              sanitizePrice(p.pricesUsd.site), nowIso, params.actorId ?? null, nowIso,
+              this.tenantId, targetId,
+            );
+          } else {
+            insertProduct.run(
+              targetId, this.tenantId, p.sku, skuNorm, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+              sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
+              sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
+              sanitizePrice(p.pricesUsd.site), nowIso,
+            );
+          }
           for (const w of allWarehouses) {
             const bucket = (p.warehouses as Record<string, { stock: number; transit: number; reserve: number }>)[w.id] ?? {
               stock: 0, transit: 0, reserve: 0,
             };
-            insertStock.run(this.tenantId, p.id, w.id, Math.max(bucket.stock, bucket.reserve), bucket.transit, bucket.reserve);
+            insertStock.run(this.tenantId, targetId, w.id, Math.max(bucket.stock, bucket.reserve), bucket.transit, bucket.reserve);
           }
         }
 
@@ -4911,10 +5257,10 @@ export class WarehouseStore {
         WHERE tenant_id = ? AND id = ?
       `);
       const insertProduct = this.db.prepare(`
-        INSERT INTO products (id, tenant_id, sku, name, category, subgroup, subcategory,
+        INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
-          min_stock, is_archived, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?)
+          min_stock, is_archived, sale_state, version, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'sellable', 1, ?)
       `);
       const insertStock = this.db.prepare(
         'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, 0, 0, 0)',
@@ -4922,13 +5268,16 @@ export class WarehouseStore {
 
       for (const item of parsed) {
         const p = item.product;
-        const existing =
-          (this.db
-            .prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND name = ? AND is_archived = 0')
-            .get(this.tenantId, p.sku, p.name) as { id: string } | undefined) ??
-          (this.db.prepare('SELECT id FROM products WHERE tenant_id = ? AND sku = ? AND is_archived = 0').get(this.tenantId, p.sku) as { id: string } | undefined);
+        const skuNorm = normalizeSku(p.sku);
+        const existing = this.findProductByNormalizedSku(skuNorm);
 
         if (existing) {
+          if (existing.is_archived === 1) {
+            throw new HttpError(
+              409,
+              `Артикул «${p.sku}» принадлежит архивной позиции и не может быть переиспользован при импорте без восстановления`,
+            );
+          }
           updateStmt.run(
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
@@ -4938,7 +5287,7 @@ export class WarehouseStore {
           updatedCount += 1;
         } else {
           insertProduct.run(
-            p.id, this.tenantId, p.sku, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+            p.id, this.tenantId, p.sku, skuNorm, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,
@@ -4967,7 +5316,7 @@ export class WarehouseStore {
       return { importedCount: addedCount, updatedCount };
     });
 
-    return tx();
+    return tx.immediate();
   }
 }
 

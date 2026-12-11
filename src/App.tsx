@@ -858,12 +858,30 @@ export default function App() {
                   onOpenAdjustStock={(product, warehouse) =>
                     setAdjustModal({ product, warehouse })
                   }
-                  onDeleteProduct={async (productId) => {
+                  onArchiveProduct={async (productId, payload) => {
                     const generation = getSessionGeneration();
-                    await api.deleteProduct(productId);
+                    await api.archiveProduct(productId, payload);
                     if (!isSessionGenerationCurrent(generation)) return;
                     if (!(await reloadSnapshotForGeneration(generation))) return;
-                    showToast('Позиция удалена из каталога');
+                    showToast('Позиция отправлена в архив');
+                  }}
+                  onRestoreProduct={async (productId, payload) => {
+                    const generation = getSessionGeneration();
+                    await api.restoreProduct(productId, payload);
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
+                    showToast('Позиция восстановлена из архива');
+                  }}
+                  onToggleProductSaleState={async (productId, saleState, expectedVersion) => {
+                    const generation = getSessionGeneration();
+                    await api.updateProduct(productId, { saleState, expectedVersion });
+                    if (!isSessionGenerationCurrent(generation)) return;
+                    if (!(await reloadSnapshotForGeneration(generation))) return;
+                    showToast(
+                      saleState === 'not_for_sale'
+                        ? 'Позиция выведена из продажи (складской учёт сохранён)'
+                        : 'Позиция возвращена в продажу',
+                    );
                   }}
                   onUpdateProductMinStock={async (productId, minStock) => {
                     const generation = getSessionGeneration();

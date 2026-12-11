@@ -1036,6 +1036,20 @@ console.log('Тесты склада (SQLite):');
       (e) => e instanceof HttpError && e.status === 400,
     );
 
+    // По D007 архивация с ненулевым остатком запрещена (409)
+    assert.throws(
+      () => store.deleteProduct({ productId: created.id, ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+    store.adjustStock({
+      productId: created.id,
+      warehouseId: 'msk',
+      mode: 'out',
+      quantity: 5,
+      comment: 'Обнуление остатка перед архивацией',
+      ...ACTOR,
+    });
+
     // Теперь удаление (мягкое архивирование) проходит
     store.deleteProduct({ productId: created.id, ...ACTOR });
     assert.ok(!store.getProducts().some((p) => p.id === created.id));
@@ -1062,6 +1076,18 @@ console.log('Тесты склада (SQLite):');
       () => store.archiveWarehouse({ warehouseId: tempWh.id, ...ACTOR }),
       (e) => e instanceof HttpError && e.status === 409,
     );
+    assert.throws(
+      () => store.deleteProduct({ productId: prodOnTempWh.id, ...ACTOR }),
+      (e) => e instanceof HttpError && e.status === 409,
+    );
+    store.adjustStock({
+      productId: prodOnTempWh.id,
+      warehouseId: tempWh.id,
+      mode: 'out',
+      quantity: 7,
+      comment: 'Обнуление перед архивацией',
+      ...ACTOR,
+    });
     store.deleteProduct({ productId: prodOnTempWh.id, ...ACTOR });
     const archivedWh = store.archiveWarehouse({ warehouseId: tempWh.id, ...ACTOR });
     assert.equal(archivedWh.isActive, false);
@@ -2246,7 +2272,7 @@ console.log('Тесты склада (SQLite):');
       INSERT INTO products VALUES
         ('legacy-product-1', 'LEGACY-SKU-1', 'Legacy product (archived)', 'Optics', 'SFP', '10G',
           10.25, 11.5, 12.75, 14.0, 15.25, 1, 7, '2026-01-02T03:04:05.000Z', 3),
-        ('legacy-product-2', 'LEGACY-SKU-1', 'Legacy active duplicate SKU', 'Optics', 'SFP', '10G',
+        ('legacy-product-2', 'LEGACY-SKU-2', 'Legacy active product', 'Optics', 'SFP', '10G',
           20.25, 21.5, 22.75, 24.0, 25.25, 0, 2, '2026-01-02T04:04:05.000Z', 1);
       INSERT INTO stock_levels VALUES ('legacy-product-1', 'legacy-wh-a', 17, 4, 2);
       INSERT INTO transfers VALUES
@@ -2372,17 +2398,43 @@ console.log('Тесты склада (SQLite):');
       }
     });
 
-    const skuWarnings: string[] = [];
-    const originalWarn = console.warn;
-    let migrated: ReturnType<typeof openDatabase>;
-    console.warn = (...args: unknown[]) => { skuWarnings.push(args.map(String).join(' ')); };
+    const dupSkuDbPath = path.join(dir, 'dup-sku-legacy.sqlite');
+    fs.copyFileSync(dbPath, dupSkuDbPath);
+    const dupSkuDb = new Database(dupSkuDbPath);
+    dupSkuDb.prepare("UPDATE products SET sku = 'LEGACY-SKU-1' WHERE id = 'legacy-product-2'").run();
+    dupSkuDb.close();
+
+    test('migration 0016 fails closed on duplicate active/archived SKUs without rewriting legacy rows', () => {
+      const skuWarnings: string[] = [];
+      const originalWarn = console.warn;
+      console.warn = (...args: unknown[]) => { skuWarnings.push(args.map(String).join(' ')); };
+      try {
+        assert.throws(
+          () => openDatabase(dupSkuDbPath),
+          /0016 preflight failed: duplicate normalized SKU\(s\) detected across active\/archived products/,
+        );
+      } finally {
+        console.warn = originalWarn;
+      }
+      assert.ok(skuWarnings.some((warning) => warning.includes('1 duplicate SKU group(s)')),
+        '0010 preflight inventories duplicate SKUs before 0016 rejects them');
+      const afterFailure = new Database(dupSkuDbPath);
+      try {
+        assert.equal((afterFailure.prepare(
+          "SELECT COUNT(*) AS c FROM _migrations WHERE id = '0016_product_identity_and_lifecycle'",
+        ).get() as { c: number }).c, 0, 'failed 0016 marker is not committed');
+        assert.equal((afterFailure.prepare(
+          "SELECT COUNT(*) AS c FROM products WHERE tenant_id = ? AND sku = ?",
+        ).get('tenant-legacy-default', 'LEGACY-SKU-1') as { c: number }).c, 2,
+          'legacy active and archived duplicate SKU rows remain untouched after 0016 rollback');
+      } finally {
+        afterFailure.close();
+      }
+    });
+
+    const migrated = openDatabase(dbPath);
     try {
-      migrated = openDatabase(dbPath);
-    } finally {
-      console.warn = originalWarn;
-    }
-    try {
-      test('migration 0010 rehearses a populated legacy schema and preserves every business column', () => {
+      test('migration 0010..0016 rehearses a populated legacy schema and preserves every business column', () => {
         for (const table of tables) {
           const columns = beforeColumns[table];
           const afterColumns = (migrated.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name);
@@ -2397,14 +2449,9 @@ console.log('Тесты склада (SQLite):');
         }
         assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'ledger'").get() as { seq: number }).seq, 171);
         assert.equal((migrated.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'fx_rates'").get() as { seq: number }).seq, 181);
-        assert.ok(skuWarnings.some((warning) => warning.includes('1 duplicate SKU group(s)')),
-          'preflight inventories duplicate SKUs without applying a unique constraint');
-        assert.equal((migrated.prepare("SELECT COUNT(*) AS c FROM products WHERE tenant_id = ? AND sku = ?")
-          .get('tenant-legacy-default', 'LEGACY-SKU-1') as { c: number }).c, 2,
-          'active and archived duplicate SKU rows are preserved');
         const productIndexes = migrated.pragma('index_list(products)') as Array<{ name: string; unique: number }>;
-        assert.equal(productIndexes.find((index) => index.name === 'idx_products_tenant_sku')?.unique, 0,
-          'tenant SKU index remains non-unique pending explicit product-identity decision');
+        assert.equal(productIndexes.find((index) => index.name === 'uq_products_tenant_sku_norm')?.unique, 1,
+          '0016 installs tenant-scoped unique normalized SKU index across active and archived products');
         assert.throws(() => migrated.prepare(`
           INSERT INTO ledger (tenant_id, entry_uid, ts, action, actor_name, actor_role, actor_id)
           VALUES ('tenant-legacy-default', 'unknown-actor-ledger', '2026-01-06T00:00:00.000Z',

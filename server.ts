@@ -11,6 +11,8 @@ import {
   type CsvDistributionStrategy,
   type LedgerActionGroup,
   type PriceTierKey,
+  type ProductLifecycleFilter,
+  type ProductSaleState,
   type RoleId,
   type RolePermissions,
   type ServerIdentityContext,
@@ -1494,6 +1496,23 @@ async function startServer(): Promise<void> {
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
     const deficitOnly = req.query.deficitOnly === '1' || req.query.deficitOnly === 'true';
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status.trim() : 'active';
+    const status: ProductLifecycleFilter =
+      rawStatus === 'archived' || rawStatus === 'all' ? rawStatus : 'active';
+    if (rawStatus && !['active', 'archived', 'all'].includes(rawStatus)) {
+      res.status(400).json({ error: 'Недопустимый фильтр status (ожидается active, archived или all)' });
+      return;
+    }
+    if (status !== 'active' && !req.auth!.permissions.canEditProducts) {
+      res.status(403).json({ error: 'Просмотр архивных позиций каталога доступен только руководителю' });
+      return;
+    }
+    const rawSaleState = typeof req.query.saleState === 'string' ? req.query.saleState.trim() : 'all';
+    if (rawSaleState && !['all', 'sellable', 'not_for_sale'].includes(rawSaleState)) {
+      res.status(400).json({ error: 'Недопустимый фильтр saleState (ожидается all, sellable или not_for_sale)' });
+      return;
+    }
+    const saleState = (rawSaleState || 'all') as ProductSaleState | 'all';
     if (req.auth!.role === 'manager' && deficitOnly) {
       res.status(403).json({ error: 'Фильтр по остаткам недоступен вне связанного КП/операции' });
       return;
@@ -1504,10 +1523,28 @@ async function startServer(): Promise<void> {
       search,
       category,
       deficitOnly,
+      status,
+      saleState,
     };
     res.json(req.auth!.role === 'storekeeper'
       ? warehouseStore.queryWarehousekeeperProductsPaginated(params, req.auth!.membershipId)
       : warehouseStore.queryProductsPaginated(params, req.auth!.role === 'manager' ? 'manager' : 'full'));
+  });
+
+  app.get('/api/products/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const id = String(req.params.id ?? '');
+    const projection =
+      req.auth!.role === 'storekeeper'
+        ? 'storekeeper'
+        : req.auth!.role === 'manager'
+          ? 'manager'
+          : 'full';
+    const product = warehouseStore.getProductById(id, {
+      includeArchived: true,
+      projection,
+      membershipId: req.auth!.membershipId,
+    });
+    res.json(product);
   });
 
   app.post(
@@ -1522,6 +1559,7 @@ async function startServer(): Promise<void> {
         subgroup?: string;
         subcategory?: string;
         minStock?: number;
+        saleState?: ProductSaleState;
         pricesUsd?: {
           stop?: number | null;
           partner?: number | null;
@@ -1539,6 +1577,7 @@ async function startServer(): Promise<void> {
         subgroup: String(body.subgroup ?? ''),
         subcategory: String(body.subcategory ?? ''),
         minStock: body.minStock !== undefined ? Number(body.minStock) : 0,
+        saleState: body.saleState,
         pricesUsd: {
           stop: body.pricesUsd?.stop ?? null,
           partner: body.pricesUsd?.partner ?? null,
@@ -1593,6 +1632,8 @@ async function startServer(): Promise<void> {
         subgroup?: string;
         subcategory?: string;
         minStock?: number;
+        saleState?: ProductSaleState;
+        expectedVersion?: number;
         pricesUsd?: {
           stop?: number | null;
           partner?: number | null;
@@ -1610,6 +1651,11 @@ async function startServer(): Promise<void> {
         subgroup: body.subgroup,
         subcategory: body.subcategory,
         minStock: body.minStock !== undefined ? Number(body.minStock) : undefined,
+        saleState: body.saleState,
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
         pricesUsd: body.pricesUsd
           ? {
               stop: body.pricesUsd.stop ?? null,
@@ -1626,16 +1672,60 @@ async function startServer(): Promise<void> {
     },
   );
 
+  app.post(
+    '/api/products/:id/archive',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as { reason?: string; expectedVersion?: number };
+      const archived = warehouseStore.archiveProduct({
+        productId: String(req.params.id ?? ''),
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
+        ...actorCtx(req),
+      });
+      res.json(archived);
+    },
+  );
+
+  app.post(
+    '/api/products/:id/restore',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as { reason?: string; expectedVersion?: number };
+      const restored = warehouseStore.restoreProduct({
+        productId: String(req.params.id ?? ''),
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
+        ...actorCtx(req),
+      });
+      res.json(restored);
+    },
+  );
+
   app.delete(
     '/api/products/:id',
     requireAuth,
     requirePermission('canEditProducts'),
     (req: AuthenticatedRequest, res: Response) => {
-      warehouseStore.deleteProduct({
+      const body = (req.body ?? {}) as { reason?: string; expectedVersion?: number };
+      const archived = warehouseStore.archiveProduct({
         productId: String(req.params.id ?? ''),
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
         ...actorCtx(req),
       });
-      res.json({ ok: true });
+      res.json({ ok: true, product: archived });
     },
   );
 
