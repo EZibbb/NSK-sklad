@@ -21,13 +21,12 @@
 ## 🏗️ ЭТАП 1 — РЕАЛИЗАЦИЯ ПО ВОЛНАМ (roadmap)
 
 - [x] Wave 0 — release decisions (контракт реализации; частично открыты owner decisions)
-- [/] **Wave 1 — shared platform, identity, ACL, sync, audit**
-  - [x] W1-ID-FOUNDATION-01, W1-TENANT-DATA-01, W1-WH-GRANTS-01 — DONE_VERIFIED (bounded)
-  - [x] W1-P1 PLATFORM / RUNTIME + MIGRATION GATE — DONE_VERIFIED (PR #35)
-  - [/] **W1-P2 ACL / DATA ACCESS MATRIX** — bounded legacy/warehouse/manager ACL slice смержен (PR #36, `1163e77`); `NS-473` закрыт решением `D003` (re-auth); коммерческие домены (КП/seller/counterparty/revisions) ждут Wave 5–6 (`D-001..D-003`)
-  - [x] **W1-P3 API COMMANDS + CLIENT SYNC** — bounded tech slices закрыты: freshness + `AT-124` (PR #37), `AT-125`/`AT-126` (PR #38), `AT-131` (PR #39), `AT-146` bounded bootstrap + пагинация (PR #43, `e6b97c7`)
-  - [/] **W1-P4 SECURITY / SESSION / NETWORK BOUNDARY** — `AT-132/133/136` (PR #40) и `AT-138/140` (PR #41) смержены; `D004` (`NS-210`) и `D005` (`NS-218`) утверждены → осталось внедрить `D004` (JSON 2MB / CSV 10MB / 120 rpm)
-  - [/] **W1-P5 AUDIT INTEGRITY / RETENTION / EXPORT** — `AT-142/144` (PR #42) смержен; `D006` (`NS-025/048`) утверждён → осталось внедрить `AUDIT_HMAC_SECRET` и политику 5 лет + legal hold (`AT-143`)
+- [x] **Wave 1 — shared platform, identity, ACL, sync, security, audit** (кодовая часть закрыта в PR #35–#44, `D003–D006`; перенесено в `done.md`)
+  - [x] W1-ID-FOUNDATION-01, W1-TENANT-DATA-01, W1-WH-GRANTS-01, W1-P1 (PR #35)
+  - [x] W1-P2 ACL — legacy/warehouse/manager slice (PR #36) + `D003` (`NS-473`); коммерческие домены КП/seller/counterparty → Wave 5–6 (`D-001..D-003`)
+  - [x] W1-P3 API Commands + Client Sync — freshness + `AT-124` (PR #37), `AT-125`/`AT-126` (PR #38), `AT-131` (PR #39), `AT-146` bounded bootstrap + пагинация (PR #43)
+  - [x] W1-P4 Security / Session / Network — headers/CSP/no-store `AT-132/133/136` (PR #40), URL safety + CI `npm audit` `AT-138/140` (PR #41), `D004` payload `2mb`/`10mb` + `413` + `120 rpm` (PR #44); prod Nginx/TLS acceptance → Wave 8 (`D005`)
+  - [x] W1-P5 Audit Integrity / Retention / Export — append-only `audit_events` hash-chain + миграция `0014` (`AT-142/144`, PR #42), `D006` `AUDIT_HMAC_SECRET` + миграция `0015` 5-yr retention & legal hold (`AT-143`, PR #44)
 - [/] **Wave 2 — product identity, taxonomy, catalogue, safe CSV** (`AC-CR-PRD-001–012`, `AC-CR-CSV-001–010`)
   - [ ] `W2-P1` — стабильная идентичность товара, tenant-scoped уникальность SKU (активные + архивные), archive/restore и защита исторических ссылок
   - [ ] `W2-P2` — контролируемая таксономия (category → subcategory → subgroup), валидация parent-child, семантика preserve/clear

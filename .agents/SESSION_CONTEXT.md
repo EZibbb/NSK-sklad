@@ -8,37 +8,36 @@
 
 | Параметр | Значение |
 |---|---|
-| Этап | **Реализация, переход Wave 1 → Wave 2** — все незаблокированные техсрезы Wave 1 (`W1-P1..P5`, PR #35–#43) смержены в `main`; стартуем **Wave 2** (идентичность товара, таксономия, каталог, безопасный CSV) |
-| Активный пакет | **Wave 2 — `W2-P1` Product Identity & Tenant-Scoped SKU Uniqueness + Archive/Restore** (`AC-CR-PRD-001–003`) |
-| Последний закрытый пакет | PR #43 (`W1-P3` `AT-146` bounded bootstrap + paginated transfers/reserves + фикс `M-004`, `e6b97c7`) смержен в `main` с зелёным CI |
+| Этап | **Реализация, Wave 2** — кодовая часть **Wave 1** (`W1-P1..P5`, PR #35–#44, решения `D003–D006`) полностью закрыта в `main` |
+| Активный пакет | **Wave 2 — `W2-P1` Product Identity, Tenant-Scoped SKU Uniqueness & Archive/Restore** (`AC-CR-PRD-001–003`) |
+| Последний закрытый пакет | PR #44 (финал Wave 1: `D004` payload/rate limits `AT-118` + `D006` HMAC signing & 5-yr retention/legal hold `AT-142/143`, `0cc9348`) смержен в `main` с зелёным CI |
 | Рабочее имя | **NEXORA** (OpticStock / NSK-sklad) |
 | Что за продукт | Складской учёт оптических трансиверов + коммерческие предложения (Москва / СПб / Ростов) |
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
 | Закрытые решения | D000 (шаблон), D001 (миграция), D002 (Antigravity), **D003 (`NS-473`)**, **D004 (`NS-210`)**, **D005 (`NS-218`)**, **D006 (`NS-025/048`)** |
-| Следующий шаг | Реализовать разблокированный финал Wave 1 по `D004` (`NS-210` payload/rate limits) + `D006` (`AT-143` 5-yr retention, legal hold, `AUDIT_HMAC_SECRET`), затем старт **Wave 2 (`W2-P1`)** |
-| Последняя сессия | Сессия 2 — среда, чистка 35 веток, 8 зелёных PR подряд (PR #36–#43), утверждены `D003–D006` |
+| Следующий шаг | Аудит и чеклист **`W2-P1`** (стабильная идентичность товара, уникальность SKU в tenant включая архивные, archive/restore и защита исторических ссылок) |
+| Последняя сессия | Сессия 2 — среда, чистка 35 веток, 9 зелёных PR подряд (PR #36–#44), закрыта кодовая часть Wave 1 |
 
 > Полная хронология прежних шагов (`§5.1–§5.104+`): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
 
 ---
 
 ## @last
-Дата: 2026-12-09
-Сессия: 2 — **среда, чистка 35 веток, 8 смерженных PR подряд (PR #36–#43) и утверждение owner-решений Wave 1 (`D003–D006`)**.
+Дата: 2026-12-11
+Сессия: 2 — **закрытие всей кодовой части Wave 1 (9 зелёных PR подряд: PR #36–#44, `D003–D006`) и переход к Wave 2**.
 
 Что сделано:
   - Настроен GitHub SSH (`ssh.github.com:443`), `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild`, удалены 35 смерженных веток с `origin`.
-  - Смержены в `main` с зелёным CI (8 PR подряд): PR #36 (`W1-P2`), PR #37–#39 & #43 (`W1-P3`), PR #40–#41 (`W1-P4`), PR #42 (`W1-P5`).
-  - Владельцем утверждены 4 ключевых решения Wave 1 (`decisions.md`):
-    - **D003 (`NS-473`)**: выход из impersonation через re-auth (повторный пароль Руководителя).
-    - **D004 (`NS-210`)**: лимиты JSON 2 МБ, CSV 10 МБ, API 120 req/min на сессию, login 10/15 мин (аккаунт) и 50/15 мин (IP).
-    - **D005 (`NS-218`)**: один Linux VPS + Nginx/Caddy Let's Encrypt TLS 1.2+, `trust proxy = 1`, SQLite + ежедневный бэкап.
-    - **D006 (`NS-025/048`)**: хранение аудита 5 лет + legal hold, подпись HMAC-SHA256 (`AUDIT_HMAC_SECRET`) + ежедневная выгрузка digest во внешнее хранилище.
+  - Смержены в `main` с зелёным CI **9 PR подряд** (PR #36–#44):
+    - `W1-P2`: PR #36 (bounded ACL slice, миграция `0013`), `D003` (`NS-473` re-auth);
+    - `W1-P3`: PR #37 (`AT-124` + freshness), PR #38 (`AT-125/126` unknown outcome + 409 conflict), PR #39 (`AT-131` `ScreenStatePanel`), PR #43 (`AT-146` bounded `/api/bootstrap`, пагинация transfers/reserves + фикс `M-004`);
+    - `W1-P4`: PR #40 (HTTP headers/CSP/no-store, `AT-132/133/136`), PR #41 (`AT-138` URL safety + `AT-140` CI `npm audit`), PR #44 (`D004` JSON `2mb`/CSV `10mb`, `413 PAYLOAD_TOO_LARGE`, `120 req/min` session limiter);
+    - `W1-P5`: PR #42 (append-only `audit_events` hash-chain, миграция `0014`, верификатор & экспорт `AT-142/144`), PR #44 (`D006` `AUDIT_HMAC_SECRET`, миграция `0015` retention 5 лет + legal hold `AT-143`).
+  - Утверждены и записаны `D003–D006` (и отложенный `D-005` по PostgreSQL) в `.agents/research/decisions.md`. На `origin` только чистый `main`.
 
 Открытые / следующие шаги:
-  - Дозакрыть в коде разблокированный финал Wave 1 (`W1-P4` `D004` payload/rate limits + `W1-P5` `D006` 5-year retention / legal hold / `AUDIT_HMAC_SECRET` `AT-143`).
-  - Затем старт **Wave 2** (`W2-P1` — идентичность товара, tenant-scoped уникальность SKU, archive/restore).
+  - Старт **Wave 2** (`AC-CR-PRD-001–012`, `AC-CR-CSV-001–010`): первый пакет **`W2-P1`** — стабильная идентичность товара, tenant-scoped уникальность SKU (активные + архивные), archive/restore и защита исторических ссылок.
 
 ---
 
@@ -54,7 +53,7 @@
 - [2026-12-09 11:12] Решение владельца: адаптировать структуру сразу нативно под Antigravity (`AGENTS.md`, `.agents/rules/discipline.md`, перенос `_claude/` → `.agents/`, без жёстких путей). → D002.
 - [2026-12-09 11:15] Ветка `restructure/claude-template` смержена в `main` по подтверждению владельца.
 
-### Сессия 2 — 2026-12-09
+### Сессия 2 — 2026-12-09 / 2026-12-11
 
 - [2026-12-09 11:25] Настроен GitHub SSH (`ssh.github.com:443`), проверен `Node v22.23.5`, пересобраны `better-sqlite3`/`esbuild` под `npm 12`, `lint`/`test` зелёные.
 - [2026-12-09 11:35] По подтверждению владельца удалены 35 уже смерженных веток с `origin` (PR #1–#35). На `origin` остались `main`, PR #36 (`work/w1-p2-acl-data-access-matrix`) и PR #37 (`work/w1-p3-client-freshness`).
@@ -69,6 +68,7 @@
 - [2026-12-09 12:52] PR #42 (`W1-P5` append-only `audit_events` hash-chain, миграция `0014`, независимый верификатор и экспорт `AT-142/144`) прошёл CI за 1m24s и squash-merged в `main` (`c0e8055`); ветка `work/w1-p5-audit-hash-chain` удалена.
 - [2026-12-09 13:00] PR #43 (`W1-P3` `AT-146` bounded bootstrap + пагинация transfers/reserves + фикс `M-004` `tx.immediate()`) прошёл CI за 1m32s и squash-merged в `main` (`e6b97c7`); ветка `work/w1-p3-bounded-bootstrap-at146` удалена.
 - [2026-12-09 13:04] Владелец утвердил 4 ключевых решения Wave 1: `NS-473` (re-auth), `NS-210` (JSON 2MB / CSV 10MB / 120 rpm), `NS-218` (VPS + Nginx/Caddy + Let's Encrypt), `NS-025/048` (5 лет + legal hold + HMAC-SHA256). → `D003–D006` в `.agents/research/decisions.md`.
+- [2026-12-11 09:20] PR #44 (финал Wave 1 по `D004` + `D006`: payload `2mb`/`10mb`, `413`, `120 rpm`, HMAC-SHA256, миграция `0015` 5-yr retention + legal hold `AT-143`, `D-005` PostgreSQL) прошёл CI за 1m41s и squash-merged в `main` (`0cc9348`). Кодовая часть Wave 1 полностью закрыта; переход к Wave 2.
 
 ---
 
