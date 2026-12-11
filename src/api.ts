@@ -21,6 +21,10 @@ import {
   type ProductSaleState,
   type Reservation,
   type RoleId,
+  type TaxonomyAlias,
+  type TaxonomyCatalog,
+  type TaxonomyLevel,
+  type TaxonomyNode,
   type TeamMember,
   type TransferOrder,
   type WarehouseId,
@@ -701,9 +705,12 @@ export const api = {
   createProduct(payload: {
     sku: string;
     name: string;
-    category: string;
+    category?: string;
     subgroup?: string;
-    subcategory: string;
+    subcategory?: string;
+    categoryId?: string;
+    subcategoryId?: string;
+    subgroupId?: string;
     minStock?: number;
     saleState?: ProductSaleState;
     pricesUsd: ProductPricesUsd;
@@ -720,9 +727,12 @@ export const api = {
     payload: {
       sku?: string;
       name?: string;
-      category?: string;
-      subgroup?: string;
-      subcategory?: string;
+      category?: string | null;
+      subgroup?: string | null;
+      subcategory?: string | null;
+      categoryId?: string | null;
+      subcategoryId?: string | null;
+      subgroupId?: string | null;
       minStock?: number;
       saleState?: ProductSaleState;
       expectedVersion?: number;
@@ -732,6 +742,75 @@ export const api = {
     return apiRequest<Product>(`/api/products/${encodeURIComponent(productId)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  getTaxonomy(includeArchived = false): Promise<TaxonomyCatalog> {
+    const qs = includeArchived ? '?includeArchived=1' : '';
+    return apiRequest<TaxonomyCatalog>(`/api/taxonomy${qs}`);
+  },
+
+  createTaxonomyNode(payload: {
+    level: TaxonomyLevel;
+    parentId?: string | null;
+    name: string;
+    sortOrder?: number;
+  }): Promise<TaxonomyNode> {
+    return apiRequest<TaxonomyNode>('/api/taxonomy/nodes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateTaxonomyNode(
+    nodeId: string,
+    payload: {
+      name?: string;
+      parentId?: string | null;
+      sortOrder?: number;
+      expectedVersion?: number;
+    },
+  ): Promise<TaxonomyNode> {
+    return apiRequest<TaxonomyNode>(`/api/taxonomy/nodes/${encodeURIComponent(nodeId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  archiveTaxonomyNode(
+    nodeId: string,
+    payload?: { expectedVersion?: number },
+  ): Promise<TaxonomyNode> {
+    return apiRequest<TaxonomyNode>(`/api/taxonomy/nodes/${encodeURIComponent(nodeId)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  restoreTaxonomyNode(
+    nodeId: string,
+    payload?: { expectedVersion?: number },
+  ): Promise<TaxonomyNode> {
+    return apiRequest<TaxonomyNode>(`/api/taxonomy/nodes/${encodeURIComponent(nodeId)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  createTaxonomyAlias(payload: {
+    targetNodeId: string;
+    alias: string;
+    source?: string;
+  }): Promise<TaxonomyAlias> {
+    return apiRequest<TaxonomyAlias>('/api/taxonomy/aliases', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  revokeTaxonomyAlias(aliasId: string): Promise<TaxonomyAlias> {
+    return apiRequest<TaxonomyAlias>(`/api/taxonomy/aliases/${encodeURIComponent(aliasId)}`, {
+      method: 'DELETE',
     });
   },
 

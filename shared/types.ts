@@ -155,6 +155,41 @@ export interface ProductPricesUsd {
   site: number | null;
 }
 
+export const TAXONOMY_CLEAR_TOKEN = '__CLEAR__';
+
+export type TaxonomyLevel = 'category' | 'subcategory' | 'subgroup';
+
+export type TaxonomyNodeStatus = 'active' | 'archived';
+
+export interface TaxonomyNode {
+  id: string;
+  parentId: string | null;
+  level: TaxonomyLevel;
+  name: string;
+  status: TaxonomyNodeStatus;
+  sortOrder: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaxonomyAlias {
+  aliasId: string;
+  targetNodeId: string;
+  alias: string;
+  source: string;
+  status: 'active' | 'revoked';
+  approvedByMembershipId: string | null;
+  approvedAt: string;
+  revokedByMembershipId: string | null;
+  revokedAt: string | null;
+}
+
+export interface TaxonomyCatalog {
+  nodes: TaxonomyNode[];
+  aliases: TaxonomyAlias[];
+}
+
 export type ProductSaleState = 'sellable' | 'not_for_sale';
 
 export type ProductLifecycleFilter = 'active' | 'archived' | 'all';
@@ -166,6 +201,9 @@ export interface Product {
   category: string;
   subgroup: string;
   subcategory: string;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
+  subgroupId?: string | null;
   minStock: number;
   pricesUsd: ProductPricesUsd;
   warehouses: Record<WarehouseId, WarehouseStockBucket>;
@@ -250,6 +288,7 @@ export type LedgerActionType =
   | 'product_create'
   | 'product_archive'
   | 'product_restore'
+  | 'taxonomy_update'
   | 'csv_import'
   | 'warehouse_create'
   | 'warehouse_update'
@@ -272,6 +311,7 @@ export const LEDGER_ACTION_GROUPS: Record<
     'product_create',
     'product_archive',
     'product_restore',
+    'taxonomy_update',
     'csv_import',
     'fx_update',
   ],

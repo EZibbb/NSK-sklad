@@ -20,6 +20,23 @@ try {
   const warehouses = store.listWarehouses();
   const wh = warehouses[0]?.id ?? 'msk';
 
+  // Register taxonomy path (D008 strict controlled taxonomy)
+  const sfpCat = store.createTaxonomyNode({
+    level: 'category',
+    name: 'SFP+',
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+  store.createTaxonomyNode({
+    level: 'subcategory',
+    parentId: sfpCat.id,
+    name: '10G',
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+
   // Create a deterministic sequence of audit events E1..E3 through business mutations
   const product = store.createProduct({
     sku: 'AT142-SFP-001',

@@ -482,6 +482,13 @@ async function run(): Promise<void> {
   }
 
   // W1-TENANT-DATA-01: two authenticated tenants must remain isolated on direct HTTP paths.
+  const tenantATaxonomyRes = await request('/api/taxonomy/nodes', {
+    method: 'POST',
+    token: directorSession.token,
+    body: { level: 'category', name: 'Test' },
+  });
+  assert.equal(tenantATaxonomyRes.status, 201, 'tenant A director can register controlled taxonomy category');
+
   const tenantAProductResponse = await request('/api/products', {
     method: 'POST',
     token: directorSession.token,
