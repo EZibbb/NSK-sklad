@@ -20,8 +20,11 @@ import {
   TAXONOMY_CLEAR_TOKEN,
   type AuditFieldDiff,
   type AuthBootstrapResponse,
+  type BulkPriceAdjustResult,
+  type BulkPriceBatchItemResult,
   type CsvDistributionStrategy,
   type CsvPreviewResult,
+  type DocumentProductSnapshot,
   type InboundTransitReviewItem,
   type InboundTransitSourcePreview,
   type CompanyProfile,
@@ -37,6 +40,12 @@ import {
   type ProductLifecycleFilter,
   type ProductPricesUsd,
   type ProductSaleState,
+  type ProductVersionDiffResult,
+  type ProductVersionEventType,
+  type ProductVersionFieldDiff,
+  type ProductVersionReconstructionResult,
+  type ProductVersionRecord,
+  type ProductVersionSnapshot,
   type PublicAccountHint,
   type Reservation,
   type RoleId,
@@ -3935,12 +3944,14 @@ export class WarehouseStore {
         .run(qty, this.tenantId, params.productId, params.warehouseId);
       this.touchProduct(params.productId, nowIso);
 
+      const productSnapshot = this.buildDocumentProductSnapshot(product, nowIso);
       const reservation: Reservation = {
         id: uid('res'),
         number: `RES-${this.nextSeq('reserve')}`,
         productId: product.id,
         sku: product.sku,
         productName: product.name,
+        productSnapshot,
         warehouseId: params.warehouseId,
         quantity: qty,
         clientName: params.clientName.trim() || 'Без указания клиента',
@@ -3955,13 +3966,13 @@ export class WarehouseStore {
 
       this.db
         .prepare(`
-          INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, warehouse_id, quantity,
+          INSERT INTO reservations (id, tenant_id, number, product_id, sku, product_name, product_snapshot_json, warehouse_id, quantity,
             client_name, price_tier, comment, status, created_by, created_by_role, creator_membership_id, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
         `)
         .run(
           reservation.id, this.tenantId, reservation.number, reservation.productId, reservation.sku,
-          reservation.productName, reservation.warehouseId, reservation.quantity,
+          reservation.productName, JSON.stringify(productSnapshot), reservation.warehouseId, reservation.quantity,
           reservation.clientName, reservation.priceTier, reservation.comment,
           reservation.createdBy, reservation.createdByRole, params.membershipId ?? params.actorId ?? null,
           reservation.createdAt, reservation.updatedAt,
@@ -4164,12 +4175,14 @@ export class WarehouseStore {
       }
       this.touchProduct(params.productId, nowIso);
 
+      const productSnapshot = this.buildDocumentProductSnapshot(product, nowIso);
       const order: TransferOrder = {
         id: uid('tr'),
         number: `MOV-${this.nextSeq('transfer')}`,
         productId: product.id,
         sku: product.sku,
         productName: product.name,
+        productSnapshot,
         fromWarehouse: params.fromWarehouse,
         toWarehouse: params.toWarehouse,
         quantity: qty,
@@ -4184,13 +4197,13 @@ export class WarehouseStore {
 
       this.db
         .prepare(`
-          INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, from_warehouse_id, to_warehouse_id,
+          INSERT INTO transfers (id, tenant_id, number, product_id, sku, product_name, product_snapshot_json, from_warehouse_id, to_warehouse_id,
             quantity, status, comment, created_by, created_by_role, creator_membership_id, created_at, completed_at, completed_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           order.id, this.tenantId, order.number, order.productId, order.sku, order.productName,
-          order.fromWarehouse, order.toWarehouse, order.quantity, order.status, order.comment,
+          JSON.stringify(productSnapshot), order.fromWarehouse, order.toWarehouse, order.quantity, order.status, order.comment,
           order.createdBy, order.createdByRole, params.membershipId ?? params.actorId ?? null,
           order.createdAt, order.completedAt, order.completedBy,
         );
@@ -5247,6 +5260,484 @@ export class WarehouseStore {
     );
   }
 
+  private buildDocumentProductSnapshot(product: ProductRow, capturedAt: string): DocumentProductSnapshot {
+    return {
+      productId: product.id,
+      sku: product.sku,
+      name: product.name,
+      unit: 'шт',
+      category: product.category || null,
+      subcategory: product.subcategory || null,
+      subgroup: product.subgroup || null,
+      productVersion: product.version,
+      capturedAt,
+      source: 'document_create',
+    };
+  }
+
+  private productRowToVersionSnapshot(row: ProductRow): ProductVersionSnapshot {
+    return {
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      category: row.category,
+      subcategory: row.subcategory,
+      subgroup: row.subgroup,
+      categoryId: row.category_id ?? null,
+      subcategoryId: row.subcategory_id ?? null,
+      subgroupId: row.subgroup_id ?? null,
+      minStock: Number(row.min_stock ?? 0),
+      saleState: row.sale_state === 'not_for_sale' ? 'not_for_sale' : 'sellable',
+      isArchived: row.is_archived === 1,
+      pricesUsd: {
+        stop: row.price_stop_usd,
+        partner: row.price_partner_usd,
+        wholesale: row.price_wholesale_usd,
+        retail: row.price_retail_usd,
+        site: row.price_site_usd,
+      },
+      version: row.version,
+    };
+  }
+
+  private computeTypedProductDiff(
+    before: ProductVersionSnapshot | null,
+    after: ProductVersionSnapshot,
+  ): ProductVersionFieldDiff[] {
+    if (!before) return [];
+    const diff: ProductVersionFieldDiff[] = [];
+    const pushIfChanged = (
+      field: string,
+      label: string,
+      prev: string | number | boolean | null,
+      next: string | number | boolean | null,
+    ) => {
+      if (prev !== next) {
+        diff.push({ field, label, before: prev, after: next });
+      }
+    };
+    pushIfChanged('sku', 'Артикул', before.sku, after.sku);
+    pushIfChanged('name', 'Наименование', before.name, after.name);
+    pushIfChanged('category', 'Раздел', before.category, after.category);
+    pushIfChanged('subcategory', 'Подраздел', before.subcategory, after.subcategory);
+    pushIfChanged('subgroup', 'Подгруппа', before.subgroup, after.subgroup);
+    pushIfChanged('categoryId', 'ID раздела', before.categoryId, after.categoryId);
+    pushIfChanged('subcategoryId', 'ID подраздела', before.subcategoryId, after.subcategoryId);
+    pushIfChanged('subgroupId', 'ID подгруппы', before.subgroupId, after.subgroupId);
+    pushIfChanged('minStock', 'Мин. остаток', before.minStock, after.minStock);
+    pushIfChanged('saleState', 'Статус продаж', before.saleState, after.saleState);
+    pushIfChanged('isArchived', 'В архиве', before.isArchived, after.isArchived);
+    pushIfChanged('pricesUsd.stop', 'Стоп $', before.pricesUsd.stop, after.pricesUsd.stop);
+    pushIfChanged('pricesUsd.partner', 'Партнер $', before.pricesUsd.partner, after.pricesUsd.partner);
+    pushIfChanged('pricesUsd.wholesale', 'Опт $', before.pricesUsd.wholesale, after.pricesUsd.wholesale);
+    pushIfChanged('pricesUsd.retail', 'Розница $', before.pricesUsd.retail, after.pricesUsd.retail);
+    pushIfChanged('pricesUsd.site', 'Сайт $', before.pricesUsd.site, after.pricesUsd.site);
+    return diff;
+  }
+
+  private recordProductVersionEvent(params: {
+    productId: string;
+    beforeVersion: number | null;
+    afterVersion: number;
+    eventType: ProductVersionEventType;
+    source: string;
+    reason?: string;
+    actorId?: string | null;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+    correlationId?: string | null;
+    batchId?: string | null;
+    compensatesEventId?: string | null;
+    beforeSnapshot: ProductVersionSnapshot | null;
+    afterSnapshot: ProductVersionSnapshot;
+    occurredAt?: string;
+  }): ProductVersionRecord {
+    const versionEventId = `pver-${crypto.randomUUID()}`;
+    const occurredAt = params.occurredAt ?? new Date().toISOString();
+    const diff = this.computeTypedProductDiff(params.beforeSnapshot, params.afterSnapshot);
+    const reason = (params.reason ?? '').trim();
+
+    this.db
+      .prepare(`
+        INSERT INTO product_versions (
+          version_event_id, tenant_id, product_id, before_version, after_version,
+          event_type, source, reason, actor_id, actor_name, actor_role,
+          impersonated_by, correlation_id, batch_id, compensates_event_id,
+          before_snapshot_json, after_snapshot_json, diff_json, occurred_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        versionEventId,
+        this.tenantId,
+        params.productId,
+        params.beforeVersion,
+        params.afterVersion,
+        params.eventType,
+        params.source,
+        reason,
+        params.actorId ?? null,
+        params.actorName,
+        params.actorRole,
+        params.impersonatedBy ?? null,
+        params.correlationId ?? null,
+        params.batchId ?? null,
+        params.compensatesEventId ?? null,
+        params.beforeSnapshot ? JSON.stringify(params.beforeSnapshot) : null,
+        JSON.stringify(params.afterSnapshot),
+        JSON.stringify(diff),
+        occurredAt,
+      );
+
+    return {
+      versionEventId,
+      productId: params.productId,
+      beforeVersion: params.beforeVersion,
+      afterVersion: params.afterVersion,
+      eventType: params.eventType,
+      source: params.source,
+      reason,
+      actorId: params.actorId ?? null,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      impersonatedBy: params.impersonatedBy ?? null,
+      correlationId: params.correlationId ?? null,
+      batchId: params.batchId ?? null,
+      compensatesEventId: params.compensatesEventId ?? null,
+      beforeSnapshot: params.beforeSnapshot,
+      afterSnapshot: params.afterSnapshot,
+      diff,
+      occurredAt,
+    };
+  }
+
+  private rowToProductVersionRecord(row: {
+    version_event_id: string;
+    product_id: string;
+    before_version: number | null;
+    after_version: number;
+    event_type: string;
+    source: string;
+    reason: string;
+    actor_id: string | null;
+    actor_name: string;
+    actor_role: string;
+    impersonated_by: string | null;
+    correlation_id: string | null;
+    batch_id: string | null;
+    compensates_event_id: string | null;
+    before_snapshot_json: string | null;
+    after_snapshot_json: string;
+    diff_json: string;
+    occurred_at: string;
+  }): ProductVersionRecord {
+    return {
+      versionEventId: row.version_event_id,
+      productId: row.product_id,
+      beforeVersion: row.before_version,
+      afterVersion: row.after_version,
+      eventType: row.event_type as ProductVersionEventType,
+      source: row.source,
+      reason: row.reason,
+      actorId: row.actor_id,
+      actorName: row.actor_name,
+      actorRole: row.actor_role as RoleId,
+      impersonatedBy: row.impersonated_by,
+      correlationId: row.correlation_id,
+      batchId: row.batch_id,
+      compensatesEventId: row.compensates_event_id,
+      beforeSnapshot: row.before_snapshot_json
+        ? (JSON.parse(row.before_snapshot_json) as ProductVersionSnapshot)
+        : null,
+      afterSnapshot: JSON.parse(row.after_snapshot_json) as ProductVersionSnapshot,
+      diff: JSON.parse(row.diff_json || '[]') as ProductVersionFieldDiff[],
+      occurredAt: row.occurred_at,
+    };
+  }
+
+  getProductHistory(params: {
+    productId: string;
+    from?: string;
+    to?: string;
+    actorId?: string;
+    source?: string;
+    page?: number;
+    limit?: number;
+  }): PaginatedResult<ProductVersionRecord> {
+    this.requireProductAnyStatus(params.productId);
+    const limit = Math.min(200, Math.max(1, Math.round(params.limit ?? 50)));
+    const requestedPage = Math.max(1, Math.round(params.page ?? 1));
+
+    const where: string[] = ['tenant_id = ?', 'product_id = ?'];
+    const sqlParams: unknown[] = [this.tenantId, params.productId];
+    if (params.from && params.from.trim()) {
+      where.push('occurred_at >= ?');
+      sqlParams.push(params.from.trim());
+    }
+    if (params.to && params.to.trim()) {
+      where.push('occurred_at <= ?');
+      sqlParams.push(params.to.trim());
+    }
+    if (params.actorId && params.actorId.trim()) {
+      where.push('actor_id = ?');
+      sqlParams.push(params.actorId.trim());
+    }
+    if (params.source && params.source.trim()) {
+      where.push('source = ?');
+      sqlParams.push(params.source.trim());
+    }
+
+    const whereClause = where.join(' AND ');
+    const total = (
+      this.db
+        .prepare(`SELECT COUNT(*) AS c FROM product_versions WHERE ${whereClause}`)
+        .get(...sqlParams) as { c: number }
+    ).c;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+
+    const rows = this.db
+      .prepare(`
+        SELECT * FROM product_versions
+        WHERE ${whereClause}
+        ORDER BY occurred_at DESC, rowid DESC
+        LIMIT ? OFFSET ?
+      `)
+      .all(...sqlParams, limit, offset) as Parameters<WarehouseStore['rowToProductVersionRecord']>[0][];
+
+    return {
+      items: rows.map((r) => this.rowToProductVersionRecord(r)),
+      total,
+      page,
+      limit,
+      totalPages,
+    };
+  }
+
+  compareProductVersions(params: {
+    productId: string;
+    fromVersion: number;
+    toVersion: number;
+  }): ProductVersionDiffResult {
+    this.requireProductAnyStatus(params.productId);
+    const fromV = Math.round(Number(params.fromVersion));
+    const toV = Math.round(Number(params.toVersion));
+    if (!Number.isFinite(fromV) || fromV < 1 || !Number.isFinite(toV) || toV < 1) {
+      throw new HttpError(400, 'Укажите корректные положительные номера версий fromVersion и toVersion');
+    }
+
+    const fromRow = this.db
+      .prepare(`
+        SELECT * FROM product_versions
+        WHERE tenant_id = ? AND product_id = ? AND after_version = ? AND event_type != 'compensation'
+        ORDER BY rowid DESC LIMIT 1
+      `)
+      .get(this.tenantId, params.productId, fromV) as
+      | Parameters<WarehouseStore['rowToProductVersionRecord']>[0]
+      | undefined;
+    const toRow = this.db
+      .prepare(`
+        SELECT * FROM product_versions
+        WHERE tenant_id = ? AND product_id = ? AND after_version = ? AND event_type != 'compensation'
+        ORDER BY rowid DESC LIMIT 1
+      `)
+      .get(this.tenantId, params.productId, toV) as
+      | Parameters<WarehouseStore['rowToProductVersionRecord']>[0]
+      | undefined;
+
+    if (!fromRow || !toRow) {
+      throw new HttpError(
+        404,
+        `Недостаточно исторических снимков для сравнения версий ${fromV} и ${toV}`,
+      );
+    }
+
+    const fromRec = this.rowToProductVersionRecord(fromRow);
+    const toRec = this.rowToProductVersionRecord(toRow);
+    return {
+      productId: params.productId,
+      fromVersion: fromV,
+      toVersion: toV,
+      fromEventId: fromRec.versionEventId,
+      toEventId: toRec.versionEventId,
+      fromSnapshot: fromRec.afterSnapshot,
+      toSnapshot: toRec.afterSnapshot,
+      diff: this.computeTypedProductDiff(fromRec.afterSnapshot, toRec.afterSnapshot),
+    };
+  }
+
+  reconstructProductVersion(params: {
+    productId: string;
+    version?: number;
+    at?: string;
+  }): ProductVersionReconstructionResult {
+    this.requireProductAnyStatus(params.productId);
+    const hasVersion = params.version !== undefined && Number.isFinite(Number(params.version));
+    const hasAt = typeof params.at === 'string' && params.at.trim().length > 0;
+    if (!hasVersion && !hasAt) {
+      throw new HttpError(400, 'Укажите параметр version или at (ISO-дата) для восстановления состояния');
+    }
+
+    const requestedVersion = hasVersion ? Math.round(Number(params.version)) : null;
+    const requestedAt = hasAt ? params.at!.trim() : null;
+
+    const rows = this.db
+      .prepare(`
+        SELECT * FROM product_versions
+        WHERE tenant_id = ? AND product_id = ? AND event_type != 'compensation'
+        ORDER BY occurred_at ASC, rowid ASC
+      `)
+      .all(this.tenantId, params.productId) as Parameters<WarehouseStore['rowToProductVersionRecord']>[0][];
+
+    if (rows.length === 0) {
+      return {
+        productId: params.productId,
+        requestedVersion,
+        requestedAt,
+        completeness: 'incomplete',
+        source: null,
+        matchedEventId: null,
+        matchedVersion: null,
+        occurredAt: null,
+        message: 'История версий товара отсутствует; достоверное восстановление невозможно (текущая карточка не подставляется).',
+        snapshot: null,
+      };
+    }
+
+    if (requestedVersion !== null) {
+      const exact = rows.filter((r) => r.after_version === requestedVersion).at(-1);
+      if (!exact) {
+        return {
+          productId: params.productId,
+          requestedVersion,
+          requestedAt,
+          completeness: 'incomplete',
+          source: null,
+          matchedEventId: null,
+          matchedVersion: null,
+          occurredAt: null,
+          message: `Снимок версии v${requestedVersion} отсутствует в истории; достоверное восстановление невозможно (текущая карточка не подставляется).`,
+          snapshot: null,
+        };
+      }
+      const rec = this.rowToProductVersionRecord(exact);
+      return {
+        productId: params.productId,
+        requestedVersion,
+        requestedAt,
+        completeness: 'complete',
+        source: rec.source,
+        matchedEventId: rec.versionEventId,
+        matchedVersion: rec.afterVersion,
+        occurredAt: rec.occurredAt,
+        message: `Состояние товара достоверно восстановлено на версию v${rec.afterVersion} (источник: ${rec.source}).`,
+        snapshot: rec.afterSnapshot,
+      };
+    }
+
+    // Reconstruct at timestamp `requestedAt`
+    const atMs = Date.parse(requestedAt!);
+    if (!Number.isFinite(atMs)) {
+      throw new HttpError(400, 'Некорректный формат даты at (ожидается ISO 8601)');
+    }
+    let matched: Parameters<WarehouseStore['rowToProductVersionRecord']>[0] | null = null;
+    for (const row of rows) {
+      const rowMs = Date.parse(row.occurred_at);
+      if (Number.isFinite(rowMs) && rowMs <= atMs) {
+        matched = row;
+      }
+    }
+    if (!matched) {
+      return {
+        productId: params.productId,
+        requestedVersion,
+        requestedAt,
+        completeness: 'incomplete',
+        source: null,
+        matchedEventId: null,
+        matchedVersion: null,
+        occurredAt: null,
+        message: `На дату ${requestedAt} отсутствуют зафиксированные снимки/события товара; достоверное восстановление невозможно (текущая карточка не подставляется).`,
+        snapshot: null,
+      };
+    }
+    const rec = this.rowToProductVersionRecord(matched);
+    return {
+      productId: params.productId,
+      requestedVersion,
+      requestedAt,
+      completeness: 'complete',
+      source: rec.source,
+      matchedEventId: rec.versionEventId,
+      matchedVersion: rec.afterVersion,
+      occurredAt: rec.occurredAt,
+      message: `Состояние товара достоверно восстановлено на ${requestedAt} по версии v${rec.afterVersion} (источник: ${rec.source}).`,
+      snapshot: rec.afterSnapshot,
+    };
+  }
+
+  recordCompensatingProductVersionEvent(params: {
+    productId: string;
+    compensatesEventId: string;
+    reason: string;
+    correlationId?: string | null;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): ProductVersionRecord {
+    const cleanReason = params.reason.trim();
+    if (!cleanReason) {
+      throw new HttpError(400, 'Укажите причину компенсирующего события');
+    }
+    const tx = this.db.transaction((): ProductVersionRecord => {
+      const product = this.requireProductAnyStatus(params.productId);
+      const original = this.db
+        .prepare('SELECT version_event_id FROM product_versions WHERE tenant_id = ? AND product_id = ? AND version_event_id = ?')
+        .get(this.tenantId, product.id, params.compensatesEventId) as { version_event_id: string } | undefined;
+      if (!original) {
+        throw new HttpError(404, 'Исходное событие истории версии не найдено');
+      }
+
+      const currentSnap = this.productRowToVersionSnapshot(product);
+      const record = this.recordProductVersionEvent({
+        productId: product.id,
+        beforeVersion: product.version,
+        afterVersion: product.version,
+        eventType: 'compensation',
+        source: 'compensation',
+        reason: cleanReason,
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        correlationId: params.correlationId ?? null,
+        compensatesEventId: original.version_event_id,
+        beforeSnapshot: currentSnap,
+        afterSnapshot: currentSnap,
+      });
+
+      this.addLedger({
+        action: 'price_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: product.id,
+        sku: product.sku,
+        quantityDelta: null,
+        details: `Компенсирующая запись истории версии (${original.version_event_id}): ${cleanReason}`,
+      });
+
+      return record;
+    });
+
+    return tx.immediate();
+  }
+
   updateProduct(params: {
     productId: string;
     name?: string;
@@ -5261,6 +5752,9 @@ export class WarehouseStore {
     saleState?: ProductSaleState;
     expectedVersion?: number;
     pricesUsd?: ProductPricesUsd;
+    source?: string;
+    reason?: string;
+    correlationId?: string | null;
     actorId?: string;
     actorName: string;
     actorRole: RoleId;
@@ -5554,6 +6048,18 @@ export class WarehouseStore {
         }
       }
 
+      const beforeSnapshot = this.productRowToVersionSnapshot(product);
+      const taxonomyIdsChanged =
+        (categoryId ?? null) !== (product.category_id ?? null) ||
+        (subcategoryId ?? null) !== (product.subcategory_id ?? null) ||
+        (subgroupId ?? null) !== (product.subgroup_id ?? null);
+
+      // AC-CR-PRD-005: no-op update must NOT create a spurious version or false diff.
+      if (changes.length === 0 && !taxonomyIdsChanged) {
+        return this.assembleProductById(params.productId, false)!;
+      }
+
+      const nowIso = new Date().toISOString();
       this.db
         .prepare(`
           UPDATE products
@@ -5569,13 +6075,32 @@ export class WarehouseStore {
           category, subgroup, subcategory,
           categoryId, subcategoryId, subgroupId,
           prices.stop, prices.partner, prices.wholesale, prices.retail, prices.site,
-          minStock, saleState, new Date().toISOString(), this.tenantId, params.productId,
+          minStock, saleState, nowIso, this.tenantId, params.productId,
         );
+
+      const updatedRow = this.requireProductAnyStatus(params.productId);
+      const afterSnapshot = this.productRowToVersionSnapshot(updatedRow);
+      this.recordProductVersionEvent({
+        productId: params.productId,
+        beforeVersion: product.version,
+        afterVersion: updatedRow.version,
+        eventType: 'update',
+        source: (params.source ?? 'api').trim() || 'api',
+        reason: params.reason,
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        correlationId: params.correlationId ?? null,
+        beforeSnapshot,
+        afterSnapshot,
+        occurredAt: nowIso,
+      });
 
       const details =
         changes.length > 0
           ? `Изменения: ${changes.map((c) => `${c.label} (${c.before} → ${c.after})`).join(', ')}`
-          : 'Карточка подтверждена без изменений параметров';
+          : 'Обновлены ссылки таксономии карточки';
 
       this.addLedger({
         action: 'price_update',
@@ -5702,6 +6227,23 @@ export class WarehouseStore {
         insertStock.run(this.tenantId, id, w.id, initial);
       }
 
+      const createdRow = this.requireProductAnyStatus(id);
+      this.recordProductVersionEvent({
+        productId: id,
+        beforeVersion: null,
+        afterVersion: createdRow.version,
+        eventType: 'create',
+        source: 'api',
+        reason: 'Создание карточки товара',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        beforeSnapshot: null,
+        afterSnapshot: this.productRowToVersionSnapshot(createdRow),
+        occurredAt: nowIso,
+      });
+
       this.addLedger({
         action: 'product_create',
         actorId: params.actorId ?? null,
@@ -5804,6 +6346,7 @@ export class WarehouseStore {
         );
       }
 
+      const beforeSnapshot = this.productRowToVersionSnapshot(product);
       const nowIso = new Date().toISOString();
       const reason = (params.reason ?? '').trim() || null;
       this.db
@@ -5818,6 +6361,23 @@ export class WarehouseStore {
           WHERE tenant_id = ? AND id = ? AND is_archived = 0
         `)
         .run(nowIso, params.actorId ?? null, reason, nowIso, this.tenantId, product.id);
+
+      const archivedRow = this.requireProductAnyStatus(product.id);
+      this.recordProductVersionEvent({
+        productId: product.id,
+        beforeVersion: product.version,
+        afterVersion: archivedRow.version,
+        eventType: 'archive',
+        source: 'api',
+        reason: reason ?? 'Архивация позиции',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        beforeSnapshot,
+        afterSnapshot: this.productRowToVersionSnapshot(archivedRow),
+        occurredAt: nowIso,
+      });
 
       const changes: AuditFieldDiff[] = [
         { field: 'isArchived', label: 'Архив', before: 'Активна', after: 'В архиве' },
@@ -5867,6 +6427,7 @@ export class WarehouseStore {
         throw new HttpError(409, 'Конфликт версий: карточка товара была изменена другим пользователем');
       }
 
+      const beforeSnapshot = this.productRowToVersionSnapshot(product);
       const skuNorm = this.assertUniqueTenantSku(product.sku, product.id);
       const nowIso = new Date().toISOString();
       const reason = (params.reason ?? '').trim() || null;
@@ -5886,6 +6447,23 @@ export class WarehouseStore {
           WHERE tenant_id = ? AND id = ? AND is_archived = 1
         `)
         .run(skuNorm, nowIso, params.actorId ?? null, nowIso, this.tenantId, product.id);
+
+      const restoredRow = this.requireProductAnyStatus(product.id);
+      this.recordProductVersionEvent({
+        productId: product.id,
+        beforeVersion: product.version,
+        afterVersion: restoredRow.version,
+        eventType: 'restore',
+        source: 'api',
+        reason: reason ?? 'Восстановление позиции из архива',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        beforeSnapshot,
+        afterSnapshot: this.productRowToVersionSnapshot(restoredRow),
+        occurredAt: nowIso,
+      });
 
       // Ensure stock_levels exist for any warehouses added while the product was archived,
       // without touching or resetting any existing historical bucket rows.
@@ -5939,15 +6517,19 @@ export class WarehouseStore {
     return this.archiveProduct(params);
   }
 
-  bulkAdjustPrices(params: {
-    category: string;
+  bulkAdjustPricesBatch(params: {
+    category?: string;
+    productIds?: string[];
     tiers: PriceTierKey[];
     percent: number;
+    idempotencyKey?: string;
+    reason?: string;
+    correlationId?: string | null;
     actorId?: string;
     actorName: string;
     actorRole: RoleId;
     impersonatedBy?: string | null;
-  }): number {
+  }): BulkPriceAdjustResult {
     const pct = Number(params.percent);
     if (!Number.isFinite(pct) || pct === 0 || pct < -80 || pct > 300) {
       throw new HttpError(400, 'Процент изменения должен быть ненулевым и в пределах от -80% до +300%');
@@ -5958,18 +6540,105 @@ export class WarehouseStore {
       throw new HttpError(400, 'Выберите хотя бы одну ценовую колонку');
     }
 
+    const hasExplicitIds = params.productIds !== undefined;
+    let normalizedIds: string[] = [];
+    if (hasExplicitIds) {
+      if (!Array.isArray(params.productIds) || params.productIds.length === 0) {
+        throw new HttpError(400, 'Список productIds не может быть пустым');
+      }
+      const seen = new Set<string>();
+      for (const rawId of params.productIds) {
+        const cleanId = typeof rawId === 'string' ? rawId.trim() : '';
+        if (!cleanId) {
+          throw new HttpError(400, 'В списке productIds присутствует пустой идентификатор');
+        }
+        if (seen.has(cleanId)) {
+          throw new HttpError(400, `В списке productIds обнаружен дубликат: ${cleanId}`);
+        }
+        seen.add(cleanId);
+        normalizedIds.push(cleanId);
+      }
+    }
+
     const factor = 1 + pct / 100;
-    const categoryFilter = params.category.trim();
+    const categoryFilter = (params.category ?? '').trim();
+    const idempotencyKey = (params.idempotencyKey ?? '').trim() || null;
+    const requestFingerprint = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify({
+          category: hasExplicitIds ? null : categoryFilter || 'all',
+          productIds: hasExplicitIds ? normalizedIds : null,
+          tiers: [...tiers].sort(),
+          percent: pct,
+        }),
+      )
+      .digest('hex');
 
-    const tx = this.db.transaction((): number => {
-      const rows = (
-        categoryFilter && categoryFilter !== 'all'
-          ? this.db
-              .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 AND category = ?')
-              .all(this.tenantId, categoryFilter)
-          : this.db.prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0').all(this.tenantId)
-      ) as ProductRow[];
+    const tx = this.db.transaction((): BulkPriceAdjustResult => {
+      if (idempotencyKey) {
+        const existingBatch = this.db
+          .prepare(`
+            SELECT * FROM product_change_batches
+            WHERE tenant_id = ? AND operation_type = 'bulk_price_update' AND idempotency_key = ?
+          `)
+          .get(this.tenantId, idempotencyKey) as
+          | {
+              batch_id: string;
+              idempotency_key: string;
+              request_fingerprint: string;
+              requested_product_ids_json: string;
+              affected_count: number;
+              items_json: string;
+            }
+          | undefined;
+        if (existingBatch) {
+          if (existingBatch.request_fingerprint !== requestFingerprint) {
+            throw new HttpError(
+              409,
+              'Ключ идемпотентности уже использован для пакетной переоценки с другими параметрами',
+            );
+          }
+          return {
+            batchId: existingBatch.batch_id,
+            idempotencyKey: existingBatch.idempotency_key,
+            replayed: true,
+            requestedProductIds: JSON.parse(existingBatch.requested_product_ids_json) as string[],
+            updatedCount: existingBatch.affected_count,
+            items: JSON.parse(existingBatch.items_json) as BulkPriceBatchItemResult[],
+          };
+        }
+      }
 
+      let rows: ProductRow[];
+      if (hasExplicitIds) {
+        rows = [];
+        for (const id of normalizedIds) {
+          const row = this.db
+            .prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ?')
+            .get(this.tenantId, id) as ProductRow | undefined;
+          if (!row) {
+            throw new HttpError(404, `Позиция ${id} не найдена в каталоге текущей компании`);
+          }
+          if (row.is_archived === 1) {
+            throw new HttpError(409, `Позиция ${row.sku} (${id}) находится в архиве и не может быть переоценена`);
+          }
+          rows.push(row);
+        }
+      } else {
+        rows = (
+          categoryFilter && categoryFilter !== 'all'
+            ? this.db
+                .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 AND category = ? ORDER BY rowid ASC')
+                .all(this.tenantId, categoryFilter)
+            : this.db
+                .prepare('SELECT * FROM products WHERE tenant_id = ? AND is_archived = 0 ORDER BY rowid ASC')
+                .all(this.tenantId)
+        ) as ProductRow[];
+        normalizedIds = rows.map((r) => r.id);
+      }
+
+      const batchId = `pbatch-${crypto.randomUUID()}`;
       const nowIso = new Date().toISOString();
       const updateStmt = this.db.prepare(`
         UPDATE products SET
@@ -5986,7 +6655,13 @@ export class WarehouseStore {
         return Math.max(0.01, Number((current * factor).toFixed(2)));
       };
 
+      const items: BulkPriceBatchItemResult[] = [];
+      const batchReason =
+        (params.reason ?? '').trim() ||
+        `Пакетная переоценка USD на ${pct > 0 ? `+${pct}` : pct}% (${tiers.join(', ')})`;
+
       for (const row of rows) {
+        const beforeSnapshot = this.productRowToVersionSnapshot(row);
         const nextStop = scale(row.price_stop_usd, tierSet.has('stop'));
         const nextPartner = scale(row.price_partner_usd, tierSet.has('partner'));
         const nextWholesale = scale(row.price_wholesale_usd, tierSet.has('wholesale'));
@@ -6000,6 +6675,7 @@ export class WarehouseStore {
           nextRetail !== row.price_retail_usd ||
           nextSite !== row.price_site_usd;
 
+        let afterVersion = row.version;
         if (changed) {
           updateStmt.run(
             nextStop,
@@ -6011,9 +6687,75 @@ export class WarehouseStore {
             this.tenantId,
             row.id,
           );
+          const updatedRow = this.requireProductAnyStatus(row.id);
+          afterVersion = updatedRow.version;
+          this.recordProductVersionEvent({
+            productId: row.id,
+            beforeVersion: row.version,
+            afterVersion,
+            eventType: 'bulk_price_update',
+            source: 'bulk_repricing',
+            reason: batchReason,
+            actorId: params.actorId ?? null,
+            actorName: params.actorName,
+            actorRole: params.actorRole,
+            impersonatedBy: params.impersonatedBy ?? null,
+            correlationId: params.correlationId ?? null,
+            batchId,
+            beforeSnapshot,
+            afterSnapshot: this.productRowToVersionSnapshot(updatedRow),
+            occurredAt: nowIso,
+          });
           updatedCount += 1;
         }
+
+        items.push({
+          productId: row.id,
+          sku: row.sku,
+          beforeVersion: row.version,
+          afterVersion,
+          changed,
+          beforePricesUsd: beforeSnapshot.pricesUsd,
+          afterPricesUsd: {
+            stop: nextStop,
+            partner: nextPartner,
+            wholesale: nextWholesale,
+            retail: nextRetail,
+            site: nextSite,
+          },
+        });
       }
+
+      this.db
+        .prepare(`
+          INSERT INTO product_change_batches (
+            batch_id, tenant_id, operation_type, idempotency_key, request_fingerprint,
+            requested_product_ids_json, affected_count, items_json,
+            actor_id, actor_name, actor_role, impersonated_by, reason, correlation_id, created_at
+          ) VALUES (?, ?, 'bulk_price_update', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(
+          batchId,
+          this.tenantId,
+          idempotencyKey,
+          requestFingerprint,
+          JSON.stringify(normalizedIds),
+          updatedCount,
+          JSON.stringify(items),
+          params.actorId ?? null,
+          params.actorName,
+          params.actorRole,
+          params.impersonatedBy ?? null,
+          batchReason,
+          params.correlationId ?? null,
+          nowIso,
+        );
+
+      const scopeLabel = hasExplicitIds
+        ? `выбрано ID: ${normalizedIds.length}`
+        : categoryFilter === 'all' || !categoryFilter
+          ? 'все разделы'
+          : categoryFilter;
 
       this.addLedger({
         action: 'bulk_price_update',
@@ -6026,13 +6768,32 @@ export class WarehouseStore {
         productId: null,
         sku: null,
         quantityDelta: updatedCount,
-        details: `Массовое изменение цен USD на ${pct > 0 ? `+${pct}` : pct}% (${categoryFilter === 'all' || !categoryFilter ? 'все разделы' : categoryFilter}; уровни: ${tiers.join(', ')}; обновлено: ${updatedCount})`,
+        details: `Массовое изменение цен USD на ${pct > 0 ? `+${pct}` : pct}% (${scopeLabel}; уровни: ${tiers.join(', ')}; обновлено: ${updatedCount}; batch: ${batchId})`,
       });
 
-      return updatedCount;
+      return {
+        batchId,
+        idempotencyKey,
+        replayed: false,
+        requestedProductIds: normalizedIds,
+        updatedCount,
+        items,
+      };
     });
 
-    return tx();
+    return tx.immediate();
+  }
+
+  bulkAdjustPrices(params: {
+    category: string;
+    tiers: PriceTierKey[];
+    percent: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): number {
+    return this.bulkAdjustPricesBatch(params).updatedCount;
   }
 
   // --- Inbound supplier transit review registry ---
@@ -6295,6 +7056,8 @@ export class WarehouseStore {
           const existing = this.findProductByNormalizedSku(skuNorm);
           const targetId = existing ? existing.id : p.id;
           if (existing) {
+            const beforeRow = this.requireProductAnyStatus(targetId);
+            const beforeSnap = this.productRowToVersionSnapshot(beforeRow);
             updateExistingById.run(
               p.sku, skuNorm, p.name,
               tax.category, tax.subgroup, tax.subcategory,
@@ -6304,6 +7067,22 @@ export class WarehouseStore {
               sanitizePrice(p.pricesUsd.site), nowIso, params.actorId ?? null, nowIso,
               this.tenantId, targetId,
             );
+            const afterRow = this.requireProductAnyStatus(targetId);
+            this.recordProductVersionEvent({
+              productId: targetId,
+              beforeVersion: beforeRow.version,
+              afterVersion: afterRow.version,
+              eventType: 'csv_import',
+              source: 'csv_import',
+              reason: 'Импорт CSV (replace_all)',
+              actorId: params.actorId ?? null,
+              actorName: params.actorName,
+              actorRole: params.actorRole,
+              impersonatedBy: params.impersonatedBy ?? null,
+              beforeSnapshot: beforeSnap,
+              afterSnapshot: this.productRowToVersionSnapshot(afterRow),
+              occurredAt: nowIso,
+            });
           } else {
             insertProduct.run(
               targetId, this.tenantId, p.sku, skuNorm, p.name,
@@ -6313,6 +7092,22 @@ export class WarehouseStore {
               sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
               sanitizePrice(p.pricesUsd.site), nowIso,
             );
+            const afterRow = this.requireProductAnyStatus(targetId);
+            this.recordProductVersionEvent({
+              productId: targetId,
+              beforeVersion: null,
+              afterVersion: afterRow.version,
+              eventType: 'csv_import',
+              source: 'csv_import',
+              reason: 'Импорт CSV (replace_all, новая позиция)',
+              actorId: params.actorId ?? null,
+              actorName: params.actorName,
+              actorRole: params.actorRole,
+              impersonatedBy: params.impersonatedBy ?? null,
+              beforeSnapshot: null,
+              afterSnapshot: this.productRowToVersionSnapshot(afterRow),
+              occurredAt: nowIso,
+            });
           }
           for (const w of allWarehouses) {
             const bucket = (p.warehouses as Record<string, { stock: number; transit: number; reserve: number }>)[w.id] ?? {
@@ -6376,6 +7171,8 @@ export class WarehouseStore {
               `Артикул «${p.sku}» принадлежит архивной позиции и не может быть переиспользован при импорте без восстановления`,
             );
           }
+          const beforeRow = this.requireProductAnyStatus(existing.id);
+          const beforeSnap = this.productRowToVersionSnapshot(beforeRow);
           updateStmt.run(
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
@@ -6384,6 +7181,22 @@ export class WarehouseStore {
             tax.categoryId, tax.subcategoryId, tax.subgroupId,
             nowIso, this.tenantId, existing.id,
           );
+          const afterRow = this.requireProductAnyStatus(existing.id);
+          this.recordProductVersionEvent({
+            productId: existing.id,
+            beforeVersion: beforeRow.version,
+            afterVersion: afterRow.version,
+            eventType: 'csv_import',
+            source: 'csv_import',
+            reason: 'Обновление прайса из CSV (update_prices)',
+            actorId: params.actorId ?? null,
+            actorName: params.actorName,
+            actorRole: params.actorRole,
+            impersonatedBy: params.impersonatedBy ?? null,
+            beforeSnapshot: beforeSnap,
+            afterSnapshot: this.productRowToVersionSnapshot(afterRow),
+            occurredAt: nowIso,
+          });
           updatedCount += 1;
         } else {
           insertProduct.run(
@@ -6397,6 +7210,22 @@ export class WarehouseStore {
           for (const w of allWarehouses) {
             insertStock.run(this.tenantId, p.id, w.id);
           }
+          const afterRow = this.requireProductAnyStatus(p.id);
+          this.recordProductVersionEvent({
+            productId: p.id,
+            beforeVersion: null,
+            afterVersion: afterRow.version,
+            eventType: 'csv_import',
+            source: 'csv_import',
+            reason: 'Добавление позиции из CSV (update_prices)',
+            actorId: params.actorId ?? null,
+            actorName: params.actorName,
+            actorRole: params.actorRole,
+            impersonatedBy: params.impersonatedBy ?? null,
+            beforeSnapshot: null,
+            afterSnapshot: this.productRowToVersionSnapshot(afterRow),
+            occurredAt: nowIso,
+          });
           addedCount += 1;
         }
       }
@@ -6432,6 +7261,7 @@ interface ReservationRow {
   product_id: string;
   sku: string;
   product_name: string;
+  product_snapshot_json?: string | null;
   warehouse_id: string;
   quantity: number;
   client_name: string;
@@ -6451,6 +7281,7 @@ interface TransferRow {
   product_id: string;
   sku: string;
   product_name: string;
+  product_snapshot_json?: string | null;
   from_warehouse_id: string;
   to_warehouse_id: string;
   quantity: number;
@@ -6464,6 +7295,15 @@ interface TransferRow {
   completed_by: string | null;
 }
 
+function parseDocumentProductSnapshot(raw: string | null | undefined): DocumentProductSnapshot | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as DocumentProductSnapshot;
+  } catch {
+    return null;
+  }
+}
+
 function rowToReservation(r: ReservationRow): Reservation {
   return {
     id: r.id,
@@ -6471,6 +7311,7 @@ function rowToReservation(r: ReservationRow): Reservation {
     productId: r.product_id,
     sku: r.sku,
     productName: r.product_name,
+    productSnapshot: parseDocumentProductSnapshot(r.product_snapshot_json),
     warehouseId: r.warehouse_id as WarehouseId,
     quantity: r.quantity,
     clientName: r.client_name,
@@ -6491,6 +7332,7 @@ function rowToTransfer(r: TransferRow): TransferOrder {
     productId: r.product_id,
     sku: r.sku,
     productName: r.product_name,
+    productSnapshot: parseDocumentProductSnapshot(r.product_snapshot_json),
     fromWarehouse: r.from_warehouse_id as WarehouseId,
     toWarehouse: r.to_warehouse_id as WarehouseId,
     quantity: r.quantity,

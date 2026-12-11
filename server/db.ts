@@ -1657,6 +1657,275 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: '0018_product_versioning_and_snapshots',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        CREATE TABLE product_versions (
+          version_event_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          before_version INTEGER,
+          after_version INTEGER NOT NULL,
+          event_type TEXT NOT NULL CHECK (event_type IN (
+            'create', 'update', 'archive', 'restore',
+            'bulk_price_update', 'csv_import', 'taxonomy_propagation',
+            'migration_baseline', 'compensation'
+          )),
+          source TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          actor_id TEXT,
+          actor_name TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          impersonated_by TEXT,
+          correlation_id TEXT,
+          batch_id TEXT,
+          compensates_event_id TEXT REFERENCES product_versions(version_event_id),
+          before_snapshot_json TEXT,
+          after_snapshot_json TEXT NOT NULL,
+          diff_json TEXT NOT NULL DEFAULT '[]',
+          occurred_at TEXT NOT NULL,
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id)
+        );
+
+        CREATE INDEX idx_product_versions_tenant_product
+          ON product_versions(tenant_id, product_id, after_version, occurred_at, version_event_id);
+
+        CREATE INDEX idx_product_versions_tenant_actor
+          ON product_versions(tenant_id, product_id, actor_id, occurred_at);
+
+        CREATE INDEX idx_product_versions_tenant_batch
+          ON product_versions(tenant_id, batch_id)
+          WHERE batch_id IS NOT NULL;
+
+        CREATE TRIGGER product_versions_prevent_update
+        BEFORE UPDATE ON product_versions
+        BEGIN
+          SELECT RAISE(ABORT, 'product_versions is append-only; use compensating event');
+        END;
+
+        CREATE TRIGGER product_versions_prevent_delete
+        BEFORE DELETE ON product_versions
+        BEGIN
+          SELECT RAISE(ABORT, 'product_versions is append-only; deletion forbidden');
+        END;
+
+        CREATE TRIGGER product_versions_validate_compensation_insert
+        BEFORE INSERT ON product_versions
+        WHEN NEW.compensates_event_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM product_versions pv
+          WHERE pv.version_event_id = NEW.compensates_event_id
+            AND pv.tenant_id = NEW.tenant_id
+            AND pv.product_id = NEW.product_id
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'compensates_event_id must reference a version event of the same tenant and product');
+        END;
+
+        CREATE TABLE product_change_batches (
+          batch_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          operation_type TEXT NOT NULL CHECK (operation_type IN ('bulk_price_update', 'csv_import')),
+          idempotency_key TEXT,
+          request_fingerprint TEXT NOT NULL,
+          requested_product_ids_json TEXT NOT NULL DEFAULT '[]',
+          affected_count INTEGER NOT NULL DEFAULT 0,
+          items_json TEXT NOT NULL DEFAULT '[]',
+          actor_id TEXT,
+          actor_name TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          impersonated_by TEXT,
+          reason TEXT NOT NULL DEFAULT '',
+          correlation_id TEXT,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id)
+        );
+
+        CREATE UNIQUE INDEX uq_product_change_batches_idempotency
+          ON product_change_batches(tenant_id, operation_type, idempotency_key)
+          WHERE idempotency_key IS NOT NULL;
+
+        CREATE TRIGGER product_change_batches_prevent_update
+        BEFORE UPDATE ON product_change_batches
+        BEGIN
+          SELECT RAISE(ABORT, 'product_change_batches is append-only');
+        END;
+
+        CREATE TRIGGER product_change_batches_prevent_delete
+        BEFORE DELETE ON product_change_batches
+        BEGIN
+          SELECT RAISE(ABORT, 'product_change_batches is append-only');
+        END;
+
+        ALTER TABLE reservations ADD COLUMN product_snapshot_json TEXT;
+        ALTER TABLE transfers ADD COLUMN product_snapshot_json TEXT;
+      `);
+
+      // Backfill existing reservations and transfers with immutable product snapshots
+      const existingReservations = db
+        .prepare('SELECT id, tenant_id, product_id, sku, product_name, created_at FROM reservations')
+        .all() as Array<{
+          id: string;
+          tenant_id: string;
+          product_id: string;
+          sku: string;
+          product_name: string;
+          created_at: string;
+        }>;
+      const updateResSnap = db.prepare(
+        'UPDATE reservations SET product_snapshot_json = ? WHERE tenant_id = ? AND id = ?',
+      );
+      for (const r of existingReservations) {
+        const snap = JSON.stringify({
+          productId: r.product_id,
+          sku: r.sku,
+          name: r.product_name,
+          unit: 'шт',
+          category: null,
+          subcategory: null,
+          subgroup: null,
+          productVersion: null,
+          capturedAt: r.created_at,
+          source: 'legacy_backfill',
+        });
+        updateResSnap.run(snap, r.tenant_id, r.id);
+      }
+
+      const existingTransfers = db
+        .prepare('SELECT id, tenant_id, product_id, sku, product_name, created_at FROM transfers')
+        .all() as Array<{
+          id: string;
+          tenant_id: string;
+          product_id: string;
+          sku: string;
+          product_name: string;
+          created_at: string;
+        }>;
+      const updateTrSnap = db.prepare(
+        'UPDATE transfers SET product_snapshot_json = ? WHERE tenant_id = ? AND id = ?',
+      );
+      for (const t of existingTransfers) {
+        const snap = JSON.stringify({
+          productId: t.product_id,
+          sku: t.sku,
+          name: t.product_name,
+          unit: 'шт',
+          category: null,
+          subcategory: null,
+          subgroup: null,
+          productVersion: null,
+          capturedAt: t.created_at,
+          source: 'legacy_backfill',
+        });
+        updateTrSnap.run(snap, t.tenant_id, t.id);
+      }
+
+      // Enforce immutability of product snapshot fields on reservations and transfers
+      db.exec(`
+        CREATE TRIGGER reservations_immutable_product_snapshot
+        BEFORE UPDATE OF product_id, sku, product_name, product_snapshot_json ON reservations
+        WHEN NEW.product_id != OLD.product_id
+          OR NEW.sku != OLD.sku
+          OR NEW.product_name != OLD.product_name
+          OR COALESCE(NEW.product_snapshot_json, '') != COALESCE(OLD.product_snapshot_json, '')
+        BEGIN
+          SELECT RAISE(ABORT, 'reservation product snapshot is immutable');
+        END;
+
+        CREATE TRIGGER transfers_immutable_product_snapshot
+        BEFORE UPDATE OF product_id, sku, product_name, product_snapshot_json ON transfers
+        WHEN NEW.product_id != OLD.product_id
+          OR NEW.sku != OLD.sku
+          OR NEW.product_name != OLD.product_name
+          OR COALESCE(NEW.product_snapshot_json, '') != COALESCE(OLD.product_snapshot_json, '')
+        BEGIN
+          SELECT RAISE(ABORT, 'transfer product snapshot is immutable');
+        END;
+      `);
+
+      // Backfill existing products into product_versions with explicit migration_baseline marker
+      const existingProducts = db
+        .prepare(`
+          SELECT id, tenant_id, sku, name, category, subcategory, subgroup,
+                 category_id, subcategory_id, subgroup_id,
+                 price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
+                 min_stock, sale_state, is_archived, version, updated_at
+          FROM products
+          ORDER BY rowid ASC
+        `)
+        .all() as Array<{
+          id: string;
+          tenant_id: string;
+          sku: string;
+          name: string;
+          category: string;
+          subcategory: string;
+          subgroup: string;
+          category_id: string | null;
+          subcategory_id: string | null;
+          subgroup_id: string | null;
+          price_stop_usd: number | null;
+          price_partner_usd: number | null;
+          price_wholesale_usd: number | null;
+          price_retail_usd: number | null;
+          price_site_usd: number | null;
+          min_stock: number;
+          sale_state: string;
+          is_archived: number;
+          version: number;
+          updated_at: string;
+        }>;
+      const insertBaseline = db.prepare(`
+        INSERT INTO product_versions (
+          version_event_id, tenant_id, product_id, before_version, after_version,
+          event_type, source, reason, actor_id, actor_name, actor_role,
+          impersonated_by, correlation_id, batch_id, compensates_event_id,
+          before_snapshot_json, after_snapshot_json, diff_json, occurred_at
+        ) VALUES (?, ?, ?, NULL, ?, 'migration_baseline', 'migration_baseline', 'Базовый снимок миграции 0018', NULL, 'Система', 'admin', NULL, NULL, NULL, NULL, NULL, ?, '[]', ?)
+      `);
+      for (const p of existingProducts) {
+        const snapshot = JSON.stringify({
+          id: p.id,
+          sku: p.sku,
+          name: p.name,
+          category: p.category,
+          subcategory: p.subcategory,
+          subgroup: p.subgroup,
+          categoryId: p.category_id,
+          subcategoryId: p.subcategory_id,
+          subgroupId: p.subgroup_id,
+          minStock: Number(p.min_stock ?? 0),
+          saleState: p.sale_state === 'not_for_sale' ? 'not_for_sale' : 'sellable',
+          isArchived: p.is_archived === 1,
+          pricesUsd: {
+            stop: p.price_stop_usd,
+            partner: p.price_partner_usd,
+            wholesale: p.price_wholesale_usd,
+            retail: p.price_retail_usd,
+            site: p.price_site_usd,
+          },
+          version: p.version,
+        });
+        insertBaseline.run(
+          `pver-baseline-${randomUUID()}`,
+          p.tenant_id,
+          p.id,
+          p.version,
+          snapshot,
+          p.updated_at,
+        );
+      }
+
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0018 product_versioning_and_snapshots foreign_key_check failed');
+      }
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0018 product_versioning_and_snapshots integrity_check failed');
+      }
+    },
+  },
 ];
 
 export function openDatabase(dbPath?: string): SqliteDb {
