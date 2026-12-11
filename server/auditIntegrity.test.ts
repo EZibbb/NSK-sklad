@@ -151,10 +151,103 @@ try {
   });
   assert.equal(partialMarkedCheck.valid, false);
   assert.equal(partialMarkedCheck.status, 'PARTIAL');
+
+  // D006 (AT-142): without signing key, tamperVerified MUST be false
+  const unsignedVerify = store.verifyAuditIntegrity(null);
+  assert.equal(unsignedVerify.valid, true);
+  assert.equal(unsignedVerify.signingKeyConfigured, false);
+  assert.equal(unsignedVerify.tamperVerified, false);
+  assert.equal(unsignedVerify.headHmacSha256, null);
+
+  const unsignedBundle = store.exportAuditBundle(null);
+  assert.equal(unsignedBundle.signingKeyConfigured, false);
+  assert.equal(unsignedBundle.tamperVerified, false);
+  assert.equal(unsignedBundle.hmacSha256, null);
+  const unsignedBundleCheck = verifyAuditExportBundle(unsignedBundle, null);
+  assert.equal(unsignedBundleCheck.valid, true);
+  assert.equal(unsignedBundleCheck.tamperVerified, false);
+
+  // D006 (AT-142): with signing key, HMAC-SHA256 verifies tamper-evidence and rejects tampered signatures/wrong keys
+  const testSecret = 'nexora-test-audit-hmac-secret-2026';
+  const signedVerify = store.verifyAuditIntegrity(testSecret);
+  assert.equal(signedVerify.valid, true);
+  assert.equal(signedVerify.signingKeyConfigured, true);
+  assert.equal(signedVerify.tamperVerified, true);
+  assert.match(signedVerify.headHmacSha256 ?? '', /^[0-9a-f]{64}$/);
+
+  const signedBundle = store.exportAuditBundle(testSecret);
+  assert.equal(signedBundle.signingKeyConfigured, true);
+  assert.equal(signedBundle.tamperVerified, true);
+  assert.match(signedBundle.hmacSha256 ?? '', /^[0-9a-f]{64}$/);
+
+  const signedBundleCheck = verifyAuditExportBundle(signedBundle, testSecret);
+  assert.equal(signedBundleCheck.valid, true);
+  assert.equal(signedBundleCheck.tamperVerified, true);
+
+  const wrongKeyCheck = verifyAuditExportBundle(signedBundle, 'different-wrong-signing-key-9999');
+  assert.equal(wrongKeyCheck.valid, false);
+  assert.equal(wrongKeyCheck.tamperVerified, false);
+  assert.equal(wrongKeyCheck.reason, 'hmac_signature_mismatch');
+
+  const missingSigCheck = verifyAuditExportBundle(unsignedBundle, testSecret);
+  assert.equal(missingSigCheck.valid, false);
+  assert.equal(missingSigCheck.reason, 'missing_hmac_signature');
+
+  // D006 (AT-143): 5-year retention policy (1825 days) and legal hold enforcement
+  const retentionBefore = store.getAuditRetentionPolicy();
+  assert.equal(retentionBefore.retentionDays, 1825);
+  assert.equal(retentionBefore.activeLegalHoldsCount, 0);
+
+  // Purge inside 5-year retention window is rejected and logged
+  assert.throws(
+    () => store.attemptAuditPurge({
+      beforeIso: '2026-01-01T00:00:00.000Z',
+      nowIso: '2026-12-09T00:00:00.000Z',
+      actorId: 'usr-director',
+      actorName: 'Руководитель',
+      actorRole: 'admin',
+    }),
+    /до истечения срока хранения \(1825 дн\.\)/,
+  );
+
+  // Active legal hold blocks even >5-year-old purge attempts
+  const hold = store.createAuditLegalHold({
+    reason: 'AT-143 tax & legal audit hold',
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+  assert.equal(store.getAuditRetentionPolicy().activeLegalHoldsCount, 1);
+
+  assert.throws(
+    () => store.attemptAuditPurge({
+      beforeIso: '2015-01-01T00:00:00.000Z',
+      nowIso: '2026-12-09T00:00:00.000Z',
+      actorId: 'usr-director',
+      actorName: 'Руководитель',
+      actorRole: 'admin',
+    }),
+    /активным legal hold/,
+  );
+
+  // Release legal hold and verify full audit chain integrity includes all blocked purge + hold lifecycle events
+  const released = store.releaseAuditLegalHold({
+    holdId: hold.id,
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
+  assert.equal(released.active, false);
+  assert.equal(store.getAuditRetentionPolicy().activeLegalHoldsCount, 0);
+
+  const finalCheck = store.verifyAuditIntegrity(testSecret);
+  assert.equal(finalCheck.valid, true);
+  assert.equal(finalCheck.tamperVerified, true);
+  assert.ok(finalCheck.checkedCount >= verification.checkedCount + 4, 'hold create/release and blocked purges are recorded in audit_events');
   });
 
   store.close();
-  console.log('Audit append-only hash-chain & verifiable export tests (AT-142, AT-144) passed.');
+  console.log('Audit append-only hash-chain, HMAC signing, retention/legal-hold & verifiable export tests (AT-142, AT-143, AT-144) passed.');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

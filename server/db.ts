@@ -1212,6 +1212,44 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: '0015_audit_retention_and_legal_hold',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        CREATE TABLE audit_retention_policy (
+          tenant_id TEXT PRIMARY KEY REFERENCES tenants(tenant_id),
+          retention_days INTEGER NOT NULL DEFAULT 1825 CHECK(retention_days >= 1825),
+          updated_at TEXT NOT NULL,
+          updated_by_membership_id TEXT
+        );
+
+        CREATE TABLE audit_legal_holds (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL REFERENCES tenants(tenant_id),
+          reason TEXT NOT NULL,
+          active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+          created_by_membership_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          released_by_membership_id TEXT,
+          released_at TEXT
+        );
+
+        CREATE INDEX idx_audit_legal_holds_tenant_active
+          ON audit_legal_holds(tenant_id, active, created_at DESC);
+
+        INSERT OR IGNORE INTO audit_retention_policy (tenant_id, retention_days, updated_at, updated_by_membership_id)
+        SELECT tenant_id, 1825, datetime('now'), NULL FROM tenants;
+      `);
+
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0015 audit_retention_and_legal_hold foreign_key_check failed');
+      }
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0015 audit_retention_and_legal_hold integrity_check failed');
+      }
+    },
+  },
 ];
 
 export function openDatabase(dbPath?: string): SqliteDb {

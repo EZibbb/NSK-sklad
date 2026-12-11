@@ -1770,6 +1770,17 @@ async function run(): Promise<void> {
   assert.equal(secRes.headers.get('cache-control'), 'no-store');
   assert.equal(secRes.headers.get('pragma'), 'no-cache');
 
+  // W1-P4 (D004 / NS-210 / AT-118): default JSON payload > 2 MB must fail closed with HTTP 413 PAYLOAD_TOO_LARGE.
+  const oversizedPayload = JSON.stringify({ memberId: 'usr-director', password: 'x'.repeat(2_200_000) });
+  const oversizedRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'OpticStock' },
+    body: oversizedPayload,
+  });
+  assert.equal(oversizedRes.status, 413, 'regular JSON endpoint must reject payloads over 2 MB with HTTP 413');
+  const oversizedBody = await oversizedRes.json() as { error?: { code?: string } };
+  assert.equal(oversizedBody.error?.code, 'PAYLOAD_TOO_LARGE');
+
   await runMultiprocessLoginRateLimitTest();
 
   console.log('HTTP auth integration tests passed.');
