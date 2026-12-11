@@ -26,6 +26,23 @@ try {
     assert.equal('ledger' in beforeBootstrap, false, 'bootstrap must not embed ledger collection');
     const beforeBytes = Buffer.byteLength(JSON.stringify(beforeBootstrap), 'utf8');
 
+    // Register taxonomy path (D008 strict controlled taxonomy)
+    const sfpCat = store.createTaxonomyNode({
+      level: 'category',
+      name: 'SFP+',
+      actorId: directorMembership.id,
+      actorName: directorMembership.name,
+      actorRole: 'admin',
+    });
+    store.createTaxonomyNode({
+      level: 'subcategory',
+      parentId: sfpCat.id,
+      name: '10G',
+      actorId: directorMembership.id,
+      actorName: directorMembership.name,
+      actorRole: 'admin',
+    });
+
     // Create 25 products, 12 reservations, and 12 transfers
     const createdProducts: string[] = [];
     for (let i = 0; i < 25; i += 1) {

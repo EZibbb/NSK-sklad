@@ -17,6 +17,7 @@ import {
 import {
   LEDGER_ACTION_GROUPS,
   ROLE_DEFINITIONS,
+  TAXONOMY_CLEAR_TOKEN,
   type AuditFieldDiff,
   type AuthBootstrapResponse,
   type CsvDistributionStrategy,
@@ -39,6 +40,10 @@ import {
   type PublicAccountHint,
   type Reservation,
   type RoleId,
+  type TaxonomyAlias,
+  type TaxonomyCatalog,
+  type TaxonomyLevel,
+  type TaxonomyNode,
   type TeamMember,
   type TransferOrder,
   type WarehouseGrant,
@@ -69,7 +74,7 @@ const DEFAULT_WAREHOUSES: Array<{
   { id: 'spb', code: 'SPB', city: 'Санкт-Петербург', shortName: 'Питер', address: 'Московское ш., 46' },
   { id: 'rov', code: 'ROV', city: 'Ростов-на-Дону', shortName: 'Ростов', address: 'ул. Доватора, 148' },
 ];
-import { normalizeSku, openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
+import { normalizeSku, normalizeTaxonomyLabel, openDatabase, resolveDbPath, type SqliteDb } from './db.ts';
 import { inspectAndParseCatalogCsv, parseCatalogCsv, parseCsvRows, parseRuNumber, validateWarehouseStockColumns } from './csvParser.ts';
 import { importLegacyJsonIfPresent } from './legacyImport.ts';
 
@@ -203,6 +208,9 @@ interface ProductRow {
   category: string;
   subgroup: string;
   subcategory: string;
+  category_id: string | null;
+  subcategory_id: string | null;
+  subgroup_id: string | null;
   price_stop_usd: number | null;
   price_partner_usd: number | null;
   price_wholesale_usd: number | null;
@@ -218,6 +226,34 @@ interface ProductRow {
   restored_by_membership_id: string | null;
   version: number;
   updated_at: string;
+}
+
+interface TaxonomyNodeRow {
+  id: string;
+  tenant_id: string;
+  parent_id: string | null;
+  level: TaxonomyLevel;
+  name: string;
+  name_normalized: string;
+  status: 'active' | 'archived';
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  version: number;
+}
+
+interface TaxonomyAliasRow {
+  alias_id: string;
+  tenant_id: string;
+  target_node_id: string;
+  alias: string;
+  alias_normalized: string;
+  source: string;
+  status: 'active' | 'revoked';
+  approved_by_membership_id: string | null;
+  approved_at: string;
+  revoked_by_membership_id: string | null;
+  revoked_at: string | null;
 }
 
 interface StockRow {
@@ -260,6 +296,7 @@ const LEDGER_ACTION_LABELS_RU: Record<LedgerActionType, string> = {
   product_create: 'Добавление позиции',
   product_archive: 'Архивация позиции',
   product_restore: 'Восстановление позиции из архива',
+  taxonomy_update: 'Изменение справочника таксономии',
   csv_import: 'Импорт CSV',
   warehouse_create: 'Добавление склада',
   warehouse_update: 'Изменение склада',
@@ -485,6 +522,20 @@ export class WarehouseStore {
     const seqInsert = this.db.prepare('INSERT OR IGNORE INTO sequences (tenant_id, name, value) VALUES (?, ?, ?)');
     seqInsert.run(this.tenantId, 'transfer', 100);
     seqInsert.run(this.tenantId, 'reserve', 500);
+
+    const defaultCat = this.db
+      .prepare("SELECT id FROM taxonomy_nodes WHERE tenant_id = ? AND level = 'category' AND name_normalized = ?")
+      .get(this.tenantId, normalizeTaxonomyLabel('Трансиверы'));
+    if (!defaultCat) {
+      const nowIso = new Date().toISOString();
+      this.db
+        .prepare(`
+          INSERT OR IGNORE INTO taxonomy_nodes
+            (id, tenant_id, parent_id, level, name, name_normalized, status, sort_order, created_at, updated_at, version)
+          VALUES (?, ?, NULL, 'category', 'Трансиверы', ?, 'active', 0, ?, ?, 1)
+        `)
+        .run(`tax-${crypto.randomUUID()}`, this.tenantId, normalizeTaxonomyLabel('Трансиверы'), nowIso, nowIso);
+    }
   }
 
   private seedFromCsv(): void {
@@ -1380,6 +1431,9 @@ export class WarehouseStore {
         category: p.category,
         subgroup: p.subgroup,
         subcategory: p.subcategory,
+        categoryId: p.category_id ?? null,
+        subcategoryId: p.subcategory_id ?? null,
+        subgroupId: p.subgroup_id ?? null,
         minStock: Number(p.min_stock ?? 0),
         pricesUsd: {
           stop: p.price_stop_usd,
@@ -4394,13 +4448,815 @@ export class WarehouseStore {
     throw new HttpError(400, 'Недопустимый статус продаж товара (ожидается sellable или not_for_sale)');
   }
 
+  // --- Контролируемая таксономия (category -> subcategory -> subgroup) и алиасы (W2-P2 / D008) ---
+
+  private rowToTaxonomyNode(row: TaxonomyNodeRow): TaxonomyNode {
+    return {
+      id: row.id,
+      parentId: row.parent_id ?? null,
+      level: row.level,
+      name: row.name,
+      status: row.status,
+      sortOrder: Number(row.sort_order ?? 0),
+      version: Number(row.version ?? 1),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private rowToTaxonomyAlias(row: TaxonomyAliasRow): TaxonomyAlias {
+    return {
+      aliasId: row.alias_id,
+      targetNodeId: row.target_node_id,
+      alias: row.alias,
+      source: row.source,
+      status: row.status,
+      approvedByMembershipId: row.approved_by_membership_id ?? null,
+      approvedAt: row.approved_at,
+      revokedByMembershipId: row.revoked_by_membership_id ?? null,
+      revokedAt: row.revoked_at ?? null,
+    };
+  }
+
+  private getTaxonomyNodeRow(nodeId: string): TaxonomyNodeRow | undefined {
+    return this.db
+      .prepare('SELECT * FROM taxonomy_nodes WHERE tenant_id = ? AND id = ?')
+      .get(this.tenantId, nodeId) as TaxonomyNodeRow | undefined;
+  }
+
+  private assertTaxonomyLabelFreeUnderParent(
+    level: TaxonomyLevel,
+    parentId: string | null,
+    normLabel: string,
+    excludeNodeId?: string,
+  ): void {
+    const sibling = excludeNodeId
+      ? (this.db
+          .prepare(`
+            SELECT id, name FROM taxonomy_nodes
+            WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '')
+              AND level = ? AND name_normalized = ? AND id != ?
+          `)
+          .get(this.tenantId, parentId, level, normLabel, excludeNodeId) as { id: string; name: string } | undefined)
+      : (this.db
+          .prepare(`
+            SELECT id, name FROM taxonomy_nodes
+            WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '')
+              AND level = ? AND name_normalized = ?
+          `)
+          .get(this.tenantId, parentId, level, normLabel) as { id: string; name: string } | undefined);
+    if (sibling) {
+      throw new HttpError(409, `Узел таксономии «${sibling.name}» уже существует в этом разделе`);
+    }
+
+    const aliasCollision = excludeNodeId
+      ? (this.db
+          .prepare(`
+            SELECT a.alias, n.name FROM taxonomy_aliases a
+            JOIN taxonomy_nodes n ON n.tenant_id = a.tenant_id AND n.id = a.target_node_id
+            WHERE a.tenant_id = ? AND a.status = 'active' AND a.alias_normalized = ?
+              AND n.level = ? AND COALESCE(n.parent_id, '') = COALESCE(?, '')
+              AND n.id != ?
+          `)
+          .get(this.tenantId, normLabel, level, parentId, excludeNodeId) as { alias: string; name: string } | undefined)
+      : (this.db
+          .prepare(`
+            SELECT a.alias, n.name FROM taxonomy_aliases a
+            JOIN taxonomy_nodes n ON n.tenant_id = a.tenant_id AND n.id = a.target_node_id
+            WHERE a.tenant_id = ? AND a.status = 'active' AND a.alias_normalized = ?
+              AND n.level = ? AND COALESCE(n.parent_id, '') = COALESCE(?, '')
+          `)
+          .get(this.tenantId, normLabel, level, parentId) as { alias: string; name: string } | undefined);
+    if (aliasCollision) {
+      throw new HttpError(
+        409,
+        `Название конфликтует с активным алиасом «${aliasCollision.alias}» (узел «${aliasCollision.name}»)`,
+      );
+    }
+  }
+
+  listTaxonomy(options?: { includeArchived?: boolean; includeAliases?: boolean }): TaxonomyCatalog {
+    const includeArchived = options?.includeArchived ?? false;
+    const includeAliases = options?.includeAliases ?? true;
+    const nodeRows = (
+      includeArchived
+        ? this.db
+            .prepare('SELECT * FROM taxonomy_nodes WHERE tenant_id = ? ORDER BY sort_order ASC, rowid ASC')
+            .all(this.tenantId)
+        : this.db
+            .prepare("SELECT * FROM taxonomy_nodes WHERE tenant_id = ? AND status = 'active' ORDER BY sort_order ASC, rowid ASC")
+            .all(this.tenantId)
+    ) as TaxonomyNodeRow[];
+
+    const aliasRows = includeAliases
+      ? ((includeArchived
+          ? this.db
+              .prepare('SELECT * FROM taxonomy_aliases WHERE tenant_id = ? ORDER BY rowid ASC')
+              .all(this.tenantId)
+          : this.db
+              .prepare("SELECT * FROM taxonomy_aliases WHERE tenant_id = ? AND status = 'active' ORDER BY rowid ASC")
+              .all(this.tenantId)) as TaxonomyAliasRow[])
+      : [];
+
+    return {
+      nodes: nodeRows.map((row) => this.rowToTaxonomyNode(row)),
+      aliases: aliasRows.map((row) => this.rowToTaxonomyAlias(row)),
+    };
+  }
+
+  createTaxonomyNode(params: {
+    level: TaxonomyLevel;
+    parentId?: string | null;
+    name: string;
+    sortOrder?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TaxonomyNode {
+    if (!['category', 'subcategory', 'subgroup'].includes(params.level)) {
+      throw new HttpError(400, 'Недопустимый уровень таксономии (ожидается category, subcategory или subgroup)');
+    }
+    const cleanName = params.name.trim().replace(/\s+/g, ' ');
+    const norm = normalizeTaxonomyLabel(cleanName);
+    if (!norm) {
+      throw new HttpError(400, 'Название узла таксономии обязательно');
+    }
+    const parentId = params.parentId ? params.parentId.trim() : null;
+
+    const tx = this.db.transaction((): TaxonomyNode => {
+      if (params.level === 'category') {
+        if (parentId) {
+          throw new HttpError(400, 'Корневая категория не может иметь родителя');
+        }
+      } else {
+        if (!parentId) {
+          throw new HttpError(400, 'Для подкатегории и подгруппы необходимо указать родительский узел');
+        }
+        const parent = this.getTaxonomyNodeRow(parentId);
+        if (!parent) {
+          throw new HttpError(404, 'Родительский узел таксономии не найден');
+        }
+        if (parent.status !== 'active') {
+          throw new HttpError(409, `Родительский узел «${parent.name}» находится в архиве`);
+        }
+        const expectedParentLevel: TaxonomyLevel = params.level === 'subcategory' ? 'category' : 'subcategory';
+        if (parent.level !== expectedParentLevel) {
+          throw new HttpError(
+            409,
+            `Недопустимый родитель для уровня ${params.level}: ожидается ${expectedParentLevel}, получен ${parent.level}`,
+          );
+        }
+      }
+
+      this.assertTaxonomyLabelFreeUnderParent(params.level, parentId, norm);
+
+      const nowIso = new Date().toISOString();
+      const id = `tax-${crypto.randomUUID()}`;
+      const sortOrder =
+        params.sortOrder !== undefined && Number.isFinite(params.sortOrder)
+          ? Math.max(0, Math.round(params.sortOrder))
+          : (
+              this.db
+                .prepare(`
+                  SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort
+                  FROM taxonomy_nodes
+                  WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND level = ?
+                `)
+                .get(this.tenantId, parentId, params.level) as { next_sort: number }
+            ).next_sort;
+
+      this.db
+        .prepare(`
+          INSERT INTO taxonomy_nodes
+            (id, tenant_id, parent_id, level, name, name_normalized, status, sort_order, created_at, updated_at, version)
+          VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, 1)
+        `)
+        .run(id, this.tenantId, parentId, params.level, cleanName, norm, sortOrder, nowIso, nowIso);
+
+      this.addLedger({
+        action: 'taxonomy_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Создан узел таксономии (${params.level}): ${cleanName}`,
+        changes: [{ field: params.level, label: 'Таксономия', before: null, after: cleanName }],
+      });
+
+      return this.rowToTaxonomyNode(this.getTaxonomyNodeRow(id)!);
+    });
+
+    return tx.immediate();
+  }
+
+  updateTaxonomyNode(params: {
+    nodeId: string;
+    name?: string;
+    parentId?: string | null;
+    sortOrder?: number;
+    expectedVersion?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TaxonomyNode {
+    const tx = this.db.transaction((): TaxonomyNode => {
+      const node = this.getTaxonomyNodeRow(params.nodeId);
+      if (!node) {
+        throw new HttpError(404, 'Узел таксономии не найден');
+      }
+      if (node.status !== 'active') {
+        throw new HttpError(409, 'Узел таксономии находится в архиве. Сначала восстановите его');
+      }
+      if (params.expectedVersion !== undefined && params.expectedVersion !== node.version) {
+        throw new HttpError(409, 'Конфликт версий узла таксономии');
+      }
+
+      const nextName =
+        params.name !== undefined ? params.name.trim().replace(/\s+/g, ' ') : node.name;
+      const nextNorm = normalizeTaxonomyLabel(nextName);
+      if (!nextNorm) {
+        throw new HttpError(400, 'Название узла таксономии не может быть пустым');
+      }
+
+      let nextParentId: string | null = node.parent_id ?? null;
+      if (params.parentId !== undefined) {
+        nextParentId = params.parentId ? params.parentId.trim() : null;
+        if (node.level === 'category') {
+          if (nextParentId !== null) {
+            throw new HttpError(400, 'Корневая категория не может иметь родителя');
+          }
+        } else {
+          if (!nextParentId) {
+            throw new HttpError(400, 'Подкатегория и подгруппа должны иметь родительский узел');
+          }
+          if (nextParentId === node.id) {
+            throw new HttpError(409, 'Узел таксономии не может быть родителем самому себе');
+          }
+          const parent = this.getTaxonomyNodeRow(nextParentId);
+          if (!parent) {
+            throw new HttpError(404, 'Новый родительский узел таксономии не найден');
+          }
+          if (parent.status !== 'active') {
+            throw new HttpError(409, `Родительский узел «${parent.name}» находится в архиве`);
+          }
+          const expectedParentLevel: TaxonomyLevel = node.level === 'subcategory' ? 'category' : 'subcategory';
+          if (parent.level !== expectedParentLevel) {
+            throw new HttpError(
+              409,
+              `Недопустимый родитель для уровня ${node.level}: ожидается ${expectedParentLevel}`,
+            );
+          }
+        }
+      }
+
+      const nextSortOrder =
+        params.sortOrder !== undefined && Number.isFinite(params.sortOrder)
+          ? Math.max(0, Math.round(params.sortOrder))
+          : node.sort_order;
+
+      if (nextNorm !== node.name_normalized || nextParentId !== (node.parent_id ?? null)) {
+        this.assertTaxonomyLabelFreeUnderParent(node.level, nextParentId, nextNorm, node.id);
+      }
+      if (nextParentId !== (node.parent_id ?? null)) {
+        const ownActiveAliases = this.db
+          .prepare("SELECT alias_normalized FROM taxonomy_aliases WHERE tenant_id = ? AND target_node_id = ? AND status = 'active'")
+          .all(this.tenantId, node.id) as Array<{ alias_normalized: string }>;
+        for (const a of ownActiveAliases) {
+          this.assertTaxonomyLabelFreeUnderParent(node.level, nextParentId, a.alias_normalized, node.id);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      this.db
+        .prepare(`
+          UPDATE taxonomy_nodes
+          SET name = ?, name_normalized = ?, parent_id = ?, sort_order = ?, updated_at = ?, version = version + 1
+          WHERE tenant_id = ? AND id = ?
+        `)
+        .run(nextName, nextNorm, nextParentId, nextSortOrder, nowIso, this.tenantId, node.id);
+
+      // Synchronize denormalized display columns & parent FKs on linked products atomically.
+      if (node.level === 'category' && nextName !== node.name) {
+        this.db
+          .prepare('UPDATE products SET category = ?, updated_at = ? WHERE tenant_id = ? AND category_id = ?')
+          .run(nextName, nowIso, this.tenantId, node.id);
+      } else if (node.level === 'subcategory') {
+        if (nextParentId !== (node.parent_id ?? null) && nextParentId) {
+          const newParent = this.getTaxonomyNodeRow(nextParentId)!;
+          this.db
+            .prepare(`
+              UPDATE products SET category_id = ?, category = ?, subcategory = ?, updated_at = ?
+              WHERE tenant_id = ? AND subcategory_id = ?
+            `)
+            .run(newParent.id, newParent.name, nextName, nowIso, this.tenantId, node.id);
+        } else if (nextName !== node.name) {
+          this.db
+            .prepare('UPDATE products SET subcategory = ?, updated_at = ? WHERE tenant_id = ? AND subcategory_id = ?')
+            .run(nextName, nowIso, this.tenantId, node.id);
+        }
+      } else if (node.level === 'subgroup') {
+        if (nextParentId !== (node.parent_id ?? null) && nextParentId) {
+          const newSubcat = this.getTaxonomyNodeRow(nextParentId)!;
+          const newCat = this.getTaxonomyNodeRow(newSubcat.parent_id!)!;
+          this.db
+            .prepare(`
+              UPDATE products
+              SET category_id = ?, category = ?, subcategory_id = ?, subcategory = ?, subgroup = ?, updated_at = ?
+              WHERE tenant_id = ? AND subgroup_id = ?
+            `)
+            .run(newCat.id, newCat.name, newSubcat.id, newSubcat.name, nextName, nowIso, this.tenantId, node.id);
+        } else if (nextName !== node.name) {
+          this.db
+            .prepare('UPDATE products SET subgroup = ?, updated_at = ? WHERE tenant_id = ? AND subgroup_id = ?')
+            .run(nextName, nowIso, this.tenantId, node.id);
+        }
+      }
+
+      const changes: AuditFieldDiff[] = [];
+      if (nextName !== node.name) {
+        changes.push({ field: 'name', label: 'Название узла', before: node.name, after: nextName });
+      }
+      if (nextParentId !== (node.parent_id ?? null)) {
+        changes.push({ field: 'parentId', label: 'Родительский узел', before: node.parent_id ?? null, after: nextParentId });
+      }
+
+      this.addLedger({
+        action: 'taxonomy_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Обновлён узел таксономии (${node.level}): ${nextName}`,
+        changes,
+      });
+
+      return this.rowToTaxonomyNode(this.getTaxonomyNodeRow(node.id)!);
+    });
+
+    return tx.immediate();
+  }
+
+  archiveTaxonomyNode(params: {
+    nodeId: string;
+    expectedVersion?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TaxonomyNode {
+    const tx = this.db.transaction((): TaxonomyNode => {
+      const node = this.getTaxonomyNodeRow(params.nodeId);
+      if (!node) {
+        throw new HttpError(404, 'Узел таксономии не найден');
+      }
+      if (node.status === 'archived') {
+        throw new HttpError(409, 'Узел таксономии уже находится в архиве');
+      }
+      if (params.expectedVersion !== undefined && params.expectedVersion !== node.version) {
+        throw new HttpError(409, 'Конфликт версий узла таксономии');
+      }
+
+      const activeChildren = (
+        this.db
+          .prepare("SELECT COUNT(*) AS c FROM taxonomy_nodes WHERE tenant_id = ? AND parent_id = ? AND status = 'active'")
+          .get(this.tenantId, node.id) as { c: number }
+      ).c;
+      if (activeChildren > 0) {
+        throw new HttpError(
+          409,
+          `Нельзя архивировать узел «${node.name}»: есть активные дочерние элементы (${activeChildren} шт.)`,
+        );
+      }
+
+      const activeProducts = (
+        this.db
+          .prepare(`
+            SELECT COUNT(*) AS c FROM products
+            WHERE tenant_id = ? AND is_archived = 0
+              AND (category_id = ? OR subcategory_id = ? OR subgroup_id = ?)
+          `)
+          .get(this.tenantId, node.id, node.id, node.id) as { c: number }
+      ).c;
+      if (activeProducts > 0) {
+        throw new HttpError(
+          409,
+          `Нельзя архивировать узел «${node.name}»: он используется в ${activeProducts} активных товарах. Сначала переназначьте товары.`,
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      this.db
+        .prepare("UPDATE taxonomy_nodes SET status = 'archived', updated_at = ?, version = version + 1 WHERE tenant_id = ? AND id = ?")
+        .run(nowIso, this.tenantId, node.id);
+
+      this.addLedger({
+        action: 'taxonomy_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Архивирован узел таксономии (${node.level}): ${node.name}`,
+        changes: [{ field: 'status', label: 'Статус узла', before: 'active', after: 'archived' }],
+      });
+
+      return this.rowToTaxonomyNode(this.getTaxonomyNodeRow(node.id)!);
+    });
+
+    return tx.immediate();
+  }
+
+  restoreTaxonomyNode(params: {
+    nodeId: string;
+    expectedVersion?: number;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TaxonomyNode {
+    const tx = this.db.transaction((): TaxonomyNode => {
+      const node = this.getTaxonomyNodeRow(params.nodeId);
+      if (!node) {
+        throw new HttpError(404, 'Узел таксономии не найден');
+      }
+      if (node.status === 'active') {
+        throw new HttpError(409, 'Узел таксономии уже активен');
+      }
+      if (params.expectedVersion !== undefined && params.expectedVersion !== node.version) {
+        throw new HttpError(409, 'Конфликт версий узла таксономии');
+      }
+      if (node.parent_id) {
+        const parent = this.getTaxonomyNodeRow(node.parent_id);
+        if (!parent || parent.status !== 'active') {
+          throw new HttpError(409, 'Сначала восстановите родительский узел таксономии');
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      this.db
+        .prepare("UPDATE taxonomy_nodes SET status = 'active', updated_at = ?, version = version + 1 WHERE tenant_id = ? AND id = ?")
+        .run(nowIso, this.tenantId, node.id);
+
+      this.addLedger({
+        action: 'taxonomy_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Восстановлен узел таксономии (${node.level}): ${node.name}`,
+        changes: [{ field: 'status', label: 'Статус узла', before: 'archived', after: 'active' }],
+      });
+
+      return this.rowToTaxonomyNode(this.getTaxonomyNodeRow(node.id)!);
+    });
+
+    return tx.immediate();
+  }
+
+  createTaxonomyAlias(params: {
+    targetNodeId: string;
+    alias: string;
+    source?: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TaxonomyAlias {
+    const cleanAlias = params.alias.trim().replace(/\s+/g, ' ');
+    const aliasNorm = normalizeTaxonomyLabel(cleanAlias);
+    if (!aliasNorm) {
+      throw new HttpError(400, 'Текст алиаса обязателен');
+    }
+
+    const tx = this.db.transaction((): TaxonomyAlias => {
+      const target = this.getTaxonomyNodeRow(params.targetNodeId);
+      if (!target) {
+        throw new HttpError(404, 'Целевой узел таксономии не найден');
+      }
+      if (target.status !== 'active') {
+        throw new HttpError(409, `Нельзя создать алиас для архивного узла «${target.name}»`);
+      }
+      if (aliasNorm === target.name_normalized) {
+        throw new HttpError(409, 'Алиас совпадает с основным названием узла');
+      }
+
+      // Ensure no ambiguity among siblings under the same parent/level
+      this.assertTaxonomyLabelFreeUnderParent(target.level, target.parent_id ?? null, aliasNorm);
+
+      const aliasId = `tal-${crypto.randomUUID()}`;
+      const nowIso = new Date().toISOString();
+      const source = (params.source ?? 'manual').trim() || 'manual';
+
+      this.db
+        .prepare(`
+          INSERT INTO taxonomy_aliases
+            (alias_id, tenant_id, target_node_id, alias, alias_normalized, source, status, approved_by_membership_id, approved_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
+        `)
+        .run(aliasId, this.tenantId, target.id, cleanAlias, aliasNorm, source, params.actorId ?? null, nowIso);
+
+      this.addLedger({
+        action: 'taxonomy_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Утверждён алиас таксономии «${cleanAlias}» → «${target.name}» (${target.level})`,
+      });
+
+      const created = this.db
+        .prepare('SELECT * FROM taxonomy_aliases WHERE tenant_id = ? AND alias_id = ?')
+        .get(this.tenantId, aliasId) as TaxonomyAliasRow;
+      return this.rowToTaxonomyAlias(created);
+    });
+
+    return tx.immediate();
+  }
+
+  revokeTaxonomyAlias(params: {
+    aliasId: string;
+    actorId?: string;
+    actorName: string;
+    actorRole: RoleId;
+    impersonatedBy?: string | null;
+  }): TaxonomyAlias {
+    const tx = this.db.transaction((): TaxonomyAlias => {
+      const existing = this.db
+        .prepare('SELECT * FROM taxonomy_aliases WHERE tenant_id = ? AND alias_id = ?')
+        .get(this.tenantId, params.aliasId) as TaxonomyAliasRow | undefined;
+      if (!existing) {
+        throw new HttpError(404, 'Алиас таксономии не найден');
+      }
+      if (existing.status === 'revoked') {
+        throw new HttpError(409, 'Алиас таксономии уже отозван');
+      }
+
+      const nowIso = new Date().toISOString();
+      this.db
+        .prepare(`
+          UPDATE taxonomy_aliases
+          SET status = 'revoked', revoked_by_membership_id = ?, revoked_at = ?
+          WHERE tenant_id = ? AND alias_id = ?
+        `)
+        .run(params.actorId ?? null, nowIso, this.tenantId, existing.alias_id);
+
+      this.addLedger({
+        action: 'taxonomy_update',
+        actorId: params.actorId ?? null,
+        actorName: params.actorName,
+        actorRole: params.actorRole,
+        impersonatedBy: params.impersonatedBy ?? null,
+        warehouseId: null,
+        targetWarehouseId: null,
+        productId: null,
+        sku: null,
+        quantityDelta: null,
+        details: `Отозван алиас таксономии «${existing.alias}»`,
+      });
+
+      const updated = this.db
+        .prepare('SELECT * FROM taxonomy_aliases WHERE tenant_id = ? AND alias_id = ?')
+        .get(this.tenantId, existing.alias_id) as TaxonomyAliasRow;
+      return this.rowToTaxonomyAlias(updated);
+    });
+
+    return tx.immediate();
+  }
+
+  private ensureTaxonomyPathInternal(
+    rawCategory: string,
+    rawSubcategory: string,
+    rawSubgroup: string,
+  ): {
+    category: string;
+    subcategory: string;
+    subgroup: string;
+    categoryId: string | null;
+    subcategoryId: string | null;
+    subgroupId: string | null;
+  } {
+    const nowIso = new Date().toISOString();
+    const getOrCreate = (
+      parentId: string | null,
+      level: TaxonomyLevel,
+      raw: string,
+    ): TaxonomyNodeRow | null => {
+      const clean = raw.trim().replace(/\s+/g, ' ');
+      const norm = normalizeTaxonomyLabel(clean);
+      if (!norm) return null;
+      const direct = this.db
+        .prepare(`
+          SELECT * FROM taxonomy_nodes
+          WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND level = ? AND name_normalized = ?
+        `)
+        .get(this.tenantId, parentId, level, norm) as TaxonomyNodeRow | undefined;
+      if (direct) return direct;
+      const viaAlias = this.db
+        .prepare(`
+          SELECT n.* FROM taxonomy_aliases a
+          JOIN taxonomy_nodes n ON n.tenant_id = a.tenant_id AND n.id = a.target_node_id
+          WHERE a.tenant_id = ? AND a.status = 'active' AND a.alias_normalized = ?
+            AND n.level = ? AND COALESCE(n.parent_id, '') = COALESCE(?, '') AND n.status = 'active'
+        `)
+        .get(this.tenantId, norm, level, parentId) as TaxonomyNodeRow | undefined;
+      if (viaAlias) return viaAlias;
+      const id = `tax-${crypto.randomUUID()}`;
+      const nextSort = (
+        this.db
+          .prepare(`
+            SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort
+            FROM taxonomy_nodes
+            WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND level = ?
+          `)
+          .get(this.tenantId, parentId, level) as { next_sort: number }
+      ).next_sort;
+      this.db
+        .prepare(`
+          INSERT INTO taxonomy_nodes
+            (id, tenant_id, parent_id, level, name, name_normalized, status, sort_order, created_at, updated_at, version)
+          VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, 1)
+        `)
+        .run(id, this.tenantId, parentId, level, clean, norm, nextSort, nowIso, nowIso);
+      return this.getTaxonomyNodeRow(id)!;
+    };
+
+    const cat = getOrCreate(null, 'category', rawCategory || 'Трансиверы');
+    const sc = cat ? getOrCreate(cat.id, 'subcategory', rawSubcategory) : null;
+    const sg = sc ? getOrCreate(sc.id, 'subgroup', rawSubgroup) : null;
+    return {
+      category: cat?.name ?? (rawCategory.trim() || 'Трансиверы'),
+      subcategory: sc?.name ?? '',
+      subgroup: sg?.name ?? (sc ? '' : rawSubgroup.trim()),
+      categoryId: cat?.id ?? null,
+      subcategoryId: sc?.id ?? null,
+      subgroupId: sg?.id ?? null,
+    };
+  }
+
+  private isTaxonomyClearSentinel(value: string | null | undefined): boolean {
+    return value === null || (typeof value === 'string' && value.trim() === TAXONOMY_CLEAR_TOKEN);
+  }
+
+  /**
+   * Strict taxonomy lookup (D008 Variant B): only active canonical nodes or explicitly
+   * approved active aliases under the exact expected parent are accepted.
+   */
+  private resolveStrictActiveTaxonomyNode(params: {
+    level: TaxonomyLevel;
+    parentId: string | null;
+    id?: string;
+    label?: string;
+  }): TaxonomyNodeRow {
+    const levelRu =
+      params.level === 'category'
+        ? 'Категория'
+        : params.level === 'subcategory'
+          ? 'Подкатегория'
+          : 'Подгруппа';
+
+    if (params.id !== undefined && params.id.trim() !== '') {
+      const node = this.getTaxonomyNodeRow(params.id.trim());
+      if (!node) {
+        throw new HttpError(400, `${levelRu} с указанным ID не найдена в справочнике таксономии`);
+      }
+      if (node.level !== params.level) {
+        throw new HttpError(400, `Указанный узел «${node.name}» относится к уровню ${node.level}, а не ${params.level}`);
+      }
+      if (node.status !== 'active') {
+        throw new HttpError(400, `${levelRu} «${node.name}» находится в архиве и недоступна для выбора`);
+      }
+      if ((node.parent_id ?? null) !== (params.parentId ?? null)) {
+        throw new HttpError(
+          409,
+          `Несовместимая иерархия таксономии: ${levelRu.toLowerCase()} «${node.name}» не принадлежит выбранному родительскому разделу`,
+        );
+      }
+      if (params.label !== undefined && params.label.trim() !== '') {
+        const labelNorm = normalizeTaxonomyLabel(params.label);
+        const aliasMatch =
+          labelNorm === node.name_normalized ||
+          Boolean(
+            this.db
+              .prepare(`
+                SELECT 1 FROM taxonomy_aliases
+                WHERE tenant_id = ? AND target_node_id = ? AND status = 'active' AND alias_normalized = ?
+              `)
+              .get(this.tenantId, node.id, labelNorm),
+          );
+        if (!aliasMatch) {
+          throw new HttpError(
+            400,
+            `Переданное название «${params.label.trim()}» не соответствует узлу «${node.name}»`,
+          );
+        }
+      }
+      return node;
+    }
+
+    const rawLabel = (params.label ?? '').trim();
+    const norm = normalizeTaxonomyLabel(rawLabel);
+    if (!norm) {
+      throw new HttpError(400, `${levelRu} не может быть пустой`);
+    }
+
+    const direct = this.db
+      .prepare(`
+        SELECT * FROM taxonomy_nodes
+        WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND level = ? AND name_normalized = ?
+      `)
+      .get(this.tenantId, params.parentId, params.level, norm) as TaxonomyNodeRow | undefined;
+    if (direct) {
+      if (direct.status !== 'active') {
+        throw new HttpError(400, `${levelRu} «${direct.name}» находится в архиве и недоступна для выбора`);
+      }
+      return direct;
+    }
+
+    const viaAlias = this.db
+      .prepare(`
+        SELECT n.* FROM taxonomy_aliases a
+        JOIN taxonomy_nodes n ON n.tenant_id = a.tenant_id AND n.id = a.target_node_id
+        WHERE a.tenant_id = ? AND a.status = 'active' AND a.alias_normalized = ?
+          AND n.level = ? AND COALESCE(n.parent_id, '') = COALESCE(?, '')
+      `)
+      .get(this.tenantId, norm, params.level, params.parentId) as TaxonomyNodeRow | undefined;
+    if (viaAlias) {
+      if (viaAlias.status !== 'active') {
+        throw new HttpError(400, `${levelRu} «${viaAlias.name}» находится в архиве и недоступна для выбора`);
+      }
+      return viaAlias;
+    }
+
+    // Distinguish incompatible parent (409) from completely unknown taxonomy label (400)
+    if (params.level !== 'category') {
+      const underOtherParent = this.db
+        .prepare(`
+          SELECT name FROM taxonomy_nodes
+          WHERE tenant_id = ? AND level = ? AND name_normalized = ? AND status = 'active'
+          LIMIT 1
+        `)
+        .get(this.tenantId, params.level, norm) as { name: string } | undefined;
+      const aliasUnderOtherParent =
+        underOtherParent ??
+        (this.db
+          .prepare(`
+            SELECT n.name FROM taxonomy_aliases a
+            JOIN taxonomy_nodes n ON n.tenant_id = a.tenant_id AND n.id = a.target_node_id
+            WHERE a.tenant_id = ? AND a.status = 'active' AND a.alias_normalized = ?
+              AND n.level = ? AND n.status = 'active'
+            LIMIT 1
+          `)
+          .get(this.tenantId, norm, params.level) as { name: string } | undefined);
+      if (aliasUnderOtherParent) {
+        throw new HttpError(
+          409,
+          `Несовместимая пара таксономии: ${levelRu.toLowerCase()} «${rawLabel}» не принадлежит выбранному родительскому разделу`,
+        );
+      }
+    }
+
+    throw new HttpError(
+      400,
+      `${levelRu} «${rawLabel}» не найдена в справочнике таксономии. Сначала добавьте её в справочник.`,
+    );
+  }
+
   updateProduct(params: {
     productId: string;
     name?: string;
     sku?: string;
-    category?: string;
-    subgroup?: string;
-    subcategory?: string;
+    category?: string | null;
+    subgroup?: string | null;
+    subcategory?: string | null;
+    categoryId?: string | null;
+    subcategoryId?: string | null;
+    subgroupId?: string | null;
     minStock?: number;
     saleState?: ProductSaleState;
     expectedVersion?: number;
@@ -4421,11 +5277,190 @@ export class WarehouseStore {
 
       const name = params.name !== undefined && params.name.trim() ? params.name.trim() : product.name;
       const sku = params.sku !== undefined && params.sku.trim() ? params.sku.trim() : product.sku;
-      const category =
-        params.category !== undefined && params.category.trim() ? params.category.trim() : product.category;
-      const subgroup = params.subgroup !== undefined ? params.subgroup.trim() : product.subgroup;
-      const subcategory =
-        params.subcategory !== undefined ? params.subcategory.trim() : product.subcategory;
+
+      // --- Controlled taxonomy resolution with PRESERVE / CLEAR / INVALID semantics (AC-CR-PRD-012 + D008) ---
+      // 1. Category (required — cannot be empty or cleared)
+      if (
+        params.categoryId === null ||
+        this.isTaxonomyClearSentinel(params.category) ||
+        (typeof params.category === 'string' && params.category.trim() === '') ||
+        (typeof params.categoryId === 'string' && params.categoryId.trim() === '')
+      ) {
+        throw new HttpError(400, 'Категория обязательна и не может быть пустой или очищена');
+      }
+
+      const categoryProvided = params.categoryId !== undefined || params.category !== undefined;
+      let categoryNode: TaxonomyNodeRow | null = null;
+      let category = product.category;
+      let categoryId: string | null = product.category_id ?? null;
+
+      if (categoryProvided) {
+        const isUnchangedCategoryLabel =
+          params.categoryId === undefined &&
+          typeof params.category === 'string' &&
+          normalizeTaxonomyLabel(params.category) === normalizeTaxonomyLabel(product.category) &&
+          product.category_id !== null;
+        if (isUnchangedCategoryLabel) {
+          categoryNode = this.getTaxonomyNodeRow(product.category_id!) ?? null;
+          category = categoryNode?.name ?? product.category;
+          categoryId = categoryNode?.id ?? product.category_id;
+        } else {
+          categoryNode = this.resolveStrictActiveTaxonomyNode({
+            level: 'category',
+            parentId: null,
+            id: params.categoryId ?? undefined,
+            label: typeof params.category === 'string' ? params.category : undefined,
+          });
+          category = categoryNode.name;
+          categoryId = categoryNode.id;
+        }
+      } else if (categoryId) {
+        categoryNode = this.getTaxonomyNodeRow(categoryId) ?? null;
+      }
+
+      const categoryChanged =
+        (categoryId !== (product.category_id ?? null)) ||
+        normalizeTaxonomyLabel(category) !== normalizeTaxonomyLabel(product.category);
+
+      // 2. Subcategory (optional; undefined = PRESERVE, null/__CLEAR__ = CLEAR)
+      if (typeof params.subcategoryId === 'string' && params.subcategoryId.trim() === '') {
+        throw new HttpError(400, `Пустой идентификатор подкатегории запрещён. Передайте null или ${TAXONOMY_CLEAR_TOKEN} для явной очистки.`);
+      }
+      const subcatExplicitClear =
+        params.subcategoryId === null || this.isTaxonomyClearSentinel(params.subcategory);
+      const subcatEmptyString =
+        !subcatExplicitClear &&
+        params.subcategoryId === undefined &&
+        typeof params.subcategory === 'string' &&
+        params.subcategory.trim() === '';
+      if (subcatEmptyString && product.subcategory.trim() !== '') {
+        throw new HttpError(
+          400,
+          `Пустая строка для подкатегории запрещена при сохранённом значении «${product.subcategory}». Передайте null или ${TAXONOMY_CLEAR_TOKEN} для явной очистки.`,
+        );
+      }
+      const subcatProvided =
+        subcatExplicitClear ||
+        params.subcategoryId !== undefined ||
+        (typeof params.subcategory === 'string' && params.subcategory.trim() !== '');
+
+      let subcategory = product.subcategory;
+      let subcategoryId: string | null = product.subcategory_id ?? null;
+
+      if (subcatExplicitClear) {
+        subcategory = '';
+        subcategoryId = null;
+      } else if (subcatProvided) {
+        if (!categoryId) {
+          throw new HttpError(400, 'Невозможно задать подкатегорию без активной категории из справочника');
+        }
+        const isUnchangedSubcat =
+          !categoryChanged &&
+          params.subcategoryId === undefined &&
+          typeof params.subcategory === 'string' &&
+          normalizeTaxonomyLabel(params.subcategory) === normalizeTaxonomyLabel(product.subcategory) &&
+          product.subcategory_id !== null;
+        if (isUnchangedSubcat) {
+          const existingSc = this.getTaxonomyNodeRow(product.subcategory_id!);
+          subcategory = existingSc?.name ?? product.subcategory;
+          subcategoryId = existingSc?.id ?? product.subcategory_id;
+        } else {
+          const scNode = this.resolveStrictActiveTaxonomyNode({
+            level: 'subcategory',
+            parentId: categoryId,
+            id: params.subcategoryId ?? undefined,
+            label: typeof params.subcategory === 'string' ? params.subcategory : undefined,
+          });
+          subcategory = scNode.name;
+          subcategoryId = scNode.id;
+        }
+      } else if (categoryChanged && (product.subcategory_id !== null || product.subcategory.trim() !== '')) {
+        // Preserved subcategory must remain compatible with the newly selected category; never silently wipe it!
+        const preservedSc = product.subcategory_id ? this.getTaxonomyNodeRow(product.subcategory_id) : undefined;
+        if (!preservedSc || preservedSc.parent_id !== categoryId) {
+          throw new HttpError(
+            409,
+            `Категория «${category}» несовместима с текущей подкатегорией «${product.subcategory}». Выберите совместимую подкатегорию или явно очистите её (${TAXONOMY_CLEAR_TOKEN}/null).`,
+          );
+        }
+      }
+
+      const subcategoryChanged =
+        (subcategoryId !== (product.subcategory_id ?? null)) ||
+        normalizeTaxonomyLabel(subcategory) !== normalizeTaxonomyLabel(product.subcategory);
+
+      // 3. Subgroup (optional child of subcategory; undefined = PRESERVE, null/__CLEAR__ = CLEAR)
+      if (typeof params.subgroupId === 'string' && params.subgroupId.trim() === '') {
+        throw new HttpError(400, `Пустой идентификатор подгруппы запрещён. Передайте null или ${TAXONOMY_CLEAR_TOKEN} для явной очистки.`);
+      }
+      const subgroupExplicitClear =
+        params.subgroupId === null || this.isTaxonomyClearSentinel(params.subgroup);
+      const subgroupEmptyString =
+        !subgroupExplicitClear &&
+        params.subgroupId === undefined &&
+        typeof params.subgroup === 'string' &&
+        params.subgroup.trim() === '';
+      if (subgroupEmptyString && product.subgroup.trim() !== '') {
+        throw new HttpError(
+          400,
+          `Пустая строка для подгруппы запрещена при сохранённом значении «${product.subgroup}». Передайте null или ${TAXONOMY_CLEAR_TOKEN} для явной очистки.`,
+        );
+      }
+      const subgroupProvided =
+        subgroupExplicitClear ||
+        params.subgroupId !== undefined ||
+        (typeof params.subgroup === 'string' && params.subgroup.trim() !== '');
+
+      let subgroup = product.subgroup;
+      let subgroupId: string | null = product.subgroup_id ?? null;
+
+      if (subgroupExplicitClear) {
+        subgroup = '';
+        subgroupId = null;
+      } else if (subgroupProvided) {
+        if (!subcategoryId) {
+          throw new HttpError(409, 'Невозможно задать подгруппу без выбранной подкатегории');
+        }
+        const isUnchangedSubgroup =
+          !categoryChanged &&
+          !subcategoryChanged &&
+          params.subgroupId === undefined &&
+          typeof params.subgroup === 'string' &&
+          normalizeTaxonomyLabel(params.subgroup) === normalizeTaxonomyLabel(product.subgroup) &&
+          product.subgroup_id !== null;
+        if (isUnchangedSubgroup) {
+          const existingSg = this.getTaxonomyNodeRow(product.subgroup_id!);
+          subgroup = existingSg?.name ?? product.subgroup;
+          subgroupId = existingSg?.id ?? product.subgroup_id;
+        } else {
+          const sgNode = this.resolveStrictActiveTaxonomyNode({
+            level: 'subgroup',
+            parentId: subcategoryId,
+            id: params.subgroupId ?? undefined,
+            label: params.subgroup ?? undefined,
+          });
+          subgroup = sgNode.name;
+          subgroupId = sgNode.id;
+        }
+      } else if (product.subgroup_id !== null || product.subgroup.trim() !== '') {
+        // Preserved subgroup must remain compatible with the resulting subcategory; never silently clear it!
+        if (!subcategoryId) {
+          throw new HttpError(
+            409,
+            `Нельзя очистить подкатегорию при заполненной подгруппе «${product.subgroup}». Явно очистите подгруппу (${TAXONOMY_CLEAR_TOKEN}/null).`,
+          );
+        }
+        if (categoryChanged || subcategoryChanged) {
+          const preservedSg = product.subgroup_id ? this.getTaxonomyNodeRow(product.subgroup_id) : undefined;
+          if (!preservedSg || preservedSg.parent_id !== subcategoryId) {
+            throw new HttpError(
+              409,
+              `Подкатегория «${subcategory}» несовместима с текущей подгруппой «${product.subgroup}». Выберите совместимую подгруппу или явно очистите её (${TAXONOMY_CLEAR_TOKEN}/null).`,
+            );
+          }
+        }
+      }
+
       const prevMinStock = Number(product.min_stock ?? 0);
       const minStock =
         params.minStock !== undefined && Number.isFinite(params.minStock)
@@ -4471,6 +5506,14 @@ export class WarehouseStore {
           after: subcategory || '—',
         });
       }
+      if (subgroup !== product.subgroup) {
+        changes.push({
+          field: 'subgroup',
+          label: 'Подгруппа',
+          before: product.subgroup || '—',
+          after: subgroup || '—',
+        });
+      }
       if (minStock !== prevMinStock) {
         changes.push({
           field: 'minStock',
@@ -4513,13 +5556,18 @@ export class WarehouseStore {
 
       this.db
         .prepare(`
-          UPDATE products SET sku = ?, sku_normalized = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
-            price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
-            min_stock = ?, sale_state = ?, updated_at = ?, version = version + 1
+          UPDATE products
+          SET sku = ?, sku_normalized = ?, name = ?,
+              category = ?, subgroup = ?, subcategory = ?,
+              category_id = ?, subcategory_id = ?, subgroup_id = ?,
+              price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
+              min_stock = ?, sale_state = ?, updated_at = ?, version = version + 1
           WHERE tenant_id = ? AND id = ?
         `)
         .run(
-          sku, skuNorm, name, category, subgroup, subcategory,
+          sku, skuNorm, name,
+          category, subgroup, subcategory,
+          categoryId, subcategoryId, subgroupId,
           prices.stop, prices.partner, prices.wholesale, prices.retail, prices.site,
           minStock, saleState, new Date().toISOString(), this.tenantId, params.productId,
         );
@@ -4560,9 +5608,12 @@ export class WarehouseStore {
   createProduct(params: {
     sku: string;
     name: string;
-    category: string;
+    category?: string;
     subgroup?: string;
-    subcategory: string;
+    subcategory?: string;
+    categoryId?: string;
+    subcategoryId?: string;
+    subgroupId?: string;
     minStock?: number;
     saleState?: ProductSaleState;
     pricesUsd: ProductPricesUsd;
@@ -4588,17 +5639,53 @@ export class WarehouseStore {
           : 0;
       const skuNorm = this.assertUniqueTenantSku(trimmedSku);
 
+      // Strict controlled taxonomy resolution (D008 Variant B)
+      const catNode = this.resolveStrictActiveTaxonomyNode({
+        level: 'category',
+        parentId: null,
+        id: params.categoryId,
+        label: params.category ?? (params.categoryId ? undefined : 'Трансиверы'),
+      });
+
+      const hasSubcat =
+        Boolean(params.subcategoryId && params.subcategoryId.trim()) ||
+        Boolean(params.subcategory && params.subcategory.trim() && params.subcategory.trim() !== TAXONOMY_CLEAR_TOKEN);
+      const subcatNode = hasSubcat
+        ? this.resolveStrictActiveTaxonomyNode({
+            level: 'subcategory',
+            parentId: catNode.id,
+            id: params.subcategoryId,
+            label: params.subcategory,
+          })
+        : null;
+
+      const hasSubgroup =
+        Boolean(params.subgroupId && params.subgroupId.trim()) ||
+        Boolean(params.subgroup && params.subgroup.trim() && params.subgroup.trim() !== TAXONOMY_CLEAR_TOKEN);
+      if (hasSubgroup && !subcatNode) {
+        throw new HttpError(400, 'Невозможно задать подгруппу без выбранной подкатегории');
+      }
+      const subgroupNode = hasSubgroup && subcatNode
+        ? this.resolveStrictActiveTaxonomyNode({
+            level: 'subgroup',
+            parentId: subcatNode.id,
+            id: params.subgroupId,
+            label: params.subgroup,
+          })
+        : null;
+
       this.db
         .prepare(`
-          INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
+          INSERT INTO products (id, tenant_id, sku, sku_normalized, name,
+            category, subgroup, subcategory, category_id, subcategory_id, subgroup_id,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
             min_stock, is_archived, sale_state, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)
         `)
         .run(
           id, this.tenantId, trimmedSku, skuNorm, trimmedName,
-          params.category.trim() || 'Трансиверы',
-          (params.subgroup ?? '').trim(), params.subcategory.trim(),
+          catNode.name, subgroupNode?.name ?? '', subcatNode?.name ?? '',
+          catNode.id, subcatNode?.id ?? null, subgroupNode?.id ?? null,
           sanitizePrice(params.pricesUsd.stop), sanitizePrice(params.pricesUsd.partner),
           sanitizePrice(params.pricesUsd.wholesale), sanitizePrice(params.pricesUsd.retail),
           sanitizePrice(params.pricesUsd.site), minStock, saleState, nowIso,
@@ -5181,17 +6268,20 @@ export class WarehouseStore {
 
         const updateExistingById = this.db.prepare(`
           UPDATE products SET
-            sku = ?, sku_normalized = ?, name = ?, category = ?, subgroup = ?, subcategory = ?,
+            sku = ?, sku_normalized = ?, name = ?,
+            category = ?, subgroup = ?, subcategory = ?,
+            category_id = ?, subcategory_id = ?, subgroup_id = ?,
             price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
             is_archived = 0, archived_at = NULL, archived_by_membership_id = NULL, archive_reason = NULL,
             restored_at = ?, restored_by_membership_id = ?, version = version + 1, updated_at = ?
           WHERE tenant_id = ? AND id = ?
         `);
         const insertProduct = this.db.prepare(`
-          INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
+          INSERT INTO products (id, tenant_id, sku, sku_normalized, name,
+            category, subgroup, subcategory, category_id, subcategory_id, subgroup_id,
             price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
             min_stock, is_archived, sale_state, version, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'sellable', 1, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'sellable', 1, ?)
         `);
         const insertStock = this.db.prepare(
           'INSERT INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, product_id, warehouse_id) DO UPDATE SET stock = excluded.stock, transit = excluded.transit, reserve = excluded.reserve',
@@ -5201,11 +6291,14 @@ export class WarehouseStore {
         for (const item of parsed) {
           const p = item.product;
           const skuNorm = normalizeSku(p.sku);
+          const tax = this.ensureTaxonomyPathInternal(p.category, p.subcategory ?? '', p.subgroup ?? '');
           const existing = this.findProductByNormalizedSku(skuNorm);
           const targetId = existing ? existing.id : p.id;
           if (existing) {
             updateExistingById.run(
-              p.sku, skuNorm, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+              p.sku, skuNorm, p.name,
+              tax.category, tax.subgroup, tax.subcategory,
+              tax.categoryId, tax.subcategoryId, tax.subgroupId,
               sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
               sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
               sanitizePrice(p.pricesUsd.site), nowIso, params.actorId ?? null, nowIso,
@@ -5213,7 +6306,9 @@ export class WarehouseStore {
             );
           } else {
             insertProduct.run(
-              targetId, this.tenantId, p.sku, skuNorm, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+              targetId, this.tenantId, p.sku, skuNorm, p.name,
+              tax.category, tax.subgroup, tax.subcategory,
+              tax.categoryId, tax.subcategoryId, tax.subgroupId,
               sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
               sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
               sanitizePrice(p.pricesUsd.site), nowIso,
@@ -5253,14 +6348,16 @@ export class WarehouseStore {
       const updateStmt = this.db.prepare(`
         UPDATE products SET
           price_stop_usd = ?, price_partner_usd = ?, price_wholesale_usd = ?, price_retail_usd = ?, price_site_usd = ?,
-          category = ?, subgroup = ?, subcategory = ?, updated_at = ?, version = version + 1
+          category = ?, subgroup = ?, subcategory = ?, category_id = ?, subcategory_id = ?, subgroup_id = ?,
+          updated_at = ?, version = version + 1
         WHERE tenant_id = ? AND id = ?
       `);
       const insertProduct = this.db.prepare(`
-        INSERT INTO products (id, tenant_id, sku, sku_normalized, name, category, subgroup, subcategory,
+        INSERT INTO products (id, tenant_id, sku, sku_normalized, name,
+          category, subgroup, subcategory, category_id, subcategory_id, subgroup_id,
           price_stop_usd, price_partner_usd, price_wholesale_usd, price_retail_usd, price_site_usd,
           min_stock, is_archived, sale_state, version, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'sellable', 1, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'sellable', 1, ?)
       `);
       const insertStock = this.db.prepare(
         'INSERT OR IGNORE INTO stock_levels (tenant_id, product_id, warehouse_id, stock, transit, reserve) VALUES (?, ?, ?, 0, 0, 0)',
@@ -5269,6 +6366,7 @@ export class WarehouseStore {
       for (const item of parsed) {
         const p = item.product;
         const skuNorm = normalizeSku(p.sku);
+        const tax = this.ensureTaxonomyPathInternal(p.category, p.subcategory ?? '', p.subgroup ?? '');
         const existing = this.findProductByNormalizedSku(skuNorm);
 
         if (existing) {
@@ -5282,12 +6380,16 @@ export class WarehouseStore {
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site),
-            p.category, p.subgroup ?? '', p.subcategory ?? '', nowIso, this.tenantId, existing.id,
+            tax.category, tax.subgroup, tax.subcategory,
+            tax.categoryId, tax.subcategoryId, tax.subgroupId,
+            nowIso, this.tenantId, existing.id,
           );
           updatedCount += 1;
         } else {
           insertProduct.run(
-            p.id, this.tenantId, p.sku, skuNorm, p.name, p.category, p.subgroup ?? '', p.subcategory ?? '',
+            p.id, this.tenantId, p.sku, skuNorm, p.name,
+            tax.category, tax.subgroup, tax.subcategory,
+            tax.categoryId, tax.subcategoryId, tax.subgroupId,
             sanitizePrice(p.pricesUsd.stop), sanitizePrice(p.pricesUsd.partner),
             sanitizePrice(p.pricesUsd.wholesale), sanitizePrice(p.pricesUsd.retail),
             sanitizePrice(p.pricesUsd.site), nowIso,

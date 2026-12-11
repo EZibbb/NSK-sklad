@@ -8,16 +8,16 @@
 
 | Параметр | Значение |
 |---|---|
-| Этап | **Реализация, Wave 2** — `W2-P1` реализован и проверен (`work/w2-p1-product-identity-lifecycle`) |
-| Активный пакет | **Wave 2 — `W2-P2` Controlled Taxonomy & Preserve/Clear Edit Semantics** (`AC-CR-PRD-012`) |
-| Последний закрытый пакет | `W2-P1` (миграция `0016`, `D007`, `AT-040..042`, `server/productLifecycle.test.ts`, локальные `lint` + `test` + `build` + `prod-smoke` зелёные) |
+| Этап | **Реализация, Wave 2** — `W2-P1` смержен (`04551fa`), `W2-P2` реализован и проверен (`work/w2-p2-taxonomy-and-edit-semantics`) |
+| Активный пакет | **Wave 2 — `W2-P3` Immutable Product Version History & Deterministic Catalogue** (`AC-CR-PRD-004..011`) |
+| Последний закрытый пакет | `W2-P2` (миграция `0017`, `D008` строгий справочник, `AC-CR-PRD-012` / `AT-050`, `server/taxonomy.test.ts`, локальные `lint` + 11 test suites + `build` + `prod-smoke` зелёные) |
 | Рабочее имя | **NEXORA** (OpticStock / NSK-sklad) |
 | Что за продукт | Складской учёт оптических трансиверов + коммерческие предложения (Москва / СПб / Ростов) |
 | Среда агента | **Antigravity** (`AGENTS.md` + `.agents/rules/discipline.md` подхватываются автоматически) |
 | Нормативное ТЗ | `docs/spec/NEXORA_MASTER_TECHNICAL_SPECIFICATION_v1.0_DRAFT.md` (DRAFT, не утверждено владельцем) |
-| Закрытые решения | D000–D002, D003 (`NS-473`), D004 (`NS-210`), D005 (`NS-218`), D006 (`NS-025/048`), **D007 (`CR-PRD §13`)** |
-| Следующий шаг | Дождаться зелёного CI / мержа PR `W2-P1`, затем аудит и чеклист **`W2-P2`** (контролируемая таксономия `category → subcategory → subgroup`, parent-child валидация, preserve/clear) |
-| Последняя сессия | Сессия 3 — реализация `W2-P1` (`D007`, миграция `0016`, `AT-040..042`) |
+| Закрытые решения | D000–D002, D003 (`NS-473`), D004 (`NS-210`), D005 (`NS-218`), D006 (`NS-025/048`), D007 (`CR-PRD §13`), **D008 (строгий справочник таксономии)** |
+| Следующий шаг | Дождаться зелёного CI / мержа PR `W2-P2`, затем аудит и чеклист **`W2-P3`** (история версий товара + immutable snapshots + детерминированный каталог) |
+| Последняя сессия | Сессия 3 — реализация `W2-P1` (PR #45) и `W2-P2` (`D008`, миграция `0017`, `AT-050`) |
 
 > Полная хронология прежних шагов (`§5.1–§5.104+`): `docs/archive/PROJECT_EXECUTION_STATE_FULL.md`. Открывать только за конкретной справкой через Grep.
 
@@ -25,17 +25,17 @@
 
 ## @last
 Дата: 2026-12-11
-Сессия: 3 — **реализация пакета Wave 2 `W2-P1` (Product Identity, Tenant-Scoped SKU Uniqueness, `saleState` по `D007`, Archive/Restore & Hard-Delete Protection)**.
+Сессия: 3 — **реализация пакета Wave 2 `W2-P2` (Controlled Taxonomy `category → subcategory → subgroup`, строгий справочник `D008` Вариант B, Explicit Alias Governance, Preserve/Clear/Invalid Edit Semantics `AC-CR-PRD-012` / `AT-050`)**.
 
 Что сделано:
-  - Утверждено и записано решение **`D007`** (`.agents/research/decisions.md`): `isArchived` + отдельный `saleState: 'sellable' | 'not_for_sale'` + жёсткий запрет архивирования (`409`) при любых ненулевых `stock`/`transit`/`reserve`, активных резервах, перемещениях `in_transit` или открытых `inbound_transit_review_items`.
-  - Добавлена миграция **`0016_product_identity_and_lifecycle`** (`server/db.ts`): fail-closed preflight на дубликаты `sku_normalized`, `UNIQUE INDEX uq_products_tenant_sku_norm` (active + archived), `sale_state`, метаданные архивации/восстановления, триггеры запрета hard delete и мутации `id`/`tenant_id`.
-  - Переведена генерация `product.id` на opaque `prd-${randomUUID()}` (`server/store.ts`, `server/csvParser.ts`); добавлены `getProductById`, `archiveProduct`, `restoreProduct`, фильтрация `status=active|archived|all` и `saleState`, блокировка новых резервов для `not_for_sale`.
-  - Добавлены роуты `GET /api/products/:id`, `POST /api/products/:id/archive`, `POST /api/products/:id/restore`, UI-управление архивом и `saleState` в `AdminControlView` и метка `product_restore` в `AuditView`.
-  - Добавлен набор тестов `server/productLifecycle.test.ts` (`AT-040`, `AT-041`, `AT-042`, `D007`) и обновлены 2 legacy-теста в `server/store.test.ts`; локально пройдены `npm run lint`, `npm test` (все 10 наборов, включая 141 store + productLifecycle + integration + migrations), `npm run build` и `npm run test:production-start`.
+  - Утверждено и записано решение **`D008`** (`.agents/research/decisions.md`): строгий справочник таксономии (Вариант B) — `POST /api/products` и `PATCH /api/products/:id` принимают только активные узлы из `taxonomy_nodes` (по ID, нормализованному имени или утверждённому активному алиасу под точным родителем); неизвестные/архивные отклоняются `400`, несовместимые parent-child — `409`.
+  - Добавлена миграция **`0017_controlled_taxonomy`** (`server/db.ts`): таблицы `taxonomy_nodes` и `taxonomy_aliases`, уникальность siblings с нормализацией регистра/пробелов/кириллицы, триггеры запрета hard delete, циклов и мутации `(id, tenant_id, level)`, колонки `products.(category_id, subcategory_id, subgroup_id)` с триггерами целостности и детерминированный backfill (плюс seed `'Трансиверы'`).
+  - Реализованы CRUD таксономии и управление алиасами (`server/store.ts`, `server.ts`, `src/api.ts`, `shared/types.ts`): `listTaxonomy`, `createTaxonomyNode`, `updateTaxonomyNode` (атомарное обновление `products` при переименовании/переносе + проверка коллизии алиасов при переносе), `archiveTaxonomyNode` (блок `409` при активных детях или активных товарах), `restoreTaxonomyNode`, `createTaxonomyAlias`, `revokeTaxonomyAlias`, аудит `taxonomy_update`.
+  - Реализована семантика `AC-CR-PRD-012` (`AT-050`) в `updateProduct` и `ProductEditModal` (`src/components/Modals.tsx`): сохранение 3-уровневой классификации при несвязанных правках, запрет тихого сброса (`400` на `''`, `409` на несовместимого родителя без явной очистки), явная очистка через `null`/`__CLEAR__`, аудит diff по `Подгруппа`, быстрое добавление узла в справочник из модалки.
+  - Написан и подключён в `package.json` набор автотестов `server/taxonomy.test.ts` (store + DB triggers + tenant isolation + HTTP ACL + `AT-050`); обновлены 5 существующих тест-фикстур под `D008`; локально пройдены `npm run lint`, `npm test` (все 11 наборов), `npm run build` и `npm run test:production-start`.
 
 Открытые / следующие шаги:
-  - Смержить PR **`W2-P1`** после зелёного CI и перейти к **`W2-P2`** (контролируемая таксономия `category → subcategory → subgroup`, parent-child валидация, семантика preserve/clear).
+  - Смержить PR **`W2-P2`** после зелёного CI и перейти к **`W2-P3`** (история версий товара + immutable snapshots + детерминированный каталог `AC-CR-PRD-004..011`).
 
 ---
 
@@ -68,10 +68,13 @@
 - [2026-12-09 13:04] Владелец утвердил 4 ключевых решения Wave 1: `NS-473` (re-auth), `NS-210` (JSON 2MB / CSV 10MB / 120 rpm), `NS-218` (VPS + Nginx/Caddy + Let's Encrypt), `NS-025/048` (5 лет + legal hold + HMAC-SHA256). → `D003–D006` в `.agents/research/decisions.md`.
 - [2026-12-11 09:20] PR #44 (финал Wave 1 по `D004` + `D006`: payload `2mb`/`10mb`, `413`, `120 rpm`, HMAC-SHA256, миграция `0015` 5-yr retention + legal hold `AT-143`, `D-005` PostgreSQL) прошёл CI за 1m41s и squash-merged в `main` (`0cc9348`). Кодовая часть Wave 1 полностью закрыта; переход к Wave 2.
 
-### Сессия 3 — 2026-12-11 · Wave 2 (`W2-P1`)
+### Сессия 3 — 2026-12-11 · Wave 2 (`W2-P1`, `W2-P2`)
 
 - [2026-12-11 10:50] Владелец утвердил `D007` (CR-PRD §13: `isArchived` + отдельный `saleState: 'sellable' | 'not_for_sale'` + жёсткий запрет архивирования при ненулевых buckets / открытых документах) и чеклист `W2-P1` → `.agents/research/decisions.md` (`D007`), ветка `work/w2-p1-product-identity-lifecycle`.
 - [2026-12-11 11:05] Реализован пакет `W2-P1` (миграция `0016`, `sku_normalized`, opaque UUID IDs, `saleState`, `archiveProduct`/`restoreProduct`, `BEFORE DELETE` триггер, HTTP API + Admin UI + `server/productLifecycle.test.ts`); `lint`, все тесты, `build` и `test:production-start` зелёные → `.agents/tasks/done.md`.
+- [2026-12-11 11:09] PR #45 (`W2-P1`) прошёл CI за 1m40s и squash-merged в `main` (`04551fa`); ветка `work/w2-p1-product-identity-lifecycle` удалена.
+- [2026-12-11 11:11] Владелец утвердил `D008` (Вариант B — строгий справочник таксономии only) и старт `W2-P2` → `.agents/research/decisions.md` (`D008`), ветка `work/w2-p2-taxonomy-and-edit-semantics`.
+- [2026-12-11 11:26] Реализован и проверен пакет `W2-P2` (миграция `0017`, `taxonomy_nodes` + `taxonomy_aliases`, строгий справочник `D008`, `AC-CR-PRD-012` / `AT-050`, `/api/taxonomy*`, `ProductEditModal`, `server/taxonomy.test.ts`); `lint`, 11 test suites, `build` и `test:production-start` зелёные → `.agents/tasks/done.md`, `M-006` в `active.md`.
 
 ---
 

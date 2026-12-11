@@ -952,6 +952,7 @@ console.log('Тесты склада (SQLite):');
   });
 
   test('minStock, массовая переоценка в USD и безопасное удаление SKU', () => {
+    store.createTaxonomyNode({ level: 'category', name: 'ТестКатегория', ...ACTOR });
     const created = store.createProduct({
       sku: 'MIN-CHK-1',
       name: 'Позиция с порогом',
@@ -1420,6 +1421,9 @@ console.log('Тесты склада (SQLite):');
     ...ACTOR,
   });
 
+  store.createTaxonomyNode({ level: 'category', name: 'SFP+', ...ACTOR });
+  store.createTaxonomyNode({ level: 'category', name: 'QSFP28 100G', ...ACTOR });
+
   for (let i = 1; i <= 25; i += 1) {
     const p = store.createProduct({
       sku: `PAG-${String(i).padStart(2, '0')}`,
@@ -1523,6 +1527,13 @@ console.log('Тесты склада (SQLite):');
 // 17. История изменений руководителя: детали Было -> Стало, просмотр профиля, фильтры и экспорт CSV
 {
   const { store, cleanup, dbPath } = makeStore();
+  store.createTaxonomyNode({
+    level: 'category',
+    name: 'SFP+',
+    actorId: 'usr-director',
+    actorName: 'Руководитель',
+    actorRole: 'admin',
+  });
   const prod = store.createProduct({
     sku: 'AUD-DIFF-1',
     name: 'Трансивер для аудита',

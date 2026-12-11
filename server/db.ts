@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AUDIT_GENESIS_HASH, computeAuditEntryHash } from './auditIntegrity.ts';
@@ -30,6 +30,14 @@ export function resolveDbPath(explicitPath?: string): string {
  */
 export function normalizeSku(sku: string): string {
   return sku.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Canonical taxonomy label normalization:
+ * trim edges, collapse internal whitespace runs, and case-fold (ASCII + Unicode/Cyrillic).
+ */
+export function normalizeTaxonomyLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 interface Migration {
@@ -1396,6 +1404,256 @@ const MIGRATIONS: Migration[] = [
       const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
       if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
         throw new Error('0016 product_identity_and_lifecycle integrity_check failed');
+      }
+    },
+  },
+  {
+    id: '0017_controlled_taxonomy',
+    run: (db: SqliteDb) => {
+      db.exec(`
+        CREATE TABLE taxonomy_nodes (
+          id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          parent_id TEXT,
+          level TEXT NOT NULL CHECK (level IN ('category', 'subcategory', 'subgroup')),
+          name TEXT NOT NULL,
+          name_normalized TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          UNIQUE (tenant_id, id),
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, parent_id) REFERENCES taxonomy_nodes(tenant_id, id)
+        );
+
+        CREATE UNIQUE INDEX uq_taxonomy_nodes_tenant_parent_name
+          ON taxonomy_nodes(tenant_id, COALESCE(parent_id, ''), level, name_normalized);
+
+        CREATE INDEX idx_taxonomy_nodes_tenant_level_status
+          ON taxonomy_nodes(tenant_id, level, status, sort_order, name_normalized, id);
+
+        CREATE TABLE taxonomy_aliases (
+          alias_id TEXT PRIMARY KEY,
+          tenant_id TEXT NOT NULL,
+          target_node_id TEXT NOT NULL,
+          alias TEXT NOT NULL,
+          alias_normalized TEXT NOT NULL,
+          source TEXT NOT NULL DEFAULT 'manual',
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+          approved_by_membership_id TEXT REFERENCES memberships(membership_id),
+          approved_at TEXT NOT NULL,
+          revoked_by_membership_id TEXT REFERENCES memberships(membership_id),
+          revoked_at TEXT,
+          FOREIGN KEY (tenant_id) REFERENCES tenants(tenant_id),
+          FOREIGN KEY (tenant_id, target_node_id) REFERENCES taxonomy_nodes(tenant_id, id)
+        );
+
+        CREATE UNIQUE INDEX uq_taxonomy_aliases_active
+          ON taxonomy_aliases(tenant_id, target_node_id, alias_normalized)
+          WHERE status = 'active';
+
+        CREATE INDEX idx_taxonomy_aliases_lookup
+          ON taxonomy_aliases(tenant_id, alias_normalized, status);
+
+        CREATE TRIGGER taxonomy_nodes_require_nonempty_name_insert
+        BEFORE INSERT ON taxonomy_nodes
+        WHEN length(trim(NEW.name)) = 0 OR length(trim(NEW.name_normalized)) = 0
+        BEGIN
+          SELECT RAISE(ABORT, 'taxonomy_nodes.name must not be empty');
+        END;
+
+        CREATE TRIGGER taxonomy_nodes_require_nonempty_name_update
+        BEFORE UPDATE OF name, name_normalized ON taxonomy_nodes
+        WHEN length(trim(NEW.name)) = 0 OR length(trim(NEW.name_normalized)) = 0
+        BEGIN
+          SELECT RAISE(ABORT, 'taxonomy_nodes.name must not be empty');
+        END;
+
+        CREATE TRIGGER taxonomy_nodes_prevent_identity_mutation
+        BEFORE UPDATE OF id, tenant_id, level ON taxonomy_nodes
+        WHEN NEW.id != OLD.id OR NEW.tenant_id != OLD.tenant_id OR NEW.level != OLD.level
+        BEGIN
+          SELECT RAISE(ABORT, 'taxonomy node identity (id, tenant_id, level) is immutable');
+        END;
+
+        CREATE TRIGGER taxonomy_nodes_enforce_hierarchy_insert
+        BEFORE INSERT ON taxonomy_nodes
+        WHEN (NEW.parent_id IS NOT NULL AND NEW.parent_id = NEW.id)
+          OR (NEW.level = 'category' AND NEW.parent_id IS NOT NULL)
+          OR (NEW.level = 'subcategory' AND (
+            NEW.parent_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes p
+              WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.parent_id AND p.level = 'category'
+            )
+          ))
+          OR (NEW.level = 'subgroup' AND (
+            NEW.parent_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes p
+              WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.parent_id AND p.level = 'subcategory'
+            )
+          ))
+        BEGIN
+          SELECT RAISE(ABORT, 'taxonomy parent-child hierarchy violation');
+        END;
+
+        CREATE TRIGGER taxonomy_nodes_enforce_hierarchy_update
+        BEFORE UPDATE OF parent_id, level, tenant_id ON taxonomy_nodes
+        WHEN (NEW.parent_id IS NOT NULL AND NEW.parent_id = NEW.id)
+          OR (NEW.level = 'category' AND NEW.parent_id IS NOT NULL)
+          OR (NEW.level = 'subcategory' AND (
+            NEW.parent_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes p
+              WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.parent_id AND p.level = 'category'
+            )
+          ))
+          OR (NEW.level = 'subgroup' AND (
+            NEW.parent_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes p
+              WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.parent_id AND p.level = 'subcategory'
+            )
+          ))
+        BEGIN
+          SELECT RAISE(ABORT, 'taxonomy parent-child hierarchy violation');
+        END;
+
+        CREATE TRIGGER taxonomy_nodes_prevent_hard_delete
+        BEFORE DELETE ON taxonomy_nodes
+        BEGIN
+          SELECT RAISE(ABORT, 'taxonomy nodes cannot be hard-deleted; use archive lifecycle');
+        END;
+
+        ALTER TABLE products ADD COLUMN category_id TEXT;
+        ALTER TABLE products ADD COLUMN subcategory_id TEXT;
+        ALTER TABLE products ADD COLUMN subgroup_id TEXT;
+
+        CREATE INDEX idx_products_tenant_taxonomy
+          ON products(tenant_id, category_id, subcategory_id, subgroup_id);
+
+        CREATE TRIGGER products_taxonomy_integrity_insert
+        BEFORE INSERT ON products
+        WHEN (
+          NEW.category_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM taxonomy_nodes c
+            WHERE c.tenant_id = NEW.tenant_id AND c.id = NEW.category_id AND c.level = 'category'
+          )
+        ) OR (
+          NEW.subcategory_id IS NOT NULL AND (
+            NEW.category_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes sc
+              WHERE sc.tenant_id = NEW.tenant_id AND sc.id = NEW.subcategory_id
+                AND sc.level = 'subcategory' AND sc.parent_id = NEW.category_id
+            )
+          )
+        ) OR (
+          NEW.subgroup_id IS NOT NULL AND (
+            NEW.subcategory_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes sg
+              WHERE sg.tenant_id = NEW.tenant_id AND sg.id = NEW.subgroup_id
+                AND sg.level = 'subgroup' AND sg.parent_id = NEW.subcategory_id
+            )
+          )
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'products taxonomy references violate tenant/parent-child hierarchy');
+        END;
+
+        CREATE TRIGGER products_taxonomy_integrity_update
+        BEFORE UPDATE OF category_id, subcategory_id, subgroup_id, tenant_id ON products
+        WHEN (
+          NEW.category_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM taxonomy_nodes c
+            WHERE c.tenant_id = NEW.tenant_id AND c.id = NEW.category_id AND c.level = 'category'
+          )
+        ) OR (
+          NEW.subcategory_id IS NOT NULL AND (
+            NEW.category_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes sc
+              WHERE sc.tenant_id = NEW.tenant_id AND sc.id = NEW.subcategory_id
+                AND sc.level = 'subcategory' AND sc.parent_id = NEW.category_id
+            )
+          )
+        ) OR (
+          NEW.subgroup_id IS NOT NULL AND (
+            NEW.subcategory_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM taxonomy_nodes sg
+              WHERE sg.tenant_id = NEW.tenant_id AND sg.id = NEW.subgroup_id
+                AND sg.level = 'subgroup' AND sg.parent_id = NEW.subcategory_id
+            )
+          )
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'products taxonomy references violate tenant/parent-child hierarchy');
+        END;
+      `);
+
+      // Seed default root category 'Трансиверы' for all existing tenants and backfill
+      // existing product classification paths in deterministic rowid order.
+      const nowIso = new Date().toISOString();
+      const findNodeStmt = db.prepare(`
+        SELECT id FROM taxonomy_nodes
+        WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND level = ? AND name_normalized = ?
+      `);
+      const nextSortOrderStmt = db.prepare(`
+        SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort
+        FROM taxonomy_nodes
+        WHERE tenant_id = ? AND COALESCE(parent_id, '') = COALESCE(?, '') AND level = ?
+      `);
+      const insertNodeStmt = db.prepare(`
+        INSERT INTO taxonomy_nodes
+          (id, tenant_id, parent_id, level, name, name_normalized, status, sort_order, created_at, updated_at, version)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, 1)
+      `);
+
+      const getOrCreateNode = (
+        tenantId: string,
+        parentId: string | null,
+        level: 'category' | 'subcategory' | 'subgroup',
+        rawName: string,
+      ): string | null => {
+        const cleanName = rawName.trim().replace(/\s+/g, ' ');
+        const norm = normalizeTaxonomyLabel(cleanName);
+        if (!norm) return null;
+        const existing = findNodeStmt.get(tenantId, parentId, level, norm) as { id: string } | undefined;
+        if (existing) return existing.id;
+        const id = `tax-${randomUUID()}`;
+        const nextSort = (nextSortOrderStmt.get(tenantId, parentId, level) as { next_sort: number }).next_sort;
+        insertNodeStmt.run(id, tenantId, parentId, level, cleanName, norm, nextSort, nowIso, nowIso);
+        return id;
+      };
+
+      const tenants = db.prepare('SELECT tenant_id FROM tenants ORDER BY rowid').all() as Array<{ tenant_id: string }>;
+      for (const tenant of tenants) {
+        getOrCreateNode(tenant.tenant_id, null, 'category', 'Трансиверы');
+      }
+
+      const existingProducts = db
+        .prepare('SELECT id, tenant_id, category, subcategory, subgroup FROM products ORDER BY rowid')
+        .all() as Array<{
+          id: string;
+          tenant_id: string;
+          category: string;
+          subcategory: string;
+          subgroup: string;
+        }>;
+      const updateProductTaxStmt = db.prepare(`
+        UPDATE products SET category_id = ?, subcategory_id = ?, subgroup_id = ?
+        WHERE tenant_id = ? AND id = ?
+      `);
+      for (const row of existingProducts) {
+        const catId = getOrCreateNode(row.tenant_id, null, 'category', row.category ?? '');
+        const scId = catId ? getOrCreateNode(row.tenant_id, catId, 'subcategory', row.subcategory ?? '') : null;
+        const sgId = scId ? getOrCreateNode(row.tenant_id, scId, 'subgroup', row.subgroup ?? '') : null;
+        updateProductTaxStmt.run(catId, scId, sgId, row.tenant_id, row.id);
+      }
+
+      if ((db.pragma('foreign_key_check') as unknown[]).length > 0) {
+        throw new Error('0017 controlled_taxonomy foreign_key_check failed');
+      }
+      const integrity = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('0017 controlled_taxonomy integrity_check failed');
       }
     },
   },

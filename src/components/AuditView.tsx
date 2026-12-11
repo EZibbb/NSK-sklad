@@ -34,6 +34,7 @@ const ACTION_LABELS: Record<LedgerActionType, string> = {
   product_create: 'Добавление позиции',
   product_archive: 'Архивация позиции',
   product_restore: 'Восстановление позиции из архива',
+  taxonomy_update: 'Изменение справочника таксономии',
   csv_import: 'Импорт CSV',
   warehouse_create: 'Добавление склада',
   warehouse_update: 'Изменение склада',

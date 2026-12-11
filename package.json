@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx server/store.test.ts && tsx server/productLifecycle.test.ts && tsx server/auth.integration.test.ts && tsx server/api.transport.test.ts && tsx server/urlSafety.test.ts && tsx server/auditIntegrity.test.ts && tsx server/boundedBootstrap.test.ts && tsx server/spec016.harness.test.ts && tsx server/nexora-at-127.integration.test.ts && npm run test:db-migrations",
+    "test": "tsx server/store.test.ts && tsx server/productLifecycle.test.ts && tsx server/taxonomy.test.ts && tsx server/auth.integration.test.ts && tsx server/api.transport.test.ts && tsx server/urlSafety.test.ts && tsx server/auditIntegrity.test.ts && tsx server/boundedBootstrap.test.ts && tsx server/spec016.harness.test.ts && tsx server/nexora-at-127.integration.test.ts && npm run test:db-migrations",
     "test:e2e": "playwright test",
     "test:db-migrations": "tsx server/db.migrations.test.ts",
     "test:production-start": "tsx server/production-start.smoke.test.ts"

@@ -2,10 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { X } from 'lucide-react';
 import {
   ROLE_DEFINITIONS,
+  TAXONOMY_CLEAR_TOKEN,
   type FxRateInfo,
   type PriceTierKey,
   type Product,
   type ProductPricesUsd,
+  type TaxonomyLevel,
+  type TaxonomyNode,
   type TeamMember,
   type PublicAccountHint,
   type WarehouseId,
@@ -13,6 +16,7 @@ import {
 } from '../../shared/types.ts';
 import {
   PRICE_TIER_LABELS,
+  api,
   formatRub,
   formatUsd,
   isMutationOutcomeUnknownError,
@@ -996,17 +1000,26 @@ export function ProductEditModal({
     payload: {
       sku: string;
       name: string;
-      category: string;
-      subcategory: string;
+      category?: string | null;
+      subcategory?: string | null;
+      subgroup?: string | null;
+      categoryId?: string | null;
+      subcategoryId?: string | null;
+      subgroupId?: string | null;
       minStock: number;
+      expectedVersion?: number;
       pricesUsd: ProductPricesUsd;
     },
   ) => Promise<void>;
   onCreateNew: (payload: {
     sku: string;
     name: string;
-    category: string;
-    subcategory: string;
+    category?: string;
+    subcategory?: string;
+    subgroup?: string;
+    categoryId?: string;
+    subcategoryId?: string;
+    subgroupId?: string;
     minStock: number;
     pricesUsd: ProductPricesUsd;
     initialStock: Record<WarehouseId, number>;
@@ -1015,8 +1028,24 @@ export function ProductEditModal({
   const isNew = product === null;
   const [sku, setSku] = useState(product?.sku ?? '');
   const [name, setName] = useState(product?.name ?? '');
-  const [category, setCategory] = useState(product?.category ?? categories[0] ?? 'Трансиверы');
-  const [subcategory, setSubcategory] = useState(product?.subcategory ?? '');
+
+  // Controlled 3-level taxonomy state (AC-CR-PRD-012 + D008)
+  const [taxonomyNodes, setTaxonomyNodes] = useState<TaxonomyNode[]>([]);
+  const [taxonomyLoading, setTaxonomyLoading] = useState(false);
+  const [categoryId, setCategoryId] = useState<string>(product?.categoryId ?? '');
+  const [categoryLabel, setCategoryLabel] = useState<string>(product?.category ?? categories[0] ?? 'Трансиверы');
+  const [subcategoryId, setSubcategoryId] = useState<string>(product?.subcategoryId ?? '');
+  const [subcategoryLabel, setSubcategoryLabel] = useState<string>(product?.subcategory ?? '');
+  const [subcategoryCleared, setSubcategoryCleared] = useState(false);
+  const [subgroupId, setSubgroupId] = useState<string>(product?.subgroupId ?? '');
+  const [subgroupLabel, setSubgroupLabel] = useState<string>(product?.subgroup ?? '');
+  const [subgroupCleared, setSubgroupCleared] = useState(false);
+
+  // Quick-add controlled taxonomy node (D008 Variant B)
+  const [addingLevel, setAddingLevel] = useState<TaxonomyLevel | null>(null);
+  const [newNodeName, setNewNodeName] = useState('');
+  const [addingNodeBusy, setAddingNodeBusy] = useState(false);
+
   const [minStock, setMinStock] = useState(String(product?.minStock ?? 0));
 
   const [stop, setStop] = useState(product?.pricesUsd.stop !== null && product?.pricesUsd.stop !== undefined ? String(product.pricesUsd.stop) : '');
@@ -1033,6 +1062,132 @@ export function ProductEditModal({
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    setTaxonomyLoading(true);
+    api
+      .getTaxonomy(false)
+      .then((catalog) => {
+        if (cancelled) return;
+        setTaxonomyNodes(catalog.nodes);
+        const catNodes = catalog.nodes.filter((n) => n.level === 'category');
+        if (!categoryId) {
+          const matchedCat =
+            catNodes.find((n) => n.name.toLowerCase() === categoryLabel.trim().toLowerCase()) ??
+            catNodes[0];
+          if (matchedCat) {
+            setCategoryId(matchedCat.id);
+            setCategoryLabel(matchedCat.name);
+            if (!subcategoryId && subcategoryLabel.trim()) {
+              const matchedSc = catalog.nodes.find(
+                (n) =>
+                  n.level === 'subcategory' &&
+                  n.parentId === matchedCat.id &&
+                  n.name.toLowerCase() === subcategoryLabel.trim().toLowerCase(),
+              );
+              if (matchedSc) {
+                setSubcategoryId(matchedSc.id);
+                setSubcategoryLabel(matchedSc.name);
+                if (!subgroupId && subgroupLabel.trim()) {
+                  const matchedSg = catalog.nodes.find(
+                    (n) =>
+                      n.level === 'subgroup' &&
+                      n.parentId === matchedSc.id &&
+                      n.name.toLowerCase() === subgroupLabel.trim().toLowerCase(),
+                  );
+                  if (matchedSg) {
+                    setSubgroupId(matchedSg.id);
+                    setSubgroupLabel(matchedSg.name);
+                  }
+                }
+              }
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback cleanly to existing product labels if taxonomy list fails to load
+      })
+      .finally(() => {
+        if (!cancelled) setTaxonomyLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const categoryOptions = useMemo(
+    () => taxonomyNodes.filter((n) => n.level === 'category'),
+    [taxonomyNodes],
+  );
+  const subcategoryOptions = useMemo(
+    () => taxonomyNodes.filter((n) => n.level === 'subcategory' && n.parentId === categoryId),
+    [taxonomyNodes, categoryId],
+  );
+  const subgroupOptions = useMemo(
+    () => taxonomyNodes.filter((n) => n.level === 'subgroup' && n.parentId === subcategoryId),
+    [taxonomyNodes, subcategoryId],
+  );
+
+  // Detect incompatible parent-child selection without silently wiping child values (AC-CR-PRD-012)
+  const subcategoryIncompatible = useMemo(() => {
+    if (subcategoryCleared || (!subcategoryId && !subcategoryLabel.trim())) return false;
+    if (!categoryId) return false;
+    const node = taxonomyNodes.find((n) => n.id === subcategoryId);
+    if (node) return node.parentId !== categoryId;
+    return !subcategoryOptions.some(
+      (n) => n.name.toLowerCase() === subcategoryLabel.trim().toLowerCase(),
+    );
+  }, [subcategoryCleared, subcategoryId, subcategoryLabel, categoryId, taxonomyNodes, subcategoryOptions]);
+
+  const subgroupIncompatible = useMemo(() => {
+    if (subgroupCleared || (!subgroupId && !subgroupLabel.trim())) return false;
+    if (subcategoryCleared || (!subcategoryId && !subcategoryLabel.trim())) return true;
+    const node = taxonomyNodes.find((n) => n.id === subgroupId);
+    if (node) return node.parentId !== subcategoryId;
+    return !subgroupOptions.some(
+      (n) => n.name.toLowerCase() === subgroupLabel.trim().toLowerCase(),
+    );
+  }, [subgroupCleared, subgroupId, subgroupLabel, subcategoryCleared, subcategoryId, subcategoryLabel, taxonomyNodes, subgroupOptions]);
+
+  const handleQuickAddTaxonomyNode = async () => {
+    if (!addingLevel || !newNodeName.trim() || addingNodeBusy) return;
+    setAddingNodeBusy(true);
+    setError(null);
+    try {
+      const parentId =
+        addingLevel === 'category'
+          ? null
+          : addingLevel === 'subcategory'
+            ? categoryId || null
+            : subcategoryId || null;
+      const created = await api.createTaxonomyNode({
+        level: addingLevel,
+        parentId,
+        name: newNodeName.trim(),
+      });
+      setTaxonomyNodes((prev) => [...prev, created]);
+      if (addingLevel === 'category') {
+        setCategoryId(created.id);
+        setCategoryLabel(created.name);
+      } else if (addingLevel === 'subcategory') {
+        setSubcategoryId(created.id);
+        setSubcategoryLabel(created.name);
+        setSubcategoryCleared(false);
+      } else {
+        setSubgroupId(created.id);
+        setSubgroupLabel(created.name);
+        setSubgroupCleared(false);
+      }
+      setAddingLevel(null);
+      setNewNodeName('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось добавить узел таксономии');
+    } finally {
+      setAddingNodeBusy(false);
+    }
+  };
+
   const parseOrNull = (val: string): number | null => {
     const clean = val.trim().replace(',', '.');
     if (!clean) return null;
@@ -1045,6 +1200,22 @@ export function ProductEditModal({
     if (submittingRef.current) return;
     if (!sku.trim() || !name.trim()) {
       setError('Укажите артикул и наименование');
+      return;
+    }
+    if (!categoryId && !categoryLabel.trim()) {
+      setError('Выберите категорию из справочника таксономии');
+      return;
+    }
+    if (subcategoryIncompatible) {
+      setError(
+        `Выбранная категория несовместима с подкатегорией «${subcategoryLabel}». Выберите совместимую подкатегорию или явно очистите её.`,
+      );
+      return;
+    }
+    if (subgroupIncompatible) {
+      setError(
+        `Выбранная подкатегория несовместима с подгруппой «${subgroupLabel}». Выберите совместимую подгруппу или явно очистите её.`,
+      );
       return;
     }
 
@@ -1069,19 +1240,38 @@ export function ProductEditModal({
         await onCreateNew({
           sku: sku.trim(),
           name: name.trim(),
-          category: category.trim() || 'Трансиверы',
-          subcategory: subcategory.trim(),
+          category: categoryLabel.trim(),
+          categoryId: categoryId || undefined,
+          subcategory: subcategoryCleared ? '' : subcategoryLabel.trim(),
+          subcategoryId: !subcategoryCleared && subcategoryId ? subcategoryId : undefined,
+          subgroup: subgroupCleared ? '' : subgroupLabel.trim(),
+          subgroupId: !subgroupCleared && subgroupId ? subgroupId : undefined,
           minStock: parsedMinStock,
           pricesUsd,
           initialStock,
         });
       } else {
+        const hadSubcat = Boolean(product.subcategoryId || product.subcategory.trim());
+        const hadSubgroup = Boolean(product.subgroupId || product.subgroup.trim());
         await onSaveExisting(product.id, {
           sku: sku.trim(),
           name: name.trim(),
-          category: category.trim() || 'Трансиверы',
-          subcategory: subcategory.trim(),
+          category: categoryLabel.trim(),
+          categoryId: categoryId || undefined,
+          subcategory: subcategoryCleared
+            ? TAXONOMY_CLEAR_TOKEN
+            : subcategoryLabel.trim() || (hadSubcat ? undefined : ''),
+          subcategoryId: subcategoryCleared
+            ? null
+            : subcategoryId || (hadSubcat ? undefined : undefined),
+          subgroup: subgroupCleared
+            ? TAXONOMY_CLEAR_TOKEN
+            : subgroupLabel.trim() || (hadSubgroup ? undefined : ''),
+          subgroupId: subgroupCleared
+            ? null
+            : subgroupId || (hadSubgroup ? undefined : undefined),
           minStock: parsedMinStock,
+          expectedVersion: product.version,
           pricesUsd,
         });
       }
@@ -1125,19 +1315,40 @@ export function ProductEditModal({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Категория</label>
-            <input
-              type="text"
-              list="catalog-categories-list"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-medium text-slate-700">Категория</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingLevel('category');
+                  setNewNodeName('');
+                }}
+                className="text-[11px] text-emerald-700 hover:underline font-medium"
+              >
+                + В справочник
+              </button>
+            </div>
+            <select
+              value={categoryId}
+              disabled={taxonomyLoading}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const matched = categoryOptions.find((n) => n.id === nextId);
+                setCategoryId(nextId);
+                setCategoryLabel(matched?.name ?? '');
+                setError(null);
+              }}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
-            />
-            <datalist id="catalog-categories-list">
-              {categories.map((c) => (
-                <option key={c} value={c} />
+            >
+              {categoryOptions.length === 0 && (
+                <option value="">{categoryLabel || 'Загрузка справочника...'}</option>
+              )}
+              {categoryOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
               ))}
-            </datalist>
+            </select>
           </div>
         </div>
 
@@ -1153,16 +1364,140 @@ export function ProductEditModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Подкатегория</label>
-            <input
-              type="text"
-              value={subcategory}
-              onChange={(e) => setSubcategory(e.target.value)}
-              placeholder="Например: Одноволоконные 1,25"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
-            />
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-medium text-slate-700">Подкатегория</label>
+              <div className="flex items-center gap-2">
+                {(subcategoryId || subcategoryLabel.trim()) && !subcategoryCleared && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubcategoryId('');
+                      setSubcategoryLabel('');
+                      setSubcategoryCleared(true);
+                      setError(null);
+                    }}
+                    className="text-[11px] text-amber-700 hover:underline font-medium"
+                  >
+                    Очистить
+                  </button>
+                )}
+                {categoryId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingLevel('subcategory');
+                      setNewNodeName('');
+                    }}
+                    className="text-[11px] text-emerald-700 hover:underline font-medium"
+                  >
+                    + Добавить
+                  </button>
+                )}
+              </div>
+            </div>
+            <select
+              value={subcategoryCleared ? '' : subcategoryId}
+              disabled={taxonomyLoading || !categoryId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                if (!nextId) {
+                  setSubcategoryId('');
+                  setSubcategoryLabel('');
+                  setSubcategoryCleared(Boolean(product?.subcategoryId || product?.subcategory.trim()));
+                } else {
+                  const matched = subcategoryOptions.find((n) => n.id === nextId);
+                  setSubcategoryId(nextId);
+                  setSubcategoryLabel(matched?.name ?? '');
+                  setSubcategoryCleared(false);
+                }
+                setError(null);
+              }}
+              className={`w-full px-3 py-2 text-sm border rounded-lg bg-white text-slate-900 ${
+                subcategoryIncompatible ? 'border-amber-400 bg-amber-50' : 'border-slate-200'
+              }`}
+            >
+              <option value="">— Не выбрана —</option>
+              {subcategoryIncompatible && subcategoryLabel && (
+                <option value={subcategoryId || '__incompatible__'}>
+                  ⚠ {subcategoryLabel} (несовместима)
+                </option>
+              )}
+              {subcategoryOptions.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.name}
+                </option>
+              ))}
+            </select>
           </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-medium text-slate-700">Подгруппа</label>
+              <div className="flex items-center gap-2">
+                {(subgroupId || subgroupLabel.trim()) && !subgroupCleared && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubgroupId('');
+                      setSubgroupLabel('');
+                      setSubgroupCleared(true);
+                      setError(null);
+                    }}
+                    className="text-[11px] text-amber-700 hover:underline font-medium"
+                  >
+                    Очистить
+                  </button>
+                )}
+                {subcategoryId && !subcategoryCleared && !subcategoryIncompatible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingLevel('subgroup');
+                      setNewNodeName('');
+                    }}
+                    className="text-[11px] text-emerald-700 hover:underline font-medium"
+                  >
+                    + Добавить
+                  </button>
+                )}
+              </div>
+            </div>
+            <select
+              value={subgroupCleared ? '' : subgroupId}
+              disabled={taxonomyLoading || (!subcategoryId && !subgroupIncompatible)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                if (!nextId) {
+                  setSubgroupId('');
+                  setSubgroupLabel('');
+                  setSubgroupCleared(Boolean(product?.subgroupId || product?.subgroup.trim()));
+                } else {
+                  const matched = subgroupOptions.find((n) => n.id === nextId);
+                  setSubgroupId(nextId);
+                  setSubgroupLabel(matched?.name ?? '');
+                  setSubgroupCleared(false);
+                }
+                setError(null);
+              }}
+              className={`w-full px-3 py-2 text-sm border rounded-lg bg-white text-slate-900 ${
+                subgroupIncompatible ? 'border-amber-400 bg-amber-50' : 'border-slate-200'
+              }`}
+            >
+              <option value="">— Не выбрана —</option>
+              {subgroupIncompatible && subgroupLabel && (
+                <option value={subgroupId || '__incompatible__'}>
+                  ⚠ {subgroupLabel} (несовместима)
+                </option>
+              )}
+              {subgroupOptions.map((sg) => (
+                <option key={sg.id} value={sg.id}>
+                  {sg.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Мин. остаток (порог)
@@ -1177,6 +1512,53 @@ export function ProductEditModal({
             />
           </div>
         </div>
+
+        {(subcategoryIncompatible || subgroupIncompatible) && (
+          <div className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-xs text-amber-900">
+            Выбранный родительский раздел несовместим с текущей классификацией. Выберите допустимое значение или нажмите «Очистить» — молчаливое удаление запрещено.
+          </div>
+        )}
+
+        {addingLevel && (
+          <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/70 space-y-2">
+            <div className="text-xs font-medium text-emerald-900">
+              Новый элемент справочника (
+              {addingLevel === 'category'
+                ? 'Категория'
+                : addingLevel === 'subcategory'
+                  ? `Подкатегория в «${categoryLabel}»`
+                  : `Подгруппа в «${subcategoryLabel}»`}
+              )
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newNodeName}
+                onChange={(e) => setNewNodeName(e.target.value)}
+                placeholder="Введите название узла..."
+                className="flex-1 px-2.5 py-1.5 text-xs border border-emerald-300 rounded-lg bg-white text-slate-900"
+              />
+              <button
+                type="button"
+                disabled={addingNodeBusy || !newNodeName.trim()}
+                onClick={() => void handleQuickAddTaxonomyNode()}
+                className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-medium disabled:opacity-50"
+              >
+                Создать
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingLevel(null);
+                  setNewNodeName('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-600"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
 
         <div>
           <div className="text-xs font-medium text-slate-700 mb-2">

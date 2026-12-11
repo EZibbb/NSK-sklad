@@ -65,6 +65,10 @@ try {
         actorRole: 'admin' as const,
       };
 
+      // Register controlled taxonomy (D008 strict directory)
+      const sfpCat = store.createTaxonomyNode({ level: 'category', name: 'SFP+', ...actor });
+      store.createTaxonomyNode({ level: 'subcategory', parentId: sfpCat.id, name: '10G', ...actor });
+
       // AT-040: opaque UUID product IDs independent of SKU, name, or timestamp
       const p1 = store.createProduct({
         sku: '  SFP-10G  LR ',
@@ -369,6 +373,21 @@ try {
     `).run(new Date().toISOString());
 
     runWithTenantScope('tenant-b', () => {
+      const sfpCatB = store.createTaxonomyNode({
+        level: 'category',
+        name: 'SFP+',
+        actorId: 'mem-dir-b',
+        actorName: 'Director B',
+        actorRole: 'admin',
+      });
+      store.createTaxonomyNode({
+        level: 'subcategory',
+        parentId: sfpCatB.id,
+        name: '10G',
+        actorId: 'mem-dir-b',
+        actorName: 'Director B',
+        actorRole: 'admin',
+      });
       const tenantBProduct = store.createProduct({
         sku: 'SFP-10G-LR-NEW',
         name: 'Same SKU in Tenant B',
@@ -456,6 +475,20 @@ try {
     });
     assert.equal(skLogin.status, 200);
     const skToken = (skLogin.json as { token: string }).token;
+
+    // Register controlled taxonomy nodes (D008 strict directory)
+    const httpCatRes = await api('POST', '/api/taxonomy/nodes', dirToken, {
+      level: 'category',
+      name: 'SFP+',
+    });
+    assert.equal(httpCatRes.status, 201);
+    const httpCat = httpCatRes.json as { id: string };
+    const httpSubcatRes = await api('POST', '/api/taxonomy/nodes', dirToken, {
+      level: 'subcategory',
+      parentId: httpCat.id,
+      name: '10G',
+    });
+    assert.equal(httpSubcatRes.status, 201);
 
     // Create product via HTTP
     const createRes = await api('POST', '/api/products', dirToken, {

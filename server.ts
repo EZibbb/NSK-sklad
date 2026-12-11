@@ -16,6 +16,7 @@ import {
   type RoleId,
   type RolePermissions,
   type ServerIdentityContext,
+  type TaxonomyLevel,
   type WarehouseId,
 } from './shared/types.ts';
 import { iterateCatalogCsvLines, iterateWarehousekeeperCsvLines } from './server/csvParser.ts';
@@ -1558,6 +1559,9 @@ async function startServer(): Promise<void> {
         category?: string;
         subgroup?: string;
         subcategory?: string;
+        categoryId?: string;
+        subcategoryId?: string;
+        subgroupId?: string;
         minStock?: number;
         saleState?: ProductSaleState;
         pricesUsd?: {
@@ -1573,9 +1577,17 @@ async function startServer(): Promise<void> {
       const created = warehouseStore.createProduct({
         sku: String(body.sku ?? ''),
         name: String(body.name ?? ''),
-        category: String(body.category ?? 'Трансиверы'),
-        subgroup: String(body.subgroup ?? ''),
-        subcategory: String(body.subcategory ?? ''),
+        category:
+          body.category !== undefined
+            ? String(body.category)
+            : body.categoryId !== undefined
+              ? undefined
+              : 'Трансиверы',
+        subgroup: body.subgroup !== undefined ? String(body.subgroup) : undefined,
+        subcategory: body.subcategory !== undefined ? String(body.subcategory) : undefined,
+        categoryId: typeof body.categoryId === 'string' ? body.categoryId : undefined,
+        subcategoryId: typeof body.subcategoryId === 'string' ? body.subcategoryId : undefined,
+        subgroupId: typeof body.subgroupId === 'string' ? body.subgroupId : undefined,
         minStock: body.minStock !== undefined ? Number(body.minStock) : 0,
         saleState: body.saleState,
         pricesUsd: {
@@ -1628,9 +1640,12 @@ async function startServer(): Promise<void> {
       const body = req.body as {
         sku?: string;
         name?: string;
-        category?: string;
-        subgroup?: string;
-        subcategory?: string;
+        category?: string | null;
+        subgroup?: string | null;
+        subcategory?: string | null;
+        categoryId?: string | null;
+        subcategoryId?: string | null;
+        subgroupId?: string | null;
         minStock?: number;
         saleState?: ProductSaleState;
         expectedVersion?: number;
@@ -1650,6 +1665,9 @@ async function startServer(): Promise<void> {
         category: body.category,
         subgroup: body.subgroup,
         subcategory: body.subcategory,
+        categoryId: body.categoryId,
+        subcategoryId: body.subcategoryId,
+        subgroupId: body.subgroupId,
         minStock: body.minStock !== undefined ? Number(body.minStock) : undefined,
         saleState: body.saleState,
         expectedVersion:
@@ -1726,6 +1744,139 @@ async function startServer(): Promise<void> {
         ...actorCtx(req),
       });
       res.json({ ok: true, product: archived });
+    },
+  );
+
+  // Controlled Taxonomy & Explicit Aliases (W2-P2 / D008)
+  app.get('/api/taxonomy', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const includeArchived =
+      req.query.includeArchived === '1' || req.query.includeArchived === 'true';
+    if (includeArchived && !req.auth!.permissions.canEditProducts) {
+      res.status(403).json({ error: 'Просмотр архивных узлов таксономии доступен только руководителю' });
+      return;
+    }
+    res.json(
+      warehouseStore.listTaxonomy({
+        includeArchived,
+        includeAliases: req.auth!.permissions.canEditProducts,
+      }),
+    );
+  });
+
+  app.post(
+    '/api/taxonomy/nodes',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as {
+        level?: TaxonomyLevel;
+        parentId?: string | null;
+        name?: string;
+        sortOrder?: number;
+      };
+      const created = warehouseStore.createTaxonomyNode({
+        level: String(body.level ?? '') as TaxonomyLevel,
+        parentId: body.parentId ?? null,
+        name: String(body.name ?? ''),
+        sortOrder: body.sortOrder !== undefined ? Number(body.sortOrder) : undefined,
+        ...actorCtx(req),
+      });
+      res.status(201).json(created);
+    },
+  );
+
+  app.patch(
+    '/api/taxonomy/nodes/:id',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as {
+        name?: string;
+        parentId?: string | null;
+        sortOrder?: number;
+        expectedVersion?: number;
+      };
+      const updated = warehouseStore.updateTaxonomyNode({
+        nodeId: String(req.params.id ?? ''),
+        name: body.name,
+        parentId: body.parentId,
+        sortOrder: body.sortOrder !== undefined ? Number(body.sortOrder) : undefined,
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
+        ...actorCtx(req),
+      });
+      res.json(updated);
+    },
+  );
+
+  app.post(
+    '/api/taxonomy/nodes/:id/archive',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as { expectedVersion?: number };
+      const archived = warehouseStore.archiveTaxonomyNode({
+        nodeId: String(req.params.id ?? ''),
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
+        ...actorCtx(req),
+      });
+      res.json(archived);
+    },
+  );
+
+  app.post(
+    '/api/taxonomy/nodes/:id/restore',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as { expectedVersion?: number };
+      const restored = warehouseStore.restoreTaxonomyNode({
+        nodeId: String(req.params.id ?? ''),
+        expectedVersion:
+          body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
+            ? Number(body.expectedVersion)
+            : undefined,
+        ...actorCtx(req),
+      });
+      res.json(restored);
+    },
+  );
+
+  app.post(
+    '/api/taxonomy/aliases',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = (req.body ?? {}) as {
+        targetNodeId?: string;
+        alias?: string;
+        source?: string;
+      };
+      const created = warehouseStore.createTaxonomyAlias({
+        targetNodeId: String(body.targetNodeId ?? ''),
+        alias: String(body.alias ?? ''),
+        source: typeof body.source === 'string' ? body.source : undefined,
+        ...actorCtx(req),
+      });
+      res.status(201).json(created);
+    },
+  );
+
+  app.delete(
+    '/api/taxonomy/aliases/:aliasId',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const revoked = warehouseStore.revokeTaxonomyAlias({
+        aliasId: String(req.params.aliasId ?? ''),
+        ...actorCtx(req),
+      });
+      res.json(revoked);
     },
   );
 
