@@ -234,6 +234,19 @@ export interface PublicAccountHint {
   name: string;
 }
 
+export interface DocumentProductSnapshot {
+  productId: string;
+  sku: string;
+  name: string;
+  unit: string;
+  category: string | null;
+  subcategory: string | null;
+  subgroup: string | null;
+  productVersion: number | null;
+  capturedAt: string;
+  source: 'document_create' | 'legacy_backfill';
+}
+
 export type TransferStatus = 'in_transit' | 'received' | 'cancelled';
 
 export interface TransferOrder {
@@ -242,6 +255,7 @@ export interface TransferOrder {
   productId: string;
   sku: string;
   productName: string;
+  productSnapshot?: DocumentProductSnapshot | null;
   fromWarehouse: WarehouseId;
   toWarehouse: WarehouseId;
   quantity: number;
@@ -262,6 +276,7 @@ export interface Reservation {
   productId: string;
   sku: string;
   productName: string;
+  productSnapshot?: DocumentProductSnapshot | null;
   warehouseId: WarehouseId;
   quantity: number;
   clientName: string;
@@ -517,3 +532,103 @@ export interface WarehouseStateSnapshot {
   accountOptions: PublicAccountHint[];
   teamMembers: TeamMember[];
 }
+
+export type ProductVersionEventType =
+  | 'create'
+  | 'update'
+  | 'archive'
+  | 'restore'
+  | 'bulk_price_update'
+  | 'csv_import'
+  | 'taxonomy_propagation'
+  | 'migration_baseline'
+  | 'compensation';
+
+export interface ProductVersionSnapshot {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  subcategory: string;
+  subgroup: string;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  subgroupId: string | null;
+  minStock: number;
+  saleState: ProductSaleState;
+  isArchived: boolean;
+  pricesUsd: ProductPricesUsd;
+  version: number;
+}
+
+export interface ProductVersionFieldDiff {
+  field: string;
+  label: string;
+  before: string | number | boolean | null;
+  after: string | number | boolean | null;
+}
+
+export interface ProductVersionRecord {
+  versionEventId: string;
+  productId: string;
+  beforeVersion: number | null;
+  afterVersion: number;
+  eventType: ProductVersionEventType;
+  source: string;
+  reason: string;
+  actorId: string | null;
+  actorName: string;
+  actorRole: RoleId;
+  impersonatedBy: string | null;
+  correlationId: string | null;
+  batchId: string | null;
+  compensatesEventId: string | null;
+  beforeSnapshot: ProductVersionSnapshot | null;
+  afterSnapshot: ProductVersionSnapshot;
+  diff: ProductVersionFieldDiff[];
+  occurredAt: string;
+}
+
+export interface ProductVersionDiffResult {
+  productId: string;
+  fromVersion: number;
+  toVersion: number;
+  fromEventId: string;
+  toEventId: string;
+  fromSnapshot: ProductVersionSnapshot;
+  toSnapshot: ProductVersionSnapshot;
+  diff: ProductVersionFieldDiff[];
+}
+
+export interface ProductVersionReconstructionResult {
+  productId: string;
+  requestedVersion: number | null;
+  requestedAt: string | null;
+  completeness: 'complete' | 'incomplete';
+  source: string | null;
+  matchedEventId: string | null;
+  matchedVersion: number | null;
+  occurredAt: string | null;
+  message: string;
+  snapshot: ProductVersionSnapshot | null;
+}
+
+export interface BulkPriceBatchItemResult {
+  productId: string;
+  sku: string;
+  beforeVersion: number;
+  afterVersion: number;
+  changed: boolean;
+  beforePricesUsd: ProductPricesUsd;
+  afterPricesUsd: ProductPricesUsd;
+}
+
+export interface BulkPriceAdjustResult {
+  batchId: string;
+  idempotencyKey: string | null;
+  replayed: boolean;
+  requestedProductIds: string[];
+  updatedCount: number;
+  items: BulkPriceBatchItemResult[];
+}
+

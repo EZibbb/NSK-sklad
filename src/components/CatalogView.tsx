@@ -21,6 +21,7 @@ import type {
   WarehouseInfo,
 } from '../../shared/types.ts';
 import { formatPriceByMode } from '../api.ts';
+import { buildCatalogTree, type CatalogCategoryNode, type CatalogTreeStats as TreeStats } from '../../shared/catalogTree.ts';
 import { ScreenStatePanel } from './ScreenStatePanel.tsx';
 
 export type WarehouseFilter = 'all' | WarehouseId;
@@ -46,59 +47,6 @@ interface CatalogViewProps {
   onOpenCreateProduct: () => void;
   showCommercialFields: boolean;
   showStockFields: boolean;
-}
-
-interface TreeStats {
-  count: number;
-  byWarehouse: Record<string, number>;
-  stock: number;
-  transit: number;
-  reserve: number;
-}
-
-interface SubcategoryNode {
-  key: string;
-  label: string;
-  products: Product[];
-  stats: TreeStats;
-}
-
-interface SubgroupNode {
-  key: string;
-  label: string;
-  subcategories: SubcategoryNode[];
-  directProducts: Product[];
-  stats: TreeStats;
-}
-
-interface CategoryNode {
-  key: string;
-  label: string;
-  subgroups: SubgroupNode[];
-  directProducts: Product[];
-  stats: TreeStats;
-}
-
-function addProductToStats(stats: TreeStats, p: Product, wh: WarehouseFilter): void {
-  stats.count += 1;
-  if (wh === 'all') {
-    for (const [whId, b] of Object.entries(p.warehouses)) {
-      stats.byWarehouse[whId] = (stats.byWarehouse[whId] ?? 0) + b.stock;
-      stats.stock += b.stock;
-      stats.transit += b.transit;
-      stats.reserve += b.reserve;
-    }
-  } else {
-    const b = p.warehouses[wh] ?? { stock: 0, transit: 0, reserve: 0 };
-    stats.byWarehouse[wh] = (stats.byWarehouse[wh] ?? 0) + b.stock;
-    stats.stock += b.stock;
-    stats.transit += b.transit;
-    stats.reserve += b.reserve;
-  }
-}
-
-function emptyStats(): TreeStats {
-  return { count: 0, byWarehouse: {}, stock: 0, transit: 0, reserve: 0 };
 }
 
 export function CatalogView({
@@ -211,71 +159,11 @@ export function CatalogView({
     });
   }, [products, selectedCategory, search, stockFilter, warehouseFilter, showStockFields]);
 
-  // Build Excel-like 3-level hierarchy preserving CSV order
-  const tree = useMemo<CategoryNode[]>(() => {
-    const catList: CategoryNode[] = [];
-    const catMap = new Map<string, CategoryNode>();
-
-    for (const p of filteredProducts) {
-      const catLabel = p.category || 'Без категории';
-      let catNode = catMap.get(catLabel);
-      if (!catNode) {
-        catNode = {
-          key: `cat:${catLabel}`,
-          label: catLabel,
-          subgroups: [],
-          directProducts: [],
-          stats: emptyStats(),
-        };
-        catMap.set(catLabel, catNode);
-        catList.push(catNode);
-      }
-      addProductToStats(catNode.stats, p, warehouseFilter);
-
-      const sgLabel = (p.subgroup ?? '').trim();
-      const scLabel = (p.subcategory ?? '').trim();
-
-      if (!sgLabel && !scLabel) {
-        catNode.directProducts.push(p);
-        continue;
-      }
-
-      const effectiveSg = sgLabel || scLabel;
-      const sgKey = `sg:${catLabel}::${effectiveSg}`;
-      let sgNode = catNode.subgroups.find((s) => s.key === sgKey);
-      if (!sgNode) {
-        sgNode = {
-          key: sgKey,
-          label: effectiveSg,
-          subcategories: [],
-          directProducts: [],
-          stats: emptyStats(),
-        };
-        catNode.subgroups.push(sgNode);
-      }
-      addProductToStats(sgNode.stats, p, warehouseFilter);
-
-      if (sgLabel && scLabel) {
-        const scKey = `sc:${catLabel}::${sgLabel}::${scLabel}`;
-        let scNode = sgNode.subcategories.find((c) => c.key === scKey);
-        if (!scNode) {
-          scNode = {
-            key: scKey,
-            label: scLabel,
-            products: [],
-            stats: emptyStats(),
-          };
-          sgNode.subcategories.push(scNode);
-        }
-        addProductToStats(scNode.stats, p, warehouseFilter);
-        scNode.products.push(p);
-      } else {
-        sgNode.directProducts.push(p);
-      }
-    }
-
-    return catList;
-  }, [filteredProducts, warehouseFilter]);
+  // Build Excel-like 3-level hierarchy preserving source order in O(N) (AC-CR-PRD-010)
+  const tree = useMemo<CatalogCategoryNode[]>(
+    () => buildCatalogTree(filteredProducts, warehouseFilter),
+    [filteredProducts, warehouseFilter],
+  );
 
   const summary = useMemo(() => {
     let totalSkusInStock = 0;

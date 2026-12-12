@@ -1532,6 +1532,80 @@ async function startServer(): Promise<void> {
       : warehouseStore.queryProductsPaginated(params, req.auth!.role === 'manager' ? 'manager' : 'full'));
   });
 
+  app.get(
+    '/api/products/:id/history',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '');
+      const result = warehouseStore.getProductHistory({
+        productId: id,
+        from: typeof req.query.from === 'string' ? req.query.from : undefined,
+        to: typeof req.query.to === 'string' ? req.query.to : undefined,
+        actorId: typeof req.query.actorId === 'string' ? req.query.actorId : undefined,
+        source: typeof req.query.source === 'string' ? req.query.source : undefined,
+        page: req.query.page !== undefined ? Number(req.query.page) : undefined,
+        limit: req.query.limit !== undefined ? Number(req.query.limit) : undefined,
+      });
+      res.json(result);
+    },
+  );
+
+  app.get(
+    '/api/products/:id/history/diff',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '');
+      const result = warehouseStore.compareProductVersions({
+        productId: id,
+        fromVersion: Number(req.query.fromVersion),
+        toVersion: Number(req.query.toVersion),
+      });
+      res.json(result);
+    },
+  );
+
+  app.get(
+    '/api/products/:id/history/reconstruct',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '');
+      const result = warehouseStore.reconstructProductVersion({
+        productId: id,
+        version: req.query.version !== undefined ? Number(req.query.version) : undefined,
+        at: typeof req.query.at === 'string' ? req.query.at : undefined,
+      });
+      res.json(result);
+    },
+  );
+
+  app.post(
+    '/api/products/:id/history/compensate',
+    requireAuth,
+    requirePermission('canEditProducts'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const id = String(req.params.id ?? '');
+      const body = req.body as {
+        compensatesEventId?: string;
+        reason?: string;
+        correlationId?: string;
+      };
+      const record = warehouseStore.recordCompensatingProductVersionEvent({
+        productId: id,
+        compensatesEventId: String(body?.compensatesEventId ?? ''),
+        reason: String(body?.reason ?? ''),
+        correlationId:
+          typeof body?.correlationId === 'string' && body.correlationId.trim()
+            ? body.correlationId.trim()
+            : (req.header('x-correlation-id') ?? null),
+        ...actorCtx(req),
+      });
+      res.status(201).json(record);
+    },
+  );
+
   app.get('/api/products/:id', requireAuth, (req: AuthenticatedRequest, res: Response) => {
     const id = String(req.params.id ?? '');
     const projection =
@@ -1614,20 +1688,38 @@ async function startServer(): Promise<void> {
     (req: AuthenticatedRequest, res: Response) => {
       const body = req.body as {
         category?: unknown;
+        productIds?: unknown;
         tiers?: unknown;
         percent?: unknown;
+        idempotencyKey?: unknown;
+        reason?: unknown;
+        correlationId?: unknown;
       };
       const rawTiers = Array.isArray(body?.tiers) ? body.tiers : [];
       const tiers = rawTiers.filter(
         (t): t is PriceTierKey => typeof t === 'string' && VALID_TIERS.has(t as PriceTierKey),
       );
-      const updatedCount = warehouseStore.bulkAdjustPrices({
-        category: typeof body?.category === 'string' ? body.category : 'all',
+      const headerIdem = req.header('idempotency-key');
+      const idempotencyKey =
+        typeof body?.idempotencyKey === 'string' && body.idempotencyKey.trim()
+          ? body.idempotencyKey.trim()
+          : headerIdem && headerIdem.trim()
+            ? headerIdem.trim()
+            : undefined;
+      const result = warehouseStore.bulkAdjustPricesBatch({
+        category: typeof body?.category === 'string' ? body.category : undefined,
+        productIds: body?.productIds !== undefined ? (body.productIds as string[]) : undefined,
         tiers,
         percent: Number(body?.percent),
+        idempotencyKey,
+        reason: typeof body?.reason === 'string' ? body.reason : undefined,
+        correlationId:
+          typeof body?.correlationId === 'string' && body.correlationId.trim()
+            ? body.correlationId.trim()
+            : (req.header('x-correlation-id') ?? null),
         ...actorCtx(req),
       });
-      res.json({ updatedCount });
+      res.json(result);
     },
   );
 
@@ -1649,6 +1741,9 @@ async function startServer(): Promise<void> {
         minStock?: number;
         saleState?: ProductSaleState;
         expectedVersion?: number;
+        source?: string;
+        reason?: string;
+        correlationId?: string;
         pricesUsd?: {
           stop?: number | null;
           partner?: number | null;
@@ -1674,6 +1769,12 @@ async function startServer(): Promise<void> {
           body.expectedVersion !== undefined && Number.isFinite(Number(body.expectedVersion))
             ? Number(body.expectedVersion)
             : undefined,
+        source: typeof body.source === 'string' ? body.source : 'api',
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+        correlationId:
+          typeof body.correlationId === 'string' && body.correlationId.trim()
+            ? body.correlationId.trim()
+            : (req.header('x-correlation-id') ?? null),
         pricesUsd: body.pricesUsd
           ? {
               stop: body.pricesUsd.stop ?? null,

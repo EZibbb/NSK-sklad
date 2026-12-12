@@ -30,7 +30,7 @@
 - [/] **Wave 2 — product identity, taxonomy, catalogue, safe CSV** (`AC-CR-PRD-001–012`, `AC-CR-CSV-001–010`)
   - [x] `W2-P1` — стабильная идентичность товара, tenant-scoped уникальность SKU (активные + архивные), `saleState` (`D007`), archive/restore и защита исторических ссылок (PR #45, `04551fa`, перенесено в `done.md`)
   - [x] `W2-P2` — контролируемая таксономия (category → subcategory → subgroup, строгий справочник `D008`), валидация parent-child, явные алиасы, семантика preserve/clear (`AC-CR-PRD-012` / `AT-050`, перенесено в `done.md`)
-  - [ ] `W2-P3` — история версий товара и immutable snapshots + детерминированный каталог
+  - [/] `W2-P3` — история версий товара и immutable snapshots + детерминированный каталог (`W2-P3a` `AC-CR-PRD-004..010` выполнен; остался `W2-P3b` `AC-CR-PRD-011` серверная пагинация каталога в UI)
   - [ ] `W2-P4` — безопасный CSV (единый версионированный шаблон, preview/validate/confirm token + digest, запрет обычного `replace_all`, защита от формул)
 - [ ] Wave 3 — stock core, reservations, transfers, inventory, ledger
 - [ ] Wave 4 — supplier inbound and transit
@@ -50,3 +50,4 @@
 | M-003 | Master Spec и 15 спецификаций в статусе DRAFT — утвердить у владельца |
 | M-005 | `CatalogView.tsx`: добавить бейдж «Не продаётся» и блокировку кнопки «В резерв» в основном каталоге для `saleState === 'not_for_sale'` (серверная блокировка 409 уже работает) |
 | M-006 | `AdminControlView.tsx`: отдельная вкладка управления справочником таксономии (переименование, перенос parent, архив/восстановление узлов, управление алиасами — серверный API `/api/taxonomy/*` и клиент `src/api.ts` уже готовы, создание новых узлов уже есть в `ProductEditModal`) |
+| M-007 | UI-просмотрщик истории версий товара и сравнения/реконструкции в `AdminControlView` / `Modals` (серверный API `/api/products/:id/history*` и клиент `src/api.ts` готовы) |

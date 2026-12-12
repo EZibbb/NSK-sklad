@@ -2,6 +2,7 @@ import {
   type ApiFieldError,
   type AuthBootstrapResponse,
   type AuthSessionResponse,
+  type BulkPriceAdjustResult,
   type CsvDistributionStrategy,
   type CompanyProfile,
   type CsvPreviewResult,
@@ -19,6 +20,9 @@ import {
   type ProductLifecycleFilter,
   type ProductPricesUsd,
   type ProductSaleState,
+  type ProductVersionDiffResult,
+  type ProductVersionReconstructionResult,
+  type ProductVersionRecord,
   type Reservation,
   type RoleId,
   type TaxonomyAlias,
@@ -844,12 +848,71 @@ export const api = {
     });
   },
 
+  getProductHistory(
+    productId: string,
+    params?: { from?: string; to?: string; actorId?: string; source?: string; page?: number; limit?: number },
+  ): Promise<PaginatedResult<ProductVersionRecord>> {
+    const qs = new URLSearchParams();
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    if (params?.actorId) qs.set('actorId', params.actorId);
+    if (params?.source) qs.set('source', params.source);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<PaginatedResult<ProductVersionRecord>>(
+      `/api/products/${encodeURIComponent(productId)}/history${suffix}`,
+    );
+  },
+
+  compareProductVersions(
+    productId: string,
+    fromVersion: number,
+    toVersion: number,
+  ): Promise<ProductVersionDiffResult> {
+    const qs = new URLSearchParams({
+      fromVersion: String(fromVersion),
+      toVersion: String(toVersion),
+    });
+    return apiRequest<ProductVersionDiffResult>(
+      `/api/products/${encodeURIComponent(productId)}/history/diff?${qs.toString()}`,
+    );
+  },
+
+  reconstructProductVersion(
+    productId: string,
+    params: { version?: number; at?: string },
+  ): Promise<ProductVersionReconstructionResult> {
+    const qs = new URLSearchParams();
+    if (params.version !== undefined) qs.set('version', String(params.version));
+    if (params.at) qs.set('at', params.at);
+    return apiRequest<ProductVersionReconstructionResult>(
+      `/api/products/${encodeURIComponent(productId)}/history/reconstruct?${qs.toString()}`,
+    );
+  },
+
+  compensateProductVersion(
+    productId: string,
+    payload: { compensatesEventId: string; reason: string; correlationId?: string },
+  ): Promise<ProductVersionRecord> {
+    return apiRequest<ProductVersionRecord>(
+      `/api/products/${encodeURIComponent(productId)}/history/compensate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
   bulkAdjustPrices(payload: {
-    category: string;
+    category?: string;
+    productIds?: string[];
     tiers: PriceTierKey[];
     percent: number;
-  }): Promise<{ updatedCount: number }> {
-    return apiRequest<{ updatedCount: number }>('/api/products/bulk-prices', {
+    idempotencyKey?: string;
+    reason?: string;
+  }): Promise<BulkPriceAdjustResult> {
+    return apiRequest<BulkPriceAdjustResult>('/api/products/bulk-prices', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
