@@ -547,6 +547,7 @@ try {
     });
   } finally {
     rawDb.close();
+    store.close();
   }
 
   // =========================================================================
@@ -711,10 +712,20 @@ try {
     assert.equal((revokeRes.json as TaxonomyAlias).status, 'revoked');
   } finally {
     child.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise<void>((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      const timer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch { /* already exited */ }
+        resolve();
+      }, 3000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
 
   console.log('W2-P2 controlled taxonomy, alias governance & edit semantics tests passed (D008, AC-CR-PRD-012 / AT-050).');
 } finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

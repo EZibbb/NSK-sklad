@@ -24,7 +24,18 @@ function makeStore(): { store: WarehouseStore; dbPath: string; cleanup: () => vo
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-test-'));
   const dbPath = path.join(dir, 'test.sqlite');
   const store = new WarehouseStore(dbPath);
-  return { store, dbPath, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return {
+    store,
+    dbPath,
+    cleanup: () => {
+      try {
+        store.close();
+      } catch {
+        // already closed by caller
+      }
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    },
+  };
 }
 
 function seedProduct(store: WarehouseStore, sku: string, stock: { msk: number; spb: number; rov: number }) {

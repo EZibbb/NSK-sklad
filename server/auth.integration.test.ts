@@ -1803,5 +1803,5 @@ try {
     processChild.once('exit', () => resolve(undefined));
     setTimeout(resolve, 3_000);
   })));
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

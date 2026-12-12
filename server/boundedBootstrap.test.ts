@@ -152,5 +152,5 @@ try {
   store.close();
   console.log('Bounded bootstrap & paginated resource tests (AT-146) passed.');
 } finally {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

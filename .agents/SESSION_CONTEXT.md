@@ -79,6 +79,7 @@
 - [2026-12-11 11:26] Реализован и проверен пакет `W2-P2` (миграция `0017`, `taxonomy_nodes` + `taxonomy_aliases`, строгий справочник `D008`, `AC-CR-PRD-012` / `AT-050`, `/api/taxonomy*`, `ProductEditModal`, `server/taxonomy.test.ts`); `lint`, 11 test suites, `build` и `test:production-start` зелёные → `.agents/tasks/done.md`, `M-006` в `active.md`.
 - [2026-12-11 11:40] PR #46 (`W2-P2`) прошёл CI за 1m44s и squash-merged в `main` (`6c10a0f`); ветка `work/w2-p2-taxonomy-and-edit-semantics` удалена. На `origin` осталась только `main`.
 - [2026-12-11 11:52] Реализован и проверен пакет `W2-P3a` (миграция `0018`, append-only `product_versions` и `product_change_batches`, неизменяемые снимки в документах, `history`/`diff`/`reconstruct`/`compensate`, `bulkAdjustPricesBatch` с `productIds[]` + `idempotencyKey`, O(N) `shared/catalogTree.ts`, `server/productVersioning.test.ts` `AT-043..049`); `lint`, 12 test suites, `build` и `test:production-start` зелёные → `.agents/tasks/done.md`, `M-007` в `active.md`.
+- [2026-12-12 03:56] PR #47 (`W2-P3a`) прошёл CI за 1m33s и squash-merged в `main` (`645638a`); ветка `work/w2-p3a-product-versioning-snapshots` удалена. На `origin` осталась только `main`.
 
 ---
 
