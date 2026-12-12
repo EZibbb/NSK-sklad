@@ -408,6 +408,7 @@ try {
     });
   } finally {
     rawDb.close();
+    store.close();
   }
 
   // =========================================================================
@@ -599,10 +600,20 @@ try {
     assert.equal((bulk2.json as BulkPriceAdjustResult).replayed, true);
   } finally {
     child.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise<void>((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      const timer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch { /* already exited */ }
+        resolve();
+      }, 3000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
 
   console.log('W2-P3a product versioning, immutable snapshots, batch repricing & O(N) catalog tree tests passed (AT-043..AT-049).');
 } finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

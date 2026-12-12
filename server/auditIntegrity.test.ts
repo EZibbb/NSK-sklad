@@ -266,5 +266,5 @@ try {
   store.close();
   console.log('Audit append-only hash-chain, HMAC signing, retention/legal-hold & verifiable export tests (AT-142, AT-143, AT-144) passed.');
 } finally {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

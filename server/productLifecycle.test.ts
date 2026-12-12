@@ -404,6 +404,7 @@ try {
     });
   } finally {
     rawDb.close();
+    store.close();
   }
 
   // =========================================================================
@@ -607,5 +608,5 @@ try {
 
   console.log('W2-P1 product identity, SKU uniqueness, saleState, archive/restore & hard-delete protection tests passed (AT-040, AT-041, AT-042).');
 } finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
